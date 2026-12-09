@@ -38,19 +38,20 @@ for(const variant of ["Maussteuerung","Bestehenden Short aktualisieren","Videoda
      const field=k=>w.document.querySelector('[data-setting="'+k+'"]');
      const pointer=(target,type,x,y)=>target.dispatchEvent(new w.MouseEvent(type,{bubbles:true,clientX:x,clientY:y,button:0}));
      const zoom=field("bgZoom");
-     pointer(zoom,"pointerdown",20,0);pointer(w,"pointermove",60,0);assert.equal(zoom.value,"110");
-     pointer(w,"pointermove",0,0);pointer(w,"pointerup",0,0);assert.equal(zoom.value,"100");
-     pointer(w,"pointermove",80,0);assert.equal(zoom.value,"100");
+     pointer(zoom,"pointerdown",20,0);pointer(w,"pointermove",60,0);assert.equal(zoom.value,"190");
+     pointer(w,"pointermove",0,0);pointer(w,"pointerup",0,0);assert.equal(zoom.value,"175");
+     pointer(w,"pointermove",80,0);assert.equal(zoom.value,"175");
      zoom.value="180";zoom.dispatchEvent(new w.Event("input"));
      const screen=el("screen");
      Object.defineProperties(screen,{clientWidth:{value:200},clientHeight:{value:400}});
      pointer(screen.querySelector(".facecam-drag"),"pointerdown",20,20);
      pointer(w,"pointermove",40,60);pointer(w,"pointermove",60,100);pointer(w,"pointerup",60,100);
-     assert.equal(field("camX").value,"70");assert.equal(field("camY").value,"42");
-     assert.equal(JSON.parse(w.localStorage.getItem("trippy.library.v1")).last.camY,42);
+     // 0.1.10: Anzeige in Pixeln (1080 × 1920); Standard 49 % / 10 % plus 20 % / 20 % Zug.
+     assert.equal(field("camX").value,"745.2");assert.equal(field("camY").value,"576");
+     assert.equal(JSON.parse(w.localStorage.getItem("trippy.library.v1")).last.camY,30);
      el("generate").click();await settle();
      const saved=JSON.parse(fs.readFileSync(path.join(path.dirname(writes[0]),"Einstellungen.json"))).settings;
-     assert.deepEqual([saved.bgZoom,saved.camX,saved.camY],[180,70,42]);return;
+     assert.deepEqual([saved.bgZoom,saved.camX,saved.camY],[180,69,30]);return;
    }
    if(variant==="Dialog abbrechen"){
     Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent==="Medienordner wählen").click();
@@ -71,21 +72,22 @@ for(const variant of ["Maussteuerung","Bestehenden Short aktualisieren","Videoda
      el("loadShort").click();await settle();assert.match(el("status").textContent,/geladen/);
      const zoom=w.document.querySelector('input[aria-label="Füllzoom (%)"]');
      const field=label=>w.document.querySelector('input[aria-label="'+label+'"]');
-     const crop=field("Facecam-Crop Rechts (%)"),size=field("Facecam-Skalierung (% der Short-Breite)");
-     assert.equal(crop.value,"73");crop.value="60";crop.dispatchEvent(new w.Event("input"));
-     size.value="80";size.dispatchEvent(new w.Event("input"));
+     const crop=field("Facecam-Crop Rechts (px)"),size=field("Facecam-Breite (px im Short)");
+     // Quelle 1920 px breit: 85 % rechts = 1632 px, neu 60 % = 1152 px.
+     assert.equal(crop.value,"1632");crop.value="1152";crop.dispatchEvent(new w.Event("input"));
+     size.value="864";size.dispatchEvent(new w.Event("input"));
      zoom.value="180";zoom.dispatchEvent(new w.Event("input"));
      el("applySettings").click();await settle();assert.match(el("status").textContent,/übernommen/);
      assert.equal(calls.filter(v=>v==="finish").length,1);assert.equal(calls.filter(v=>v==="apply").length,1);
      assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(args[2]),"Einstellungen.json"))).settings.bgZoom,180);
      el("loadShort").click();await settle();
-     assert.equal(field("Facecam-Crop Rechts (%)").value,"60");assert.equal(field("Facecam-Skalierung (% der Short-Breite)").value,"80");
+     assert.equal(field("Facecam-Crop Rechts (px)").value,"1152");assert.equal(field("Facecam-Breite (px im Short)").value,"864");
      el("applySettings").click();await settle();assert.equal(calls.filter(v=>v==="apply").length,2);
      selectedPath="C:\\Videos\\zweites-video.mp4";
      el("capture").click();await settle();
      el("generate").click();await settle();assert.equal(imports.length,2);assert.equal(imports[1][3][1].path,selectedPath);
      const saved=JSON.parse(fs.readFileSync(path.join(path.dirname(imports[1][2]),"Einstellungen.json"))).settings;
-     assert.equal(saved.bgZoom,180);assert.equal(saved.cw,.38);assert.equal(saved.camSize,80);return;
+     assert.equal(saved.bgZoom,180);assert.equal(saved.cw,.4);assert.equal(saved.camSize,80);return;
    }
    assert.match(el("status").textContent,variant==="Nur Replay"?/Erstellt: REPLAY_fixture_Gameplay Only_001/:/Erstellt: SHORT_fixture_Gameplay Only_001/);
    assert.equal(calls.includes("dialog"),variant==="Videodatei");assert.ok(!calls.includes("pick"));assert.equal(writes.length,1);

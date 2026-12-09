@@ -118,9 +118,9 @@
           ["audio", "Hauptaudio", "Quelle", ["Quelle", "Stumm"]]
         ],
         Gameplay: [
-          ["zoom", "Zoom (%)", 120, 10, 500],
+          ["zoom", "Zoom (%)", 170, 10, 500],
           ["gameX", "Mitte X (%)", 50, -100, 200],
-          ["gameY", "Mitte Y (%)", 62, -100, 200],
+          ["gameY", "Mitte Y (%)", 50, -100, 200],
           ["lockAspect", "Seitenverh\xE4ltnis beibehalten", true],
           ["stretch", "H\xF6he bei freiem Verh\xE4ltnis (%)", 100, 10, 300],
           ["left", "Crop links (%)", 0, 0, 99],
@@ -136,19 +136,19 @@
             "OBS-Ausschnitt",
             ["OBS-Ausschnitt", "Separater Clip"]
           ],
-          ["cx", "Quelle links (0\u20131)", 0.02, 0, 0.999],
-          ["cy", "Quelle oben (0\u20131)", 0.03, 0, 0.999],
-          ["cw", "Quellbreite (0\u20131)", 0.25, 1e-3, 1],
-          ["ch", "Quellh\xF6he (0\u20131)", 0.25, 1e-3, 1],
+          ["cx", "Quelle links (0\u20131)", 0, 0, 0.999],
+          ["cy", "Quelle oben (0\u20131)", 0.33, 0, 0.999],
+          ["cw", "Quellbreite (0\u20131)", 0.15, 1e-3, 1],
+          ["ch", "Quellh\xF6he (0\u20131)", 0.145, 1e-3, 1],
           [
             "camRatio",
             "Bildformat",
             "Quelle",
             ["Quelle", "16:9", "4:3", "1:1", "9:16"]
           ],
-          ["camSize", "Facecam-Skalierung (% der Short-Breite)", 68, 2, 200],
-          ["camX", "Facecam-Position X (% im Short)", 50, -100, 200],
-          ["camY", "Facecam-Position Y (% im Short)", 22, -100, 200],
+          ["camSize", "Facecam-Skalierung (% der Short-Breite)", 83, 2, 200],
+          ["camX", "Facecam-Position X (% im Short)", 49, -100, 200],
+          ["camY", "Facecam-Position Y (% im Short)", 10, -100, 200],
           ["border", "Rahmen (px bei 1080)", 0, 0, 40],
           ["borderColor", "Rahmenfarbe", "#8B5CF6"]
         ],
@@ -160,32 +160,32 @@
             ["Aus", "Gameplay Blur", "Schwarz", "Violett", "Farbe"]
           ],
           ["bgColor", "Eigene Farbe", "#19191F"],
-          ["bgZoom", "F\xFCllzoom (%)", 100, 100, 300],
-          ["blur", "Unsch\xE4rfe (%)", 45, 0, 100],
+          ["bgZoom", "F\xFCllzoom (%)", 180, 100, 300],
+          ["blur", "Unsch\xE4rfe (%)", 15, 0, 100],
           ["brightness", "Helligkeit (%)", 78, 0, 100],
           ["opacity", "Deckkraft (%)", 100, 0, 100]
         ],
         Titel: [
           ["title", "Hook aktiv", true],
           ["text", "Titeltext", "#1 VIN LARPER"],
-          ["size", "Schriftgr\xF6\xDFe (px bei 1080)", 74, 8, 240],
+          ["size", "Schriftgr\xF6\xDFe (px bei 1080)", 80, 8, 240],
           ["ink", "Schriftfarbe", "#FFFFFF"],
           ["strokeColor", "Konturfarbe", "#000000"],
           ["stroke", "Kontur (px bei 1080)", 4, 0, 20],
           ["plate", "Hinterlegung", true],
           ["plateColor", "Hintergrundfarbe", "#6D28D9"],
           ["titleX", "Mitte X (%)", 50, -100, 200],
-          ["titleY", "Mitte Y (%)", 37, -100, 200],
+          ["titleY", "Mitte Y (%)", 25, -100, 200],
           ["full", "Gesamter Clip", false],
-          ["seconds", "Einstieg (s)", 3, 0.05, 120]
+          ["seconds", "Einstieg (s)", 3.5, 0.05, 120]
         ],
         Branding: [
-          ["brand", "Branding aktiv", false],
+          ["brand", "Branding aktiv", true],
           ["brandType", "Element", "Benutzername", ["Benutzername", "PNG-Logo"]],
           ["handle", "Benutzername", "@TRIPPYMELO"],
-          ["brandSize", "Gr\xF6\xDFe (% der Breite)", 30, 2, 100],
+          ["brandSize", "Gr\xF6\xDFe (% der Breite)", 50, 2, 100],
           ["brandX", "Mitte X (%)", 50, -100, 200],
-          ["brandY", "Mitte Y (%)", 89, -100, 200],
+          ["brandY", "Mitte Y (%)", 82, -100, 200],
           ["brandOpacity", "Deckkraft (%)", 80, 0, 100],
           ["logo", "PNG-Dateipfad", ""],
           ["logoW", "Logo-Breite (px)", 512, 1, 32768],
@@ -1099,6 +1099,59 @@
     }
   });
 
+  // src/units.js
+  var require_units = __commonJS({
+    "src/units.js"(exports, module) {
+      var axes = {
+        gameX: "W",
+        gameY: "H",
+        camX: "W",
+        camY: "H",
+        titleX: "W",
+        titleY: "H",
+        brandX: "W",
+        brandY: "H",
+        camSize: "W",
+        brandSize: "W",
+        left: "SW",
+        right: "SW",
+        top: "SH",
+        bottom: "SH"
+      };
+      var labels = {
+        gameX: "Mitte X (px)",
+        gameY: "Mitte Y (px)",
+        left: "Crop links (px im Quellvideo)",
+        right: "Crop rechts (px im Quellvideo)",
+        top: "Crop oben (px im Quellvideo)",
+        bottom: "Crop unten (px im Quellvideo)",
+        camSize: "Facecam-Breite (px im Short)",
+        camX: "Facecam-Position X (px)",
+        camY: "Facecam-Position Y (px)",
+        titleX: "Mitte X (px)",
+        titleY: "Mitte Y (px)",
+        brandSize: "Breite (px im Short)",
+        brandX: "Mitte X (px)",
+        brandY: "Mitte Y (px)"
+      };
+      function round(v) {
+        return Math.round(v * 10) / 10;
+      }
+      function size(key, dims2) {
+        return axes[key] ? dims2[axes[key]] : 0;
+      }
+      function toDisplay(key, pct, dims2) {
+        const d = size(key, dims2);
+        return d ? round(pct * d / 100) : pct;
+      }
+      function fromDisplay(key, value, dims2) {
+        const d = size(key, dims2);
+        return d ? value * 100 / d : value;
+      }
+      module.exports = { axes, labels, toDisplay, fromDisplay, size, round };
+    }
+  });
+
   // src/core/preview.js
   var require_preview = __commonJS({
     "src/core/preview.js"(exports, module) {
@@ -1213,6 +1266,7 @@
   var model = require_model();
   var store = require_store();
   var { drag, scrub, bounded } = require_drag();
+  var units = require_units();
   var { preview } = require_preview();
   var db;
   var s;
@@ -1298,8 +1352,16 @@
     i.setAttribute("aria-label", label);
     return i;
   }
+  function dims(source = main) {
+    const { W, H } = model.dimensions(s);
+    return { W, H, SW: source && source.w || 1920, SH: source && source.h || 1080 };
+  }
+  function cameraSource() {
+    return s.camSource === "Separater Clip" && cam ? cam : main;
+  }
   function textField(parent, f) {
-    const [key, label, base, options] = f, r = row(parent, label);
+    if (typeof f[2] === "string" && f[2].startsWith("#")) return colorField(parent, f);
+    const [key, label0, base, options] = f, label = units.labels[key] || label0, r = row(parent, label);
     if (Array.isArray(options) || typeof base === "boolean") {
       const list = Array.isArray(options) ? options : [true, false], show = (v) => typeof v === "boolean" ? v ? "Ein" : "Aus" : String(v);
       const choices = el("div", parent);
@@ -1317,14 +1379,18 @@
           refresh();
         });
     } else {
-      const i = input(r, s[key], label);
+      const px = typeof base === "number" && units.axes[key];
+      const show = (v) => px ? units.toDisplay(key, v, dims()) : v;
+      const i = input(r, show(s[key]), label);
       if (typeof base === "number") {
         i.dataset.setting = key;
         const opposite = { left: "right", right: "left", top: "bottom", bottom: "top" }[key];
-        scrub(i, options, () => opposite ? Math.min(f[4], 99.999 - s[opposite]) : f[4], key === "seconds" ? 0.025 : 0.25);
+        const max = () => show(opposite ? Math.min(f[4], 99.999 - s[opposite]) : f[4]);
+        scrub(i, show(options), max, px ? 1 : key === "seconds" ? 0.025 : 0.25);
       }
       i.addEventListener("input", () => {
-        s[key] = typeof base === "number" ? i.value.trim() ? Number(i.value.replace(",", ".")) : NaN : i.value;
+        const n = i.value.trim() ? Number(i.value.replace(",", ".")) : NaN;
+        s[key] = typeof base === "number" ? px ? units.fromDisplay(key, n, dims()) : n : i.value;
         try {
           refresh();
           by("status").textContent = "Im Panel gespeichert \xB7 mit Einstellungen \xFCbernehmen auf den Short anwenden";
@@ -1334,24 +1400,100 @@
       });
     }
   }
+  var palette = ["#FFFFFF", "#000000", "#19191F", "#8B5CF6", "#6D28D9", "#EC4899", "#EF4444", "#F97316", "#FACC15", "#22C55E", "#06B6D4", "#3B82F6"];
+  function colorField(parent, f) {
+    const [key, label] = f, r = row(parent, label);
+    r.classList.add("color-row");
+    const swatch = el("button", r);
+    swatch.className = "swatch";
+    swatch.title = "Farbe w\xE4hlen";
+    swatch.setAttribute("aria-label", label + " w\xE4hlen");
+    const hex = input(r, s[key], label);
+    hex.className = "hex";
+    hex.maxLength = 7;
+    const box = el("div", parent);
+    box.className = "colorbox";
+    box.hidden = true;
+    const chips = el("div", box);
+    chips.className = "chips";
+    const sliders = ["R", "G", "B"].map((c) => {
+      const line = el("label", box);
+      line.className = "rgb";
+      el("span", line, c);
+      const range = el("input", line);
+      range.type = "range";
+      range.min = "0";
+      range.max = "255";
+      range.setAttribute("aria-label", label + " " + c);
+      const num = el("output", line);
+      return { range, num };
+    });
+    function set(v, from) {
+      v = String(v).toUpperCase();
+      if (!/^#[0-9A-F]{6}$/.test(v)) return false;
+      s[key] = v;
+      swatch.style.background = v;
+      if (from !== "hex") hex.value = v;
+      const rgb = [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
+      sliders.forEach((x, i) => {
+        if (from !== "slider") x.range.value = String(rgb[i]);
+        x.num.textContent = String(rgb[i]);
+      });
+      return true;
+    }
+    function commit(v, from) {
+      if (!set(v, from)) return;
+      try {
+        refresh();
+        by("status").textContent = label + ": " + s[key];
+      } catch (e) {
+        status(e.message, true);
+      }
+    }
+    for (const c of palette) {
+      const b = el("button", chips);
+      b.className = "chip";
+      b.style.background = c;
+      b.title = c;
+      b.setAttribute("aria-label", label + " " + c);
+      b.addEventListener("click", () => commit(c));
+    }
+    sliders.forEach(
+      (x) => x.range.addEventListener(
+        "input",
+        () => commit("#" + sliders.map((y) => Number(y.range.value).toString(16).padStart(2, "0")).join(""), "slider")
+      )
+    );
+    hex.addEventListener("input", () => {
+      let v = hex.value.trim();
+      if (!v.startsWith("#")) v = "#" + v;
+      if (/^#[0-9a-f]{6}$/i.test(v)) commit(v, "hex");
+    });
+    swatch.addEventListener("click", () => {
+      box.hidden = !box.hidden;
+    });
+    set(s[key]);
+  }
   function sourceInfo(c) {
     return c.name + "\n" + (c.w ? c.w + " \xD7 " + c.h + " \xB7 " : "") + c.fps.toFixed(2) + " fps \xB7 " + (c.end - c.start).toFixed(2) + " s\nIn " + c.start.toFixed(2) + " s  /  Out " + c.end.toFixed(2) + " s";
   }
   function cameraCrop(body) {
     el("h3", body, "Ausschnitt aus dem Kamerabild");
+    const src = dims(cameraSource()), axis = [src.SW, src.SH, src.SW, src.SH];
+    const hint = el("p", body, "Pixel im Quellvideo " + src.SW + " \xD7 " + src.SH + (cameraSource() ? "" : " (Annahme, bis ein Clip \xFCbernommen ist)"));
+    hint.className = "hint";
     const values = [s.cx, s.cy, 1 - s.cx - s.cw, 1 - s.cy - s.ch];
     const labels = ["Links", "Oben", "Rechts", "Unten"];
     const controls = labels.map((label, i) => {
-      const text = "Facecam-Crop " + label + " (%)";
-      const field = input(row(body, text), Math.round(values[i] * 1e8) / 1e6, text);
-      return field;
+      const text = "Facecam-Crop " + label + " (px)";
+      return input(row(body, text), units.round(values[i] * axis[i]), text);
     });
     controls.forEach((field, i) => scrub(field, 0, () => {
       const opposite = Number(controls[(i + 2) % 4].value.replace(",", "."));
-      return Number.isFinite(opposite) ? Math.max(0, 99.9 - opposite) : 99.9;
-    }));
+      return Number.isFinite(opposite) ? Math.max(0, axis[i] * 0.999 - opposite) : axis[i] * 0.999;
+    }, 1));
     const applyCrop = () => {
-      const [left, top, right, bottom] = controls.map((f) => f.value.trim() ? Number(f.value.replace(",", ".")) / 100 : NaN);
+      const [left, top, right, bottom] = controls.map((f, i) => f.value.trim() ? Number(f.value.replace(",", ".")) / axis[i] : NaN);
       Object.assign(s, { cx: left, cy: top, cw: +(1 - left - right).toFixed(12), ch: +(1 - top - bottom).toFixed(12) });
       try {
         if ([left, top, right, bottom].some((v) => !Number.isFinite(v) || v < 0) || s.cw < 1e-3 || s.ch < 1e-3)
@@ -1613,7 +1755,7 @@
         s.camY = bounded(startY + 100 * dy / height, -100, 200);
         for (const key of ["camX", "camY"]) {
           const field = by("settings").querySelector('[data-setting="' + key + '"]');
-          if (field) field.value = String(s[key]);
+          if (field) field.value = String(units.toDisplay(key, s[key], dims()));
         }
         try {
           refresh();

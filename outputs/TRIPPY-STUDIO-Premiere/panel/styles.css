@@ -170,3 +170,16 @@ input {
 #screen .layer { pointer-events: none; user-select: none; }
 #screen .facecam-drag { pointer-events: auto; cursor: grab; touch-action: none; }
 #screen .facecam-drag:active { cursor: grabbing; }
+/* 0.1.10: Farbauswahl und Pixel-Hinweise */
+.hint { font-size: 11px; margin: 2px 0 4px; }
+.color-row .swatch { width: 27px; height: 27px; min-height: 0; padding: 0; border: 2px solid #565461; border-radius: 5px; flex: 0 0 auto; }
+.color-row .swatch:hover { border-color: #a855f7; }
+.color-row input.hex { width: 80px; min-width: 0; font-family: Consolas, monospace; text-transform: uppercase; }
+.colorbox { background: #101014; border: 1px solid #30303a; border-radius: 6px; padding: 6px; margin: 0 0 6px; }
+.colorbox .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.colorbox .chip { width: 22px; height: 22px; min-height: 0; padding: 0; margin: 0; border: 1px solid #565461; border-radius: 4px; }
+.colorbox .chip:hover { border-color: #fff; }
+.colorbox .rgb { display: flex; align-items: center; gap: 6px; margin: 3px 0; color: #c6c5d0; }
+.colorbox .rgb span { width: 12px; font-weight: bold; }
+.colorbox .rgb input[type="range"] { flex: 1; width: auto; min-width: 0; padding: 0; border: 0; background: transparent; accent-color: #8b5cf6; }
+.colorbox .rgb output { width: 28px; text-align: right; font-family: Consolas, monospace; }
