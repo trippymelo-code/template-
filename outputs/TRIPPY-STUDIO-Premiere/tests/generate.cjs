@@ -34,6 +34,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
   try{
    w.eval(fs.readFileSync(path.join(root,"panel.js"),"utf8"));w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
    const settle=()=>new Promise(r=>setImmediate(r));await settle();
+   assert.deepEqual(calls, [], "Kein Premiere-Zugriff beim Panelstart");
    if(variant==="Item-Auswahl"||variant.startsWith("Facecam aus")){
      el("capture").click();await settle();
      const button=text=>Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent===text);
@@ -99,6 +100,10 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
    el("generate").click();await settle();
    if(variant==="Bestehenden Short aktualisieren"){
      const args=imports[0];assert.ok(args);project.activeSequence={sequenceID:"NEW",name:args[1]};
+     const generatedZoom=w.document.querySelector('[data-setting="bgZoom"]');
+     generatedZoom.value="185";generatedZoom.dispatchEvent(new w.Event("input"));
+     await new Promise(r=>setTimeout(r,120));
+     assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(args[2]),"Einstellungen.json"))).settings.bgZoom,185);
      el("loadShort").click();await settle();assert.match(el("status").textContent,/geladen/);
      const zoom=w.document.querySelector('input[aria-label="Füllzoom (%)"]');
      const field=label=>w.document.querySelector('input[aria-label="'+label+'"]');
@@ -107,12 +112,28 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      assert.equal(crop.value,"1632");crop.value="1152";crop.dispatchEvent(new w.Event("input"));
      size.value="864";size.dispatchEvent(new w.Event("input"));
      zoom.value="180";zoom.dispatchEvent(new w.Event("input"));
-     el("applySettings").click();await settle();assert.match(el("status").textContent,/übernommen/);
-     assert.equal(calls.filter(v=>v==="finish").length,1);assert.equal(calls.filter(v=>v==="apply").length,1);
+     assert.equal(el("applySettings"),null);await new Promise(r=>setTimeout(r,120));assert.match(el("status").textContent,/übernommen/);
+     assert.equal(calls.filter(v=>v==="finish").length,1);assert.equal(calls.filter(v=>v==="apply").length,2);
      assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(args[2]),"Einstellungen.json"))).settings.bgZoom,180);
      el("loadShort").click();await settle();
      assert.equal(field("Facecam-Crop Rechts (px)").value,"1152");assert.equal(field("Facecam-Breite (px im Short)").value,"864");
-     el("applySettings").click();await settle();assert.equal(calls.filter(v=>v==="apply").length,2);
+     const value=w.document.querySelector('[data-setting="bgZoom"]');
+     const pointer=(target,type,x)=>target.dispatchEvent(new w.MouseEvent(type,{bubbles:true,clientX:x,button:0}));
+     pointer(value,"pointerdown",40);pointer(w,"pointermove",20);
+     await new Promise(r=>setTimeout(r,120));
+     assert.equal(calls.filter(v=>v==="apply").length,3);
+     const settingsFile=path.join(path.dirname(args[2]),"Einstellungen.json");
+     assert.equal(JSON.parse(fs.readFileSync(settingsFile)).settings.bgZoom,175);
+     pointer(w,"pointermove",40);pointer(w,"pointerup",40);
+     await new Promise(r=>setTimeout(r,120));
+     assert.equal(JSON.parse(fs.readFileSync(settingsFile)).settings.bgZoom,180);
+     project.activeSequence={sequenceID:"OTHER",name:"SHORT_Anderer"};
+     value.value="200";value.dispatchEvent(new w.Event("input"));
+     await new Promise(r=>setTimeout(r,120));
+     assert.match(el("status").textContent,/gewechselt/);
+     assert.equal(JSON.parse(fs.readFileSync(settingsFile)).settings.bgZoom,180);
+     project.activeSequence={sequenceID:"NEW",name:args[1]};
+     el("loadShort").click();await settle();
      selectedPath="C:\\Videos\\zweites-video.mp4";
      el("capture").click();await settle();
      el("generate").click();await settle();assert.equal(imports.length,2);assert.equal(imports[1][3][1].path,selectedPath);

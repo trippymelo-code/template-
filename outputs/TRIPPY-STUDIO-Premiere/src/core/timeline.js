@@ -1,6 +1,23 @@
 const { layout } = require("./model");
 const { textArt, tga, rgb, frameArt } = require("./artwork");
-function plan(s, source, cam, extra) {
+// A position edit reuses the same bitmap. Keep at most one bitmap per layer.
+function artworkCache() {
+  const layers = new Map();
+  return (layer, render, ...args) => {
+    const key = JSON.stringify(args);
+    const cached = layers.get(layer);
+    if (cached && cached.key === key) return cached.bitmap;
+    const bitmap = render(...args);
+    layers.set(layer, { key, bitmap });
+    return bitmap;
+  };
+}
+function solidArt(color) {
+  const pixel = [...rgb(color), 255];
+  return tga(256, 256, () => pixel);
+}
+const draw = (layer, render, ...args) => render(...args);
+function plan(s, source, cam, extra, bitmap = draw) {
   const g = layout(s, source, cam),
     fps = s.fps === "Auto" ? source.fps : Number(s.fps);
   if (s.cam && !g.face) throw Error("Separaten Facecam-Clip übernehmen.");
@@ -45,10 +62,9 @@ function plan(s, source, cam, extra) {
     const color = { Schwarz: "#000000", Violett: "#8B5CF6", Farbe: s.bgColor }[
       s.bg
     ];
-    const pixel = [...rgb(color), 255];
     tracks[0] = art(
       "Hintergrund",
-      tga(256, 256, () => pixel),
+      bitmap("background", solidArt, color),
       0.5,
       0.5,
       g.H,
@@ -69,7 +85,7 @@ function plan(s, source, cam, extra) {
       tracks.push(
         art(
           "Facecam-Rahmen",
-          frameArt(w, h, b, s.borderColor),
+          bitmap("face", frameArt, w, h, b, s.borderColor),
           g.face.x,
           g.face.y,
           w,
@@ -84,10 +100,10 @@ function plan(s, source, cam, extra) {
     const factor=(s.itemScale??100)/100;
     const w=Math.max(1,Math.round(item.w/factor))+2*edge,h=Math.max(1,Math.round(item.h/factor))+2*edge;
     tracks.push(media("Items",source,item));
-    tracks.push(art("Item-Rahmen",frameArt(w,h,edge,s.itemColor),item.x,item.y,w*factor));
+    tracks.push(art("Item-Rahmen",bitmap("items", frameArt, w, h, edge, s.itemColor),item.x,item.y,w*factor));
   }
   if (s.title) {
-    const a = textArt(
+    const a = bitmap("hook", textArt,
       s.text,
       (s.size * g.W) / 1080,
       s.ink,
@@ -135,7 +151,7 @@ function plan(s, source, cam, extra) {
         s.brandOpacity,
       );
     } else {
-      const a = textArt(s.handle, 64, "#FFFFFF", "#000000", 2, null, 1600);
+      const a = bitmap("brand", textArt, s.handle, 64, "#FFFFFF", "#000000", 2, null, 1600);
       tracks[4] = art(
         "Branding",
         a,
@@ -324,4 +340,4 @@ function hookSrt(text, frames, fps) {
     String(ms % 1000).padStart(3, "0");
   return "1\r\n00:00:00,000 --> " + stamp + "\r\n" + text + "\r\n";
 }
-module.exports = { plan, xml, url, rate, hookSrt };
+module.exports = { artworkCache, plan, xml, url, rate, hookSrt };

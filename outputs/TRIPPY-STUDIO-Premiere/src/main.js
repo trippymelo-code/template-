@@ -16,6 +16,8 @@ let db,
   initialized = false,
   chosen = "",
   open = new Set();
+const update = require("./update");
+const live = require("./live-sync").liveSync(update.apply, status);
 const by = (id) => document.getElementById(id);
 function el(tag, parent, text) {
   const node = document.createElement(tag);
@@ -37,14 +39,17 @@ function status(text, error = false) {
 async function run(fn) {
   if (busy) return;
   busy = true;
-  by("applySettings").disabled = by("loadShort").disabled = by("generate").disabled = true;
+  by("loadShort").disabled = by("generate").disabled = true;
+  by("panel").inert = true;
   try {
+    await live.flush();
     await fn();
   } catch (e) {
     status(e.message || String(e), true);
   } finally {
+    by("panel").inert = false;
     busy = false;
-    by("applySettings").disabled = by("loadShort").disabled = by("generate").disabled = false;
+    by("loadShort").disabled = by("generate").disabled = false;
   }
 }
 function btn(parent, label, fn, cls) {
@@ -57,8 +62,9 @@ function save() {
   db.last = model.validate(s);
   store.persist(db);
 }
-function refresh() {
+function refresh(sync = true) {
   save();
+  if (sync) live.edit(db.last);
   preview(s, loadedSources?.game || main, cameraSource());
 }
 function fold(parent, name, draw) {
@@ -142,7 +148,6 @@ function textField(parent, f) {
           : i.value;
       try {
         refresh();
-        by("status").textContent = "Im Panel gespeichert · mit Einstellungen übernehmen auf den Short anwenden";
       } catch (e) {
         by("status").textContent = e.message;
       }
@@ -384,8 +389,8 @@ function library(body) {
     if (!entry) throw Error("Zuerst ein gespeichertes Preset laden.");
     return entry;
   }
-  function done(msg) {
-    save();
+  function done(msg, changed = false) {
+    refresh(changed);
     render();
     status(msg);
   }
@@ -411,7 +416,7 @@ function library(body) {
       e.settings,
     );
     s = model.validate(e.settings);
-    done("Kopie gespeichert.");
+    done("Kopie gespeichert.", true);
   });
   btn(actions, "Löschen", () => {
     const e = selected();
@@ -426,7 +431,7 @@ function library(body) {
       () => {
         chosen = entry.name;
         s = model.validate(entry.settings);
-        done("Preset geladen.");
+        done("Preset geladen.", true);
       },
       chosen === entry.name ? "active" : "",
     );
@@ -435,7 +440,7 @@ function library(body) {
     if (!f) return;
     s = store.unpack(await f.read());
     chosen = "";
-    done("Import geladen. Mit Namen speichern.");
+    done("Import geladen. Mit Namen speichern.", true);
   });
   btn(body, "JSON exportieren", async () => {
     const raw = store.pack(s),
@@ -447,7 +452,7 @@ function library(body) {
   btn(body, "Layout zurücksetzen", () => {
     s = model.preset(s.layout);
     chosen = "";
-    done("Layout zurückgesetzt.");
+    done("Layout zurückgesetzt.", true);
   });
 }
 function render() {
@@ -583,7 +588,7 @@ async function init() {
         const field=by("settings").querySelector('[data-setting="'+key+'"]');
         if(field)field.value=String(units.toDisplay(key,s[key],dims()));
       }
-      try{refresh();by("status").textContent=(item?"Item-Box":"Facecam")+" positioniert · mit Einstellungen übernehmen auf den Short anwenden";}
+      try{refresh();}
       catch(e){status(e.message,true);}
     };
   });
@@ -607,6 +612,7 @@ async function init() {
         cam = null;
         audio = null;
       }
+      live.bind(null);
       main = c;loadedSources=null;
       by("project").textContent = c.projectName + " · " + c.seqName;
       by("source").textContent = sourceInfo(c);
@@ -626,11 +632,11 @@ async function init() {
     await takeSource(filename);
   });
   by("loadShort").onclick=()=>run(async()=>{
-    const c=await require("./update").context();
+    const c=await update.context();
     loadedSources={game:c.clip("v2"),camera:c.old.camSource==="Separater Clip"?c.clip("v3"):null};
-    s=c.old;chosen="";refresh();render();status("Einstellungen geladen: "+c.p.seqName);
+    live.bind(c.p);
+    s=c.old;chosen="";refresh(false);render();status("Einstellungen geladen: "+c.p.seqName);
   });
-  by("applySettings").onclick=()=>run(async()=>status(await require("./update").apply(model.validate(s))));
   by("generate").addEventListener("click", () =>
     run(async () => {
       if (!main) {
@@ -642,9 +648,12 @@ async function init() {
       status((chosen || s.layout) + " · Medienordner vorbereiten …");
       const settings = model.validate(s),
         target = await folder();
-      status(
-        await host.generate(settings, main, cam, audio, target, status, chosen),
-      );
+      live.bind(null);
+      const result = await host.generate(settings, main, cam, audio, target, status, chosen);
+      live.bind(result.target);
+      loadedSources = null;
+      render();
+      status(result.message);
     }),
   );
   // 0.1.5: Kein automatischer Projektabruf beim Laden. Premiere lädt das Panel

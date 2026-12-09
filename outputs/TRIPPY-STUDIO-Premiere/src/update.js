@@ -1,13 +1,15 @@
 const {call,disk,path}=require("./bridge");
 const {pack,unpack,fields}=require("./core/model");
-const {plan,hookSrt}=require("./core/timeline");
+const {artworkCache,plan,hookSrt}=require("./core/timeline");
 
 const sequenceKey=p=>"trippy.short."+p.id+"."+p.seqId;
 function remember(projectId,seqId,dir){
   localStorage.setItem(sequenceKey({id:projectId,seqId}),dir);
 }
-async function context(){
+async function context(expected){
   const p=await call("project");
+  if(expected && (p.id !== expected.id || p.seqId !== expected.seqId))
+    throw Error("Der aktive Short hat gewechselt. Zum Bearbeiten den gewünschten Short öffnen und seine Werte laden.");
   if(!p.seqId)throw Error("Zuerst die erzeugte Short-Timeline öffnen.");
   const hook=JSON.parse(localStorage.getItem("trippy.cep.hook."+p.id+"."+p.seqId)||"null");
   let dir=localStorage.getItem(sequenceKey(p))||(hook&&path.dirname(hook.path));
@@ -47,16 +49,18 @@ async function context(){
   if(!clip("v2"))throw Error("Die gespeicherte Vorlage enthält keine Gameplay-Spur.");
   return {p,dir,old,clip,hook};
 }
+const bitmap = artworkCache();
 function activePlan(settings,c){
   const source=c.clip("v2"),cam=settings.camSource==="Separater Clip"?c.clip("v3"):null;
-  return plan(settings,source,cam,c.clip("a2"));
+  return plan(settings,source,cam,c.clip("a2"),bitmap);
 }
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-async function apply(settings){
-  const c=await context(),old=c.old;
+async function apply(settings, target){
+  const c=await context(target),old=c.old;
   const structural=["itemOn","width","aspect","fps","audio","shortForm","cam","camSource","title","brand","brandType","logo"];
   const blocked=structural.filter(k=>old[k]!==settings[k]);
-  if(old.bg!==settings.bg||Boolean(old.border)!==Boolean(settings.border))blocked.push("bg","border");
+  if(old.bg!==settings.bg)blocked.push("bg");
+  if(Boolean(old.border)!==Boolean(settings.border))blocked.push("border");
   if(blocked.length)throw Error("Für Änderungen am Spuraufbau oder Format bitte neu erstellen. Betroffen: "+fields.filter(f=>blocked.includes(f[0])).map(f=>f[1]).join(", ")+". Einzelne Regler nach „Werte aus Short laden“ ändern.");
   const before=activePlan(old,c),after=activePlan(settings,c),edits=[],graphics=[];
   const oldPaths=JSON.parse(localStorage.getItem(sequenceKey(c.p)+".graphics")||"{}");
@@ -76,7 +80,7 @@ async function apply(settings){
     if(i===0&&settings.bg==='Gameplay Blur'){edit.blur=after.blur;edit.optional.blur=before.blur===after.blur;}
     if(a.frames!==b.frames)edit.duration=b.frames/after.fps;
     const left=before.assets.find(x=>x.c===a.c),right=after.assets.find(x=>x.c===b.c);
-    if(right&&left&&(left.bytes.length!==right.bytes.length||!left.bytes.every((v,n)=>v===right.bytes[n]))){
+    if(right&&left&&left.bytes!==right.bytes&&(left.bytes.length!==right.bytes.length||!left.bytes.every((v,n)=>v===right.bytes[n]))){
       const filename=path.join(c.dir,Date.now().toString(36)+"_"+right.c.name);
       graphics.push({filename,bytes:right.bytes});edit.replace=filename;
     }

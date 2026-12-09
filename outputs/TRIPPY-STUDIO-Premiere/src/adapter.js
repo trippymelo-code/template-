@@ -207,7 +207,10 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
       "trippy.cep.hook." + project.id + "." + summary.id,
       JSON.stringify({ path: p.tracks[3].c.path, width: p.g.W }),
     );
-  return "Erstellt: " + name + (partner?" und "+replayName:"") + ". " + summary.note;
+  return {
+    target: s.shortForm ? { id: project.id, seqId: summary.id } : null,
+    message: "Erstellt: " + name + (partner?" und "+replayName:"") + ". " + summary.note,
+  };
 }
 async function updateHook(s) {
   const p = await call("project"),

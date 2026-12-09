@@ -4,6 +4,10 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Als Quelle dient eine Videodatei, ein markierter Projektclip oder ein ausgewählter Timeline-Ausschnitt. Für den gewünschten Ablauf „Zusätzlich Short mit Template erstellen“ aktivieren, 9:16, Layout und optional einen Titel wählen. „Replay + Short erstellen“ soll eine REPLAY-Sequenz im Quellformat und eine SHORT-Sequenz mit Template anlegen und den Short in der Timeline öffnen.
 
+## Aktuelles Premiere-Panel · 0.1.13
+
+Das [Installationspaket](outputs/TRIPPY-STUDIO-Premiere.zip) enthält das Windows-Panel. Nach dem Erstellen eines Shorts lassen sich Bildwerte direkt beim Ziehen in Premiere ändern. Für einen vorhandenen Short zuerst seine Timeline öffnen und „Werte aus aktivem Short laden“ wählen. [Bedienung und Installation](outputs/TRIPPY-STUDIO-Premiere/ANLEITUNG.txt)
+
 ## Versionsverlauf
 
 - **0.1.0** – Erste UXP-Ausgabe für Premiere Pro 26.5. Enthält vier Layouts, Presets, Vorschau, Titelgrafiken und XML-Sequenzimport. Quellcode, CCX-Paket und Dokumentation sind erhalten. Zusätzlich liegt die eigenständige Offline-HTML-Ausgabe bei.
@@ -14,7 +18,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Offener Fehler und Wiederherstellung
 
-Nach Installation von 0.1.4 wurden wiederholte Premiere-Abstürze bereits beim Öffnen eines Projekts gemeldet. Die Ursache ist ungeklärt. Das Panel fragt beim Laden das aktive Projekt ab. Ob dieser Aufruf mit dem Absturz zusammenhängt, ist offen.
+Nach Installation von 0.1.4 wurden wiederholte Premiere-Abstürze bereits beim Öffnen eines Projekts gemeldet. Die Ursache ist ungeklärt. Das damalige Panel fragte beim Laden das aktive Projekt ab. Seit 0.1.5 erfolgt die Abfrage erst auf Benutzeraktion. Ob dieser Aufruf mit dem Absturz zusammenhängt, ist offen.
 
 Zur Eingrenzung Premiere schließen, `outputs/TRIPPY-STUDIO-deaktivieren.bat` ausführen und Premiere über das Startmenü öffnen. Die Datei deaktiviert das Panel durch Umbenennen seines CEP-Manifests. Der nächste ausstehende Test ist, ob der Startbildschirm und anschließend das Projekt bei deaktiviertem Panel öffnen.
 
