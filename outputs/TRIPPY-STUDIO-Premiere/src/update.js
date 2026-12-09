@@ -14,14 +14,23 @@ async function context(){
   if(!dir){
     if(!p.seqName.startsWith("SHORT_"))throw Error("Bitte die erzeugte SHORT_-Timeline öffnen.");
     const root=localStorage.getItem("trippy.assets.token")||path.join(p.projectPath?path.dirname(p.projectPath):p.documents,"TRIPPY STUDIO Medien");
-    const dirs=disk.existsSync(root)?disk.readdirSync(root).filter(n=>n.startsWith(p.seqName+"_")&&disk.existsSync(path.join(root,n,"Einstellungen.json"))):[];
-    if(dirs.length!==1)throw Error("Medienordner dieses Shorts nicht eindeutig. Unter Ausgabe den ursprünglichen Medienordner wählen.");
+    // 0.1.9: Abgebrochene Erstellversuche hinterlassen Ordner mit demselben Sequenznamen
+    // (z. B. drei Mal „…_Classic_002_…“). Statt abzubrechen wird der jüngste passende Ordner
+    // gewählt und für diese Timeline gemerkt.
+    const dirs=disk.existsSync(root)?disk.readdirSync(root)
+      .filter(n=>n.startsWith(p.seqName+"_")&&disk.existsSync(path.join(root,n,"Einstellungen.json")))
+      .map(n=>({n,t:disk.statSync(path.join(root,n,"Einstellungen.json")).mtimeMs}))
+      .sort((a,b)=>b.t-a.t).map(d=>d.n):[];
+    if(!dirs.length)throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den ursprünglichen Medienordner wählen.");
     dir=path.join(root,dirs[0]);
   }
   const old=unpack(disk.readFileSync(path.join(dir,"Einstellungen.json"),"utf8"));
   const xmlName=disk.readdirSync(dir).find(n=>/^SHORT_.*\.xml$/i.test(n))||"Timeline.xml";
   const xml=new DOMParser().parseFromString(disk.readFileSync(path.join(dir,xmlName),"utf8"),"application/xml");
-  if(!localStorage.getItem(sequenceKey(p))&&xml.querySelector("sequence > name")?.textContent!==p.seqName)throw Error("Sequenzname und gespeicherter Short stimmen nicht überein.");
+  if(!localStorage.getItem(sequenceKey(p))){
+    if(xml.querySelector("sequence > name")?.textContent!==p.seqName)throw Error("Sequenzname und gespeicherter Short stimmen nicht überein.");
+    remember(p.id,p.seqId,dir);
+  }
   const files=new Map(Array.from(xml.querySelectorAll("file")).filter(f=>f.querySelector("pathurl")).map(f=>[f.id||f.getAttribute("id"),f]));
   function clip(id){
     const l=xml.querySelector('clipitem[id="'+id+'"]');

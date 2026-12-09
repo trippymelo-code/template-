@@ -183,6 +183,7 @@ function pickProfile(body) {
     name = input(r, "", "Profilname");
   name.placeholder = "Profilname";
   btn(body, "OBS-Bereich speichern", () => {
+    if (!name.value.trim()) throw Error("Zuerst im Feld „OBS-Profil“ einen Profilnamen eingeben.");
     const n = store.nameOf(name.value);
     model.validate(s);
     const v = { name: n, rect: [s.cx, s.cy, s.cw, s.ch], ratio: s.camRatio, placement:{camX:s.camX,camY:s.camY,camSize:s.camSize} };

@@ -147,8 +147,15 @@ var TrippyStudioCEP=(function(){
     if(rc.numItems!==1||norm(rc[0].projectItem.getMediaPath())!==norm(partner.path)||Number(rs.videoFrameWidth)!==partner.w||Number(rs.videoFrameHeight)!==partner.h||
        Math.abs(254016000000/Number(replay.timebase)-partner.fps)>.02||
        Math.abs(seconds(rc[0].duration)-partner.frames/partner.fps)>.55/partner.fps)throw Error("Replay-Format oder Ausschnitt weicht von der Quelle ab.");
-    var count=0;for(i=0;i<replay.audioTracks.numTracks;i++)count+=replay.audioTracks[i].clips.numItems;
-    if(count!==(partner.audio?1:0))throw Error("Replay-Audio konnte nicht bestätigt werden.");
+    // 0.1.9: OBS-Aufnahmen haben oft mehrere Tonspuren (Spiel, Mikro, Discord). Premiere legt dann
+    // je Tonspur einen Audioclip an. Erwartet wird daher mindestens ein Clip der Quelle, nicht genau einer.
+    var count=0,foreign=false;
+    for(i=0;i<replay.audioTracks.numTracks;i++)for(j=0;j<replay.audioTracks[i].clips.numItems;j++){
+     count++;var ai=replay.audioTracks[i].clips[j].projectItem;
+     if(!ai||norm(ai.getMediaPath())!==norm(partner.path))foreign=true;
+    }
+    if(foreign||(partner.audio?count<1:count!==0))throw Error("Replay-Audio konnte nicht bestätigt werden ("+count+" Audioclips).");
+    if(count>1)notes.push("Replay enthält "+count+" Tonspuren der Quelle.");
    }
    var settings=seq.getSettings();
    if(Number(settings.videoFrameWidth)!==W||Number(settings.videoFrameHeight)!==H||Math.abs(254016000000/Number(seq.timebase)-fps)>.02)throw Error("Importiertes Sequenzformat stimmt nicht.");
@@ -161,7 +168,7 @@ var TrippyStudioCEP=(function(){
     if(Math.abs(seconds(clip.duration)-l.frames/fps)>.55/fps)throw Error("Unerwartete Dauer auf V"+(i+1));
     var motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),op=component(clip,/ADBE Opacity|Deckkraft/i);
     setValue(prop(motion,/^Position$/i),l.pos,"Position");
-    if(l.scaleY){setValue(prop(motion,/uniform scale|gleichm.*skalier|proportional skalier/i),false,"Proportionen");setValue(prop(motion,/scale width|skalierungsbreite|breite skalieren/i),l.scale*100,"Breite");}
+    if(l.scaleY){setValue(prop(motion,/uniform scale|einheitliche skalier|gleichm.*skalier|proportional skalier/i),false,"Proportionen");setValue(prop(motion,/scale width|skalierungsbreite|breite skalieren/i),l.scale*100,"Breite");}
     setValue(prop(motion,/^(Scale|Scale Height|Skalierung|Skalieren|Skalierungshöhe|Höhe skalieren)$/i),(l.scaleY||l.scale)*100,"Skalierung");
     if(l.opacity!==100)setValue(prop(op,/^(Opacity|Deckkraft)$/i),l.opacity,"Deckkraft");
     var rect=l.crop,vals=[rect[0],rect[1],1-rect[0]-rect[2],1-rect[1]-rect[3]];
@@ -177,10 +184,16 @@ var TrippyStudioCEP=(function(){
      if(amount)setValue(amount,blur,"Unschärfe");else notes.push("Gaußschen Weichzeichner auf V1 prüfen, Zielwert "+blur+".");
     }
    }
-   for(i=0;i<Math.max(seq.audioTracks.numTracks,audio.length);i++){
-    var a=i<seq.audioTracks.numTracks?seq.audioTracks[i]:null,n=a?a.clips.numItems:0;
-    if(n!==(audio[i]?1:0)||(n&&norm(a.clips[0].projectItem.getMediaPath())!==norm(audio[i])))throw Error("Unerwartete Audiobelegung auf A"+(i+1));
+   // 0.1.9: Mehrspurige Quellen belegen ab ihrer Zielspur weitere Tonspuren. Geprüft wird daher, dass
+   // jede erwartete Quelle vorkommt und keine fremden Medien im Short liegen.
+   var wanted={},found={};
+   for(i=0;i<audio.length;i++)if(audio[i])wanted[norm(audio[i])]=true;
+   for(i=0;i<seq.audioTracks.numTracks;i++)for(j=0;j<seq.audioTracks[i].clips.numItems;j++){
+    var ac=seq.audioTracks[i].clips[j],ap=ac.projectItem?norm(ac.projectItem.getMediaPath()):"";
+    if(!wanted[ap])throw Error("Unerwartete Audiobelegung auf A"+(i+1));
+    found[ap]=true;
    }
+   for(var w in wanted)if(wanted.hasOwnProperty(w)&&!found[w])throw Error("Audio fehlt im Short: "+w);
    p.openSequence(seq.sequenceID);
    if(!p.activeSequence||p.activeSequence.sequenceID!==seq.sequenceID)throw Error("Sequenz konnte nicht geöffnet werden.");
    notes.push("SDR/Rec.709 in den Sequenzeinstellungen prüfen.");
@@ -224,7 +237,7 @@ var TrippyStudioCEP=(function(){
    if(!clip||!clip.projectItem||norm(clip.projectItem.getMediaPath())!==norm(e.path))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
    var opt=e.optional||{},motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
    if(e.position)param(motion,/^Position$/i,e.position,label+"Position",opt.position);
-   if("scaleY" in e)param(motion,/uniform scale|gleichm.*skalier|proportional skalier/i,!e.scaleY,label+"Proportionen",opt.scaleY);
+   if("scaleY" in e)param(motion,/uniform scale|einheitliche skalier|gleichm.*skalier|proportional skalier/i,!e.scaleY,label+"Proportionen",opt.scaleY);
    if(e.free&&("scale" in e||"scaleY" in e))param(motion,/scale width|skalierungsbreite|breite skalieren/i,e.widthScale*100,label+"Breite",opt.scale);
    if("scale" in e||"scaleY" in e)param(motion,/^(Scale|Scale Height|Skalierung|Skalieren|Skalierungshöhe|Höhe skalieren)$/i,e.heightScale*100,label+"Skalierung",opt.scale);
    if("opacity" in e)param(component(clip,/ADBE Opacity|Deckkraft/i),/^(Opacity|Deckkraft)$/i,e.opacity,label+"Deckkraft",opt.opacity);
