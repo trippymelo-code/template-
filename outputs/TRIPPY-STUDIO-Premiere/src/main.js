@@ -436,15 +436,12 @@ async function init() {
       );
     }),
   );
-  try {
-    const p = await host.active();
-    by("project").textContent =
-      p.name +
-      " · " +
-      ((await p.getActiveSequence())?.name || "Keine aktive Sequenz");
-  } catch (e) {
-    by("project").textContent = e.message;
-  }
+  // 0.1.5: Kein automatischer Projektabruf beim Laden. Premiere lädt das Panel
+  // beim Öffnen eines Projekts teils neu; ein ExtendScript-Zugriff auf
+  // app.project während des Ladevorgangs steht im Verdacht, Premiere abstürzen
+  // zu lassen. Das Projekt wird erst bei einer Aktion des Nutzers abgefragt.
+  by("project").textContent =
+    "Projekt wird beim Übernehmen des Quellclips geprüft.";
 }
 document.addEventListener("DOMContentLoaded", init);
 if (document.readyState !== "loading") init();
