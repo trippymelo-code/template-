@@ -1338,8 +1338,9 @@
   var require_live_sync = __commonJS({
     "src/live-sync.js"(exports, module) {
       var INTERVAL_MS = 60;
-      function liveSync(apply, report) {
-        let target = null, pending = null, timer = null, active = null;
+      function liveSync(apply, report, idle = () => {
+      }) {
+        let target = null, pending = null, timer = null, active = null, hinted = false;
         function schedule() {
           if (pending && !active && timer === null) timer = setTimeout(start, INTERVAL_MS);
         }
@@ -1359,9 +1360,19 @@
         return {
           bind(sequence) {
             target = sequence;
+            hinted = false;
+          },
+          get bound() {
+            return !!target;
           },
           edit(settings) {
-            if (!target) return;
+            if (!target) {
+              if (!hinted) {
+                hinted = true;
+                idle();
+              }
+              return;
+            }
             pending = settings;
             schedule();
           },
@@ -1397,7 +1408,7 @@
   var chosen = "";
   var open = /* @__PURE__ */ new Set();
   var update = require_update();
-  var live = require_live_sync().liveSync(update.apply, status);
+  var live = require_live_sync().liveSync(update.apply, status, () => status("Im Panel gespeichert. F\xFCr Live-Bearbeitung die SHORT_-Timeline \xF6ffnen und \u201EWerte aus aktivem Short laden\u201C w\xE4hlen."));
   var by = (id) => document.getElementById(id);
   function el(tag, parent, text) {
     const node = document.createElement(tag);

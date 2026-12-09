@@ -25,3 +25,21 @@ test("Bei langsamem Host folgt nur der neueste Wert dem laufenden Auftrag", asyn
   await done;
   assert.deepEqual(messages, ["70"]);
 });
+
+test("Ohne verbundenen Short erscheint genau ein Hinweis", async () => {
+  let hints = 0, applied = 0;
+  const sync = liveSync(async () => { applied++; return "ok"; }, () => {}, () => hints++);
+  sync.edit(1); sync.edit(2); sync.edit(3);
+  await sync.flush();
+  assert.equal(hints, 1);
+  assert.equal(applied, 0);
+  assert.equal(sync.bound, false);
+  sync.bind({ id: "A", seqId: "S" });
+  assert.equal(sync.bound, true);
+  sync.edit(4);
+  await sync.flush();
+  assert.equal(applied, 1);
+  sync.bind(null);
+  sync.edit(5);
+  assert.equal(hints, 2);
+});

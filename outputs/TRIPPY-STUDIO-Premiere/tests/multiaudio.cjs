@@ -55,7 +55,7 @@ function host(streams){
   const layer={path:media,start:1,frames:60,pos:[.5,.5],scale:1,opacity:100,crop:[0,0,1,1],label:"Gameplay"};
   const finish=()=>call("finish","A","SHORT","S.xml",[null,layer],[media],1080,1920,30,0,
     {name:"REPLAY",path:media,w:1920,h:1080,fps:30,frames:60,start:1,audio:true},[{start:1,frames:60}]);
-  return {finish,seqs,p,media,other};
+  return {finish,seqs,p,media,other,sequence,source,call,layer};
 }
 
 for(const streams of [1,3])test("Replay + Short mit "+streams+" Tonspur(en) der Quelle",()=>{
@@ -76,4 +76,41 @@ test("Fremdes Medium im Replay-Ton wird weiterhin abgelehnt",()=>{
   };
   const r=h.finish();
   assert.equal(r.ok,false);assert.match(r.error,/Replay-Audio/);
+});
+
+// 0.1.14: Live-Fehler „Audio fehlt im Short“ bei Item-Box. Premiere importierte die XML-Timeline
+// mit vollständigem Bild, aber leerer Tonspur. finish() muss den Ton selbst einfügen.
+for(const streams of [1,3])test("XML-Import ohne Ton: Hauptaudio wird nachgelegt ("+streams+" Tonspur(en))",()=>{
+  const h=host(streams),imported=[];
+  h.p.importFiles=function(files){
+    if(!/\.xml$/i.test(files[0])){this.rootItem.findItemsMatchingMediaPath=()=>[h.source];return true;}
+    imported.push(files[0]);
+    const s=h.sequence("SHORT",1080,1920,Math.max(1,streams));
+    s.videoTracks[1].overwriteClip(h.source);
+    return true;
+  };
+  h.p.rootItem.findItemsMatchingMediaPath=()=>[h.source];
+  const cropped={...h.layer,crop:[.1,.1,.5,.5]};
+  const r=h.call("finish","A","SHORT","S.xml",[null,cropped],[h.media],1080,1920,30,0,
+    {name:"REPLAY",path:h.media,w:1920,h:1080,fps:30,frames:60,start:1,audio:true},[{start:1,frames:60}]);
+  assert.equal(r.ok,true,r.error);
+  assert.deepEqual(imported,["S.xml"],"XML-Weg wurde benutzt");
+  const short=h.seqs.find(s=>s.name==="SHORT");
+  assert.equal(short.audioTracks[0].clips.length,1);
+  assert.equal(short.audioTracks[0].clips[0].projectItem.audio,1);
+  assert.match(r.value.note,/Ton auf A1 direkt eingefügt/);
+});
+
+test("XML-Import ohne Ton und ohne Tonspur meldet einen klaren Fehler",()=>{
+  const h=host(1);
+  h.p.rootItem.findItemsMatchingMediaPath=()=>[h.source];
+  h.p.importFiles=function(files){
+    if(!/\.xml$/i.test(files[0]))return true;
+    const s=h.sequence("SHORT",1080,1920,0);
+    s.videoTracks[1].overwriteClip(h.source);
+    return true;
+  };
+  const r=h.call("finish","A","SHORT","S.xml",[null,{...h.layer,crop:[.1,.1,.5,.5]}],[h.media],1080,1920,30,0,
+    {name:"REPLAY",path:h.media,w:1920,h:1080,fps:30,frames:60,start:1,audio:true},[{start:1,frames:60}]);
+  assert.equal(r.ok,false);assert.match(r.error,/Tonspur A1 fehlt im Short/);
 });

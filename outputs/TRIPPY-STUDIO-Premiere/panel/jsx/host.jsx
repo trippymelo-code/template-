@@ -188,6 +188,25 @@ var TrippyStudioCEP=(function(){
      if(amount)setValue(amount,blur,"Unschärfe");else notes.push("Gaußschen Weichzeichner auf V1 prüfen, Zielwert "+blur+".");
     }
    }
+   // 0.1.14: Der XML-Import von Premiere übernimmt den Ton nicht in jedem Fall. Live beobachtet bei
+   // Shorts mit Item-Box (V8/V9): Bild vollständig, Tonspur leer. Fehlende Quellen werden deshalb
+   // wie im Ersatzweg fillNative direkt auf ihre Tonspur gelegt.
+   if(partner){
+    for(i=0;i<audio.length;i++)if(audio[i]){
+     var present=false;
+     for(var t=0;t<seq.audioTracks.numTracks&&!present;t++)for(j=0;j<seq.audioTracks[t].clips.numItems;j++){
+      var pc=seq.audioTracks[t].clips[j];
+      if(pc.projectItem&&norm(pc.projectItem.getMediaPath())===norm(audio[i])){present=true;break;}
+     }
+     if(present)continue;
+     var at=seq.audioTracks[i];
+     if(!at)throw Error("Tonspur A"+(i+1)+" fehlt im Short.");
+     if(at.clips.numItems)throw Error("Tonspur A"+(i+1)+" ist bereits belegt.");
+     if(!timing||!timing[i])throw Error("Tonbereich für A"+(i+1)+" fehlt.");
+     at.overwriteClip(excerpt(sourceItem(p,audio[i]),name+" A"+(i+1),timing[i].start,timing[i].frames/fps,false,true),"0");
+     notes.push("Ton auf A"+(i+1)+" direkt eingefügt.");
+    }
+   }
    // 0.1.9: Mehrspurige Quellen belegen ab ihrer Zielspur weitere Tonspuren. Geprüft wird daher, dass
    // jede erwartete Quelle vorkommt und keine fremden Medien im Short liegen.
    var wanted={},found={};

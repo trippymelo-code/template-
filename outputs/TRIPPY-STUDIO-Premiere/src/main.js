@@ -17,7 +17,8 @@ let db,
   chosen = "",
   open = new Set();
 const update = require("./update");
-const live = require("./live-sync").liveSync(update.apply, status);
+const live = require("./live-sync").liveSync(update.apply, status, () =>
+  status("Im Panel gespeichert. Für Live-Bearbeitung die SHORT_-Timeline öffnen und „Werte aus aktivem Short laden“ wählen."));
 const by = (id) => document.getElementById(id);
 function el(tag, parent, text) {
   const node = document.createElement(tag);

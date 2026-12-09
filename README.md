@@ -4,9 +4,9 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Als Quelle dient eine Videodatei, ein markierter Projektclip oder ein ausgewählter Timeline-Ausschnitt. Für den gewünschten Ablauf „Zusätzlich Short mit Template erstellen“ aktivieren, 9:16, Layout und optional einen Titel wählen. „Replay + Short erstellen“ soll eine REPLAY-Sequenz im Quellformat und eine SHORT-Sequenz mit Template anlegen und den Short in der Timeline öffnen.
 
-## Aktuelles Premiere-Panel · 0.1.13
+## Aktuelles Premiere-Panel · 0.1.14
 
-Das [Installationspaket](outputs/TRIPPY-STUDIO-Premiere.zip) enthält das Windows-Panel. Nach dem Erstellen eines Shorts lassen sich Bildwerte direkt beim Ziehen in Premiere ändern. Für einen vorhandenen Short zuerst seine Timeline öffnen und „Werte aus aktivem Short laden“ wählen. [Bedienung und Installation](outputs/TRIPPY-STUDIO-Premiere/ANLEITUNG.txt)
+Das [Installationspaket](outputs/TRIPPY-STUDIO-Premiere.zip) enthält das Windows-Panel. Nach dem Erstellen eines Shorts lassen sich Bildwerte direkt beim Ziehen in Premiere ändern. 0.1.14 behebt den Abbruch „Audio fehlt im Short“ bei Shorts mit Item-Box, durch den die Live-Bearbeitung aus 0.1.13 nie verbunden wurde. Für einen vorhandenen Short zuerst seine Timeline öffnen und „Werte aus aktivem Short laden“ wählen. [Bedienung und Installation](outputs/TRIPPY-STUDIO-Premiere/ANLEITUNG.txt)
 
 ## Versionsverlauf
 

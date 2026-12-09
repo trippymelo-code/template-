@@ -1,8 +1,9 @@
 const INTERVAL_MS = 60;
 
 // Keep one host request in flight and replace queued samples with the latest edit.
-function liveSync(apply, report) {
-  let target = null, pending = null, timer = null, active = null;
+// 0.1.14: Ohne verbundenen Short meldet idle() einmal, wie die Verbindung entsteht.
+function liveSync(apply, report, idle = () => {}) {
+  let target = null, pending = null, timer = null, active = null, hinted = false;
   function schedule() {
     if (pending && !active && timer === null) timer = setTimeout(start, INTERVAL_MS);
   }
@@ -18,9 +19,13 @@ function liveSync(apply, report) {
       .finally(() => { active = null; schedule(); });
   }
   return {
-    bind(sequence) { target = sequence; },
+    bind(sequence) { target = sequence; hinted = false; },
+    get bound() { return !!target; },
     edit(settings) {
-      if (!target) return;
+      if (!target) {
+        if (!hinted) { hinted = true; idle(); }
+        return;
+      }
       pending = settings;
       schedule();
     },
