@@ -187,6 +187,60 @@ var TrippyStudioCEP=(function(){
    return {id:String(seq.sequenceID),note:notes.join(" ")};
   }catch(e){throw Error((seq?seq.name+" ist angelegt. ":replay?replay.name+" ist angelegt. ":"")+"Bearbeitung unvollständig: "+e.message);}
  }
+ function applyEdits(pid,sid,W,H,edits){
+  var p=project(),s=p.activeSequence,ops=[],i,j;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt.");
+  var settings=s.getSettings();
+  if(Number(settings.videoFrameWidth)!==W||Number(settings.videoFrameHeight)!==H)throw Error("Sequenzformat passt nicht zur Vorlage.");
+  function param(comp,re,v,label){
+   var pr=prop(comp,re);
+   if(!pr)throw Error("Parameter fehlt: "+label);
+   if(pr.isTimeVarying&&pr.isTimeVarying())throw Error("Parameter enthält manuelle Keyframes: "+label);
+   ops.push({write:function(x){setValue(pr,x,label);},old:pr.getValue(),value:v});
+  }
+  function duration(clip,value){
+   var t=new Time();t.seconds=seconds(clip.start)+value;
+   ops.push({old:clip.end,value:t,write:function(v){clip.end=v;if(Math.abs(seconds(clip.end)-seconds(v))>.001)throw Error("Titeldauer nicht übernommen.");}});
+  }
+  function graphic(item,target){
+   if(!item.canChangeMediaPath()||!(new File(target)).exists)throw Error("Grafik kann nicht ersetzt werden.");
+   var uses=0;
+   for(var q=0;q<p.sequences.numSequences;q++){
+    var tracks=p.sequences[q].videoTracks;
+    for(var v=0;v<tracks.numTracks;v++)for(var n=0;n<tracks[v].clips.numItems;n++){
+     var other=tracks[v].clips[n].projectItem;
+     if(other&&String(other.nodeId)===String(item.nodeId))uses++;
+    }
+   }
+   if(uses!==1)throw Error("Diese Grafik wird mehrfach verwendet. Gemeinsame Grafik zuerst in Premiere lösen.");
+   ops.push({old:item.getMediaPath(),value:target,write:function(x){item.changeMediaPath(x,true);if(norm(item.getMediaPath())!==norm(x))throw Error("Grafikwechsel fehlgeschlagen.");}});
+  }
+  for(i=0;i<edits.length;i++){
+   var e=edits[i],track=s.videoTracks[e.index],clip=track&&track.clips.numItems===1?track.clips[0]:null;
+   if(!clip||!clip.projectItem||norm(clip.projectItem.getMediaPath())!==norm(e.path))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
+   var motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
+   if(e.position)param(motion,/^Position$/i,e.position,label+"Position");
+   if("scaleY" in e)param(motion,/uniform scale|gleichm.*skalier|proportional skalier/i,!e.scaleY,label+"Proportionen");
+   if(e.free&&("scale" in e||"scaleY" in e))param(motion,/scale width|skalierungsbreite|breite skalieren/i,e.widthScale*100,label+"Breite");
+   if("scale" in e||"scaleY" in e)param(motion,/^(Scale|Scale Height|Skalierung|Skalieren|Skalierungshöhe|Höhe skalieren)$/i,e.heightScale*100,label+"Skalierung");
+   if("opacity" in e)param(component(clip,/ADBE Opacity|Deckkraft/i),/^(Opacity|Deckkraft)$/i,e.opacity,label+"Deckkraft");
+   if("blur" in e)param(component(clip,/Gaussian Blur|Gaußscher Weichzeichner/i),/blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount/i,e.blur,label+"Unschärfe");
+   if(e.rect){
+    var r=e.rect,values=[r[0],r[1],1-r[0]-r[2],1-r[1]-r[3]],side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i];
+    var crop=component(clip,/ADBE Crop|\bCrop\b|Beschneiden|Zuschneiden/i)||motion;
+    for(j=0;j<4;j++)param(crop,side[j],Math.max(0,values[j]*100),label+"Crop");
+   }
+   if(e.duration)duration(clip,e.duration);
+   if(e.replace)graphic(clip.projectItem,e.replace);
+  }
+  try{for(i=0;i<ops.length;i++)ops[i].write(ops[i].value);}
+  catch(err){
+   var failed=false;
+   for(j=Math.min(i,ops.length-1);j>=0;j--)try{ops[j].write(ops[j].old);}catch(rollback){failed=true;}
+   throw Error(err.message+(failed?" Rücknahme unvollständig; Timeline prüfen.":""));
+  }
+  return true;
+ }
  function relink(pid,sid,oldPath,newPath){
   var p=project(),seq=p.activeSequence;
   if(id(p)!==pid||!seq||String(seq.sequenceID)!==sid||seq.videoTracks.numTracks<4)throw Error("Zielsequenz ist nicht aktiv.");
@@ -202,5 +256,5 @@ var TrippyStudioCEP=(function(){
   else f=(new File(arg)).saveDlg("Preset als JSON speichern","*.json");
   return f?f.fsName:null;
  }
- return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink)};
+ return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink)};
 })();

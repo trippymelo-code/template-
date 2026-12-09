@@ -31,7 +31,9 @@ function preview(s, src, cam) {
     "Gameplay Blur": "#4d4865",
   }[s.bg];
   screen.style.backgroundColor = "#000000";
-  box("", 0.5, 0.5, 1, 1, col, {
+  const blurred=s.bg==="Gameplay Blur";
+  box("", 0.5, 0.5, blurred?g.back.w/g.W:1, blurred?g.back.h/g.H:1, col, {
+    backgroundImage:blurred?"repeating-linear-gradient(45deg, transparent 0 8%, #645d7b 8% 12%)":"none",
     opacity: String((s.opacity * s.brightness) / 10000),
   });
   box(

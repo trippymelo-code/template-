@@ -51,6 +51,13 @@ test("Datei importieren, vorhandenen Clip wiederverwenden und nach leerem XML-Im
   assert.equal(result.ok,true,result.error);assert.deepEqual(imports,[media,"S.xml"]);
   assert.deepEqual(seqs.map(s=>s.name),["REPLAY","SHORT"]);assert.equal(opened.at(-1),"SHORT");
   const short=p.activeSequence;
+  const edit={index:1,path:media,scale:1.75,heightScale:1.75,widthScale:1.75,free:false};
+  assert.equal(call("apply","A","wrong",1080,1920,[edit]).ok,false);
+  const target=short.videoTracks[1].clips[0].components[0].properties[1];
+  assert.equal(call("apply","A",short.sequenceID,1080,1920,[edit,{...edit,index:0}]).ok,false);
+  assert.equal(target.getValue(),100);
+  assert.equal(call("apply","A",short.sequenceID,1080,1920,[edit]).ok,true);
+  assert.equal(target.getValue(),175);assert.equal(seqs.length,2);
   assert.equal(short.videoTracks[1].clips[0].projectItem.audio,0);
   assert.equal(short.audioTracks[0].clips[0].projectItem.video,0);
 });

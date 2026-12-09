@@ -201,6 +201,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
     partner,
     p.audio.map(l=>l?{start:l.c.start,frames:l.frames}:null),
   );
+  if(s.shortForm)require('./update').remember(project.id,summary.id,dir);
   if (p.tracks[3])
     localStorage.setItem(
       "trippy.cep.hook." + project.id + "." + summary.id,

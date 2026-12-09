@@ -34,14 +34,14 @@ function status(text, error = false) {
 async function run(fn) {
   if (busy) return;
   busy = true;
-  by("generate").disabled = true;
+  by("applySettings").disabled = by("loadShort").disabled = by("generate").disabled = true;
   try {
     await fn();
   } catch (e) {
     status(e.message || String(e), true);
   } finally {
     busy = false;
-    by("generate").disabled = false;
+    by("applySettings").disabled = by("loadShort").disabled = by("generate").disabled = false;
   }
 }
 function btn(parent, label, fn, cls) {
@@ -122,7 +122,7 @@ function textField(parent, f) {
           : i.value;
       try {
         refresh();
-        by("status").textContent = "Einstellungen gespeichert";
+        by("status").textContent = "Im Panel gespeichert · mit Einstellungen übernehmen auf den Short anwenden";
       } catch (e) {
         by("status").textContent = e.message;
       }
@@ -420,6 +420,11 @@ async function init() {
     if(!filename){status("Dateiauswahl abgebrochen.");return;}
     await takeSource(filename);
   });
+  by("loadShort").onclick=()=>run(async()=>{
+    const c=await require("./update").context();
+    s=c.old;chosen="";refresh();render();status("Einstellungen geladen: "+c.p.seqName);
+  });
+  by("applySettings").onclick=()=>run(async()=>status(await require("./update").apply(model.validate(s))));
   by("generate").addEventListener("click", () =>
     run(async () => {
       if (!main) {

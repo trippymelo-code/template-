@@ -2,7 +2,7 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {JSDOM}=require("jsdom"),fs=require("fs"),path=require("path"),vm=require("vm"),os=require("os");
 const root=path.resolve(__dirname,"../panel"),sourcePath="C:\\Videos\\fixture.mp4";
-for(const variant of ["Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel"]){
+for(const variant of ["Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel"]){
  test(variant,async()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-cep-"));
   const doc=new JSDOM(fs.readFileSync(path.join(root,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
@@ -18,6 +18,12 @@ for(const variant of ["Videodatei","Projektordner","Ungespeichert","Eigener Ordn
    if(method==="pick")throw Error("Unerwarteter modaler Hostdialog");
    if(method==="capture"&&variant==="Videodatei")assert.equal(JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]")[1],sourcePath);
    if(method==="capture")return cb(JSON.stringify({ok:true,value:{projectId:"A",name:"fixture.mp4",path:sourcePath,start:0,end:2,fps:30,columns:JSON.stringify([{ColumnID:"VideoInfo",ColumnValue:"1920 x 1080"},{ColumnID:"AudioInfo",ColumnValue:"Stereo"}])}}));
+   if(method==="apply"){
+     const args=JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]");
+     assert.equal(args[1],"NEW");assert.equal(args[4].length,1);assert.equal(args[4][0].index,0);
+     assert.equal(args[4][0].path,sourcePath);assert.ok(args[4][0].heightScale>2);
+     return cb(JSON.stringify({ok:true,value:true}));
+   }
    if(method==="finish"){
     const args=JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]");writes.push(args[2]);imports.push(args);
     return cb(JSON.stringify({ok:true,value:{id:"NEW",note:""}}));
@@ -39,9 +45,19 @@ for(const variant of ["Videodatei","Projektordner","Ungespeichert","Eigener Ordn
      el("hookText").value="Mein Hook";el("hookText").dispatchEvent(new w.Event("input"));
      if(variant.includes("ohne"))el("withTitle").click();
    }
-   Array.from(el("templates").children).find(b=>b.textContent==="Gameplay Only").click();await settle();
+   if(variant!=="Bestehenden Short aktualisieren")Array.from(el("templates").children).find(b=>b.textContent==="Gameplay Only").click();await settle();
    if(variant==="Nur Replay")el("shortForm").click();
    el("generate").click();await settle();
+   if(variant==="Bestehenden Short aktualisieren"){
+     const args=imports[0];assert.ok(args);project.activeSequence={sequenceID:"NEW",name:args[1]};
+     el("loadShort").click();await settle();assert.match(el("status").textContent,/geladen/);
+     const zoom=w.document.querySelector('input[aria-label="Füllzoom (%)"]');
+     zoom.value="150";zoom.dispatchEvent(new w.Event("input"));
+     el("applySettings").click();await settle();assert.match(el("status").textContent,/übernommen/);
+     assert.equal(calls.filter(v=>v==="finish").length,1);assert.equal(calls.filter(v=>v==="apply").length,1);
+     assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(args[2]),"Einstellungen.json"))).settings.bgZoom,150);
+     el("applySettings").click();await settle();assert.equal(calls.filter(v=>v==="apply").length,1);return;
+   }
    assert.match(el("status").textContent,variant==="Nur Replay"?/Erstellt: REPLAY_fixture_Gameplay Only_001/:/Erstellt: SHORT_fixture_Gameplay Only_001/);
    assert.equal(calls.includes("dialog"),variant==="Videodatei");assert.ok(!calls.includes("pick"));assert.equal(writes.length,1);
    const base=variant==="Eigener Ordner"?tmp:path.join(tmp,"TRIPPY STUDIO Medien");

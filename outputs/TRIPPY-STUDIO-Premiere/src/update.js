@@ -1,0 +1,90 @@
+const {call,disk,path}=require("./bridge");
+const {pack,unpack,fields}=require("./core/model");
+const {plan,hookSrt}=require("./core/timeline");
+
+const sequenceKey=p=>"trippy.short."+p.id+"."+p.seqId;
+function remember(projectId,seqId,dir){
+  localStorage.setItem(sequenceKey({id:projectId,seqId}),dir);
+}
+async function context(){
+  const p=await call("project");
+  if(!p.seqId)throw Error("Zuerst die erzeugte Short-Timeline öffnen.");
+  const hook=JSON.parse(localStorage.getItem("trippy.cep.hook."+p.id+"."+p.seqId)||"null");
+  let dir=localStorage.getItem(sequenceKey(p))||(hook&&path.dirname(hook.path));
+  if(!dir){
+    if(!p.seqName.startsWith("SHORT_"))throw Error("Bitte die erzeugte SHORT_-Timeline öffnen.");
+    const root=localStorage.getItem("trippy.assets.token")||path.join(p.projectPath?path.dirname(p.projectPath):p.documents,"TRIPPY STUDIO Medien");
+    const dirs=disk.existsSync(root)?disk.readdirSync(root).filter(n=>n.startsWith(p.seqName+"_")&&disk.existsSync(path.join(root,n,"Einstellungen.json"))):[];
+    if(dirs.length!==1)throw Error("Medienordner dieses Shorts nicht eindeutig. Unter Ausgabe den ursprünglichen Medienordner wählen.");
+    dir=path.join(root,dirs[0]);
+  }
+  const old=unpack(disk.readFileSync(path.join(dir,"Einstellungen.json"),"utf8"));
+  const xmlName=disk.readdirSync(dir).find(n=>/^SHORT_.*\.xml$/i.test(n))||"Timeline.xml";
+  const xml=new DOMParser().parseFromString(disk.readFileSync(path.join(dir,xmlName),"utf8"),"application/xml");
+  if(!localStorage.getItem(sequenceKey(p))&&xml.querySelector("sequence > name")?.textContent!==p.seqName)throw Error("Sequenzname und gespeicherter Short stimmen nicht überein.");
+  const files=new Map(Array.from(xml.querySelectorAll("file")).filter(f=>f.querySelector("pathurl")).map(f=>[f.id||f.getAttribute("id"),f]));
+  function clip(id){
+    const l=xml.querySelector('clipitem[id="'+id+'"]');
+    if(!l)return null;
+    const f=files.get(l.querySelector("file").getAttribute("id"));
+    const val=k=>f.querySelector(k)?.textContent;
+    const fps=Number(val("rate > timebase"))*(val("rate > ntsc")==="TRUE"?1000/1001:1);
+    const raw=decodeURIComponent(val("pathurl"));
+    const media=(raw.startsWith("file://localhost/")?raw.slice(17):raw.replace(/^file:/,"")).replace(/\//g,"\\");
+    return {path:media,name:val("name"),w:Number(val("width")),h:Number(val("height")),fps,
+      start:Number(l.querySelector("in").textContent)/fps,end:Number(l.querySelector("out").textContent)/fps,
+      channels:Number(val("channelcount"))||0};
+  }
+  if(!clip("v2"))throw Error("Die gespeicherte Vorlage enthält keine Gameplay-Spur.");
+  return {p,dir,old,clip,hook};
+}
+function activePlan(settings,c){
+  const source=c.clip("v2"),cam=settings.camSource==="Separater Clip"?c.clip("v3"):null;
+  return plan(settings,source,cam,c.clip("a2"));
+}
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+async function apply(settings){
+  const c=await context(),old=c.old;
+  const structural=["width","aspect","fps","audio","shortForm","cam","camSource","title","brand","brandType","logo"];
+  const blocked=structural.filter(k=>old[k]!==settings[k]);
+  if(old.bg!==settings.bg||Boolean(old.border)!==Boolean(settings.border))blocked.push("bg","border");
+  if(blocked.length)throw Error("Für Änderungen am Spuraufbau oder Format bitte neu erstellen. Betroffen: "+fields.filter(f=>blocked.includes(f[0])).map(f=>f[1]).join(", ")+". Einzelne Regler nach „Werte aus Short laden“ ändern.");
+  const before=activePlan(old,c),after=activePlan(settings,c),edits=[],graphics=[];
+  const oldPaths=JSON.parse(localStorage.getItem(sequenceKey(c.p)+".graphics")||"{}");
+  for(let i=0;i<after.tracks.length;i++){
+    const a=before.tracks[i],b=after.tracks[i];if(!b)continue;
+    const source=c.clip("v"+(i+1));
+    if(!source)throw Error("Vorlage für Spur V"+(i+1)+" fehlt.");
+    const expected=(i===3&&c.hook?c.hook.path:oldPaths[i])||source.path;
+    const edit={index:i,path:expected};
+    for(const k of ["position","scale","scaleY","rect"]){
+      if(!equal(a.motion[k],b.motion[k]))edit[k]=b.motion[k]??null;
+    }
+    if('scale' in edit||'scaleY' in edit){edit.widthScale=b.motion.scale;edit.heightScale=b.motion.scaleY||b.motion.scale;edit.free=!!b.motion.scaleY;}
+    if(a.opacity!==b.opacity)edit.opacity=b.opacity;
+    if(i===0&&before.blur!==after.blur)edit.blur=after.blur;
+    if(a.frames!==b.frames)edit.duration=b.frames/after.fps;
+    const left=before.assets.find(x=>x.c===a.c),right=after.assets.find(x=>x.c===b.c);
+    if(right&&left&&(left.bytes.length!==right.bytes.length||!left.bytes.every((v,n)=>v===right.bytes[n]))){
+      const filename=path.join(c.dir,Date.now().toString(36)+"_"+right.c.name);
+      graphics.push({filename,bytes:right.bytes});edit.replace=filename;
+    }
+    if(Object.keys(edit).length>2)edits.push(edit);
+  }
+  if(edits.length){
+    for(const g of graphics)disk.writeFileSync(g.filename,g.bytes);
+    await call("apply",c.p.id,c.p.seqId,after.g.W,after.g.H,edits);
+    for(const e of edits)if(e.replace){
+      oldPaths[e.index]=e.replace;
+      if(e.index===3)localStorage.setItem("trippy.cep.hook."+c.p.id+"."+c.p.seqId,JSON.stringify({path:e.replace,width:after.g.W}));
+    }
+    localStorage.setItem(sequenceKey(c.p)+".graphics",JSON.stringify(oldPaths));
+    if(after.tracks[3]&&(old.text!==settings.text||before.tracks[3].frames!==after.tracks[3].frames))disk.writeFileSync(path.join(c.dir,"Hook.srt"),hookSrt(settings.text,after.tracks[3].frames,after.fps));
+  }
+  if(!equal(old,settings)){
+    const file=path.join(c.dir,"Einstellungen.json"),tmp=file+"."+Date.now()+".tmp";
+    disk.writeFileSync(tmp,pack(settings));disk.renameSync(tmp,file);
+  }
+  return edits.length?"Einstellungen in "+c.p.seqName+" übernommen.":"Keine sichtbare Änderung auf den aktiven Ebenen.";
+}
+module.exports={apply,context,remember};
