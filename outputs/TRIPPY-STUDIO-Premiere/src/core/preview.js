@@ -102,7 +102,7 @@ function preview(s, src, cam) {
   if(g.item){
     const it=g.item;
     const overlay=box("Items",it.x,it.y,it.w/g.W,it.h/g.H,"#384b55",{
-      outline:Math.max(1,s.itemBorder*117/g.W)+"px solid "+s.itemColor
+      outline:Math.max(1,s.itemBorder*(s.itemScale??100)/100*117/g.W)+"px solid "+s.itemColor
     });
     overlay.classList.add("item-drag");overlay.title="Item-Box verschieben";
   }

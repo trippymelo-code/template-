@@ -160,6 +160,7 @@
           ["itemRight", "Items rechts (%)", 5, 0, 99.9],
           ["itemBottom", "Items unten (%)", 6, 0, 99.9],
           ["itemSize", "Item-Box-Breite (%)", 45, 2, 150],
+          ["itemScale", "Item-Skalierung (%)", 100, 10, 300],
           ["itemX", "Item-Box Mitte X (%)", 50, -100, 200],
           ["itemY", "Item-Box Mitte Y (%)", 80, -100, 200],
           ["itemBorder", "Rahmenst\xE4rke (px im Short)", 4, 1, 40],
@@ -327,7 +328,7 @@
           s2.itemTop / 100,
           (100 - s2.itemLeft - s2.itemRight) / 100,
           (100 - s2.itemTop - s2.itemBottom) / 100
-        ], W * s2.itemSize / 100, s2.itemX / 100, s2.itemY / 100, W, H) : null;
+        ], W * s2.itemSize / 100 * (s2.itemScale / 100), s2.itemX / 100, s2.itemY / 100, W, H) : null;
         return { W, H, game, face, back, item };
       }
       module.exports = {
@@ -552,9 +553,10 @@
         if (g.item) {
           if (tracks.length === 6) tracks.push(null);
           const item = g.item, edge = Math.round(s2.itemBorder);
-          const w = Math.max(1, Math.round(item.w)) + 2 * edge, h = Math.max(1, Math.round(item.h)) + 2 * edge;
+          const factor = (s2.itemScale ?? 100) / 100;
+          const w = Math.max(1, Math.round(item.w / factor)) + 2 * edge, h = Math.max(1, Math.round(item.h / factor)) + 2 * edge;
           tracks.push(media("Items", source, item));
-          tracks.push(art("Item-Rahmen", frameArt(w, h, edge, s2.itemColor), item.x, item.y, w));
+          tracks.push(art("Item-Rahmen", frameArt(w, h, edge, s2.itemColor), item.x, item.y, w * factor));
         }
         if (s2.title) {
           const a = textArt(
@@ -1294,7 +1296,7 @@
         if (g.item) {
           const it = g.item;
           const overlay = box("Items", it.x, it.y, it.w / g.W, it.h / g.H, "#384b55", {
-            outline: Math.max(1, s2.itemBorder * 117 / g.W) + "px solid " + s2.itemColor
+            outline: Math.max(1, s2.itemBorder * (s2.itemScale ?? 100) / 100 * 117 / g.W) + "px solid " + s2.itemColor
           });
           overlay.classList.add("item-drag");
           overlay.title = "Item-Box verschieben";
@@ -1322,6 +1324,7 @@
   var main;
   var cam;
   var audio;
+  var loadedSources;
   var busy = false;
   var initialized = false;
   var chosen = "";
@@ -1367,7 +1370,7 @@
   }
   function refresh() {
     save();
-    preview(s, main, cam);
+    preview(s, loadedSources?.game || main, cameraSource());
   }
   function fold(parent, name, draw) {
     const group = el("div", parent);
@@ -1401,12 +1404,12 @@
     i.setAttribute("aria-label", label);
     return i;
   }
-  function dims(source = main) {
+  function dims(source = loadedSources?.game || main) {
     const { W, H } = model.dimensions(s);
     return { W, H, SW: source && source.w || 1920, SH: source && source.h || 1080 };
   }
   function cameraSource() {
-    return s.camSource === "Separater Clip" && cam ? cam : main;
+    return s.camSource === "Separater Clip" ? loadedSources?.camera || cam : loadedSources?.game || main;
   }
   function textField(parent, f) {
     if (typeof f[2] === "string" && f[2].startsWith("#")) return colorField(parent, f);
@@ -1526,16 +1529,16 @@
   function sourceInfo(c) {
     return c.name + "\n" + (c.w ? c.w + " \xD7 " + c.h + " \xB7 " : "") + c.fps.toFixed(2) + " fps \xB7 " + (c.end - c.start).toFixed(2) + " s\nIn " + c.start.toFixed(2) + " s  /  Out " + c.end.toFixed(2) + " s";
   }
-  function itemPicker(body) {
+  function sourcePicker(body, camera) {
     const area = el("div", body);
-    btn(body, "Items im Quellbild markieren", () => {
-      if (!main) throw Error("Zuerst den Gameplay-Clip unter Quellclip \xFCbernehmen.");
+    btn(body, camera ? "Facecam im Quellbild markieren" : "Items im Quellbild markieren", () => {
+      const source = camera ? cameraSource() : loadedSources?.game || main;
+      if (!source) throw Error(camera && s.camSource === "Separater Clip" ? "Zuerst \u201EAuswahl als Facecam\u201C verwenden." : "Zuerst den Gameplay-Clip \xFCbernehmen.");
       if (area.firstChild) {
         area.replaceChildren();
         return;
       }
-      const source = main;
-      el("p", area, "Im Quellbild ein Rechteck um die gew\xFCnschten Items ziehen.");
+      el("p", area, camera ? "Im Quellbild ein Rechteck um die Kamera ziehen." : "Im Quellbild ein Rechteck um die gew\xFCnschten Items ziehen.");
       const stage = el("div", area);
       stage.className = "item-source";
       stage.style.aspectRatio = source.w + " / " + source.h;
@@ -1546,9 +1549,13 @@
       const mark = el("div", stage);
       mark.className = "item-mark";
       function paint(l, t, r, b) {
-        Object.assign(mark.style, { left: l + "%", top: t + "%", width: r - l + "%", height: b - t + "%", borderColor: s.itemColor });
+        Object.assign(mark.style, { left: l + "%", top: t + "%", width: r - l + "%", height: b - t + "%", borderColor: camera ? s.borderColor : s.itemColor });
       }
-      paint(s.itemLeft, s.itemTop, 100 - s.itemRight, 100 - s.itemBottom);
+      function original() {
+        if (camera) paint(100 * s.cx, 100 * s.cy, 100 * (s.cx + s.cw), 100 * (s.cy + s.ch));
+        else paint(s.itemLeft, s.itemTop, 100 - s.itemRight, 100 - s.itemBottom);
+      }
+      original();
       const seek = input(row(area, "Vorschaubild w\xE4hlen"), source.start || 0, "Zeit im Quellclip");
       seek.type = "range";
       seek.min = source.start || 0;
@@ -1563,7 +1570,7 @@
       });
       video.addEventListener("error", () => {
         area.replaceChildren();
-        el("p", area, "Das Panel kann dieses Video nicht anzeigen. Den Item-Ausschnitt \xFCber die vier Pixelwerte einstellen.");
+        el("p", area, "Das Panel kann dieses Video nicht anzeigen. Den Ausschnitt \xFCber die vier Pixelwerte einstellen.");
       }, { once: true });
       video.src = require_bridge().mediaURL(source.path);
       let anchor = null, pointer = null;
@@ -1587,20 +1594,21 @@
       };
       stage.onpointercancel = stage.onlostpointercapture = () => {
         anchor = null;
-        paint(s.itemLeft, s.itemTop, 100 - s.itemRight, 100 - s.itemBottom);
+        original();
       };
       stage.onpointerup = (e) => {
         if (!anchor || pointer !== e.pointerId) return;
         const [l, t, r, b] = rect(e);
         anchor = null;
         if (r - l < 0.1 || b - t < 0.1) {
-          paint(s.itemLeft, s.itemTop, 100 - s.itemRight, 100 - s.itemBottom);
+          original();
           return;
         }
-        Object.assign(s, { itemOn: true, itemLeft: l, itemTop: t, itemRight: 100 - r, itemBottom: 100 - b });
+        if (camera) Object.assign(s, { cam: true, cx: l / 100, cy: t / 100, cw: (r - l) / 100, ch: (b - t) / 100 });
+        else Object.assign(s, { itemOn: true, itemLeft: l, itemTop: t, itemRight: 100 - r, itemBottom: 100 - b });
         refresh();
         render();
-        status("Item-Bereich \xFCbernommen. Die Box in der Short-Vorschau positionieren.");
+        status(camera ? "Facecam-Ausschnitt \xFCbernommen." : "Item-Bereich \xFCbernommen. Die Box in der Short-Vorschau positionieren.");
       };
     });
   }
@@ -1781,7 +1789,7 @@
     by("settings").innerHTML = "";
     for (const [name, fields] of Object.entries(model.groups)) {
       fold(by("settings"), name, (body) => {
-        if (name === "Item-Box") itemPicker(body);
+        if (name === "Item-Box" || name === "Facecam") sourcePicker(body, name === "Facecam");
         if (name === "Facecam") cameraCrop(body);
         fields.filter((f) => !["cx", "cy", "cw", "ch", "logo", "logoW", "logoH", "aspect", "shortForm", "title", "text"].includes(f[0])).forEach((f) => textField(body, f));
         if (name === "Gameplay")
@@ -1800,6 +1808,7 @@
         if (name === "Facecam") {
           btn(body, "Auswahl als Facecam", async () => {
             cam = await host.capture();
+            if (loadedSources) loadedSources.camera = cam;
             Object.assign(s, {
               cam: true,
               camSource: "Separater Clip"
@@ -1847,7 +1856,7 @@
     }
     by("presets").innerHTML = "";
     fold(by("presets"), "Preset-Verwaltung", library);
-    preview(s, main, cam);
+    preview(s, loadedSources?.game || main, cameraSource());
   }
   async function folder(force = false) {
     const key = "trippy.assets.token", token = localStorage.getItem(key);
@@ -1930,6 +1939,7 @@
         audio = null;
       }
       main = c;
+      loadedSources = null;
       by("project").textContent = c.projectName + " \xB7 " + c.seqName;
       by("source").textContent = sourceInfo(c);
       render();
@@ -1952,6 +1962,7 @@
     });
     by("loadShort").onclick = () => run(async () => {
       const c = await require_update().context();
+      loadedSources = { game: c.clip("v2"), camera: c.old.camSource === "Separater Clip" ? c.clip("v3") : null };
       s = c.old;
       chosen = "";
       refresh();

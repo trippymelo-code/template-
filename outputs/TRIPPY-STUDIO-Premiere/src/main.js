@@ -11,6 +11,7 @@ let db,
   main,
   cam,
   audio,
+  loadedSources,
   busy = false,
   initialized = false,
   chosen = "",
@@ -58,7 +59,7 @@ function save() {
 }
 function refresh() {
   save();
-  preview(s, main, cam);
+  preview(s, loadedSources?.game || main, cameraSource());
 }
 function fold(parent, name, draw) {
   const group = el("div", parent);
@@ -93,12 +94,12 @@ function input(parent, value, label) {
   return i;
 }
 // 0.1.10: Bezugsgrößen für die Pixelanzeige (Short-Leinwand und Quellvideo).
-function dims(source = main) {
+function dims(source = loadedSources?.game || main) {
   const { W, H } = model.dimensions(s);
   return { W, H, SW: (source && source.w) || 1920, SH: (source && source.h) || 1080 };
 }
 function cameraSource() {
-  return s.camSource === "Separater Clip" && cam ? cam : main;
+  return s.camSource === "Separater Clip" ? (loadedSources?.camera || cam) : (loadedSources?.game || main);
 }
 function textField(parent, f) {
   if (typeof f[2] === "string" && f[2].startsWith("#")) return colorField(parent, f);
@@ -238,22 +239,26 @@ function sourceInfo(c) {
     " s"
   );
 }
-function itemPicker(body){
+function sourcePicker(body, camera){
   const area=el("div",body);
-  btn(body,"Items im Quellbild markieren",()=>{
-    if(!main)throw Error("Zuerst den Gameplay-Clip unter Quellclip übernehmen.");
+  btn(body,camera?"Facecam im Quellbild markieren":"Items im Quellbild markieren",()=>{
+    const source=camera?cameraSource():(loadedSources?.game||main);
+    if(!source)throw Error(camera&&s.camSource==="Separater Clip"?"Zuerst „Auswahl als Facecam“ verwenden.":"Zuerst den Gameplay-Clip übernehmen.");
     if(area.firstChild){area.replaceChildren();return;}
-    const source=main;
-    el("p",area,"Im Quellbild ein Rechteck um die gewünschten Items ziehen.");
+    el("p",area,camera?"Im Quellbild ein Rechteck um die Kamera ziehen.":"Im Quellbild ein Rechteck um die gewünschten Items ziehen.");
     const stage=el("div",area);stage.className="item-source";
     stage.style.aspectRatio=source.w+" / "+source.h;
     const video=el("video",stage);
     video.muted=true;video.preload="auto";video.draggable=false;
     const mark=el("div",stage);mark.className="item-mark";
     function paint(l,t,r,b){
-      Object.assign(mark.style,{left:l+"%",top:t+"%",width:(r-l)+"%",height:(b-t)+"%",borderColor:s.itemColor});
+      Object.assign(mark.style,{left:l+"%",top:t+"%",width:(r-l)+"%",height:(b-t)+"%",borderColor:camera?s.borderColor:s.itemColor});
     }
-    paint(s.itemLeft,s.itemTop,100-s.itemRight,100-s.itemBottom);
+    function original(){
+      if(camera)paint(100*s.cx,100*s.cy,100*(s.cx+s.cw),100*(s.cy+s.ch));
+      else paint(s.itemLeft,s.itemTop,100-s.itemRight,100-s.itemBottom);
+    }
+    original();
     const seek=input(row(area,"Vorschaubild wählen"),source.start||0,"Zeit im Quellclip");
     seek.type="range";seek.min=source.start||0;seek.max=source.end;seek.step=1/(source.fps||30);
     seek.value=String(source.start||0);
@@ -261,7 +266,7 @@ function itemPicker(body){
     video.addEventListener("loadedmetadata",()=>{video.currentTime=source.start||0;});
     video.addEventListener("error",()=>{
       area.replaceChildren();
-      el("p",area,"Das Panel kann dieses Video nicht anzeigen. Den Item-Ausschnitt über die vier Pixelwerte einstellen.");
+      el("p",area,"Das Panel kann dieses Video nicht anzeigen. Den Ausschnitt über die vier Pixelwerte einstellen.");
     },{once:true});
     video.src=require("./bridge").mediaURL(source.path);
     let anchor=null,pointer=null;
@@ -279,14 +284,15 @@ function itemPicker(body){
     };
     stage.onpointermove=e=>{if(anchor&&pointer===e.pointerId)paint(...rect(e));};
     stage.onpointercancel=stage.onlostpointercapture=()=>{
-      anchor=null;paint(s.itemLeft,s.itemTop,100-s.itemRight,100-s.itemBottom);
+      anchor=null;original();
     };
     stage.onpointerup=e=>{
       if(!anchor||pointer!==e.pointerId)return;
       const [l,t,r,b]=rect(e);anchor=null;
-      if(r-l<0.1||b-t<0.1){paint(s.itemLeft,s.itemTop,100-s.itemRight,100-s.itemBottom);return;}
-      Object.assign(s,{itemOn:true,itemLeft:l,itemTop:t,itemRight:100-r,itemBottom:100-b});
-      refresh();render();status("Item-Bereich übernommen. Die Box in der Short-Vorschau positionieren.");
+      if(r-l<0.1||b-t<0.1){original();return;}
+      if(camera)Object.assign(s,{cam:true,cx:l/100,cy:t/100,cw:(r-l)/100,ch:(b-t)/100});
+      else Object.assign(s,{itemOn:true,itemLeft:l,itemTop:t,itemRight:100-r,itemBottom:100-b});
+      refresh();render();status(camera?"Facecam-Ausschnitt übernommen.":"Item-Bereich übernommen. Die Box in der Short-Vorschau positionieren.");
     };
   });
 }
@@ -472,7 +478,7 @@ function render() {
   by("settings").innerHTML = "";
   for (const [name, fields] of Object.entries(model.groups)) {
     fold(by("settings"), name, (body) => {
-      if(name==="Item-Box")itemPicker(body);
+      if(name==="Item-Box"||name==="Facecam")sourcePicker(body,name==="Facecam");
       if(name==='Facecam')cameraCrop(body);
       fields
         .filter((f) => !["cx","cy","cw","ch","logo", "logoW", "logoH","aspect","shortForm","title","text"].includes(f[0]))
@@ -493,6 +499,7 @@ function render() {
       if (name === "Facecam") {
         btn(body, "Auswahl als Facecam", async () => {
           cam = await host.capture();
+          if(loadedSources)loadedSources.camera=cam;
           Object.assign(s, {
             cam: true,
             camSource: "Separater Clip",
@@ -538,7 +545,7 @@ function render() {
   }
   by("presets").innerHTML = "";
   fold(by("presets"), "Preset-Verwaltung", library);
-  preview(s, main, cam);
+  preview(s, loadedSources?.game || main, cameraSource());
 }
 async function folder(force = false) {
   const key = "trippy.assets.token",
@@ -600,7 +607,7 @@ async function init() {
         cam = null;
         audio = null;
       }
-      main = c;
+      main = c;loadedSources=null;
       by("project").textContent = c.projectName + " · " + c.seqName;
       by("source").textContent = sourceInfo(c);
       render();
@@ -620,6 +627,7 @@ async function init() {
   });
   by("loadShort").onclick=()=>run(async()=>{
     const c=await require("./update").context();
+    loadedSources={game:c.clip("v2"),camera:c.old.camSource==="Separater Clip"?c.clip("v3"):null};
     s=c.old;chosen="";refresh();render();status("Einstellungen geladen: "+c.p.seqName);
   });
   by("applySettings").onclick=()=>run(async()=>status(await require("./update").apply(model.validate(s))));

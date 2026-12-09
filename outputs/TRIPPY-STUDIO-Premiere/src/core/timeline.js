@@ -81,9 +81,10 @@ function plan(s, source, cam, extra) {
     // V7 is reserved for the optional facecam border.
     if(tracks.length===6)tracks.push(null);
     const item=g.item,edge=Math.round(s.itemBorder);
-    const w=Math.max(1,Math.round(item.w))+2*edge,h=Math.max(1,Math.round(item.h))+2*edge;
+    const factor=(s.itemScale??100)/100;
+    const w=Math.max(1,Math.round(item.w/factor))+2*edge,h=Math.max(1,Math.round(item.h/factor))+2*edge;
     tracks.push(media("Items",source,item));
-    tracks.push(art("Item-Rahmen",frameArt(w,h,edge,s.itemColor),item.x,item.y,w));
+    tracks.push(art("Item-Rahmen",frameArt(w,h,edge,s.itemColor),item.x,item.y,w*factor));
   }
   if (s.title) {
     const a = textArt(

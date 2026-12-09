@@ -51,6 +51,7 @@ const groups = {
     ["itemRight","Items rechts (%)",5,0,99.9],
     ["itemBottom","Items unten (%)",6,0,99.9],
     ["itemSize","Item-Box-Breite (%)",45,2,150],
+    ["itemScale","Item-Skalierung (%)",100,10,300],
     ["itemX","Item-Box Mitte X (%)",50,-100,200],
     ["itemY","Item-Box Mitte Y (%)",80,-100,200],
     ["itemBorder","Rahmenstärke (px im Short)",4,1,40],
@@ -237,7 +238,7 @@ function layout(s, source, camera) {
   );
   const item=s.itemOn?fit(source,[
     s.itemLeft/100,s.itemTop/100,(100-s.itemLeft-s.itemRight)/100,(100-s.itemTop-s.itemBottom)/100
-  ],W*s.itemSize/100,s.itemX/100,s.itemY/100,W,H):null;
+  ],W*s.itemSize/100*(s.itemScale/100),s.itemX/100,s.itemY/100,W,H):null;
   return { W, H, game, face, back, item };
 }
 module.exports = {
