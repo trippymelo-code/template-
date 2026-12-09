@@ -2,7 +2,7 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {JSDOM}=require("jsdom"),fs=require("fs"),path=require("path"),vm=require("vm"),os=require("os");
 const root=path.resolve(__dirname,"../panel"),sourcePath="C:\\Videos\\fixture.mp4";
-for(const variant of ["Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel"]){
+for(const variant of ["Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel"]){
  test(variant,async()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-cep-"));
   const doc=new JSDOM(fs.readFileSync(path.join(root,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
@@ -34,6 +34,24 @@ for(const variant of ["Bestehenden Short aktualisieren","Videodatei","Projektord
   try{
    w.eval(fs.readFileSync(path.join(root,"panel.js"),"utf8"));w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
    const settle=()=>new Promise(r=>setImmediate(r));await settle();
+   if(variant==="Maussteuerung"){
+     const field=k=>w.document.querySelector('[data-setting="'+k+'"]');
+     const pointer=(target,type,x,y)=>target.dispatchEvent(new w.MouseEvent(type,{bubbles:true,clientX:x,clientY:y,button:0}));
+     const zoom=field("bgZoom");
+     pointer(zoom,"pointerdown",20,0);pointer(w,"pointermove",60,0);assert.equal(zoom.value,"110");
+     pointer(w,"pointermove",0,0);pointer(w,"pointerup",0,0);assert.equal(zoom.value,"100");
+     pointer(w,"pointermove",80,0);assert.equal(zoom.value,"100");
+     zoom.value="180";zoom.dispatchEvent(new w.Event("input"));
+     const screen=el("screen");
+     Object.defineProperties(screen,{clientWidth:{value:200},clientHeight:{value:400}});
+     pointer(screen.querySelector(".facecam-drag"),"pointerdown",20,20);
+     pointer(w,"pointermove",40,60);pointer(w,"pointermove",60,100);pointer(w,"pointerup",60,100);
+     assert.equal(field("camX").value,"70");assert.equal(field("camY").value,"42");
+     assert.equal(JSON.parse(w.localStorage.getItem("trippy.library.v1")).last.camY,42);
+     el("generate").click();await settle();
+     const saved=JSON.parse(fs.readFileSync(path.join(path.dirname(writes[0]),"Einstellungen.json"))).settings;
+     assert.deepEqual([saved.bgZoom,saved.camX,saved.camY],[180,70,42]);return;
+   }
    if(variant==="Dialog abbrechen"){
     Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent==="Medienordner wählen").click();
     await settle();assert.match(el("status").textContent,/abgebrochen/);assert.equal(el("generate").disabled,false);

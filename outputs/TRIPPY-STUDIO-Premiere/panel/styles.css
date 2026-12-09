@@ -166,3 +166,7 @@ input {
 #panel input[type="checkbox"] {width:auto;min-width:0;accent-color:#8b5cf6}
 #shortControls > label {display:block;margin:8px 0}
 #shortControls select {color:#f5f5f5;background:#292932;padding:4px;border:1px solid #454550;border-radius:4px}
+.field input.scrub { cursor: ew-resize; touch-action: none; }
+#screen .layer { pointer-events: none; user-select: none; }
+#screen .facecam-drag { pointer-events: auto; cursor: grab; touch-action: none; }
+#screen .facecam-drag:active { cursor: grabbing; }

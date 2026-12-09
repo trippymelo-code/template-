@@ -1040,6 +1040,62 @@
     }
   });
 
+  // outputs/TRIPPY-STUDIO-Premiere/src/drag.js
+  var require_drag = __commonJS({
+    "outputs/TRIPPY-STUDIO-Premiere/src/drag.js"(exports, module) {
+      function drag2(element, begin) {
+        element.addEventListener("pointerdown", (down) => {
+          if (down.button !== 0 || down.isPrimary === false) return;
+          const move = begin(down);
+          if (!move) return;
+          const id = down.pointerId;
+          let dragging = false;
+          function update(event) {
+            if (event.pointerId !== id) return;
+            const dx = event.clientX - down.clientX, dy = event.clientY - down.clientY;
+            if (!dragging && Math.max(Math.abs(dx), Math.abs(dy)) < 3) return;
+            dragging = true;
+            event.preventDefault();
+            move(dx, dy);
+          }
+          function finish(event) {
+            if (event.pointerId !== void 0 && event.pointerId !== id) return;
+            window.removeEventListener("pointermove", update);
+            window.removeEventListener("pointerup", finish);
+            window.removeEventListener("pointercancel", finish);
+            window.removeEventListener("blur", finish);
+            element.removeEventListener("lostpointercapture", finish);
+            if (element.hasPointerCapture?.(id)) element.releasePointerCapture(id);
+          }
+          element.setPointerCapture?.(id);
+          window.addEventListener("pointermove", update);
+          window.addEventListener("pointerup", finish);
+          window.addEventListener("pointercancel", finish);
+          window.addEventListener("blur", finish);
+          element.addEventListener("lostpointercapture", finish);
+        });
+      }
+      function bounded2(value, min, max) {
+        return Math.min(max, Math.max(min, Math.round(value * 1e4) / 1e4));
+      }
+      function scrub2(field, min, maximum, rate = 0.25) {
+        field.classList.add("scrub");
+        field.title = "Wert eingeben oder nach links und rechts ziehen";
+        drag2(field, () => {
+          const start = Number(field.value.replace(",", "."));
+          if (!Number.isFinite(start)) return;
+          return (dx) => {
+            const next = String(bounded2(start + dx * rate, min, maximum()));
+            if (field.value === next) return;
+            field.value = next;
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+          };
+        });
+      }
+      module.exports = { drag: drag2, scrub: scrub2, bounded: bounded2 };
+    }
+  });
+
   // outputs/TRIPPY-STUDIO-Premiere/src/core/preview.js
   var require_preview = __commonJS({
     "outputs/TRIPPY-STUDIO-Premiere/src/core/preview.js"(exports, module) {
@@ -1066,6 +1122,7 @@
             style
           );
           screen.appendChild(el2);
+          return el2;
         }
         const col = {
           Aus: "#000000",
@@ -1088,8 +1145,8 @@
           g.game.h / g.H,
           "#264346"
         );
-        if (g.face)
-          box(
+        if (g.face) {
+          const facecam = box(
             "Facecam",
             g.face.x,
             g.face.y,
@@ -1100,6 +1157,9 @@
               border: s2.border ? Math.max(1, s2.border * 117 / 1080) + "px solid " + s2.borderColor : "none"
             }
           );
+          facecam.classList.add("facecam-drag");
+          facecam.title = "Facecam mit der Maus verschieben";
+        }
         if (s2.title) {
           const m = metrics(
             s2.text,
@@ -1149,6 +1209,7 @@
   var host = require_adapter();
   var model = require_model();
   var store = require_store();
+  var { drag, scrub, bounded } = require_drag();
   var { preview } = require_preview();
   var db;
   var s;
@@ -1254,6 +1315,11 @@
         });
     } else {
       const i = input(r, s[key], label);
+      if (typeof base === "number") {
+        i.dataset.setting = key;
+        const opposite = { left: "right", right: "left", top: "bottom", bottom: "top" }[key];
+        scrub(i, options, () => opposite ? Math.min(f[4], 99.999 - s[opposite]) : f[4], key === "seconds" ? 0.025 : 0.25);
+      }
       i.addEventListener("input", () => {
         s[key] = typeof base === "number" ? i.value.trim() ? Number(i.value.replace(",", ".")) : NaN : i.value;
         try {
@@ -1277,6 +1343,10 @@
       const field = input(row(body, text), Math.round(values[i] * 1e8) / 1e6, text);
       return field;
     });
+    controls.forEach((field, i) => scrub(field, 0, () => {
+      const opposite = Number(controls[(i + 2) % 4].value.replace(",", "."));
+      return Number.isFinite(opposite) ? Math.max(0, 99.9 - opposite) : 99.9;
+    }));
     const applyCrop = () => {
       const [left, top, right, bottom] = controls.map((f) => f.value.trim() ? Number(f.value.replace(",", ".")) / 100 : NaN);
       Object.assign(s, { cx: left, cy: top, cw: +(1 - left - right).toFixed(12), ch: +(1 - top - bottom).toFixed(12) });
@@ -1528,6 +1598,27 @@
   async function init() {
     if (initialized || !by("panel")) return;
     initialized = true;
+    const screen = by("screen");
+    drag(screen, (event) => {
+      if (!event.target.closest(".facecam-drag") || busy) return;
+      const width = screen.clientWidth, height = screen.clientHeight;
+      if (!width || !height) return;
+      const startX = s.camX, startY = s.camY;
+      return (dx, dy) => {
+        s.camX = bounded(startX + 100 * dx / width, -100, 200);
+        s.camY = bounded(startY + 100 * dy / height, -100, 200);
+        for (const key of ["camX", "camY"]) {
+          const field = by("settings").querySelector('[data-setting="' + key + '"]');
+          if (field) field.value = String(s[key]);
+        }
+        try {
+          refresh();
+          by("status").textContent = "Facecam positioniert \xB7 mit Einstellungen \xFCbernehmen auf den Short anwenden";
+        } catch (e) {
+          status(e.message, true);
+        }
+      };
+    });
     for (const ratio of model.fields.find((f) => f[0] === "aspect")[3]) el("option", by("aspect"), ratio);
     for (const [id, key] of [["aspect", "aspect"], ["shortForm", "shortForm"], ["withTitle", "title"]]) {
       by(id).onchange = () => {

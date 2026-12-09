@@ -27,3 +27,6 @@ Der Ordner src enthält Panel, CEP-Brücke und Layoutmodule. Das kompilierte pan
 esbuild src/main.js --bundle --platform=browser --target=chrome99 --outfile=panel/panel.js
 Das Premiere-Hostskript liegt unter panel/jsx/host.jsx.
 
+
+Maussteuerung ab 0.1.8
+Die Facecam in der schematischen Vorschau mit der linken Maustaste greifen und an die gewünschte Stelle ziehen. Die Werte für Position X und Y folgen der Bewegung. Bei Zahlenfeldern den Wert anklicken und tippen oder die linke Maustaste halten und horizontal ziehen. Rechts erhöht, links verringert den Wert. „Einstellungen übernehmen“ wendet die Vorschau auf den geöffneten Short an.

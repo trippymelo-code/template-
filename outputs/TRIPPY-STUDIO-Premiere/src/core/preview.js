@@ -22,6 +22,7 @@ function preview(s, src, cam) {
       style,
     );
     screen.appendChild(el);
+    return el;
   }
   const col = {
     Aus: "#000000",
@@ -44,8 +45,8 @@ function preview(s, src, cam) {
     g.game.h / g.H,
     "#264346",
   );
-  if (g.face)
-    box(
+  if (g.face) {
+    const facecam=box(
       "Facecam",
       g.face.x,
       g.face.y,
@@ -58,6 +59,9 @@ function preview(s, src, cam) {
           : "none",
       },
     );
+    facecam.classList.add("facecam-drag");
+    facecam.title="Facecam mit der Maus verschieben";
+  }
   if (s.title) {
     const m = metrics(
       s.text,
