@@ -25,3 +25,4 @@ Zur Eingrenzung Premiere schließen, `outputs/TRIPPY-STUDIO-deaktivieren.bat` au
 - `outputs/TRIPPY-STUDIO-Premiere/` enthält CEP-Panel, ExtendScript für Premiere, Layouts, Tests, Installationsdatei und Anleitung.
 - `outputs/` enthält außerdem die ausgelieferten ZIP-, CCX- und HTML-Dateien und die Deaktivierungshilfe.
 - `work/` enthält die projektspezifischen Bau- und Testdateien, Abhängigkeitslisten und erzeugten Testgrafiken. Browserprofile, heruntergeladene Abhängigkeiten und lokale Zwischenspeicher sind ausgenommen.
+

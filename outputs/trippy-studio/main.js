@@ -1,0 +1,425 @@
+const { storage, entrypoints } = require("uxp");
+const fs = storage.localFileSystem;
+const host = require("./src/premiere"),
+  model = require("./src/model"),
+  store = require("./src/store");
+const { preview } = require("./src/preview");
+let db,
+  s,
+  main,
+  cam,
+  audio,
+  busy = false,
+  initialized = false,
+  chosen = "",
+  open = new Set();
+const by = (id) => document.getElementById(id);
+function el(tag, parent, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  parent.appendChild(node);
+  return node;
+}
+function status(text, error = false) {
+  by("status").textContent = text;
+  by("status").style.color = error ? "#ffabb2" : "#f5f5f5";
+  const log = by("history");
+  log.textContent = [
+    new Date().toLocaleTimeString() + "  " + text,
+    ...log.textContent.split("\n"),
+  ]
+    .slice(0, 6)
+    .join("\n");
+}
+async function run(fn) {
+  if (busy) return;
+  busy = true;
+  by("generate").disabled = true;
+  try {
+    await fn();
+  } catch (e) {
+    status(e.message || String(e), true);
+  } finally {
+    busy = false;
+    by("generate").disabled = false;
+  }
+}
+function btn(parent, label, fn, cls) {
+  const b = el("button", parent, label);
+  if (cls) b.className = cls;
+  b.addEventListener("click", () => run(fn));
+  return b;
+}
+function save() {
+  db.last = model.validate(s);
+  store.persist(db);
+}
+function refresh() {
+  save();
+  preview(s, main, cam);
+}
+function fold(parent, name, draw) {
+  const group = el("div", parent);
+  group.className = "group";
+  const header = el("button", group);
+  header.className = "fold";
+  const body = el("div", group);
+  function toggle() {
+    const yes = open.has(name);
+    header.textContent = (yes ? "▾  " : "▸  ") + name;
+    body.style.display = yes ? "block" : "none";
+  }
+  header.addEventListener("click", () => {
+    if (open.has(name)) open.delete(name);
+    else open.add(name);
+    toggle();
+  });
+  draw(body);
+  toggle();
+}
+function row(parent, label) {
+  const r = el("div", parent);
+  r.className = "field";
+  el("label", r, label);
+  return r;
+}
+function input(parent, value, label) {
+  const i = el("input", parent);
+  i.type = "text";
+  i.value = String(value);
+  i.setAttribute("aria-label", label);
+  return i;
+}
+function textField(parent, f) {
+  const [key, label, base, options] = f,
+    r = row(parent, label);
+  if (Array.isArray(options) || typeof base === "boolean") {
+    const list = Array.isArray(options) ? options : [true, false],
+      show = (v) => (typeof v === "boolean" ? (v ? "Ein" : "Aus") : String(v));
+    const choices = el("div", parent);
+    choices.className = "choices";
+    choices.style.display = "none";
+    const toggle = el("button", r, show(s[key]) + " ▾");
+    toggle.addEventListener("click", () => {
+      choices.style.display =
+        choices.style.display === "none" ? "flex" : "none";
+    });
+    for (const v of list)
+      btn(choices, show(v), () => {
+        s[key] = v;
+        toggle.textContent = show(v) + " ▾";
+        choices.style.display = "none";
+        refresh();
+      });
+  } else {
+    const i = input(r, s[key], label);
+    i.addEventListener("input", () => {
+      s[key] =
+        typeof base === "number"
+          ? i.value.trim()
+            ? Number(i.value.replace(",", "."))
+            : NaN
+          : i.value;
+      try {
+        refresh();
+        by("status").textContent = "Einstellungen gespeichert";
+      } catch (e) {
+        by("status").textContent = e.message;
+      }
+    });
+  }
+}
+function sourceInfo(c) {
+  return (
+    c.name +
+    "\n" +
+    (c.w ? c.w + " × " + c.h + " · " : "") +
+    c.fps.toFixed(2) +
+    " fps · " +
+    (c.end - c.start).toFixed(2) +
+    " s\nIn " +
+    c.start.toFixed(2) +
+    " s  /  Out " +
+    c.end.toFixed(2) +
+    " s"
+  );
+}
+function pickProfile(body) {
+  const r = row(body, "OBS-Profil"),
+    name = input(r, "", "Profilname");
+  name.placeholder = "Profilname";
+  btn(body, "OBS-Bereich speichern", () => {
+    const n = store.nameOf(name.value);
+    model.validate(s);
+    const v = { name: n, rect: [s.cx, s.cy, s.cw, s.ch], ratio: s.camRatio };
+    const old = store.find(db.profiles, n);
+    if (old) Object.assign(old, v);
+    else db.profiles.push(v);
+    store.persist(db);
+    render();
+    status("OBS-Profil gespeichert: " + n);
+  });
+  for (const p of db.profiles)
+    btn(body, p.name, () => {
+      [s.cx, s.cy, s.cw, s.ch] = p.rect;
+      s.camRatio = p.ratio;
+      refresh();
+      render();
+    });
+}
+async function pickLogo() {
+  const file = await fs.getFileForOpening({ types: ["png"] });
+  if (!file) return;
+  const data = new DataView(
+    await file.read({ format: storage.formats.binary }),
+  );
+  if (
+    data.byteLength < 24 ||
+    data.getUint32(0) !== 0x89504e47 ||
+    data.getUint32(12) !== 0x49484452
+  )
+    throw Error("Ungültiges PNG.");
+  Object.assign(s, {
+    logo: file.nativePath,
+    logoW: data.getUint32(16),
+    logoH: data.getUint32(20),
+    brandType: "PNG-Logo",
+  });
+  refresh();
+  render();
+}
+function library(body) {
+  const r = row(body, "Presetname"),
+    name = input(r, chosen, "Presetname");
+  const actions = el("div", body);
+  actions.className = "tools";
+  function selected() {
+    const entry = store.find(db.entries, chosen);
+    if (!entry) throw Error("Zuerst ein gespeichertes Preset laden.");
+    return entry;
+  }
+  function done(msg) {
+    save();
+    render();
+    status(msg);
+  }
+  btn(actions, "Speichern", () => {
+    const n = store.nameOf(name.value),
+      old = store.find(db.entries, n);
+    if (old && old.name !== chosen)
+      throw Error("Vorhandenes Preset zuerst laden oder anderen Namen wählen.");
+    if (old) old.settings = model.validate(s);
+    else store.add(db.entries, n, s);
+    chosen = n;
+    done("Preset gespeichert.");
+  });
+  btn(actions, "Umbenennen", () => {
+    chosen = store.rename(db.entries, selected().name, name.value);
+    done("Preset umbenannt.");
+  });
+  btn(actions, "Duplizieren", () => {
+    const e = selected();
+    chosen = store.add(
+      db.entries,
+      name.value === chosen ? chosen + " Kopie" : name.value,
+      e.settings,
+    );
+    s = model.validate(e.settings);
+    done("Kopie gespeichert.");
+  });
+  btn(actions, "Löschen", () => {
+    const e = selected();
+    db.entries.splice(db.entries.indexOf(e), 1);
+    chosen = "";
+    done("Preset gelöscht.");
+  });
+  for (const entry of db.entries)
+    btn(
+      body,
+      entry.name,
+      () => {
+        chosen = entry.name;
+        s = model.validate(entry.settings);
+        done("Preset geladen.");
+      },
+      chosen === entry.name ? "active" : "",
+    );
+  btn(body, "JSON importieren", async () => {
+    const f = await fs.getFileForOpening({ types: ["json"] });
+    if (!f) return;
+    s = store.unpack(await f.read());
+    chosen = "";
+    done("Import geladen. Mit Namen speichern.");
+  });
+  btn(body, "JSON exportieren", async () => {
+    const raw = store.pack(s),
+      f = await fs.getFileForSaving((chosen || s.layout) + ".json", {
+        types: ["json"],
+      });
+    if (f) await f.write(raw);
+  });
+  btn(body, "Layout zurücksetzen", () => {
+    s = model.preset(s.layout);
+    chosen = "";
+    done("Layout zurückgesetzt.");
+  });
+}
+function render() {
+  by("templates").innerHTML = "";
+  for (const name of Object.keys(model.layouts))
+    btn(
+      by("templates"),
+      name,
+      () => {
+        s = model.preset(name);
+        chosen = "";
+        refresh();
+        render();
+      },
+      s.layout === name ? "active" : "",
+    );
+  by("settings").innerHTML = "";
+  for (const [name, fields] of Object.entries(model.groups)) {
+    fold(by("settings"), name, (body) => {
+      fields
+        .filter((f) => !["logo", "logoW", "logoH"].includes(f[0]))
+        .forEach((f) => textField(body, f));
+      if (name === "Gameplay")
+        btn(body, "Horizontal zentrieren", () => {
+          s.gameX = 50;
+          refresh();
+          render();
+        });
+      if (name === "Gameplay")
+        btn(body, "Leinwandmitte", () => {
+          s.gameX = 50;
+          s.gameY = 50;
+          refresh();
+          render();
+        });
+      if (name === "Facecam") {
+        btn(body, "Auswahl als Facecam", async () => {
+          cam = await host.capture();
+          Object.assign(s, {
+            cam: true,
+            camSource: "Separater Clip",
+            cx: 0,
+            cy: 0,
+            cw: 1,
+            ch: 1,
+          });
+          refresh();
+          render();
+        });
+        if (cam) el("p", body, sourceInfo(cam));
+        pickProfile(body);
+      }
+      if (name === "Ausgabe") {
+        btn(body, "Auswahl als Zusatzton A2", async () => {
+          audio = await host.capture(true);
+          render();
+        });
+        if (audio) {
+          el("p", body, sourceInfo(audio));
+          btn(body, "Zusatzton entfernen", () => {
+            audio = null;
+            render();
+          });
+        }
+        btn(body, "Medienordner wählen", async () => {
+          await folder(true);
+        });
+      }
+      if (name === "Branding") {
+        btn(body, "PNG-Logo wählen", pickLogo);
+        if (s.logo) el("p", body, s.logo);
+      }
+      if (name === "Titel")
+        btn(body, "Text & Stil im aktiven Short aktualisieren", async () =>
+          status(await host.updateHook(model.validate(s))),
+        );
+      if (name === "Facecam" || name === "Gameplay")
+        btn(body, "Bereich zurücksetzen", () => {
+          const defaults = model.preset(s.layout);
+          for (const [k] of fields) s[k] = defaults[k];
+          refresh();
+          render();
+        });
+    });
+  }
+  by("presets").innerHTML = "";
+  fold(by("presets"), "Preset-Verwaltung", library);
+  preview(s, main, cam);
+}
+async function folder(force = false) {
+  const key = "trippy.assets.token",
+    token = localStorage.getItem(key);
+  if (token && !force) {
+    try {
+      return await fs.getEntryForPersistentToken(token);
+    } catch (e) {
+      status("Medienordner erneut auswählen.");
+    }
+  }
+  const f = await fs.getFolder();
+  if (!f) throw Error("Kein Medienordner gewählt.");
+  localStorage.setItem(key, await fs.createPersistentToken(f));
+  status("Medienordner: " + f.nativePath);
+  return f;
+}
+async function init() {
+  if (initialized || !by("panel")) return;
+  initialized = true;
+  try {
+    db = store.read();
+    s = db.last;
+    render();
+  } catch (e) {
+    status("Startfehler: " + e.message, true);
+    return;
+  }
+  by("capture").addEventListener("click", () =>
+    run(async () => {
+      const c = await host.capture();
+      if (main?.projectId !== c.projectId) {
+        cam = null;
+        audio = null;
+      }
+      main = c;
+      by("project").textContent = c.projectName + " · " + c.seqName;
+      by("source").textContent = sourceInfo(c);
+      render();
+      status("Quellclip übernommen.");
+    }),
+  );
+  by("generate").addEventListener("click", () =>
+    run(async () => {
+      if (!main) throw Error("Zuerst einen Quellclip übernehmen.");
+      const settings = model.validate(s),
+        target = await folder();
+      status(
+        await host.generate(settings, main, cam, audio, target, status, chosen),
+      );
+    }),
+  );
+  try {
+    const p = await host.active();
+    by("project").textContent =
+      p.name +
+      " · " +
+      ((await p.getActiveSequence())?.name || "Keine aktive Sequenz");
+  } catch (e) {
+    by("project").textContent = e.message;
+  }
+}
+entrypoints.setup({
+  panels: {
+    shorts: {
+      show() {
+        init();
+      },
+    },
+  },
+});
+document.addEventListener("DOMContentLoaded", init);
+if (document.readyState !== "loading") init();

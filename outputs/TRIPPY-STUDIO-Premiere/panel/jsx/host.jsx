@@ -1,0 +1,206 @@
+/* Premiere ExtendScript, ES3. Only finish() edits a newly imported sequence. */
+var TrippyStudioCEP=(function(){
+ function quote(s){return '"'+String(s).replace(/[\\"\x00-\x1f\u2028\u2029]/g,function(c){return "\\u"+("0000"+c.charCodeAt(0).toString(16)).slice(-4);})+'"';}
+ function encode(v){
+  if(v===null||typeof v==="undefined")return "null";
+  if(typeof v==="number")return isFinite(v)?String(v):"null";
+  if(typeof v==="string")return quote(v);
+  if(typeof v==="boolean")return String(v);
+  var parts=[],i,k;
+  if(v instanceof Array){for(i=0;i<v.length;i++)parts.push(encode(v[i]));return "["+parts.join(",")+"]";}
+  for(k in v)if(v.hasOwnProperty(k))parts.push(quote(k)+":"+encode(v[k]));
+  return "{"+parts.join(",")+"}";
+ }
+ function wrap(fn){return function(){try{return encode({ok:true,value:fn.apply(null,arguments)});}catch(e){return encode({ok:false,error:String(e.message||e)});}};}
+ function project(){var p=app.project;if(!p||!p.rootItem)throw Error("Zuerst ein Premiere-Projekt öffnen.");return p;}
+ function id(p){return String(p.documentID||p.path||p.name);}
+ function seconds(time){return Number(time.seconds);}
+ function norm(p){return String(p).replace(/\//g,"\\").toLowerCase();}
+ function metadata(p){
+  var seq=p.activeSequence,names=[];
+  for(var i=0;i<p.sequences.numSequences;i++)names.push(String(p.sequences[i].name).toLowerCase());
+  return {id:id(p),name:p.name,projectPath:String(p.path||""),documents:Folder.myDocuments.fsName,seqId:seq?String(seq.sequenceID):null,seqName:seq?seq.name:"",names:names};
+ }
+ function sourceItem(p,path){
+  var hits=p.rootItem.findItemsMatchingMediaPath(path,true);
+  if(hits&&hits.length)return hits[0];
+  if(!(new File(path)).exists)throw Error("Mediendatei fehlt: "+path);
+  p.importFiles([path],true,p.rootItem,false);
+  hits=p.rootItem.findItemsMatchingMediaPath(path,true);
+  if(!hits||!hits.length)throw Error("Premiere konnte die Mediendatei nicht öffnen: "+path);
+  return hits[0];
+ }
+ function capture(audio,filename){
+  var p=project(),s=p.activeSequence,items=!filename&&s?s.getSelection():[],matches=[],i,t=null,item;
+  for(i=0;i<items.length;i++)if(String(items[i].mediaType).toLowerCase()===(audio?"audio":"video"))matches.push(items[i]);
+  if(matches.length>1)throw Error("Einen einzelnen Clip der gewünschten Medienart markieren.");
+  if(filename)item=sourceItem(p,filename);
+  else if(matches.length){t=matches[0];item=t.projectItem;}
+  else{items=app.getCurrentProjectViewSelection();if(!items||items.length!==1)throw Error("Einen Clip in Timeline oder Projektfenster markieren.");item=items[0];}
+  if(!item||item.isSequence()||item.isOffline()||!item.getMediaPath())throw Error("Eine verfügbare lokale Mediendatei auswählen.");
+  if(t&&(t.isSpeedReversed()||Math.abs(t.getSpeed()-1)>.0001))throw Error("Für den Ausschnitt einen Clip mit normalem Tempo wählen.");
+  var start=seconds(t?t.inPoint:item.getInPoint()),end=seconds(t?t.outPoint:item.getOutPoint(audio?2:1));
+  var interp=item.getFootageInterpretation(),fps=interp?Number(interp.frameRate):0;
+  var chan=null,absent=false;
+  try {var map=item.getAudioChannelMapping();if(map){absent=map.audioClipsNumber===0;if(absent)chan=0;}}catch(ignore){}
+  return {projectId:id(p),projectName:p.name,seqName:s?s.name:"",seqId:t?String(s.sequenceID):null,timelineStart:t?seconds(t.start):null,
+   path:item.getMediaPath(),name:item.name,start:start,end:end,fps:fps,columns:item.getProjectColumnsMetadata(),audioKnownAbsent:absent,channelCount:chan};
+ }
+ function prop(comp,re){if(!comp)return null;var props=comp.properties;for(var i=0;i<props.numItems;i++)if(re.test(String(props[i].displayName)))return props[i];return null;}
+ function component(clip,re){var cs=clip.components;for(var i=0;i<cs.numItems;i++)if(re.test(String(cs[i].matchName)+" "+String(cs[i].displayName)))return cs[i];return null;}
+ function setValue(param,v,label){
+  if(!param)throw Error("Effektparameter fehlt: "+label);
+  param.setValue(v,1);var actual=param.getValue(),ok;
+  if(v instanceof Array)ok=actual&&Math.abs(actual[0]-v[0])<.011&&Math.abs(actual[1]-v[1])<.011;
+  else ok=Math.abs(Number(actual)-Number(v))<.055;
+  if(!ok)throw Error("Premiere übernimmt "+label+" nicht.");
+ }
+ function ticks(seconds){var t=new Time();t.seconds=seconds;return t.ticks;}
+ function excerpt(item,name,start,duration,video,audio){
+  var sub=item.createSubClip(name,ticks(start),ticks(start+duration),1,video?1:0,audio?1:0);
+  if(!sub)throw Error("Premiere konnte den Quellausschnitt nicht anlegen: "+name);
+  return sub;
+ }
+ function openTimeline(p,s){
+  p.openSequence(s.sequenceID);
+  if(!p.activeSequence||String(p.activeSequence.sequenceID)!==String(s.sequenceID))throw Error("Timeline konnte nicht geöffnet werden: "+s.name);
+ }
+ function makeReplay(p,r){
+  var src=sourceItem(p,r.path),sub=excerpt(src,r.name+" Quelle",r.start,r.frames/r.fps,true,r.audio);
+  var s=p.createNewSequenceFromClips(r.name,[sub],p.rootItem);
+  if(!s||!s.sequenceID)throw Error("Premiere konnte die Replay-Sequenz nicht anlegen.");
+  openTimeline(p,s);
+  return s;
+ }
+ function nativePreset(xmlFile,W,H,fps,tracks){
+  var rel="/Settings/SequencePresets/Social/Social Media Portrait 9x16 30 fps.sqpreset";
+  var base=new File(Folder.startup.fsName+rel);
+  if(!base.exists)base=new File($.getenv("ProgramW6432")+"/Adobe/Adobe Premiere Pro 2026"+rel);
+  if(!base.open("r"))throw Error("Lokale Adobe-Sequenzvorlage fehlt: "+base.fsName);
+  var data;try{data=base.read();}finally{base.close();}
+  function field(key,value){
+   var re=new RegExp("<"+key+">[^<]*</"+key+">");
+   if(!re.test(data))throw Error("Adobe-Sequenzvorlage enthält kein "+key);
+   data=data.replace(re,"<"+key+">"+value+"</"+key+">");
+  }
+  field("VideoFrameRate",Math.round(254016000000/fps));field("VideoFrameSize","0,0,"+W+","+H);
+  field("PreviewVideoFrameSize","0,0,"+W+","+H);field("InitialNumberOfVideoTracks",Math.max(6,tracks));
+  var out=new File((new File(xmlFile)).parent.fsName+"/Short.sqpreset");out.encoding="UTF-8";
+  if(!out.open("w"))throw Error("Sequenzvorlage kann nicht gespeichert werden.");
+  try{if(!out.write(data))throw Error("Sequenzvorlage konnte nicht geschrieben werden.");}finally{out.close();}
+  return out.fsName;
+ }
+ function fillNative(p,name,file,layers,audio,timing,W,H,fps){
+  var seq=p.newSequence(name,nativePreset(file,W,H,fps,layers.length));
+  if(!seq||!seq.sequenceID)throw Error("Premiere konnte die Short-Sequenz nicht anlegen.");
+  openTimeline(p,seq);
+  for(var i=0;i<layers.length;i++){
+   var l=layers[i];if(!l)continue;
+   var item=sourceItem(p,l.path);
+   if(!l.still)item=excerpt(item,name+" "+l.label,l.start,l.frames/fps,true,false);
+   var track=seq.videoTracks[i];
+   if(!track)throw Error("Bildspur V"+(i+1)+" fehlt.");
+   track.overwriteClip(item,"0");
+   if(track.clips.numItems!==1)throw Error("Einfügen auf V"+(i+1)+" fehlgeschlagen.");
+   if(l.still){var end=new Time();end.seconds=l.frames/fps;track.clips[0].end=end;}
+  }
+  for(i=0;i<audio.length;i++)if(audio[i]){
+   var a=timing[i],sound=excerpt(sourceItem(p,audio[i]),name+" A"+(i+1),a.start,a.frames/fps,false,true);
+   if(!seq.audioTracks[i])throw Error("Tonspur A"+(i+1)+" fehlt.");
+   seq.audioTracks[i].overwriteClip(sound,"0");
+  }
+  return seq;
+ }
+ function finish(pid,name,file,layers,audio,W,H,fps,blur,partner,timing){
+  var p=project(),i,j,before={},seq=null,notes=[];
+  if(id(p)!==pid)throw Error("Projekt hat gewechselt.");
+  for(i=0;i<p.sequences.numSequences;i++){
+   before["id"+p.sequences[i].sequenceID]=true;
+   if(p.sequences[i].name===name||(partner&&p.sequences[i].name===partner.name))throw Error("Sequenzname ist bereits belegt.");
+  }
+  var replay=null;
+  try{
+   if(!partner){
+    var r=layers[0];
+    seq=makeReplay(p,{name:name,path:r.path,start:r.start,frames:r.frames,fps:fps,audio:!!audio[0]});
+   }else{
+    replay=makeReplay(p,partner);
+    // XML preserves translated blur/crop effects when the host importer supports them.
+    // Check actual new sequence objects; the importer return value alone is insufficient.
+    var needsEffects=!!blur;
+    for(i=0;i<layers.length;i++)if(layers[i]&&layers[i].crop.join(",")!=="0,0,1,1")needsEffects=true;
+    if(needsEffects){try{p.importFiles([file],true,p.rootItem,false);}catch(importError){}}
+    for(i=0;i<p.sequences.numSequences;i++){
+     var candidate=p.sequences[i];if(candidate.name===name&&!before["id"+candidate.sequenceID]&&candidate.sequenceID!==replay.sequenceID)seq=candidate;
+    }
+    if(seq){
+     var populated=true;
+     for(i=0;i<layers.length;i++)if(layers[i]&&(!seq.videoTracks[i]||!seq.videoTracks[i].clips.numItems))populated=false;
+     if(!populated){seq.name=name+" (XML-Import)";seq=null;}
+    }
+    if(!seq)seq=fillNative(p,name,file,layers,audio,timing,W,H,fps);
+    openTimeline(p,seq);
+   }
+   if(partner){
+    if(!replay)throw Error("Replay-Sequenz fehlt: "+partner.name);
+    var rs=replay.getSettings(),rc=replay.videoTracks[0].clips;
+    if(rc.numItems!==1||norm(rc[0].projectItem.getMediaPath())!==norm(partner.path)||Number(rs.videoFrameWidth)!==partner.w||Number(rs.videoFrameHeight)!==partner.h||
+       Math.abs(254016000000/Number(replay.timebase)-partner.fps)>.02||
+       Math.abs(seconds(rc[0].duration)-partner.frames/partner.fps)>.55/partner.fps)throw Error("Replay-Format oder Ausschnitt weicht von der Quelle ab.");
+    var count=0;for(i=0;i<replay.audioTracks.numTracks;i++)count+=replay.audioTracks[i].clips.numItems;
+    if(count!==(partner.audio?1:0))throw Error("Replay-Audio konnte nicht bestätigt werden.");
+   }
+   var settings=seq.getSettings();
+   if(Number(settings.videoFrameWidth)!==W||Number(settings.videoFrameHeight)!==H||Math.abs(254016000000/Number(seq.timebase)-fps)>.02)throw Error("Importiertes Sequenzformat stimmt nicht.");
+   for(i=0;i<layers.length;i++){
+    var l=layers[i];if(!l)continue;
+    var track=seq.videoTracks[i];
+    if(!track||track.clips.numItems!==1)throw Error("Unerwartete Belegung auf V"+(i+1));
+    var clip=track.clips[0];
+    if(!clip.projectItem||clip.projectItem.isOffline()||norm(clip.projectItem.getMediaPath())!==norm(l.path))throw Error("Falsches Medium auf V"+(i+1));
+    if(Math.abs(seconds(clip.duration)-l.frames/fps)>.55/fps)throw Error("Unerwartete Dauer auf V"+(i+1));
+    var motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),op=component(clip,/ADBE Opacity|Deckkraft/i);
+    setValue(prop(motion,/^Position$/i),l.pos,"Position");
+    if(l.scaleY){setValue(prop(motion,/uniform scale|gleichm.*skalier|proportional skalier/i),false,"Proportionen");setValue(prop(motion,/scale width|skalierungsbreite|breite skalieren/i),l.scale*100,"Breite");}
+    setValue(prop(motion,/^(Scale|Scale Height|Skalierung|Skalieren|Skalierungshöhe|Höhe skalieren)$/i),(l.scaleY||l.scale)*100,"Skalierung");
+    if(l.opacity!==100)setValue(prop(op,/^(Opacity|Deckkraft)$/i),l.opacity,"Deckkraft");
+    var rect=l.crop,vals=[rect[0],rect[1],1-rect[0]-rect[2],1-rect[1]-rect[3]];
+    if(vals[0]>.00001||vals[1]>.00001||vals[2]>.00001||vals[3]>.00001){
+     var crop=component(clip,/ADBE Crop|\bCrop\b|Beschneiden|Zuschneiden/i)||motion;
+     var side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i];
+     var available=true;for(j=0;j<4;j++)if(!prop(crop,side[j]))available=false;
+     if(available){for(j=0;j<4;j++)setValue(prop(crop,side[j]),Math.max(0,vals[j]*100),"Crop");}
+     else notes.push("Crop auf V"+(i+1)+" kontrollieren (links/oben/rechts/unten in %: "+[Math.round(vals[0]*100),Math.round(vals[1]*100),Math.round(vals[2]*100),Math.round(vals[3]*100)].join("/") +").");
+    }
+    if(i===0&&blur){
+     var b=component(clip,/Gaussian Blur|Gaußscher Weichzeichner/i),amount=prop(b,/blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount/i);
+     if(amount)setValue(amount,blur,"Unschärfe");else notes.push("Gaußschen Weichzeichner auf V1 prüfen, Zielwert "+blur+".");
+    }
+   }
+   for(i=0;i<Math.max(seq.audioTracks.numTracks,audio.length);i++){
+    var a=i<seq.audioTracks.numTracks?seq.audioTracks[i]:null,n=a?a.clips.numItems:0;
+    if(n!==(audio[i]?1:0)||(n&&norm(a.clips[0].projectItem.getMediaPath())!==norm(audio[i])))throw Error("Unerwartete Audiobelegung auf A"+(i+1));
+   }
+   p.openSequence(seq.sequenceID);
+   if(!p.activeSequence||p.activeSequence.sequenceID!==seq.sequenceID)throw Error("Sequenz konnte nicht geöffnet werden.");
+   notes.push("SDR/Rec.709 in den Sequenzeinstellungen prüfen.");
+   return {id:String(seq.sequenceID),note:notes.join(" ")};
+  }catch(e){throw Error((seq?seq.name+" ist angelegt. ":replay?replay.name+" ist angelegt. ":"")+"Bearbeitung unvollständig: "+e.message);}
+ }
+ function relink(pid,sid,oldPath,newPath){
+  var p=project(),seq=p.activeSequence;
+  if(id(p)!==pid||!seq||String(seq.sequenceID)!==sid||seq.videoTracks.numTracks<4)throw Error("Zielsequenz ist nicht aktiv.");
+  var clips=seq.videoTracks[3].clips;if(clips.numItems!==1)throw Error("V4 muss genau die ursprüngliche Titelgrafik enthalten.");
+  var item=clips[0].projectItem;if(norm(item.getMediaPath())!==norm(oldPath)||!item.canChangeMediaPath())throw Error("Titelgrafik kann nicht erneut verknüpft werden.");
+  item.changeMediaPath(newPath,true);if(norm(item.getMediaPath())!==norm(newPath))throw Error("Titeländerung fehlgeschlagen.");
+  return true;
+ }
+ function pick(mode,arg){
+  var f;if(mode==="folder")f=Folder.selectDialog("Dauerhaften Medienordner auswählen");
+  else if(mode==="video")f=File.openDialog("Videodatei auswählen",undefined,false);
+  else if(mode==="open")f=File.openDialog("Datei auswählen","*."+arg,false);
+  else f=(new File(arg)).saveDlg("Preset als JSON speichern","*.json");
+  return f?f.fsName:null;
+ }
+ return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink)};
+})();

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main id="panel">
+      <header>
+        <h1>TRIPPY STUDIO</h1>
+        <span>Deadlock Shorts Creator · 0.1.4</span>
+      </header>
+      <p id="project">Projekt wird geprüft …</p>
+      <section>
+        <h2>Quellclip</h2>
+        <p id="source">Einen Clip in Premiere markieren.</p>
+        <button id="capture">Auswahl übernehmen</button>
+        <button id="browseClip">Videodatei auswählen …</button>
+      </section>
+      <section>
+        <h2>Sequenzen erstellen</h2>
+        <p>Der gewählte Ausschnitt erhält eine eigene Replay-Sequenz im Quellformat.</p>
+        <label><input id="shortForm" type="checkbox"> Zusätzlich Short mit Template erstellen</label>
+      </section>
+      <section id="shortControls">
+        <h2>Short-Format und Titel</h2>
+        <label>Bildformat (Breite : Höhe) <select id="aspect"></select></label>
+        <label><input id="withTitle" type="checkbox"> Titel einblenden</label>
+        <label>Titeltext <input id="hookText" maxlength="180" list="hookSuggestions"></label>
+        <datalist id="hookSuggestions"><option value="#1 VIN LARPER"></option><option value="Deadlock Highlight"></option><option value="Clutch des Tages"></option></datalist>
+        <h2>Layout</h2>
+        <div id="templates" class="choices"></div>
+        <div class="preview-band">
+          <div id="screen"></div>
+          <div class="legend">
+            <strong>Layout-Vorschau</strong>
+            <p id="geometry"></p>
+            <small>Schematisch · Safe Zone gestrichelt</small>
+          </div>
+        </div>
+      </section>
+      <div id="settings"></div>
+      <section id="presets"></section>
+      <footer>
+        <p id="summary"></p>
+        <button id="generate" class="primary">GENERATE SHORT</button>
+        <p id="status" role="status">Bereit</p>
+        <div id="history"></div>
+      </footer>
+    </main>
+    <script src="panel.js"></script>
+  </body>
+</html>

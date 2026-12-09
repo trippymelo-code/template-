@@ -1,0 +1,318 @@
+const { layout } = require("./model");
+const { textArt, tga, rgb, frameArt } = require("./artwork");
+function plan(s, source, cam, extra) {
+  const g = layout(s, source, cam),
+    fps = s.fps === "Auto" ? source.fps : Number(s.fps);
+  if (s.cam && !g.face) throw Error("Separaten Facecam-Clip übernehmen.");
+  const frames = Math.round((source.end - source.start) * fps);
+  if (frames < 1) throw Error("Der Bereich ist kürzer als ein Ausgabeframe.");
+  const tracks = Array(6).fill(null),
+    assets = [],
+    audio = [];
+  function media(key, c, motion, framesLong = frames, opacity = 100) {
+    return { key, c, motion, frames: framesLong, opacity };
+  }
+  function art(key, bitmap, x, y, width, framesLong, opacity) {
+    const c = {
+      w: bitmap.w,
+      h: bitmap.h,
+      path: "",
+      name: key + ".tga",
+      fps,
+      start: 0,
+      end: frames / fps,
+      still: true,
+      channels: 0,
+    };
+    assets.push({ c, bytes: bitmap.bytes });
+    return media(
+      key,
+      c,
+      { position: [x, y], scale: width / bitmap.w, rect: [0, 0, 1, 1] },
+      framesLong,
+      opacity,
+    );
+  }
+  if (s.bg === "Gameplay Blur")
+    tracks[0] = media(
+      "Hintergrund",
+      source,
+      g.back,
+      frames,
+      (s.opacity * s.brightness) / 100,
+    );
+  else if (s.bg !== "Aus") {
+    const color = { Schwarz: "#000000", Violett: "#8B5CF6", Farbe: s.bgColor }[
+      s.bg
+    ];
+    const pixel = [...rgb(color), 255];
+    tracks[0] = art(
+      "Hintergrund",
+      tga(256, 256, () => pixel),
+      0.5,
+      0.5,
+      g.H,
+      frames,
+      (s.opacity * s.brightness) / 100,
+    );
+  }
+  tracks[1] = media("Gameplay", source, g.game);
+  if (g.face) {
+    const c = s.camSource === "Separater Clip" ? cam : source;
+    if (c.end - c.start + 0.5 / c.fps < frames / fps - 0.5 / fps)
+      throw Error("Der Facecam-Bereich ist kürzer als das Gameplay.");
+    tracks[2] = media("Facecam", c, g.face);
+    if (s.border > 0) {
+      const b = Math.max(1, Math.round((s.border * g.W) / 1080));
+      const w = Math.round(g.face.w) + 2 * b,
+        h = Math.round(g.face.h) + 2 * b;
+      tracks.push(
+        art(
+          "Facecam-Rahmen",
+          frameArt(w, h, b, s.borderColor),
+          g.face.x,
+          g.face.y,
+          w,
+        ),
+      );
+    }
+  }
+  if (s.title) {
+    const a = textArt(
+      s.text,
+      (s.size * g.W) / 1080,
+      s.ink,
+      s.strokeColor,
+      (s.stroke * g.W) / 1080,
+      s.plate ? s.plateColor : null,
+      g.W * 0.96,
+    );
+    tracks[3] = art(
+      "Hook",
+      a,
+      s.titleX / 100,
+      s.titleY / 100,
+      a.w,
+      s.full
+        ? frames
+        : Math.min(frames, Math.max(1, Math.round(s.seconds * fps))),
+    );
+  }
+  if (s.brand) {
+    const width = (g.W * s.brandSize) / 100;
+    if (s.brandType === "PNG-Logo") {
+      if (!/^(?:[a-z]:[\\/]|\\\\).+\.png$/i.test(s.logo))
+        throw Error("Lokales PNG-Logo auswählen.");
+      const c = {
+        w: s.logoW,
+        h: s.logoH,
+        name: "Logo",
+        path: s.logo,
+        fps,
+        start: 0,
+        end: frames / fps,
+        still: true,
+        channels: 0,
+      };
+      tracks[4] = media(
+        "Branding",
+        c,
+        {
+          rect: [0, 0, 1, 1],
+          position: [s.brandX / 100, s.brandY / 100],
+          scale: width / c.w,
+        },
+        frames,
+        s.brandOpacity,
+      );
+    } else {
+      const a = textArt(s.handle, 64, "#FFFFFF", "#000000", 2, null, 1600);
+      tracks[4] = art(
+        "Branding",
+        a,
+        s.brandX / 100,
+        s.brandY / 100,
+        width,
+        frames,
+        s.brandOpacity,
+      );
+    }
+  }
+  if (s.audio === "Quelle" && source.channels !== 0) {
+    if (![1, 2].includes(source.channels))
+      throw Error(
+        "Audiokanäle unklar oder Mehrkanalquelle. Hauptaudio auf Stumm setzen und eine Mono-/Stereoquelle als Zusatzton wählen.",
+      );
+    audio[0] = media("Hauptaudio", source, null);
+  }
+  if (extra) {
+    if (extra.path === source.path && audio[0])
+      throw Error("Dieselbe Audiodatei wurde zweimal gewählt.");
+    if (
+      ![1, 2].includes(extra.channels) ||
+      extra.end - extra.start + 0.5 / fps < frames / fps
+    )
+      throw Error(
+        "Zusatzton benötigt einen ausreichend langen Mono-/Stereobereich.",
+      );
+    audio[1] = media("Zusatzton", extra, null);
+  }
+  return {
+    g,
+    fps,
+    frames,
+    tracks,
+    assets,
+    audio,
+    blur: s.bg === "Gameplay Blur" ? s.blur : 0,
+  };
+}
+const esc = (v) =>
+  String(v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+function url(path) {
+  const p = path.replace(/\\/g, "/");
+  if (!/^[a-z]:\//i.test(p) && !p.startsWith("//"))
+    throw Error("Kein absoluter Medienpfad: " + path);
+  return (
+    (p.startsWith("//") ? "file://" : "file://localhost/") +
+    p
+      .replace(/^\/\//, "")
+      .split("/")
+      .map((seg, i) => (i === 0 ? seg : encodeURIComponent(seg)))
+      .join("/")
+  );
+}
+function rate(fps) {
+  const nominal = Math.round(fps);
+  const ntsc = Math.abs(fps - (nominal * 1000) / 1001) < 0.007;
+  if (!ntsc && Math.abs(fps - nominal) > 0.007)
+    throw Error("Ungewöhnliche Bildrate: " + fps);
+  return (
+    "<rate><timebase>" +
+    nominal +
+    "</timebase><ntsc>" +
+    (ntsc ? "TRUE" : "FALSE") +
+    "</ntsc></rate>"
+  );
+}
+function xml(name, p) {
+  const files = new Map(),
+    sequenceRate = rate(p.fps);
+  function format(w, h, fps) {
+    return (
+      "<samplecharacteristics>" +
+      rate(fps) +
+      "<width>" +
+      w +
+      "</width><height>" +
+      h +
+      "</height><anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics>"
+    );
+  }
+  function file(c) {
+    if (files.has(c.path)) return '<file id="' + files.get(c.path) + '"/>';
+    const id = "file-" + (files.size + 1);
+    files.set(c.path, id);
+    const a =
+      c.channels > 0
+        ? "<audio><channelcount>" + c.channels + "</channelcount></audio>"
+        : "";
+    const v = c.w ? "<video>" + format(c.w, c.h, c.fps) + "</video>" : "";
+    return (
+      '<file id="' +
+      id +
+      '"><name>' +
+      esc(c.name) +
+      "</name><pathurl>" +
+      esc(url(c.path)) +
+      "</pathurl>" +
+      rate(c.fps) +
+      "<duration>" +
+      Math.ceil((c.duration || c.end) * c.fps) +
+      "</duration><media>" +
+      v +
+      a +
+      "</media></file>"
+    );
+  }
+  function clip(l, index, audio) {
+    if (!l) return "";
+    const c = l.c,
+      start = Math.round(c.start * c.fps),
+      end = Math.round((c.start + l.frames / p.fps) * c.fps);
+    return (
+      '<clipitem id="' +
+      (audio ? "a" : "v") +
+      (index + 1) +
+      '"><name>' +
+      esc(l.key) +
+      "</name><enabled>TRUE</enabled><duration>" +
+      Math.ceil((c.duration || c.end) * c.fps) +
+      "</duration>" +
+      rate(c.fps) +
+      "<start>0</start><end>" +
+      l.frames +
+      "</end><in>" +
+      start +
+      "</in><out>" +
+      end +
+      "</out>" +
+      (c.still ? "<stillframe>TRUE</stillframe>" : "") +
+      file(c) +
+      (audio
+        ? "<sourcetrack><mediatype>audio</mediatype><trackindex>1</trackindex></sourcetrack>"
+        : "") +
+      "</clipitem>"
+    );
+  }
+  const video = p.tracks
+    .map(
+      (l, i) =>
+        "<track>" +
+        clip(l, i, false) +
+        "<enabled>TRUE</enabled><locked>FALSE</locked></track>",
+    )
+    .join("");
+  const audio = Array.from(
+    { length: 3 },
+    (_, i) =>
+      '<track premiereTrackType="' +
+      (p.audio[i]?.c.channels === 1 ? "Mono" : "Stereo") +
+      '">' +
+      clip(p.audio[i], i, true) +
+      "<enabled>TRUE</enabled><locked>FALSE</locked></track>",
+  ).join("");
+  return (
+    '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="5"><sequence id="short"><name>' +
+    esc(name) +
+    "</name><duration>" +
+    p.frames +
+    "</duration>" +
+    sequenceRate +
+    "<media><video><format>" +
+    format(p.g.W, p.g.H, p.fps) +
+    "</format>" +
+    video +
+    "</video><audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>" +
+    audio +
+    "</audio></media></sequence></xmeml>"
+  );
+}
+function hookSrt(text, frames, fps) {
+  const ms = Math.round((frames * 1000) / fps);
+  const two = (v) => String(v).padStart(2, "0");
+  const stamp =
+    two(Math.floor(ms / 3600000)) +
+    ":" +
+    two(Math.floor(ms / 60000) % 60) +
+    ":" +
+    two(Math.floor(ms / 1000) % 60) +
+    "," +
+    String(ms % 1000).padStart(3, "0");
+  return "1\r\n00:00:00,000 --> " + stamp + "\r\n" + text + "\r\n";
+}
+module.exports = { plan, xml, url, rate, hookSrt };

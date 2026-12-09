@@ -1,0 +1,23 @@
+{
+  "Classic": {},
+  "Gameplay Only": {
+    "cam": false,
+    "zoom": 165,
+    "gameY": 50,
+    "titleY": 18
+  },
+  "Reaction": {
+    "camSize": 94,
+    "camY": 22,
+    "gameY": 66,
+    "titleY": 43,
+    "zoom": 135
+  },
+  "Montage": {
+    "cam": false,
+    "zoom": 190,
+    "gameY": 52,
+    "titleY": 22,
+    "brand": true
+  }
+}

@@ -1,0 +1,107 @@
+const { layout } = require("./model");
+const { metrics } = require("./artwork");
+const demo = { w: 1920, h: 1080, fps: 60, start: 0, end: 1 };
+function preview(s, src, cam) {
+  const screen = document.getElementById("screen"),
+    g = layout(s, src || demo, cam);
+  screen.innerHTML = "";
+  function box(label, x, y, w, h, color, style = {}) {
+    const el = document.createElement("div");
+    el.className = "layer";
+    el.textContent = label;
+    Object.assign(
+      el.style,
+      {
+        left: (x - w / 2) * 100 + "%",
+        top: (y - h / 2) * 100 + "%",
+        width: w * 100 + "%",
+        height: h * 100 + "%",
+        backgroundColor: color,
+      },
+      style,
+    );
+    screen.appendChild(el);
+  }
+  const col = {
+    Aus: "#000000",
+    Schwarz: "#000000",
+    Violett: "#8B5CF6",
+    Farbe: s.bgColor,
+    "Gameplay Blur": "#4d4865",
+  }[s.bg];
+  screen.style.backgroundColor = "#000000";
+  box("", 0.5, 0.5, 1, 1, col, {
+    opacity: String((s.opacity * s.brightness) / 10000),
+  });
+  box(
+    "Gameplay",
+    g.game.x,
+    g.game.y,
+    g.game.w / g.W,
+    g.game.h / g.H,
+    "#264346",
+  );
+  if (g.face)
+    box(
+      "Facecam",
+      g.face.x,
+      g.face.y,
+      g.face.w / g.W,
+      g.face.h / g.H,
+      "#493c61",
+      {
+        border: s.border
+          ? Math.max(1, (s.border * 117) / 1080) + "px solid " + s.borderColor
+          : "none",
+      },
+    );
+  if (s.title) {
+    const m = metrics(
+      s.text,
+      (s.size * g.W) / 1080,
+      (s.stroke * g.W) / 1080,
+      s.plate,
+      g.W * 0.96,
+    );
+    box(
+      s.text,
+      s.titleX / 100,
+      s.titleY / 100,
+      m.w / g.W,
+      m.h / g.H,
+      s.plate ? s.plateColor : "transparent",
+      {
+        color: s.ink,
+        fontWeight: "bold",
+        fontSize: Math.max(4, (m.scale * 64 * 117) / g.W) + "px",
+      },
+    );
+  }
+  if (s.brand) {
+    const logo = s.brandType === "PNG-Logo",
+      m = logo
+        ? { w: s.logoW, h: s.logoH }
+        : metrics(s.handle, 64, 2, false, 1600);
+    box(
+      logo ? "Logo" : s.handle,
+      s.brandX / 100,
+      s.brandY / 100,
+      s.brandSize / 100,
+      ((((s.brandSize / 100) * g.W) / g.H) * m.h) / m.w,
+      "transparent",
+      { opacity: String(s.brandOpacity / 100), fontSize: "6px" },
+    );
+  }
+  box("", 0.455, 0.46, 0.79, 0.78, "transparent", {
+    border: "1px dashed #aa9ebc",
+  });
+  document.getElementById("geometry").textContent =
+    g.W +
+    " × " +
+    g.H +
+    "\n" +
+    (s.fps === "Auto" ? (src ? src.fps.toFixed(2) : "Auto") : s.fps) +
+    " fps" +
+    (!src ? "\nQuelle angenommen: 16:9" : "");
+}
+module.exports = { preview };

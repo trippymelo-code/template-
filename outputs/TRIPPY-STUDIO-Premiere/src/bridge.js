@@ -1,0 +1,71 @@
+const nativeRequire =
+  (window.cep_node && window.cep_node.require) || window.require;
+const disk = nativeRequire("fs"),
+  path = nativeRequire("path");
+const allowed = new Set(["project", "capture", "pick", "finish", "relink"]);
+async function call(method, ...args) {
+  if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
+  const literal = (v) =>
+    JSON.stringify(v)
+      .replace(/\u2028/g, "\\u2028")
+      .replace(/\u2029/g, "\\u2029");
+  const code =
+    "TrippyStudioCEP." + method + "(" + args.map(literal).join(",") + ")";
+  return new Promise((ok, fail) =>
+    window.__adobe_cep__.evalScript(code, (result) => {
+      try {
+        const r = JSON.parse(result);
+        if (!r.ok) throw Error(r.error);
+        ok(r.value);
+      } catch (e) {
+        fail(
+          Error(
+            result === "EvalScript error."
+              ? "Premiere konnte das Hostskript nicht ausführen."
+              : e.message,
+          ),
+        );
+      }
+    }),
+  );
+}
+function file(p) {
+  return {
+    nativePath: p,
+    read: async (opt) => {
+      const b = disk.readFileSync(p);
+      return opt
+        ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
+        : b.toString("utf8");
+    },
+    write: async (data) => disk.writeFileSync(p, data),
+  };
+}
+const storage = {
+  formats: { binary: "binary" },
+  localFileSystem: {
+    getFolder: async () => {
+      const chooser = window.cep && window.cep.fs;
+      if (!chooser || typeof chooser.showOpenDialog !== "function")
+        throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar. Beim Generieren wird der Projektordner verwendet.");
+      const result = chooser.showOpenDialog(false,true,"Medienordner für TRIPPY STUDIO wählen","",[]);
+      if (result.err) throw Error("CEP-Ordnerdialog meldet Fehler " + result.err);
+      const p = result.data && result.data[0];
+      return p ? { nativePath: p } : null;
+    },
+    createPersistentToken: async (f) => f.nativePath,
+    getEntryForPersistentToken: async (p) => {
+      if (!disk.statSync(p).isDirectory()) throw Error("Ordner fehlt");
+      return { nativePath: p };
+    },
+    getFileForOpening: async (opt) => {
+      const p = await call("pick", "open", opt.types[0]);
+      return p ? file(p) : null;
+    },
+    getFileForSaving: async (name) => {
+      const p = await call("pick", "save", name);
+      return p ? file(p) : null;
+    },
+  },
+};
+module.exports = { call, disk, path, storage };

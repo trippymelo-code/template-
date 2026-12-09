@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "@adobe/premierepro": "^26.5.0",
+    "@adobe/uxp-devtools-cli": "^1.2.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "prettier": "^3.10.2",
+    "tar": "^8.1.5"
+  }
+}

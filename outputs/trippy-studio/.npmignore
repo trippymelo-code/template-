@@ -1,0 +1,13 @@
+tests/
+tools/
+docs/
+src/
+main.js
+package.json
+README.md
+ROADMAP.md
+CHANGELOG.md
+presets/
+assets/glyphs.json
+
+node_modules/

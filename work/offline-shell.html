@@ -1,0 +1,29 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TRIPPY STUDIO Offline</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101014;color:#f5f5f5;font:16px/1.45 system-ui,sans-serif}
+main{max-width:950px;margin:32px auto;padding:0 20px}h1{font-size:clamp(28px,5vw,46px);margin:0;letter-spacing:-.05em}h2{font-size:17px;margin:0 0 14px}p{color:#c3bfce}
+.layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(220px,.7fr);gap:22px;align-items:start}
+fieldset,.view{margin:0;min-width:0;background:#19191f;border:1px solid #393641;border-radius:12px;padding:18px}
+label,input,select{display:block;width:100%}label{margin:9px 0;font-size:14px;color:#ddd9e8}input,select,button,.download{font:inherit;border:1px solid #4d4859;background:#25232d;color:#fff;border-radius:6px;padding:8px}input,select{margin-top:4px}input[type=checkbox]{display:inline;width:auto;accent-color:#8b5cf6}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}details{border-top:1px solid #393641;padding:12px 0}summary{cursor:pointer;font-weight:600}
+canvas{display:block;width:100%;height:auto;aspect-ratio:9/16;background:#0c0b10}button,.download{cursor:pointer;margin:8px 7px 0 0}#export,.download{background:#7244ce;border-color:#a478ef;font-weight:700}.download{display:inline-block;text-decoration:none}
+button:disabled{opacity:.5}#status{min-height:1.5em}small{color:#bcb6ca}[hidden]{display:none!important}@media(max-width:650px){.layout{grid-template-columns:1fr}.view{max-width:320px}}
+</style></head><body><main><h1>TRIPPY STUDIO</h1><p>Offline Shorts Creator · 1080 × 1920 · 30 fps</p>
+<div class="layout"><div><fieldset id="controls"><h2>Short erstellen</h2>
+<label>Gameplay-Clip<input type="file" id="file" accept="video/*,.mkv"></label>
+<label>Layout<select id="layout"><option>Classic</option><option>Gameplay Only</option><option>Reaction</option><option>Montage</option></select></label>
+<div class="row"><label>Start (Sekunden)<input type="number" step=".001" min="0" id="start" value="0"></label><label>Ende (Sekunden)<input type="number" step=".001" min="0" id="end"></label></div>
+<label>Hook für die ersten 3 Sekunden<input id="title" value="#1 VIN LARPER" maxlength="160"></label>
+<label><input id="sound" type="checkbox" checked> Clipton übernehmen</label><label><input id="brand" type="checkbox"> @TRIPPYMELO einblenden</label>
+<details><summary>Gameplay und Facecam anpassen</summary>
+<div class="row"><label>Gameplay-Zoom (%)<input type="number" id="zoom"></label><label>Gameplay-Mitte Y (%)<input type="number" id="gameY"></label></div>
+<label><input id="cam" type="checkbox"> Eingebrannte Facecam anzeigen</label>
+<label>Facecam-Breite (%)<input type="number" id="camSize"></label>
+<div class="row"><label>Facecam-Mitte X (%)<input type="number" id="camX"></label><label>Facecam-Mitte Y (%)<input type="number" id="camY"></label></div>
+<small>OBS-Ausschnitt im Originalbild. 0 ist die linke bzw. obere Kante, 1 die gesamte Breite bzw. Höhe.</small>
+<div class="row"><label>Links<input type="number" step=".01" id="cx"></label><label>Oben<input type="number" step=".01" id="cy"></label></div>
+<div class="row"><label>Breite<input type="number" step=".01" id="cw"></label><label>Höhe<input type="number" step=".01" id="ch"></label></div></details>
+</fieldset><button type="button" id="export" disabled>Short exportieren</button><button type="button" id="cancel" hidden>Abbrechen</button><a id="download" class="download" hidden>Video speichern</a>
+<p id="status" role="status">Wähle einen Clip von deinem Rechner.</p><small>Der Export läuft in Echtzeit. Lass dieses Fenster währenddessen im Vordergrund. Je nach Encoder speichert Chrome MP4 oder WebM.</small></div>
+<div class="view"><h2>Vorschau</h2><canvas id="preview" width="1080" height="1920"></canvas><label>Clip durchsuchen<input type="range" id="scrub" min="0" max="1" step=".01" value="0"></label></div></div>
+<video id="source" playsinline preload="auto" hidden></video></main><script>/*BUNDLE*/</script></body></html>

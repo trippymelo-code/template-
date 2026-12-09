@@ -1,0 +1,512 @@
+# Entwicklungsauftrag: TRIPPY STUDIO V0.1
+
+## Deine Rolle
+
+Du bist ein erfahrener Senior Software Developer mit Spezialisierung auf Adobe Premiere Pro, UXP-Plugins, JavaScript, TypeScript, Videobearbeitung und UI/UX-Design.
+
+Entwickle eigenständig eine funktionsfähige, installierbare Adobe Premiere Pro Extension namens **TRIPPY STUDIO – Deadlock Shorts Creator**.
+
+Erstelle die tatsächlichen Projektdateien und implementiere die Funktionen. Liefere nicht ausschließlich Beispielcode oder ein theoretisches Konzept.
+
+## 1. Projektziel
+
+Die Extension soll horizontale Deadlock-Gaming-Clips mit wenigen Klicks in nahezu fertige vertikale Shorts für TikTok, YouTube Shorts und Instagram Reels umwandeln.
+
+Der Benutzer soll anschließend lediglich kleinere manuelle Anpassungen in Premiere Pro durchführen müssen.
+
+Das beigefügte Referenzbild dient als Orientierung für die visuelle Anordnung von Gameplay, Facecam, Titel und Hintergrund.
+
+## 2. Technische Anforderungen
+
+- Adobe Premiere Pro UXP Extension
+- Windows 11
+- JavaScript oder TypeScript
+- UXP-kompatibles HTML und CSS
+- Offizielle Adobe Premiere Pro API
+- UXP Developer Tool
+- JSON-basierte Konfigurationsdateien
+- Lokale Verarbeitung ohne Cloud-Abhängigkeit
+- Keine kostenpflichtigen externen APIs
+- Modulare und erweiterbare Architektur
+- Möglichst wenige externe Abhängigkeiten
+
+Prüfe vor der Implementierung die installierte Premiere-Pro-Version und die aktuelle offizielle Adobe-Dokumentation.
+
+Offizielle Ressourcen:
+
+- https://developer.adobe.com/premiere-pro/uxp/
+- https://github.com/AdobeDocs/uxp-premiere-pro-samples
+
+Verwende ausschließlich tatsächlich vorhandene und unterstützte API-Methoden.
+
+Erfinde keine API-Aufrufe. Falls Funktionen technisch nicht direkt unterstützt werden, dokumentiere die Einschränkung und implementiere nach Möglichkeit eine funktionierende Alternative.
+
+## 3. Benutzeroberfläche
+
+Entwickle ein modernes, kompaktes und skalierbares Premiere-Pro-Panel.
+
+### Designsystem
+
+- Stil: Modern, Gaming, Professional, Minimalistic
+- Hintergrund: #101014
+- Sekundärer Hintergrund: #19191F
+- Primärfarbe: #8B5CF6
+- Akzentfarbe: #A855F7
+- Textfarbe: #F5F5F5
+- Sekundärer Text: #9CA3AF
+- Abgerundete Elemente
+- Dezente Rahmen
+- Einheitliche Abstände
+- Keine übertriebenen Animationen
+- Keine unnötigen visuellen Elemente
+
+Die Oberfläche soll sich optisch in Adobe Premiere Pro integrieren.
+
+### Bereiche der Benutzeroberfläche
+
+1. Header und Projektstatus
+2. Quellclip-Auswahl
+3. Template-Auswahl
+4. Layout-Vorschau
+5. Gameplay-Einstellungen
+6. Facecam-Einstellungen
+7. Hintergrund-Einstellungen
+8. Titel und Branding
+9. Preset-Verwaltung
+10. Generate-Short-Button
+11. Fortschrittsanzeige und Fehlerprotokoll
+
+Verwende einklappbare Einstellungsbereiche, damit das Panel übersichtlich bleibt.
+
+## 4. Kernfunktionen
+
+### 4.1 Clip-Erkennung
+
+- Aktives Premiere-Pro-Projekt erkennen.
+- Aktive Sequenz erkennen.
+- Ausgewählten Videoclip erkennen.
+- Alternativ ausgewählten Clip aus dem Projektfenster verwenden.
+- Quellauflösung, Framerate, Dauer und Clipnamen anzeigen.
+- Vorhandene In- und Out-Punkte berücksichtigen.
+- Fehlende oder ungültige Auswahl verständlich melden.
+
+### 4.2 Automatische Short-Sequenz
+
+Erstelle eine neue, unabhängige Sequenz mit folgenden Standardeinstellungen:
+
+- Auflösung: 1080 × 1920
+- Seitenverhältnis: 9:16
+- Framerate: 60 FPS
+- Progressive Scan
+- Quadratische Pixel
+- SDR / Rec.709
+- Audio: 48 kHz
+
+Zusätzlich auswählbare Auflösungen:
+
+- 1080 × 1920
+- 1440 × 2560
+- 2160 × 3840
+
+Zusätzlich auswählbare Frameraten:
+
+- Automatisch anhand des Quellmaterials
+- 30 FPS
+- 60 FPS
+
+Namensschema:
+
+SHORT_[Originalname]_[Preset]_[Nummer]
+
+Die ursprüngliche Sequenz und das Originalmaterial dürfen niemals überschrieben werden.
+
+### 4.3 Gameplay Engine
+
+Implementiere folgende Einstellungen:
+
+- Skalierung
+- X-Position
+- Y-Position
+- Crop oben
+- Crop unten
+- Crop links
+- Crop rechts
+- Seitenverhältnis beibehalten
+- Automatische Zentrierung
+- Reset auf Standardwerte
+
+Das Gameplay soll unabhängig von Facecam und Hintergrund angepasst werden können.
+
+Berücksichtige unterschiedliche Quellauflösungen, insbesondere 1080p, 1440p und 4K.
+
+Achte darauf, dass wichtige Deadlock-Elemente möglichst sichtbar bleiben:
+
+- Fadenkreuz
+- Charakter
+- Gegner
+- Fähigkeiten
+- Lebensanzeige
+
+### 4.4 Facecam Extractor
+
+Unterstütze zwei Eingabearten:
+
+A. Facecam ist bereits in die OBS-Aufnahme eingebrannt.
+
+B. Facecam liegt als separate Videodatei oder separate Videospur vor.
+
+Implementiere:
+
+- Facecam aktivieren/deaktivieren
+- Quellbereich der Facecam definieren
+- Freie Positionierung
+- Skalierung
+- Crop
+- Seitenverhältnis
+- Rahmenfarbe
+- Rahmendicke
+- Abgerundete Ecken, sofern technisch unterstützt
+- Reset-Funktion
+
+Der Benutzer soll den Facecam-Quellbereich einmal konfigurieren und als OBS-Profil abspeichern können.
+
+Verwende für gespeicherte Quellbereiche normalisierte Koordinaten, damit diese unabhängig von der Auflösung funktionieren.
+
+Beachte, dass bereits eingebrannte Facecams nicht verlustfrei aus dem ursprünglichen Gameplay entfernt werden können.
+
+### 4.5 Hintergrund Engine
+
+Erzeuge einen separaten Hintergrund anhand des Quellclips.
+
+Einstellungen:
+
+- Hintergrund aktivieren/deaktivieren
+- Gameplay Blur
+- Einfarbiger Hintergrund
+- Schwarzer Hintergrund
+- Violetter Hintergrund
+- Skalierung
+- Unschärfe
+- Helligkeit
+- Deckkraft
+
+Der Hintergrund soll die gesamte vertikale Leinwand ausfüllen.
+
+Verwende Premiere-interne Effekte, sofern diese über die dokumentierte API verfügbar sind.
+
+### 4.6 Hook und Titel
+
+Implementiere ein editierbares Titelsystem mit folgenden Einstellungen:
+
+- Titeltext
+- Schriftgröße
+- Schriftfarbe
+- Konturfarbe
+- Konturstärke
+- X-Position
+- Y-Position
+- Hintergrundfarbe
+- Anzeigedauer
+- Gesamten Clip anzeigen oder nur während des Einstiegs
+
+Standardtitel:
+
+#1 VIN LARPER
+
+Standardstil:
+
+- Fette weiße Schrift
+- Schwarze Kontur
+- Optional violetter oder roter Hintergrund
+- Zentral zwischen Facecam und Gameplay
+
+Verwende native Premiere-Grafiken oder MOGRT-Dateien, sofern unterstützt.
+
+Der Titel muss nach der Generierung weiterhin bearbeitbar sein. Falls dies mit der verfügbaren API nicht möglich ist, dokumentiere den notwendigen manuellen Arbeitsschritt.
+
+### 4.7 Branding
+
+Optionales Trippymelo-Branding:
+
+- Benutzername: @TRIPPYMELO
+- Primärfarbe: Violett
+- Logo-Import
+- Wasserzeichen
+- Freie Positionierung
+- Skalierung
+- Deckkraft
+
+Alle Branding-Elemente müssen deaktivierbar sein.
+
+## 5. Layout-Presets
+
+Implementiere vier vorkonfigurierte Templates.
+
+### Classic
+
+- Facecam oben
+- Gameplay mittig
+- Hook zwischen Facecam und Gameplay
+- Weichgezeichneter Hintergrund
+- Optionales Branding unten
+
+Standardwerte für dieses Preset:
+
+- Gameplay-Zoom: 120 %
+- Facecam-Größe: 68 %
+- Hintergrund-Blur: 45 %
+
+Definiere eindeutig, wie diese Prozentwerte intern in tatsächliche Premiere-Parameter übersetzt werden.
+
+### Gameplay Only
+
+- Gameplay im Vordergrund
+- Keine Facecam
+- Optionaler Hook
+- Möglichst großer Gameplay-Bereich
+
+### Reaction
+
+- Große Facecam im oberen Bereich
+- Gameplay darunter
+- Fokus auf Reaktionen und lustige Situationen
+
+### Montage
+
+- Großes Gameplay
+- Kleiner oder deaktivierter Facecam-Bereich
+- Optionales Branding
+- Layout für Kills, Clutches und Highlights
+
+Automatische Kill-Erkennung und komplexe Montage-Effekte sind nicht Bestandteil von V0.1.
+
+## 6. Preset Manager
+
+Implementiere eine lokale Preset-Verwaltung.
+
+Funktionen:
+
+- Preset speichern
+- Preset laden
+- Preset umbenennen
+- Preset duplizieren
+- Preset löschen
+- JSON importieren
+- JSON exportieren
+- Standardeinstellungen wiederherstellen
+- Letzte Einstellungen automatisch speichern
+
+Speichere folgende Informationen:
+
+- Layout
+- Auflösung
+- Framerate
+- Gameplay-Ausschnitt
+- Facecam-Ausschnitt
+- Facecam-Position
+- Hintergrund
+- Titel
+- Branding
+
+Verwende eine versionierte JSON-Struktur, damit zukünftige Versionen kompatibel bleiben können.
+
+## 7. Layout-Vorschau
+
+Erstelle eine visuelle 9:16-Vorschau innerhalb des Panels.
+
+Die Vorschau soll folgende Elemente darstellen:
+
+- Gameplay-Bereich
+- Facecam-Bereich
+- Titel
+- Hintergrund
+- Branding
+- Safe Zones für Social-Media-Bedienelemente
+
+Änderungen an den Einstellungen sollen unmittelbar sichtbar werden.
+
+Falls eine echte Videovorschau technisch nicht möglich ist, verwende zunächst eine schematische Layout-Vorschau. Kennzeichne diese eindeutig.
+
+Die tatsächlichen Sequenzkoordinaten müssen mit der Vorschau übereinstimmen.
+
+## 8. Automatisch erzeugte Timeline
+
+Die neue Sequenz soll möglichst folgende Struktur besitzen:
+
+- V6: Reserviert für zukünftige Untertitel
+- V5: Branding
+- V4: Hook und Titel
+- V3: Facecam
+- V2: Gameplay
+- V1: Hintergrund
+- A1: Mikrofon oder Hauptaudio
+- A2: Gameplay-Audio, sofern separat vorhanden
+- A3: Reserviert für zukünftige Soundeffekte
+
+Dupliziere bei zusätzlichen Videospuren nicht versehentlich das Audio.
+
+Bei einer bereits zusammengemischten Audiospur darf keine künstliche Trennung in Mikrofon und Gameplay vorgetäuscht werden.
+
+Alle erzeugten Elemente sollen nach Möglichkeit weiterhin manuell bearbeitbar bleiben.
+
+## 9. Generate Short
+
+Implementiere einen zentralen Button namens GENERATE SHORT.
+
+Beim Auslösen:
+
+1. Projekt und Quellclip validieren.
+2. Aktuelles Template und Einstellungen auslesen.
+3. Neue vertikale Sequenz erstellen.
+4. Hintergrund einfügen.
+5. Gameplay einfügen und transformieren.
+6. Facecam ausschneiden oder separate Facecam einfügen.
+7. Titel hinzufügen.
+8. Branding hinzufügen.
+9. Audio korrekt übernehmen.
+10. Ergebnis validieren.
+11. Fertige Sequenz öffnen.
+12. Erfolgsstatus oder verständliche Fehlermeldung anzeigen.
+
+Verhindere mehrfache gleichzeitige Ausführungen.
+
+Verwende die offiziellen Transaktions- und Undo-Mechanismen der Premiere API, sofern verfügbar.
+
+Bei Fehlern darf die ursprüngliche Sequenz nicht verändert werden.
+
+## 10. Projektarchitektur
+
+Verwende eine übersichtliche, modulare Projektstruktur, beispielsweise:
+
+trippy-studio/
+- manifest.json
+- index.html
+- package.json
+- src/
+  - main.ts
+  - core/
+    - premiere-api.ts
+    - sequence-engine.ts
+    - clip-engine.ts
+    - transform-engine.ts
+    - error-handler.ts
+  - features/
+    - gameplay.ts
+    - facecam.ts
+    - background.ts
+    - branding.ts
+    - titles.ts
+    - preset-manager.ts
+  - ui/
+    - panel.ts
+    - preview.ts
+    - state.ts
+  - utils/
+    - coordinates.ts
+    - validation.ts
+    - logger.ts
+- styles/
+- presets/
+- assets/
+- tests/
+- docs/
+- README.md
+
+Passe diese Struktur an die tatsächlichen UXP-Anforderungen an.
+
+Trenne Benutzeroberfläche, Programmlogik und Premiere-API-Zugriffe.
+
+## 11. Nicht Bestandteil von V0.1
+
+Implementiere folgende Funktionen noch nicht:
+
+- KI-Highlight-Erkennung
+- Automatische Kill-Erkennung
+- Automatische Untertitel
+- Whisper-Integration
+- Automatische Speed Ramps
+- Intelligente Zooms
+- Automatische Soundeffekte
+- Automatische Audiooptimierung
+- Automatische Veröffentlichung
+- Batch-Verarbeitung
+- Cloud-Funktionen
+- Benutzerkonten
+- Abonnements
+
+Bereite die Architektur darauf vor, diese Funktionen später modular zu ergänzen.
+
+## 12. Qualitätssicherung
+
+Erstelle Tests für:
+
+- Koordinatenberechnung
+- Seitenverhältnisse
+- Skalierung
+- Crop-Berechnungen
+- Preset-Import und -Export
+- Ungültige Eingabewerte
+- Fehlende Clips
+- Unterschiedliche Quellauflösungen
+- Verschiedene Layouts
+
+Prüfe außerdem:
+
+- Plugin lässt sich laden.
+- Panel lässt sich öffnen.
+- Einstellungen bleiben gespeichert.
+- Generate Short erzeugt eine echte Premiere-Sequenz.
+- Das Originalmaterial bleibt unverändert.
+- Gameplay, Facecam und Hintergrund sind unabhängig bearbeitbar.
+- Keine unbeabsichtigte Audioverdopplung.
+- Fehlermeldungen sind nachvollziehbar.
+- Keine stillschweigend simulierten Funktionen.
+
+Unterscheide zwischen bestandenen automatisierten Tests und tatsächlich in Premiere durchgeführten Integrationstests.
+
+## 13. Arbeitsweise
+
+Arbeite eigenständig und schrittweise.
+
+Phase 1: Prüfe Entwicklungsumgebung und Adobe-API-Kompatibilität.
+
+Phase 2: Erstelle ein minimales funktionierendes UXP-Plugin.
+
+Phase 3: Implementiere und teste die Premiere-Anbindung.
+
+Phase 4: Entwickle die Template Engine.
+
+Phase 5: Implementiere Benutzeroberfläche und Vorschau.
+
+Phase 6: Implementiere Presets und Einstellungen.
+
+Phase 7: Führe Tests und Fehlerkorrekturen durch.
+
+Phase 8: Erstelle die Installationsdokumentation.
+
+Priorisiere funktionierende Kernfunktionen vor visueller Perfektion.
+
+Verwende keine funktionslosen Buttons, erfundenen Schnittstellen oder versteckten Mock-Implementierungen im produktiven Modus.
+
+Falls eine Funktion durch Adobe eingeschränkt ist, dokumentiere dies und setze die übrigen Funktionen trotzdem um.
+
+## 14. Erwartetes Endergebnis
+
+Liefere:
+
+- Vollständigen Quellcode
+- Funktionsfähiges UXP-Plugin
+- Alle notwendigen Projektdateien
+- Vier Layout-Presets
+- Lokale Preset-Verwaltung
+- Installationsanleitung auf Deutsch
+- Entwicklerdokumentation
+- Testprotokoll
+- Liste bekannter Einschränkungen
+- CHANGELOG.md
+- ROADMAP.md
+- Installierbare CCX-Datei, sofern die Entwicklungsumgebung eine Paketierung ermöglicht
+
+Version: 0.1.0
+
+Beginne jetzt mit der tatsächlichen Implementierung und nicht ausschließlich mit einer Beschreibung des Projekts.

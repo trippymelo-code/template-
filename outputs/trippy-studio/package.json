@@ -1,0 +1,13 @@
+{
+  "name": "trippy-studio",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "esbuild main.js --bundle --platform=browser --target=es2019 --external:uxp --external:premierepro --outfile=panel.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "jsdom": "31.0.1"
+  }
+}

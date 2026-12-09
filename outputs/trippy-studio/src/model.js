@@ -1,0 +1,230 @@
+const layouts = require("../presets/layouts.json");
+// [key, label, default, minimum/options, maximum]. All positions are canvas percentages.
+const groups = {
+  Ausgabe: [
+    ["width", "Breite (9:16)", 1080, [1080, 1440, 2160]],
+    ["fps", "Bilder/s", "60", ["Auto", "30", "60"]],
+    ["audio", "Hauptaudio", "Quelle", ["Quelle", "Stumm"]],
+  ],
+  Gameplay: [
+    ["zoom", "Zoom (%)", 120, 10, 500],
+    ["gameX", "Mitte X (%)", 50, -100, 200],
+    ["gameY", "Mitte Y (%)", 62, -100, 200],
+    ["lockAspect", "Seitenverhältnis beibehalten", true],
+    ["stretch", "Höhe bei freiem Verhältnis (%)", 100, 10, 300],
+    ["left", "Crop links (%)", 0, 0, 99],
+    ["right", "Crop rechts (%)", 0, 0, 99],
+    ["top", "Crop oben (%)", 0, 0, 99],
+    ["bottom", "Crop unten (%)", 0, 0, 99],
+  ],
+  Facecam: [
+    ["cam", "Facecam aktiv", true],
+    [
+      "camSource",
+      "Quelle",
+      "OBS-Ausschnitt",
+      ["OBS-Ausschnitt", "Separater Clip"],
+    ],
+    ["cx", "Quelle links (0–1)", 0.02, 0, 0.999],
+    ["cy", "Quelle oben (0–1)", 0.03, 0, 0.999],
+    ["cw", "Quellbreite (0–1)", 0.25, 0.001, 1],
+    ["ch", "Quellhöhe (0–1)", 0.25, 0.001, 1],
+    [
+      "camRatio",
+      "Bildformat",
+      "Quelle",
+      ["Quelle", "16:9", "4:3", "1:1", "9:16"],
+    ],
+    ["camSize", "Breite (%)", 68, 2, 200],
+    ["camX", "Mitte X (%)", 50, -100, 200],
+    ["camY", "Mitte Y (%)", 22, -100, 200],
+    ["border", "Rahmen (px bei 1080)", 0, 0, 40],
+    ["borderColor", "Rahmenfarbe", "#8B5CF6"],
+  ],
+  Hintergrund: [
+    [
+      "bg",
+      "Hintergrund",
+      "Gameplay Blur",
+      ["Aus", "Gameplay Blur", "Schwarz", "Violett", "Farbe"],
+    ],
+    ["bgColor", "Eigene Farbe", "#19191F"],
+    ["bgZoom", "Füllzoom (%)", 100, 100, 300],
+    ["blur", "Unschärfe (%)", 45, 0, 100],
+    ["brightness", "Helligkeit (%)", 78, 0, 100],
+    ["opacity", "Deckkraft (%)", 100, 0, 100],
+  ],
+  Titel: [
+    ["title", "Hook aktiv", true],
+    ["text", "Titeltext", "#1 VIN LARPER"],
+    ["size", "Schriftgröße (px bei 1080)", 74, 8, 240],
+    ["ink", "Schriftfarbe", "#FFFFFF"],
+    ["strokeColor", "Konturfarbe", "#000000"],
+    ["stroke", "Kontur (px bei 1080)", 4, 0, 20],
+    ["plate", "Hinterlegung", true],
+    ["plateColor", "Hintergrundfarbe", "#6D28D9"],
+    ["titleX", "Mitte X (%)", 50, -100, 200],
+    ["titleY", "Mitte Y (%)", 37, -100, 200],
+    ["full", "Gesamter Clip", false],
+    ["seconds", "Einstieg (s)", 3, 0.05, 120],
+  ],
+  Branding: [
+    ["brand", "Branding aktiv", false],
+    ["brandType", "Element", "Benutzername", ["Benutzername", "PNG-Logo"]],
+    ["handle", "Benutzername", "@TRIPPYMELO"],
+    ["brandSize", "Größe (% der Breite)", 30, 2, 100],
+    ["brandX", "Mitte X (%)", 50, -100, 200],
+    ["brandY", "Mitte Y (%)", 89, -100, 200],
+    ["brandOpacity", "Deckkraft (%)", 80, 0, 100],
+    ["logo", "PNG-Dateipfad", ""],
+    ["logoW", "Logo-Breite (px)", 512, 1, 32768],
+    ["logoH", "Logo-Höhe (px)", 512, 1, 32768],
+  ],
+};
+const fields = Object.values(groups).flat();
+function preset(layout = "Classic") {
+  if (!Object.prototype.hasOwnProperty.call(layouts, layout))
+    throw Error("Unbekanntes Layout.");
+  return Object.assign(
+    Object.fromEntries(fields.map(([k, , v]) => [k, v])),
+    { layout },
+    layouts[layout],
+  );
+}
+function validate(s) {
+  if (!s || typeof s !== "object" || typeof s.layout !== "string")
+    throw Error("Einstellungen oder Layout fehlen.");
+  const clean = preset(s.layout);
+  for (const [k, label, base, range, max] of fields) {
+    const v = s[k];
+    if (
+      typeof v !== typeof base ||
+      (Array.isArray(range) && !range.includes(v)) ||
+      (typeof v === "number" &&
+        (!Number.isFinite(v) ||
+          (typeof range === "number" && (v < range || v > max)))) ||
+      (typeof v === "string" &&
+        (v.length > (k === "logo" ? 1024 : 180) || /[\x00-\x1f]/.test(v))) ||
+      (typeof base === "string" &&
+        base.startsWith("#") &&
+        base.length === 7 &&
+        !/^#[a-f0-9]{6}$/i.test(v))
+    )
+      throw Error("Ungültiger Wert für " + label + ".");
+    clean[k] = v;
+  }
+  if (clean.left + clean.right >= 100 || clean.top + clean.bottom >= 100)
+    throw Error("Gameplay-Crop entfernt das gesamte Bild.");
+  if (clean.cx + clean.cw > 1.0000001 || clean.cy + clean.ch > 1.0000001)
+    throw Error("Facecam-Quellbereich liegt außerhalb des Bildes.");
+  if (clean.title && !clean.text.trim()) throw Error("Titeltext fehlt.");
+  if (clean.brand && clean.brandType === "Benutzername" && !clean.handle.trim())
+    throw Error("Benutzername fehlt.");
+  return clean;
+}
+function pack(s) {
+  return JSON.stringify({ version: 1, settings: validate(s) }, null, 2);
+}
+function unpack(raw) {
+  const p = JSON.parse(raw);
+  if (!p || p.version !== 1) throw Error("Unbekannte Preset-Version.");
+  return validate(p.settings);
+}
+function sourceCheck(c) {
+  if (
+    !c ||
+    ![c.w, c.h, c.fps, c.start, c.end].every(Number.isFinite) ||
+    Math.min(c.w, c.h, c.fps) <= 0 ||
+    c.start < 0 ||
+    c.end <= c.start
+  )
+    throw Error("Gültigen Videoclip mit positivem In/Out-Bereich auswählen.");
+}
+function fit(c, rect, width, x, y, W, H) {
+  const [l, t, w, h] = rect,
+    scale = width / (c.w * w),
+    height = c.h * h * scale;
+  return {
+    x,
+    y,
+    w: width,
+    h: height,
+    rect,
+    scale,
+    position: [
+      x + ((0.5 - l - w / 2) * c.w * scale) / W,
+      y + ((0.5 - t - h / 2) * c.h * scale) / H,
+    ],
+  };
+}
+function layout(s, source, camera) {
+  sourceCheck(source);
+  s = validate(s);
+  const W = s.width,
+    H = (W * 16) / 9;
+  const game = fit(
+    source,
+    [
+      s.left / 100,
+      s.top / 100,
+      1 - (s.left + s.right) / 100,
+      1 - (s.top + s.bottom) / 100,
+    ],
+    (W * s.zoom) / 100,
+    s.gameX / 100,
+    s.gameY / 100,
+    W,
+    H,
+  );
+  if (!s.lockAspect) {
+    game.scaleY = (game.scale * s.stretch) / 100;
+    game.h *= s.stretch / 100;
+    game.position[1] = game.y + ((game.position[1] - game.y) * s.stretch) / 100;
+  }
+  const c = s.camSource === "Separater Clip" ? camera : source;
+  let face = null;
+  if (s.cam && c) {
+    sourceCheck(c);
+    let [x, y, w, h] = [s.cx, s.cy, s.cw, s.ch];
+    if (s.camRatio !== "Quelle") {
+      const [a, b] = s.camRatio.split(":").map(Number),
+        ratio = a / b;
+      const nw = Math.min(w, (h * c.h * ratio) / c.w),
+        nh = Math.min(h, (w * c.w) / (ratio * c.h));
+      x += (w - nw) / 2;
+      y += (h - nh) / 2;
+      w = nw;
+      h = nh;
+    }
+    face = fit(
+      c,
+      [x, y, w, h],
+      (W * s.camSize) / 100,
+      s.camX / 100,
+      s.camY / 100,
+      W,
+      H,
+    );
+  }
+  const back = fit(
+    source,
+    [0, 0, 1, 1],
+    (Math.max(W, (H * source.w) / source.h) * s.bgZoom) / 100,
+    0.5,
+    0.5,
+    W,
+    H,
+  );
+  return { W, H, game, face, back };
+}
+module.exports = {
+  layouts,
+  groups,
+  fields,
+  preset,
+  validate,
+  pack,
+  unpack,
+  layout,
+  sourceCheck,
+};

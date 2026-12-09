@@ -1,0 +1,69 @@
+// Run with Node.js and jsdom. Exercises the shipped panel and JSX through a test host.
+const test=require("node:test"),assert=require("node:assert/strict");
+const {JSDOM}=require("jsdom"),fs=require("fs"),path=require("path"),vm=require("vm"),os=require("os");
+const root=path.resolve(__dirname,"../panel"),sourcePath="C:\\Videos\\fixture.mp4";
+for(const variant of ["Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel"]){
+ test(variant,async()=>{
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-cep-"));
+  const doc=new JSDOM(fs.readFileSync(path.join(root,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
+  const w=doc.window,el=id=>w.document.getElementById(id);
+  const calls=[],writes=[],imports=[];
+  const project={name:"Test",documentID:"A",path:variant==="Ungespeichert"?"":path.join(tmp,"film.prproj"),sequences:{numSequences:0},rootItem:{}};
+  const sandbox=vm.createContext({app:{project},Folder:{myDocuments:{fsName:tmp}}});
+  vm.runInContext(fs.readFileSync(path.join(root,"jsx/host.jsx"),"utf8"),sandbox);
+  w.cep_node={require};
+  w.cep={fs:{showOpenDialog(){calls.push("dialog");return {err:0,data:variant==="Videodatei"?[sourcePath]:[]};}}};
+  w.__adobe_cep__={evalScript(code,cb){
+   const method=code.match(/^TrippyStudioCEP\.(\w+)/)[1];calls.push(method);
+   if(method==="pick")throw Error("Unerwarteter modaler Hostdialog");
+   if(method==="capture"&&variant==="Videodatei")assert.equal(JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]")[1],sourcePath);
+   if(method==="capture")return cb(JSON.stringify({ok:true,value:{projectId:"A",name:"fixture.mp4",path:sourcePath,start:0,end:2,fps:30,columns:JSON.stringify([{ColumnID:"VideoInfo",ColumnValue:"1920 x 1080"},{ColumnID:"AudioInfo",ColumnValue:"Stereo"}])}}));
+   if(method==="finish"){
+    const args=JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]");writes.push(args[2]);imports.push(args);
+    return cb(JSON.stringify({ok:true,value:{id:"NEW",note:""}}));
+   }
+   cb(vm.runInContext(code,sandbox));
+  }};
+  if(variant==="Eigener Ordner")w.localStorage.setItem("trippy.assets.token",tmp);
+  try{
+   w.eval(fs.readFileSync(path.join(root,"panel.js"),"utf8"));w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
+   const settle=()=>new Promise(r=>setImmediate(r));await settle();
+   if(variant==="Dialog abbrechen"){
+    Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent==="Medienordner wählen").click();
+    await settle();assert.match(el("status").textContent,/abgebrochen/);assert.equal(el("generate").disabled,false);
+    assert.equal(calls.filter(v=>v==="dialog").length,1);return;
+   }
+   if(variant==="Videodatei"){el("browseClip").click();await settle();assert.match(el("status").textContent,/Quellclip/);}
+   if(variant.startsWith("19:")){
+     el("aspect").value=variant.split(" ")[0];el("aspect").dispatchEvent(new w.Event("change"));
+     el("hookText").value="Mein Hook";el("hookText").dispatchEvent(new w.Event("input"));
+     if(variant.includes("ohne"))el("withTitle").click();
+   }
+   Array.from(el("templates").children).find(b=>b.textContent==="Gameplay Only").click();await settle();
+   if(variant==="Nur Replay")el("shortForm").click();
+   el("generate").click();await settle();
+   assert.match(el("status").textContent,variant==="Nur Replay"?/Erstellt: REPLAY_fixture_Gameplay Only_001/:/Erstellt: SHORT_fixture_Gameplay Only_001/);
+   assert.equal(calls.includes("dialog"),variant==="Videodatei");assert.ok(!calls.includes("pick"));assert.equal(writes.length,1);
+   const base=variant==="Eigener Ordner"?tmp:path.join(tmp,"TRIPPY STUDIO Medien");
+   assert.equal(path.dirname(path.dirname(writes[0])),base);
+   const xml=new w.DOMParser().parseFromString(fs.readFileSync(writes[0],"utf8"),"application/xml");
+   assert.equal(xml.querySelector("sequence > name").textContent,(variant==="Nur Replay"?"REPLAY":"SHORT")+"_fixture_Gameplay Only_001");
+   const partner=imports[0][9];
+   const replay=partner?new w.DOMParser().parseFromString(fs.readFileSync(partner.file,"utf8"),"application/xml"):xml;
+   assert.equal(!!partner,variant!=="Nur Replay");
+   assert.equal(replay.querySelector("sequence > name").textContent,"REPLAY_fixture_Gameplay Only_001");
+   assert.equal(replay.querySelector("sequence > media > video > format width").textContent,"1920");
+   assert.equal(replay.querySelector("sequence > rate > timebase").textContent,"30");
+   assert.equal(replay.querySelectorAll("sequence > media > video > track > clipitem").length,1);
+   if(variant.startsWith("19:")){
+     const [a,b]=variant.split(" ")[0].split(":").map(Number);
+     assert.equal(imports[0][5]*b,imports[0][6]*a);
+     assert.equal(el("aspect").value,variant.split(" ")[0]);
+     assert.equal(!!imports[0][3][3],!variant.includes("ohne"));
+     if(!variant.includes("ohne"))assert.match(fs.readFileSync(path.join(path.dirname(writes[0]),"Hook.srt"),"utf8"),/Mein Hook/);
+   }
+   assert.equal(xml.querySelectorAll("sequence > media > audio clipitem").length,1);
+   assert.equal(el("generate").disabled,false);
+  }finally{doc.window.close();fs.rmSync(tmp,{recursive:true,force:true});}
+ });
+}

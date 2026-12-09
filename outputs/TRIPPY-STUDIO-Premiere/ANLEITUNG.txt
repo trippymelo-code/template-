@@ -1,0 +1,26 @@
+TRIPPY STUDIO · Premiere-Panel für Windows · CEP 12 / Premiere 26.x
+
+Öffnen
+Premiere vollständig schließen und wieder starten. Im Menü „Fenster > Erweiterungen > TRIPPY STUDIO“ wählen. Das Panel lässt sich wie Safe Zone Overlay andocken.
+
+Bei fehlendem Menüeintrag oder auf einem anderen Rechner
+Das gesamte ZIP entpacken und Install.bat doppelklicken. Anschließend Premiere neu starten. Der Installer kopiert den Ordner panel nach %APPDATA%\Adobe\CEP\extensions\TrippyStudio. Er setzt für den aktuellen Windows-Benutzer HKCU\Software\Adobe\CSXS.12\PlayerDebugMode auf den Zeichenfolgenwert 1. Diese Einstellung erlaubt lokal entwickelte, unsignierte CEP-Panels dieses Benutzers. Dafür sind weder Internet noch Creative Cloud Desktop noch Administratorrechte erforderlich.
+
+Erster Short
+1. Ein Premiere-Projekt öffnen. Im Panel auf „Videodatei auswählen …“ klicken und den lokalen Gameplay-Clip öffnen. Premiere übernimmt die Datei auch in das Projekt.
+2. Alternativ einen Clip in der Timeline oder im Projektfenster markieren und „Auswahl übernehmen“ drücken. Namen, In-/Out-Punkte und Bildgröße kontrollieren.
+3. „Zusätzlich Short mit Template erstellen“ anhaken. Bildformat (Breite zu Höhe), Layout und optionalen Titel wählen. 9:16 ist das übliche Hochformat. 19:8 und 19:16 sind breiter als hoch. Auch die umgekehrten Hochformate sind verfügbar. Die Auflösung wird auf gerade Pixelmaße im gewählten Verhältnis berechnet.
+4. „Replay + Short erstellen“ drücken. Das Panel legt für denselben Quell-In/Out-Bereich zwei nummerierte Sequenzen an. REPLAY_ enthält den Ausschnitt im Quellformat mit seinem Mono-/Stereoton, SHORT_ den Ausschnitt mit Template und gewähltem Titel. Premiere öffnet den Short. Bei deaktiviertem Häkchen erzeugt „Replay erstellen“ ausschließlich das Replay. Bereits geschnittene Timeline-Effekte oder Spurautomation sind nicht Teil des Quellausschnitts. Der Medienordner liegt standardmäßig neben dem Projekt, bei ungespeicherten Projekten unter Dokumente.
+5. Hinweise im Panel lesen. Insbesondere SDR/Rec.709 sowie die vom XML-Importer übernommenen Crop- und Blur-Effekte im Programmmonitor kontrollieren.
+
+Umsetzung
+Das Panel verwendet CEP-HTML, lokale Node-Dateizugriffe und ExtendScript. Presets, Grafikberechnung und Vorschau stammen aus TRIPPY STUDIO. Premiere erstellt das Replay direkt aus dem Quellausschnitt. Für Short-Layouts mit Crop oder Unschärfe versucht das Panel eine Effektübernahme per XML. Fehlt die befüllte Sequenz, erstellt es den Short mit einer lokalen Adobe-Sequenzvorlage und setzt seine Clips direkt auf die Spuren. Die Montage trennt Gameplay, Facecam, Hook, Branding und Audio. Funktionsnamen für native Effekte werden auf Deutsch und Englisch erkannt. Eine fehlende Effektübersetzung wird im Panel angezeigt. Die Auswahl von Projektfensterclips kann je nach eingeblendeten Metadatenspalten zusätzliche Videoinformationen benötigen. Gemischtes Audio wird als eine Quelle übernommen. Die native Premiere-Integration benötigt eine Abnahme auf einem laufenden Host.
+
+Entfernen
+Premiere schließen und ausschließlich den eigenen Unterordner TrippyStudio im oben genannten CEP-Erweiterungsordner entfernen. Andere CEP-Panels können dieselbe PlayerDebugMode-Einstellung benötigen.
+
+Entwicklung
+Der Ordner src enthält Panel, CEP-Brücke und Layoutmodule. Das kompilierte panel/panel.js liegt bei. Für Änderungen aus dem Paketverzeichnis mit esbuild bündeln:
+esbuild src/main.js --bundle --platform=browser --target=chrome99 --outfile=panel/panel.js
+Das Premiere-Hostskript liegt unter panel/jsx/host.jsx.
+

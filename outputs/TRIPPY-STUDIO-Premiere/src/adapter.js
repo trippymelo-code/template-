@@ -1,0 +1,236 @@
+const { call, disk, path } = require("./bridge");
+const { plan, xml, hookSrt } = require("./core/timeline");
+const { pack } = require("./core/model");
+const { textArt } = require("./core/artwork");
+async function active() {
+  const p = await call("project");
+  return {
+    name: p.name,
+    getActiveSequence: async () => (p.seqName ? { name: p.seqName } : null),
+  };
+}
+async function defaultFolder(projectId) {
+  const project = await call("project");
+  if (project.id !== projectId) throw Error("Projekt hat gewechselt. Quellclip erneut übernehmen.");
+  const base = project.projectPath && path.isAbsolute(project.projectPath)
+    ? path.dirname(project.projectPath) : project.documents;
+  const nativePath = path.join(base, "TRIPPY STUDIO Medien");
+  try { disk.mkdirSync(nativePath, {recursive:true}); }
+  catch(e) { throw Error("Medienordner konnte nicht angelegt werden: "+nativePath+". Unter Ausgabe einen beschreibbaren Ordner wählen."); }
+  return {nativePath};
+}
+async function capture(audio = false, filename = "") {
+  const c = await call("capture", audio, filename),
+    cols = JSON.parse(c.columns || "[]");
+  const info = (id) =>
+    String(
+      (cols.find((v) => String(v.ColumnID).endsWith(id)) || {}).ColumnValue ||
+        "",
+    );
+  const size = info("VideoInfo").match(/(\d{2,5})\s*[x×]\s*(\d{2,5})/i);
+  c.w = size ? +size[1] : 0;
+  c.h = size ? +size[2] : 0;
+  if (!audio && !size)
+    throw Error(
+      "Videoinformationen im Projektfenster einblenden und den Clip erneut übernehmen.",
+    );
+  c.fps =
+    c.fps ||
+    parseFloat(info("FrameRate").replace(",", ".")) ||
+    (audio ? 30 : 0);
+  if (!(c.fps > 0 && c.end > c.start))
+    throw Error("Gültigen In-/Out-Bereich mit erkennbarer Bildrate auswählen.");
+  const sound = info("AudioInfo");
+  c.channels = /stereo/i.test(sound)
+    ? 2
+    : /mono/i.test(sound)
+      ? 1
+      : !sound || /^(?:-|none|keine?)$/i.test(sound)
+        ? c.audioKnownAbsent
+          ? 0
+          : null
+        : null;
+  if (c.channels === null && c.channelCount !== null)
+    c.channels = c.channelCount;
+  delete c.columns;
+  return c;
+}
+function aligned(main, c) {
+  if (!c || !main.seqId || main.seqId !== c.seqId) return c;
+  const start = c.start + main.timelineStart - c.timelineStart;
+  if (start < c.start - 0.5 / c.fps)
+    throw Error("Zusatzclip deckt den Anfang des Gameplays nicht ab.");
+  return { ...c, start: Math.max(c.start, start) };
+}
+function nextName(main, layout, existing) {
+  const clean = (s) => s.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 55);
+  const base =
+    "SHORT_" +
+    clean(main.name.replace(/\.[^.]+$/, "")) +
+    "_" +
+    clean(layout) +
+    "_";
+  let i = 1;
+  while (["SHORT_", "REPLAY_"].some(prefix =>
+    existing.includes((prefix + base.slice(6) + String(i).padStart(3,"0")).toLowerCase())))
+    i++;
+  return base + String(i).padStart(3, "0");
+}
+async function generate(s, main, cam, extra, folder, progress, custom) {
+  const project = await call("project"),
+    camera = s.cam && s.camSource === "Separater Clip" ? cam : null;
+  if (
+    !main ||
+    [main, camera, extra].some((c) => c && c.projectId !== project.id)
+  )
+    throw Error("Auswahl im aktiven Projekt neu übernehmen.");
+  const shortName = nextName(main, custom || s.layout, project.names);
+  const replayName = "REPLAY_" + shortName.slice(6);
+  const name = s.shortForm ? shortName : replayName;
+  progress("Layout und Titelgrafiken berechnen …");
+  const frames=Math.round((main.end-main.start)*main.fps);
+  if(frames<1)throw Error("Der Replay-Ausschnitt ist kürzer als ein Quellframe.");
+  if(![0,1,2].includes(main.channels))throw Error("Für die Replay-Sequenz muss Premiere die Quelle als stumm, Mono oder Stereo erkennen. Audioinformationen im Projektfenster einblenden.");
+  const original={key:main.name,c:main,frames,opacity:100,motion:{rect:[0,0,1,1],position:[0.5,0.5],scale:1}};
+  const replay={g:{W:main.w,H:main.h},fps:main.fps,frames,tracks:[original],audio:main.channels?[original]:[],assets:[],blur:0};
+  const p = s.shortForm ? plan(s, main, aligned(main, camera), aligned(main, extra)) : replay;
+  const dir = path.join(
+    folder.nativePath,
+    name + "_" + Date.now().toString(36),
+  );
+  disk.mkdirSync(dir);
+  for (const a of p.assets) {
+    a.c.path = path.join(dir, a.c.name);
+    disk.writeFileSync(a.c.path, a.bytes);
+  }
+  disk.writeFileSync(path.join(dir, "Einstellungen.json"), pack(s));
+  if (p.tracks[3])
+    disk.writeFileSync(
+      path.join(dir, "Hook.srt"),
+      hookSrt(s.text, p.tracks[3].frames, p.fps),
+    );
+  const document = new DOMParser().parseFromString(
+    xml(name, p),
+    "application/xml",
+  );
+  // The legacy XML importer translates supported Crop and Gaussian Blur effects.
+  function effect(id, label, category, params) {
+    const filter = document.createElement("filter"),
+      e = document.createElement("effect");
+    filter.appendChild(e);
+    const tag = (parent, key, value) => {
+      const n = document.createElement(key);
+      n.textContent = value;
+      parent.appendChild(n);
+    };
+    for (const [k, v] of Object.entries({
+      name: label,
+      effectid: id,
+      effectcategory: category,
+      effecttype: category === "motion" ? "motion" : "filter",
+      mediatype: "video",
+    }))
+      tag(e, k, v);
+    for (const [key, value] of Object.entries(params)) {
+      const param = document.createElement("parameter");
+      e.appendChild(param);
+      tag(param, "parameterid", key);
+      tag(param, "name", key);
+      tag(param, "value", String(value));
+    }
+    return filter;
+  }
+  const videoTracks = document.querySelectorAll(
+    "sequence > media > video > track",
+  );
+  p.tracks.forEach((l, i) => {
+    if (!l) return;
+    const [x, y, w, h] = l.motion.rect,
+      clip = videoTracks[i].querySelector("clipitem");
+    if (x || y || w < 0.999999 || h < 0.999999)
+      clip.appendChild(
+        effect("crop", "Crop", "motion", {
+          left: x * 100,
+          top: y * 100,
+          right: Math.max(0, 1 - x - w) * 100,
+          bottom: Math.max(0, 1 - y - h) * 100,
+        }),
+      );
+    if (i === 0 && p.blur)
+      clip.appendChild(
+        effect("Gaussian Blur", "Gaussian Blur", "Blur", { radius: p.blur }),
+      );
+  });
+  const file = path.join(dir, name+".xml");
+  let partner=null;
+  if(s.shortForm){
+    const replayFile=path.join(dir,replayName+".xml");
+    disk.writeFileSync(replayFile,xml(replayName,replay));
+    partner={name:replayName,file:replayFile,path:main.path,w:main.w,h:main.h,fps:main.fps,frames,start:main.start,audio:!!main.channels};
+  }
+  disk.writeFileSync(
+    file,
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      new XMLSerializer().serializeToString(document.documentElement),
+  );
+  progress("Sequenzen erstellen und Clips in die Timeline einsetzen …");
+  const summary = await call(
+    "finish",
+    project.id,
+    name,
+    file,
+    p.tracks.map((l) =>
+      l
+        ? {
+            path: l.c.path,
+            pos: l.motion.position,
+            scale: l.motion.scale,
+            scaleY: l.motion.scaleY || 0,
+            crop: l.motion.rect,
+            opacity: l.opacity,
+            frames: l.frames,
+            start:l.c.start, still:!!l.c.still, label:l.key,
+          }
+        : null,
+    ),
+    p.audio.map((l) => (l ? l.c.path : null)),
+    p.g.W,
+    p.g.H,
+    p.fps,
+    p.blur,
+    partner,
+    p.audio.map(l=>l?{start:l.c.start,frames:l.frames}:null),
+  );
+  if (p.tracks[3])
+    localStorage.setItem(
+      "trippy.cep.hook." + project.id + "." + summary.id,
+      JSON.stringify({ path: p.tracks[3].c.path, width: p.g.W }),
+    );
+  return "Erstellt: " + name + (partner?" und "+replayName:"") + ". " + summary.note;
+}
+async function updateHook(s) {
+  const p = await call("project"),
+    key = "trippy.cep.hook." + p.id + "." + p.seqId,
+    old = JSON.parse(localStorage.getItem(key) || "null");
+  if (!old) throw Error("Den erzeugten Short mit Hook aktivieren.");
+  const W = old.width,
+    a = textArt(
+      s.text,
+      (s.size * W) / 1080,
+      s.ink,
+      s.strokeColor,
+      (s.stroke * W) / 1080,
+      s.plate ? s.plateColor : null,
+      W * 0.96,
+    );
+  const target = path.join(
+    path.dirname(old.path),
+    "Hook_" + Date.now().toString(36) + ".tga",
+  );
+  disk.writeFileSync(target, a.bytes);
+  await call("relink", p.id, p.seqId, old.path, target);
+  old.path = target;
+  localStorage.setItem(key, JSON.stringify(old));
+  return "Hook im aktiven Short aktualisiert.";
+}
+module.exports = { active, capture, generate, updateHook, defaultFolder };

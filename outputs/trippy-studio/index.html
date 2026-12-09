@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main id="panel">
+      <header>
+        <h1>TRIPPY STUDIO</h1>
+        <span>Deadlock Shorts Creator</span>
+      </header>
+      <p id="project">Projekt wird geprüft …</p>
+      <section>
+        <h2>Quellclip</h2>
+        <p id="source">Einen Clip in Premiere markieren.</p>
+        <button id="capture">Auswahl übernehmen</button>
+      </section>
+      <section>
+        <h2>Layout</h2>
+        <div id="templates" class="choices"></div>
+        <div class="preview-band">
+          <div id="screen"></div>
+          <div class="legend">
+            <strong>Layout-Vorschau</strong>
+            <p id="geometry"></p>
+            <small>Schematisch · Safe Zone gestrichelt</small>
+          </div>
+        </div>
+      </section>
+      <div id="settings"></div>
+      <section id="presets"></section>
+      <footer>
+        <button id="generate" class="primary">GENERATE SHORT</button>
+        <p id="status" role="status">Bereit</p>
+        <div id="history"></div>
+      </footer>
+    </main>
+    <script src="panel.js"></script>
+  </body>
+</html>
