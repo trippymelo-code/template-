@@ -51,29 +51,31 @@ async function apply(settings){
   if(blocked.length)throw Error("Für Änderungen am Spuraufbau oder Format bitte neu erstellen. Betroffen: "+fields.filter(f=>blocked.includes(f[0])).map(f=>f[1]).join(", ")+". Einzelne Regler nach „Werte aus Short laden“ ändern.");
   const before=activePlan(old,c),after=activePlan(settings,c),edits=[],graphics=[];
   const oldPaths=JSON.parse(localStorage.getItem(sequenceKey(c.p)+".graphics")||"{}");
+  let hostResult;
   for(let i=0;i<after.tracks.length;i++){
     const a=before.tracks[i],b=after.tracks[i];if(!b)continue;
     const source=c.clip("v"+(i+1));
     if(!source)throw Error("Vorlage für Spur V"+(i+1)+" fehlt.");
     const expected=(i===3&&c.hook?c.hook.path:oldPaths[i])||source.path;
-    const edit={index:i,path:expected};
+    const edit={index:i,path:expected,optional:{}};
     for(const k of ["position","scale","scaleY","rect"]){
-      if(!equal(a.motion[k],b.motion[k]))edit[k]=b.motion[k]??null;
+      edit[k]=b.motion[k]??null;
+      edit.optional[k]=equal(a.motion[k],b.motion[k]);
     }
     if('scale' in edit||'scaleY' in edit){edit.widthScale=b.motion.scale;edit.heightScale=b.motion.scaleY||b.motion.scale;edit.free=!!b.motion.scaleY;}
-    if(a.opacity!==b.opacity)edit.opacity=b.opacity;
-    if(i===0&&before.blur!==after.blur)edit.blur=after.blur;
+    edit.opacity=b.opacity;edit.optional.opacity=a.opacity===b.opacity;
+    if(i===0&&settings.bg==='Gameplay Blur'){edit.blur=after.blur;edit.optional.blur=before.blur===after.blur;}
     if(a.frames!==b.frames)edit.duration=b.frames/after.fps;
     const left=before.assets.find(x=>x.c===a.c),right=after.assets.find(x=>x.c===b.c);
     if(right&&left&&(left.bytes.length!==right.bytes.length||!left.bytes.every((v,n)=>v===right.bytes[n]))){
       const filename=path.join(c.dir,Date.now().toString(36)+"_"+right.c.name);
       graphics.push({filename,bytes:right.bytes});edit.replace=filename;
     }
-    if(Object.keys(edit).length>2)edits.push(edit);
+    edits.push(edit);
   }
   if(edits.length){
     for(const g of graphics)disk.writeFileSync(g.filename,g.bytes);
-    await call("apply",c.p.id,c.p.seqId,after.g.W,after.g.H,edits);
+    hostResult=await call("apply",c.p.id,c.p.seqId,after.g.W,after.g.H,edits);
     for(const e of edits)if(e.replace){
       oldPaths[e.index]=e.replace;
       if(e.index===3)localStorage.setItem("trippy.cep.hook."+c.p.id+"."+c.p.seqId,JSON.stringify({path:e.replace,width:after.g.W}));
@@ -85,6 +87,6 @@ async function apply(settings){
     const file=path.join(c.dir,"Einstellungen.json"),tmp=file+"."+Date.now()+".tmp";
     disk.writeFileSync(tmp,pack(settings));disk.renameSync(tmp,file);
   }
-  return edits.length?"Einstellungen in "+c.p.seqName+" übernommen.":"Keine sichtbare Änderung auf den aktiven Ebenen.";
+  return "Einstellungen in "+c.p.seqName+" übernommen."+(hostResult?.note?" "+hostResult.note:"");
 }
 module.exports={apply,context,remember};

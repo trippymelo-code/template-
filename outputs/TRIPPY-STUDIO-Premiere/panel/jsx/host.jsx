@@ -188,15 +188,19 @@ var TrippyStudioCEP=(function(){
   }catch(e){throw Error((seq?seq.name+" ist angelegt. ":replay?replay.name+" ist angelegt. ":"")+"Bearbeitung unvollständig: "+e.message);}
  }
  function applyEdits(pid,sid,W,H,edits){
-  var p=project(),s=p.activeSequence,ops=[],i,j;
+  var p=project(),s=p.activeSequence,ops=[],notes=[],i,j;
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt.");
   var settings=s.getSettings();
   if(Number(settings.videoFrameWidth)!==W||Number(settings.videoFrameHeight)!==H)throw Error("Sequenzformat passt nicht zur Vorlage.");
-  function param(comp,re,v,label){
+  function param(comp,re,v,label,optional){
    var pr=prop(comp,re);
+   if(!pr&&optional){if(Number(v)&&label.indexOf('Proportionen')<0)notes.push(label+' fehlt.');return;}
    if(!pr)throw Error("Parameter fehlt: "+label);
+   if(optional&&pr.isTimeVarying&&pr.isTimeVarying()){notes.push(label+' hat Keyframes.');return;}
    if(pr.isTimeVarying&&pr.isTimeVarying())throw Error("Parameter enthält manuelle Keyframes: "+label);
-   ops.push({write:function(x){setValue(pr,x,label);},old:pr.getValue(),value:v});
+   var actual=pr.getValue();
+   var same=v instanceof Array?actual&&Math.abs(actual[0]-v[0])<0.000001&&Math.abs(actual[1]-v[1])<0.000001:Math.abs(Number(actual)-Number(v))<0.00001;
+   if(!same)ops.push({write:function(x){setValue(pr,x,label);},old:actual,value:v});
   }
   function duration(clip,value){
    var t=new Time();t.seconds=seconds(clip.start)+value;
@@ -218,17 +222,17 @@ var TrippyStudioCEP=(function(){
   for(i=0;i<edits.length;i++){
    var e=edits[i],track=s.videoTracks[e.index],clip=track&&track.clips.numItems===1?track.clips[0]:null;
    if(!clip||!clip.projectItem||norm(clip.projectItem.getMediaPath())!==norm(e.path))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
-   var motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
-   if(e.position)param(motion,/^Position$/i,e.position,label+"Position");
-   if("scaleY" in e)param(motion,/uniform scale|gleichm.*skalier|proportional skalier/i,!e.scaleY,label+"Proportionen");
-   if(e.free&&("scale" in e||"scaleY" in e))param(motion,/scale width|skalierungsbreite|breite skalieren/i,e.widthScale*100,label+"Breite");
-   if("scale" in e||"scaleY" in e)param(motion,/^(Scale|Scale Height|Skalierung|Skalieren|Skalierungshöhe|Höhe skalieren)$/i,e.heightScale*100,label+"Skalierung");
-   if("opacity" in e)param(component(clip,/ADBE Opacity|Deckkraft/i),/^(Opacity|Deckkraft)$/i,e.opacity,label+"Deckkraft");
-   if("blur" in e)param(component(clip,/Gaussian Blur|Gaußscher Weichzeichner/i),/blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount/i,e.blur,label+"Unschärfe");
+   var opt=e.optional||{},motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
+   if(e.position)param(motion,/^Position$/i,e.position,label+"Position",opt.position);
+   if("scaleY" in e)param(motion,/uniform scale|gleichm.*skalier|proportional skalier/i,!e.scaleY,label+"Proportionen",opt.scaleY);
+   if(e.free&&("scale" in e||"scaleY" in e))param(motion,/scale width|skalierungsbreite|breite skalieren/i,e.widthScale*100,label+"Breite",opt.scale);
+   if("scale" in e||"scaleY" in e)param(motion,/^(Scale|Scale Height|Skalierung|Skalieren|Skalierungshöhe|Höhe skalieren)$/i,e.heightScale*100,label+"Skalierung",opt.scale);
+   if("opacity" in e)param(component(clip,/ADBE Opacity|Deckkraft/i),/^(Opacity|Deckkraft)$/i,e.opacity,label+"Deckkraft",opt.opacity);
+   if("blur" in e)param(component(clip,/Gaussian Blur|Gaußscher Weichzeichner/i),/blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount/i,e.blur,label+"Unschärfe",opt.blur);
    if(e.rect){
     var r=e.rect,values=[r[0],r[1],1-r[0]-r[2],1-r[1]-r[3]],side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i];
     var crop=component(clip,/ADBE Crop|\bCrop\b|Beschneiden|Zuschneiden/i)||motion;
-    for(j=0;j<4;j++)param(crop,side[j],Math.max(0,values[j]*100),label+"Crop");
+    for(j=0;j<4;j++)param(crop,side[j],Math.max(0,values[j]*100),label+"Crop",opt.rect);
    }
    if(e.duration)duration(clip,e.duration);
    if(e.replace)graphic(clip.projectItem,e.replace);
@@ -239,7 +243,7 @@ var TrippyStudioCEP=(function(){
    for(j=Math.min(i,ops.length-1);j>=0;j--)try{ops[j].write(ops[j].old);}catch(rollback){failed=true;}
    throw Error(err.message+(failed?" Rücknahme unvollständig; Timeline prüfen.":""));
   }
-  return true;
+  return {note:notes.join(' ')};
  }
  function relink(pid,sid,oldPath,newPath){
   var p=project(),seq=p.activeSequence;

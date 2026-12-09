@@ -58,6 +58,9 @@ test("Datei importieren, vorhandenen Clip wiederverwenden und nach leerem XML-Im
   assert.equal(target.getValue(),100);
   assert.equal(call("apply","A",short.sequenceID,1080,1920,[edit]).ok,true);
   assert.equal(target.getValue(),175);assert.equal(seqs.length,2);
+  target.setValue(100);
+  assert.equal(call("apply","A",short.sequenceID,1080,1920,[{...edit,optional:{scale:true}}]).ok,true);
+  assert.equal(target.getValue(),175);
   assert.equal(short.videoTracks[1].clips[0].projectItem.audio,0);
   assert.equal(short.audioTracks[0].clips[0].projectItem.video,0);
 });

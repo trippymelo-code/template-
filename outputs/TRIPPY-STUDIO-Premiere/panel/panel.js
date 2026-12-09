@@ -146,9 +146,9 @@
             "Quelle",
             ["Quelle", "16:9", "4:3", "1:1", "9:16"]
           ],
-          ["camSize", "Breite (%)", 68, 2, 200],
-          ["camX", "Mitte X (%)", 50, -100, 200],
-          ["camY", "Mitte Y (%)", 22, -100, 200],
+          ["camSize", "Facecam-Skalierung (% der Short-Breite)", 68, 2, 200],
+          ["camX", "Facecam-Position X (% im Short)", 50, -100, 200],
+          ["camY", "Facecam-Position Y (% im Short)", 22, -100, 200],
           ["border", "Rahmen (px bei 1080)", 0, 0, 40],
           ["borderColor", "Rahmenfarbe", "#8B5CF6"]
         ],
@@ -727,23 +727,29 @@
         if (blocked.length) throw Error("F\xFCr \xC4nderungen am Spuraufbau oder Format bitte neu erstellen. Betroffen: " + fields.filter((f) => blocked.includes(f[0])).map((f) => f[1]).join(", ") + ". Einzelne Regler nach \u201EWerte aus Short laden\u201C \xE4ndern.");
         const before = activePlan(old, c), after = activePlan(settings, c), edits = [], graphics = [];
         const oldPaths = JSON.parse(localStorage.getItem(sequenceKey(c.p) + ".graphics") || "{}");
+        let hostResult;
         for (let i = 0; i < after.tracks.length; i++) {
           const a = before.tracks[i], b = after.tracks[i];
           if (!b) continue;
           const source = c.clip("v" + (i + 1));
           if (!source) throw Error("Vorlage f\xFCr Spur V" + (i + 1) + " fehlt.");
           const expected = (i === 3 && c.hook ? c.hook.path : oldPaths[i]) || source.path;
-          const edit = { index: i, path: expected };
+          const edit = { index: i, path: expected, optional: {} };
           for (const k of ["position", "scale", "scaleY", "rect"]) {
-            if (!equal(a.motion[k], b.motion[k])) edit[k] = b.motion[k] ?? null;
+            edit[k] = b.motion[k] ?? null;
+            edit.optional[k] = equal(a.motion[k], b.motion[k]);
           }
           if ("scale" in edit || "scaleY" in edit) {
             edit.widthScale = b.motion.scale;
             edit.heightScale = b.motion.scaleY || b.motion.scale;
             edit.free = !!b.motion.scaleY;
           }
-          if (a.opacity !== b.opacity) edit.opacity = b.opacity;
-          if (i === 0 && before.blur !== after.blur) edit.blur = after.blur;
+          edit.opacity = b.opacity;
+          edit.optional.opacity = a.opacity === b.opacity;
+          if (i === 0 && settings.bg === "Gameplay Blur") {
+            edit.blur = after.blur;
+            edit.optional.blur = before.blur === after.blur;
+          }
           if (a.frames !== b.frames) edit.duration = b.frames / after.fps;
           const left = before.assets.find((x) => x.c === a.c), right = after.assets.find((x) => x.c === b.c);
           if (right && left && (left.bytes.length !== right.bytes.length || !left.bytes.every((v, n) => v === right.bytes[n]))) {
@@ -751,11 +757,11 @@
             graphics.push({ filename, bytes: right.bytes });
             edit.replace = filename;
           }
-          if (Object.keys(edit).length > 2) edits.push(edit);
+          edits.push(edit);
         }
         if (edits.length) {
           for (const g of graphics) disk.writeFileSync(g.filename, g.bytes);
-          await call2("apply", c.p.id, c.p.seqId, after.g.W, after.g.H, edits);
+          hostResult = await call2("apply", c.p.id, c.p.seqId, after.g.W, after.g.H, edits);
           for (const e of edits) if (e.replace) {
             oldPaths[e.index] = e.replace;
             if (e.index === 3) localStorage.setItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId, JSON.stringify({ path: e.replace, width: after.g.W }));
@@ -768,7 +774,7 @@
           disk.writeFileSync(tmp, pack(settings));
           disk.renameSync(tmp, file);
         }
-        return edits.length ? "Einstellungen in " + c.p.seqName + " \xFCbernommen." : "Keine sichtbare \xC4nderung auf den aktiven Ebenen.";
+        return "Einstellungen in " + c.p.seqName + " \xFCbernommen." + (hostResult?.note ? " " + hostResult.note : "");
       }
       module.exports = { apply, context, remember };
     }
@@ -1262,13 +1268,42 @@
   function sourceInfo(c) {
     return c.name + "\n" + (c.w ? c.w + " \xD7 " + c.h + " \xB7 " : "") + c.fps.toFixed(2) + " fps \xB7 " + (c.end - c.start).toFixed(2) + " s\nIn " + c.start.toFixed(2) + " s  /  Out " + c.end.toFixed(2) + " s";
   }
+  function cameraCrop(body) {
+    el("h3", body, "Ausschnitt aus dem Kamerabild");
+    const values = [s.cx, s.cy, 1 - s.cx - s.cw, 1 - s.cy - s.ch];
+    const labels = ["Links", "Oben", "Rechts", "Unten"];
+    const controls = labels.map((label, i) => {
+      const text = "Facecam-Crop " + label + " (%)";
+      const field = input(row(body, text), Math.round(values[i] * 1e8) / 1e6, text);
+      return field;
+    });
+    const applyCrop = () => {
+      const [left, top, right, bottom] = controls.map((f) => f.value.trim() ? Number(f.value.replace(",", ".")) / 100 : NaN);
+      Object.assign(s, { cx: left, cy: top, cw: +(1 - left - right).toFixed(12), ch: +(1 - top - bottom).toFixed(12) });
+      try {
+        if ([left, top, right, bottom].some((v) => !Number.isFinite(v) || v < 0) || s.cw < 1e-3 || s.ch < 1e-3)
+          throw Error("Je Richtung mindestens 0,1 % des Kamerabildes stehen lassen.");
+        refresh();
+        status("Facecam-Ausschnitt gespeichert.");
+      } catch (e) {
+        status(e.message, true);
+      }
+    };
+    controls.forEach((f) => f.addEventListener("input", applyCrop));
+    btn(body, "Ganzes Kamerabild verwenden", () => {
+      Object.assign(s, { cx: 0, cy: 0, cw: 1, ch: 1 });
+      refresh();
+      render();
+    });
+    el("h3", body, "Kamera im Short platzieren");
+  }
   function pickProfile(body) {
     const r = row(body, "OBS-Profil"), name = input(r, "", "Profilname");
     name.placeholder = "Profilname";
     btn(body, "OBS-Bereich speichern", () => {
       const n = store.nameOf(name.value);
       model.validate(s);
-      const v = { name: n, rect: [s.cx, s.cy, s.cw, s.ch], ratio: s.camRatio };
+      const v = { name: n, rect: [s.cx, s.cy, s.cw, s.ch], ratio: s.camRatio, placement: { camX: s.camX, camY: s.camY, camSize: s.camSize } };
       const old = store.find(db.profiles, n);
       if (old) Object.assign(old, v);
       else db.profiles.push(v);
@@ -1280,6 +1315,7 @@
       btn(body, p.name, () => {
         [s.cx, s.cy, s.cw, s.ch] = p.rect;
         s.camRatio = p.ratio;
+        if (p.placement) Object.assign(s, p.placement);
         refresh();
         render();
       });
@@ -1391,6 +1427,7 @@
         by("templates"),
         name,
         () => {
+          if (s.layout === name) return;
           s = { ...model.preset(name), aspect: s.aspect, shortForm: s.shortForm, title: s.title, text: s.text, width: s.width, fps: s.fps };
           chosen = "";
           refresh();
@@ -1401,7 +1438,8 @@
     by("settings").innerHTML = "";
     for (const [name, fields] of Object.entries(model.groups)) {
       fold(by("settings"), name, (body) => {
-        fields.filter((f) => !["logo", "logoW", "logoH", "aspect", "shortForm", "title", "text"].includes(f[0])).forEach((f) => textField(body, f));
+        if (name === "Facecam") cameraCrop(body);
+        fields.filter((f) => !["cx", "cy", "cw", "ch", "logo", "logoW", "logoH", "aspect", "shortForm", "title", "text"].includes(f[0])).forEach((f) => textField(body, f));
         if (name === "Gameplay")
           btn(body, "Horizontal zentrieren", () => {
             s.gameX = 50;
@@ -1420,11 +1458,7 @@
             cam = await host.capture();
             Object.assign(s, {
               cam: true,
-              camSource: "Separater Clip",
-              cx: 0,
-              cy: 0,
-              cw: 1,
-              ch: 1
+              camSource: "Separater Clip"
             });
             refresh();
             render();

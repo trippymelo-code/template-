@@ -7,7 +7,7 @@ for(const variant of ["Bestehenden Short aktualisieren","Videodatei","Projektord
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-cep-"));
   const doc=new JSDOM(fs.readFileSync(path.join(root,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
   const w=doc.window,el=id=>w.document.getElementById(id);
-  const calls=[],writes=[],imports=[];
+  const calls=[],writes=[],imports=[];let selectedPath=sourcePath;
   const project={name:"Test",documentID:"A",path:variant==="Ungespeichert"?"":path.join(tmp,"film.prproj"),sequences:{numSequences:0},rootItem:{}};
   const sandbox=vm.createContext({app:{project},Folder:{myDocuments:{fsName:tmp}}});
   vm.runInContext(fs.readFileSync(path.join(root,"jsx/host.jsx"),"utf8"),sandbox);
@@ -17,10 +17,10 @@ for(const variant of ["Bestehenden Short aktualisieren","Videodatei","Projektord
    const method=code.match(/^TrippyStudioCEP\.(\w+)/)[1];calls.push(method);
    if(method==="pick")throw Error("Unerwarteter modaler Hostdialog");
    if(method==="capture"&&variant==="Videodatei")assert.equal(JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]")[1],sourcePath);
-   if(method==="capture")return cb(JSON.stringify({ok:true,value:{projectId:"A",name:"fixture.mp4",path:sourcePath,start:0,end:2,fps:30,columns:JSON.stringify([{ColumnID:"VideoInfo",ColumnValue:"1920 x 1080"},{ColumnID:"AudioInfo",ColumnValue:"Stereo"}])}}));
+   if(method==="capture")return cb(JSON.stringify({ok:true,value:{projectId:"A",name:"fixture.mp4",path:selectedPath,start:0,end:2,fps:30,columns:JSON.stringify([{ColumnID:"VideoInfo",ColumnValue:"1920 x 1080"},{ColumnID:"AudioInfo",ColumnValue:"Stereo"}])}}));
    if(method==="apply"){
      const args=JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]");
-     assert.equal(args[1],"NEW");assert.equal(args[4].length,1);assert.equal(args[4][0].index,0);
+     assert.equal(args[1],"NEW");assert.ok(args[4].length>=3);assert.equal(args[4][0].index,0);
      assert.equal(args[4][0].path,sourcePath);assert.ok(args[4][0].heightScale>2);
      return cb(JSON.stringify({ok:true,value:true}));
    }
@@ -52,11 +52,22 @@ for(const variant of ["Bestehenden Short aktualisieren","Videodatei","Projektord
      const args=imports[0];assert.ok(args);project.activeSequence={sequenceID:"NEW",name:args[1]};
      el("loadShort").click();await settle();assert.match(el("status").textContent,/geladen/);
      const zoom=w.document.querySelector('input[aria-label="Füllzoom (%)"]');
-     zoom.value="150";zoom.dispatchEvent(new w.Event("input"));
+     const field=label=>w.document.querySelector('input[aria-label="'+label+'"]');
+     const crop=field("Facecam-Crop Rechts (%)"),size=field("Facecam-Skalierung (% der Short-Breite)");
+     assert.equal(crop.value,"73");crop.value="60";crop.dispatchEvent(new w.Event("input"));
+     size.value="80";size.dispatchEvent(new w.Event("input"));
+     zoom.value="180";zoom.dispatchEvent(new w.Event("input"));
      el("applySettings").click();await settle();assert.match(el("status").textContent,/übernommen/);
      assert.equal(calls.filter(v=>v==="finish").length,1);assert.equal(calls.filter(v=>v==="apply").length,1);
-     assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(args[2]),"Einstellungen.json"))).settings.bgZoom,150);
-     el("applySettings").click();await settle();assert.equal(calls.filter(v=>v==="apply").length,1);return;
+     assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(args[2]),"Einstellungen.json"))).settings.bgZoom,180);
+     el("loadShort").click();await settle();
+     assert.equal(field("Facecam-Crop Rechts (%)").value,"60");assert.equal(field("Facecam-Skalierung (% der Short-Breite)").value,"80");
+     el("applySettings").click();await settle();assert.equal(calls.filter(v=>v==="apply").length,2);
+     selectedPath="C:\\Videos\\zweites-video.mp4";
+     el("capture").click();await settle();
+     el("generate").click();await settle();assert.equal(imports.length,2);assert.equal(imports[1][3][1].path,selectedPath);
+     const saved=JSON.parse(fs.readFileSync(path.join(path.dirname(imports[1][2]),"Einstellungen.json"))).settings;
+     assert.equal(saved.bgZoom,180);assert.equal(saved.cw,.38);assert.equal(saved.camSize,80);return;
    }
    assert.match(el("status").textContent,variant==="Nur Replay"?/Erstellt: REPLAY_fixture_Gameplay Only_001/:/Erstellt: SHORT_fixture_Gameplay Only_001/);
    assert.equal(calls.includes("dialog"),variant==="Videodatei");assert.ok(!calls.includes("pick"));assert.equal(writes.length,1);

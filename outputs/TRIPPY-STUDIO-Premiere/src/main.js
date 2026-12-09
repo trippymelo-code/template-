@@ -144,6 +144,30 @@ function sourceInfo(c) {
     " s"
   );
 }
+function cameraCrop(body) {
+  el("h3",body,"Ausschnitt aus dem Kamerabild");
+  const values=[s.cx,s.cy,1-s.cx-s.cw,1-s.cy-s.ch];
+  const labels=["Links","Oben","Rechts","Unten"];
+  const controls=labels.map((label,i)=>{
+    const text="Facecam-Crop "+label+" (%)";
+    const field=input(row(body,text),Math.round(values[i]*1e8)/1e6,text);
+    return field;
+  });
+  const applyCrop=()=>{
+    const [left,top,right,bottom]=controls.map(f=>f.value.trim()?Number(f.value.replace(",","."))/100:NaN);
+    Object.assign(s,{cx:left,cy:top,cw:+(1-left-right).toFixed(12),ch:+(1-top-bottom).toFixed(12)});
+    try{
+      if([left,top,right,bottom].some(v=>!Number.isFinite(v)||v<0)||s.cw<0.001||s.ch<0.001)
+        throw Error("Je Richtung mindestens 0,1 % des Kamerabildes stehen lassen.");
+      refresh();status("Facecam-Ausschnitt gespeichert.");
+    }catch(e){status(e.message,true);}
+  };
+  controls.forEach(f=>f.addEventListener("input",applyCrop));
+  btn(body,"Ganzes Kamerabild verwenden",()=>{
+    Object.assign(s,{cx:0,cy:0,cw:1,ch:1});refresh();render();
+  });
+  el("h3",body,"Kamera im Short platzieren");
+}
 function pickProfile(body) {
   const r = row(body, "OBS-Profil"),
     name = input(r, "", "Profilname");
@@ -151,7 +175,7 @@ function pickProfile(body) {
   btn(body, "OBS-Bereich speichern", () => {
     const n = store.nameOf(name.value);
     model.validate(s);
-    const v = { name: n, rect: [s.cx, s.cy, s.cw, s.ch], ratio: s.camRatio };
+    const v = { name: n, rect: [s.cx, s.cy, s.cw, s.ch], ratio: s.camRatio, placement:{camX:s.camX,camY:s.camY,camSize:s.camSize} };
     const old = store.find(db.profiles, n);
     if (old) Object.assign(old, v);
     else db.profiles.push(v);
@@ -163,6 +187,7 @@ function pickProfile(body) {
     btn(body, p.name, () => {
       [s.cx, s.cy, s.cw, s.ch] = p.rect;
       s.camRatio = p.ratio;
+      if(p.placement)Object.assign(s,p.placement);
       refresh();
       render();
     });
@@ -281,6 +306,7 @@ function render() {
       by("templates"),
       name,
       () => {
+        if(s.layout===name)return;
         s = {...model.preset(name),aspect:s.aspect,shortForm:s.shortForm,title:s.title,text:s.text,width:s.width,fps:s.fps};
         chosen = "";
         refresh();
@@ -291,8 +317,9 @@ function render() {
   by("settings").innerHTML = "";
   for (const [name, fields] of Object.entries(model.groups)) {
     fold(by("settings"), name, (body) => {
+      if(name==='Facecam')cameraCrop(body);
       fields
-        .filter((f) => !["logo", "logoW", "logoH","aspect","shortForm","title","text"].includes(f[0]))
+        .filter((f) => !["cx","cy","cw","ch","logo", "logoW", "logoH","aspect","shortForm","title","text"].includes(f[0]))
         .forEach((f) => textField(body, f));
       if (name === "Gameplay")
         btn(body, "Horizontal zentrieren", () => {
@@ -313,10 +340,6 @@ function render() {
           Object.assign(s, {
             cam: true,
             camSource: "Separater Clip",
-            cx: 0,
-            cy: 0,
-            cw: 1,
-            ch: 1,
           });
           refresh();
           render();
