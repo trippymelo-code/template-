@@ -2,12 +2,15 @@
 // damit vorhandene Presets, OBS-Profile und Einstellungen.json unverändert lesbar bleiben.
 // Bezug: "W"/"H" = Short-Leinwand, "SW"/"SH" = Quellvideo (Gameplay oder Kamera).
 const axes = {
+  itemX:"W",itemY:"H",itemSize:"W",itemLeft:"SW",itemRight:"SW",itemTop:"SH",itemBottom:"SH",
   gameX: "W", gameY: "H", camX: "W", camY: "H",
   titleX: "W", titleY: "H", brandX: "W", brandY: "H",
   camSize: "W", brandSize: "W",
   left: "SW", right: "SW", top: "SH", bottom: "SH",
 };
 const labels = {
+  itemX:"Item-Box Mitte X (px)",itemY:"Item-Box Mitte Y (px)",itemSize:"Item-Box Breite (px im Short)",
+  itemLeft:"Items links (px)",itemRight:"Items rechts (px)",itemTop:"Items oben (px)",itemBottom:"Items unten (px)",
   gameX: "Mitte X (px)", gameY: "Mitte Y (px)",
   left: "Crop links (px im Quellvideo)", right: "Crop rechts (px im Quellvideo)",
   top: "Crop oben (px im Quellvideo)", bottom: "Crop unten (px im Quellvideo)",

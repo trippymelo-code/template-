@@ -44,6 +44,18 @@ const groups = {
     ["border", "Rahmen (px bei 1080)", 0, 0, 40],
     ["borderColor", "Rahmenfarbe", "#8B5CF6"],
   ],
+  "Item-Box": [
+    ["itemOn","Item-Box anzeigen",false],
+    ["itemLeft","Items links (%)",60,0,99.9],
+    ["itemTop","Items oben (%)",72,0,99.9],
+    ["itemRight","Items rechts (%)",5,0,99.9],
+    ["itemBottom","Items unten (%)",6,0,99.9],
+    ["itemSize","Item-Box-Breite (%)",45,2,150],
+    ["itemX","Item-Box Mitte X (%)",50,-100,200],
+    ["itemY","Item-Box Mitte Y (%)",80,-100,200],
+    ["itemBorder","Rahmenstärke (px im Short)",4,1,40],
+    ["itemColor","Item-Rahmenfarbe","#FFFFFF"],
+  ],
   Hintergrund: [
     [
       "bg",
@@ -99,7 +111,7 @@ function validate(s) {
     throw Error("Einstellungen oder Layout fehlen.");
   const clean = preset(s.layout);
   for (const [k, label, base, range, max] of fields) {
-    const v = s[k] === undefined && (k === "aspect" || k === "shortForm") ? base : s[k];
+    const v = s[k] === undefined && (k === "aspect" || k === "shortForm" || k.startsWith("item")) ? base : s[k];
     if (
       typeof v !== typeof base ||
       (Array.isArray(range) && !range.includes(v)) ||
@@ -118,6 +130,7 @@ function validate(s) {
   }
   if (clean.left + clean.right >= 100 || clean.top + clean.bottom >= 100)
     throw Error("Gameplay-Crop entfernt das gesamte Bild.");
+  if(clean.itemLeft+clean.itemRight>99.90000001 || clean.itemTop+clean.itemBottom>99.90000001)throw Error("Der Item-Ausschnitt muss je Achse mindestens 0,1 % des Quellbildes enthalten.");
   if (clean.cx + clean.cw > 1.0000001 || clean.cy + clean.ch > 1.0000001)
     throw Error("Facecam-Quellbereich liegt außerhalb des Bildes.");
   if (clean.shortForm && clean.title && !clean.text.trim()) throw Error("Titeltext fehlt.");
@@ -222,7 +235,10 @@ function layout(s, source, camera) {
     W,
     H,
   );
-  return { W, H, game, face, back };
+  const item=s.itemOn?fit(source,[
+    s.itemLeft/100,s.itemTop/100,(100-s.itemLeft-s.itemRight)/100,(100-s.itemTop-s.itemBottom)/100
+  ],W*s.itemSize/100,s.itemX/100,s.itemY/100,W,H):null;
+  return { W, H, game, face, back, item };
 }
 module.exports = {
   dimensions,

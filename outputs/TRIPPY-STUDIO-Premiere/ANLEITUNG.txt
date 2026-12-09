@@ -30,3 +30,7 @@ Das Premiere-Hostskript liegt unter panel/jsx/host.jsx.
 
 Maussteuerung ab 0.1.8
 Die Facecam in der schematischen Vorschau mit der linken Maustaste greifen und an die gewünschte Stelle ziehen. Die Werte für Position X und Y folgen der Bewegung. Bei Zahlenfeldern den Wert anklicken und tippen oder die linke Maustaste halten und horizontal ziehen. Rechts erhöht, links verringert den Wert. „Einstellungen übernehmen“ wendet die Vorschau auf den geöffneten Short an.
+
+Item-Box ab 0.1.11
+Gameplay-Clip übernehmen, dann unter „Item-Box“ auf „Items im Quellbild markieren“ klicken. Ein Vorschaubild wählen und ein Rechteck um das Inventar ziehen. Die Auswahl aktiviert die Item-Box automatisch. Alternativ „Item-Box anzeigen“ einschalten und die vier Kanten in Quellpixeln einstellen. Diese Eingabe funktioniert auch bei Formaten, die der Panel-Videoplayer nicht anzeigen kann.
+Die Box in der Short-Vorschau ziehen oder Breite und Mittelpunkt in Pixeln einstellen. Der Rahmen beginnt weiß bei 4 px. Die Rahmenfarbe lässt sich über Palette, RGB oder Hex ändern. Für das erste Hinzufügen eine neue Short-Ausgabe erstellen. An einem Short mit vorhandener Box „Einstellungen übernehmen“ verwenden, um den Ausschnitt, die Platzierung und den Rahmen zu aktualisieren. In der Timeline liegt der laufende Item-Ausschnitt auf V8 und der Rahmen auf V9. Die Box übernimmt keinen zusätzlichen Ton.

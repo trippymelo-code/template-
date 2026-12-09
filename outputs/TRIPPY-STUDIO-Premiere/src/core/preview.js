@@ -99,6 +99,13 @@ function preview(s, src, cam) {
       { opacity: String(s.brandOpacity / 100), fontSize: "6px" },
     );
   }
+  if(g.item){
+    const it=g.item;
+    const overlay=box("Items",it.x,it.y,it.w/g.W,it.h/g.H,"#384b55",{
+      outline:Math.max(1,s.itemBorder*117/g.W)+"px solid "+s.itemColor
+    });
+    overlay.classList.add("item-drag");overlay.title="Item-Box verschieben";
+  }
   box("", 0.455, 0.46, 0.79, 0.78, "transparent", {
     border: "1px dashed #aa9ebc",
   });

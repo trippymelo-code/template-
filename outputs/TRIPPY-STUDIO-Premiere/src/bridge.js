@@ -68,4 +68,5 @@ const storage = {
     },
   },
 };
-module.exports = { call, disk, path, storage };
+const mediaURL=p=>nativeRequire("url").pathToFileURL(p).href;
+module.exports = { call, disk, path, storage, mediaURL };

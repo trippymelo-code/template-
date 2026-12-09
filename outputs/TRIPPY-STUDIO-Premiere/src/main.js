@@ -129,8 +129,8 @@ function textField(parent, f) {
     const i = input(r, show(s[key]), label);
     if(typeof base==="number"){
       i.dataset.setting=key;
-      const opposite={left:"right",right:"left",top:"bottom",bottom:"top"}[key];
-      const max=()=>show(opposite?Math.min(f[4],99.999-s[opposite]):f[4]);
+      const opposite={left:"right",right:"left",top:"bottom",bottom:"top",itemLeft:"itemRight",itemRight:"itemLeft",itemTop:"itemBottom",itemBottom:"itemTop"}[key];
+      const max=()=>show(opposite?Math.min(f[4],(key.startsWith("item")?99.9:99.999)-s[opposite]):f[4]);
       scrub(i,show(options),max,px?1:key==="seconds"?0.025:0.25);
     }
     i.addEventListener("input", () => {
@@ -238,6 +238,59 @@ function sourceInfo(c) {
     " s"
   );
 }
+function itemPicker(body){
+  const area=el("div",body);
+  btn(body,"Items im Quellbild markieren",()=>{
+    if(!main)throw Error("Zuerst den Gameplay-Clip unter Quellclip übernehmen.");
+    if(area.firstChild){area.replaceChildren();return;}
+    const source=main;
+    el("p",area,"Im Quellbild ein Rechteck um die gewünschten Items ziehen.");
+    const stage=el("div",area);stage.className="item-source";
+    stage.style.aspectRatio=source.w+" / "+source.h;
+    const video=el("video",stage);
+    video.muted=true;video.preload="auto";video.draggable=false;
+    const mark=el("div",stage);mark.className="item-mark";
+    function paint(l,t,r,b){
+      Object.assign(mark.style,{left:l+"%",top:t+"%",width:(r-l)+"%",height:(b-t)+"%",borderColor:s.itemColor});
+    }
+    paint(s.itemLeft,s.itemTop,100-s.itemRight,100-s.itemBottom);
+    const seek=input(row(area,"Vorschaubild wählen"),source.start||0,"Zeit im Quellclip");
+    seek.type="range";seek.min=source.start||0;seek.max=source.end;seek.step=1/(source.fps||30);
+    seek.value=String(source.start||0);
+    seek.addEventListener("input",()=>{if(video.readyState>=1)video.currentTime=Number(seek.value);});
+    video.addEventListener("loadedmetadata",()=>{video.currentTime=source.start||0;});
+    video.addEventListener("error",()=>{
+      area.replaceChildren();
+      el("p",area,"Das Panel kann dieses Video nicht anzeigen. Den Item-Ausschnitt über die vier Pixelwerte einstellen.");
+    },{once:true});
+    video.src=require("./bridge").mediaURL(source.path);
+    let anchor=null,pointer=null;
+    const point=e=>{
+      const r=stage.getBoundingClientRect();
+      return [bounded(100*(e.clientX-r.left)/r.width,0,100),bounded(100*(e.clientY-r.top)/r.height,0,100)];
+    };
+    function rect(e){
+      const [x,y]=point(e);
+      return [Math.min(anchor[0],x),Math.min(anchor[1],y),Math.max(anchor[0],x),Math.max(anchor[1],y)];
+    }
+    stage.onpointerdown=e=>{
+      if(e.button!==0||anchor||video.readyState<2)return;
+      e.preventDefault();anchor=point(e);pointer=e.pointerId;stage.setPointerCapture(pointer);
+    };
+    stage.onpointermove=e=>{if(anchor&&pointer===e.pointerId)paint(...rect(e));};
+    stage.onpointercancel=stage.onlostpointercapture=()=>{
+      anchor=null;paint(s.itemLeft,s.itemTop,100-s.itemRight,100-s.itemBottom);
+    };
+    stage.onpointerup=e=>{
+      if(!anchor||pointer!==e.pointerId)return;
+      const [l,t,r,b]=rect(e);anchor=null;
+      if(r-l<0.1||b-t<0.1){paint(s.itemLeft,s.itemTop,100-s.itemRight,100-s.itemBottom);return;}
+      Object.assign(s,{itemOn:true,itemLeft:l,itemTop:t,itemRight:100-r,itemBottom:100-b});
+      refresh();render();status("Item-Bereich übernommen. Die Box in der Short-Vorschau positionieren.");
+    };
+  });
+}
+
 function cameraCrop(body) {
   el("h3",body,"Ausschnitt aus dem Kamerabild");
   // 0.1.10: Kanten in Pixeln des Kamera-Quellvideos statt in Prozent.
@@ -419,6 +472,7 @@ function render() {
   by("settings").innerHTML = "";
   for (const [name, fields] of Object.entries(model.groups)) {
     fold(by("settings"), name, (body) => {
+      if(name==="Item-Box")itemPicker(body);
       if(name==='Facecam')cameraCrop(body);
       fields
         .filter((f) => !["cx","cy","cw","ch","logo", "logoW", "logoH","aspect","shortForm","title","text"].includes(f[0]))
@@ -509,18 +563,20 @@ async function init() {
   initialized = true;
   const screen=by("screen");
   drag(screen,event=>{
-    if(!event.target.closest(".facecam-drag")||busy)return;
+    const item=event.target.closest(".item-drag");
+    if((!item&&!event.target.closest(".facecam-drag"))||busy)return;
+    const [x,y]=item?["itemX","itemY"]:["camX","camY"];
     const width=screen.clientWidth,height=screen.clientHeight;
     if(!width||!height)return;
-    const startX=s.camX,startY=s.camY;
+    const startX=s[x],startY=s[y];
     return (dx,dy)=>{
-      s.camX=bounded(startX+100*dx/width,-100,200);
-      s.camY=bounded(startY+100*dy/height,-100,200);
-      for(const key of ["camX","camY"]){
+      s[x]=bounded(startX+100*dx/width,-100,200);
+      s[y]=bounded(startY+100*dy/height,-100,200);
+      for(const key of [x,y]){
         const field=by("settings").querySelector('[data-setting="'+key+'"]');
         if(field)field.value=String(units.toDisplay(key,s[key],dims()));
       }
-      try{refresh();by("status").textContent="Facecam positioniert · mit Einstellungen übernehmen auf den Short anwenden";}
+      try{refresh();by("status").textContent=(item?"Item-Box":"Facecam")+" positioniert · mit Einstellungen übernehmen auf den Short anwenden";}
       catch(e){status(e.message,true);}
     };
   });

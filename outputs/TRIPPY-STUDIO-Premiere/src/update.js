@@ -54,7 +54,7 @@ function activePlan(settings,c){
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 async function apply(settings){
   const c=await context(),old=c.old;
-  const structural=["width","aspect","fps","audio","shortForm","cam","camSource","title","brand","brandType","logo"];
+  const structural=["itemOn","width","aspect","fps","audio","shortForm","cam","camSource","title","brand","brandType","logo"];
   const blocked=structural.filter(k=>old[k]!==settings[k]);
   if(old.bg!==settings.bg||Boolean(old.border)!==Boolean(settings.border))blocked.push("bg","border");
   if(blocked.length)throw Error("Für Änderungen am Spuraufbau oder Format bitte neu erstellen. Betroffen: "+fields.filter(f=>blocked.includes(f[0])).map(f=>f[1]).join(", ")+". Einzelne Regler nach „Werte aus Short laden“ ändern.");

@@ -77,6 +77,14 @@ function plan(s, source, cam, extra) {
       );
     }
   }
+  if(g.item){
+    // V7 is reserved for the optional facecam border.
+    if(tracks.length===6)tracks.push(null);
+    const item=g.item,edge=Math.round(s.itemBorder);
+    const w=Math.max(1,Math.round(item.w))+2*edge,h=Math.max(1,Math.round(item.h))+2*edge;
+    tracks.push(media("Items",source,item));
+    tracks.push(art("Item-Rahmen",frameArt(w,h,edge,s.itemColor),item.x,item.y,w));
+  }
   if (s.title) {
     const a = textArt(
       s.text,

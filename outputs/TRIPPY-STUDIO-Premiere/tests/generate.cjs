@@ -2,7 +2,7 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {JSDOM}=require("jsdom"),fs=require("fs"),path=require("path"),vm=require("vm"),os=require("os");
 const root=path.resolve(__dirname,"../panel"),sourcePath="C:\\Videos\\fixture.mp4";
-for(const variant of ["Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel"]){
+for(const variant of ["Item-Auswahl","Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel"]){
  test(variant,async()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-cep-"));
   const doc=new JSDOM(fs.readFileSync(path.join(root,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
@@ -34,6 +34,24 @@ for(const variant of ["Maussteuerung","Bestehenden Short aktualisieren","Videoda
   try{
    w.eval(fs.readFileSync(path.join(root,"panel.js"),"utf8"));w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
    const settle=()=>new Promise(r=>setImmediate(r));await settle();
+   if(variant==="Item-Auswahl"){
+     el("capture").click();await settle();
+     const button=text=>Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent===text);
+     button("Items im Quellbild markieren").click();await settle();
+     const stage=w.document.querySelector(".item-source"),video=stage.querySelector("video");
+     Object.defineProperty(video,"readyState",{value:2});
+     stage.setPointerCapture=()=>{};
+     stage.getBoundingClientRect=()=>({left:0,top:0,width:200,height:100});
+     const event=(type,x,y)=>({type,clientX:x,clientY:y,button:0,pointerId:1,preventDefault(){}});
+     stage.onpointerdown(event("pointerdown",160,80));stage.onpointermove(event("pointermove",120,70));stage.onpointerup(event("pointerup",120,70));
+     assert.ok(w.document.querySelector(".item-drag"));
+     el("generate").click();await settle();const call=imports[0];assert.ok(call,el("status").textContent);
+     assert.equal(call[3][7].path,sourcePath);assert.deepEqual(call[3][7].crop,[.6,.7,.2,.1]);
+     assert.equal(call[3][8].label,"Item-Rahmen");assert.equal(call[4].length,1);
+     const bytes=fs.readFileSync(call[3][8].path);assert.deepEqual([...bytes.subarray(18,22)],[255,255,255,255]);
+     const saved=JSON.parse(fs.readFileSync(path.join(path.dirname(call[2]),"Einstellungen.json"))).settings;
+     assert.equal(saved.itemOn,true);return;
+   }
    if(variant==="Maussteuerung"){
      const field=k=>w.document.querySelector('[data-setting="'+k+'"]');
      const pointer=(target,type,x,y)=>target.dispatchEvent(new w.MouseEvent(type,{bubbles:true,clientX:x,clientY:y,button:0}));

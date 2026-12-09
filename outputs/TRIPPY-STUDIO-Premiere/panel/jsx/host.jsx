@@ -177,6 +177,10 @@ var TrippyStudioCEP=(function(){
      var side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i];
      var available=true;for(j=0;j<4;j++)if(!prop(crop,side[j]))available=false;
      if(available){for(j=0;j<4;j++)setValue(prop(crop,side[j]),Math.max(0,vals[j]*100),"Crop");}
+     else if(l.label==="Items"){
+      clip.disabled=true;
+      throw Error("Premiere konnte den Item-Ausschnitt auf V8 nicht zuschneiden. Die Item-Spur ist deaktiviert.");
+     }
      else notes.push("Crop auf V"+(i+1)+" kontrollieren (links/oben/rechts/unten in %: "+[Math.round(vals[0]*100),Math.round(vals[1]*100),Math.round(vals[2]*100),Math.round(vals[3]*100)].join("/") +").");
     }
     if(i===0&&blur){
