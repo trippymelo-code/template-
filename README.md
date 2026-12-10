@@ -2,11 +2,13 @@
 
 ## Zweck und Bedienung
 
-TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Als Quelle dient eine Videodatei, ein markierter Projektclip oder ein ausgewählter Timeline-Ausschnitt. Für den gewünschten Ablauf „Zusätzlich Short mit Template erstellen“ aktivieren, 9:16, Layout und optional einen Titel wählen. „Replay + Short erstellen“ soll eine REPLAY-Sequenz im Quellformat und eine SHORT-Sequenz mit Template anlegen und den Short in der Timeline öffnen.
+TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.1.14
+## Aktuelles Premiere-Panel · 0.1.16
 
-Das [Installationspaket](outputs/TRIPPY-STUDIO-Premiere.zip) enthält das Windows-Panel. Nach dem Erstellen eines Shorts lassen sich Bildwerte direkt beim Ziehen in Premiere ändern. 0.1.14 behebt den Abbruch „Audio fehlt im Short“ bei Shorts mit Item-Box, durch den die Live-Bearbeitung aus 0.1.13 nie verbunden wurde. Für einen vorhandenen Short zuerst seine Timeline öffnen und „Werte aus aktivem Short laden“ wählen. [Bedienung und Installation](outputs/TRIPPY-STUDIO-Premiere/ANLEITUNG.txt)
+Version 0.1.16 ergänzt Titelstile mit 15 Schriften, Schatten und abgerundeter Hinterlegung sowie Farbkorrektur über Lumetri. Textstil und Farbkorrektur lassen sich als Presets speichern. Für die Live-Bearbeitung eines vorhandenen Shorts die Timeline öffnen und „Werte aus aktivem Short laden“ wählen.
+
+[Installationspaket für Windows](outputs/TRIPPY-STUDIO-Premiere.zip) · [Bedienung und Installation](outputs/TRIPPY-STUDIO-Premiere/ANLEITUNG.txt)
 
 ## Versionsverlauf
 
