@@ -262,6 +262,9 @@
           // 0.1.26: Schwarzer Hintergrund, graue Kontur statt lila Akzent, optionaler Pop-Effekt.
           ["outroBg", "Hintergrundfarbe", "#000000"],
           ["outroAnim", "Pop-Effekt", "Mini-Pop", animations],
+          // 0.1.28: Eigene Schrift fürs Outro (vorher immer die Titelschrift).
+          ["outroFont", "Schriftart", "TRIPPY Standard"],
+          ["outroWeight", "Schriftschnitt", "Black", Object.keys(weights)],
           // 0.1.27: Spruch, Kanalname und Logos getrennt: Größe per Schieberegler, Farbe und Kontur je Element.
           ["outroLineSize", "Spruch: Gr\xF6\xDFe (px)", 54, 16, 200],
           ["outroLineInk", "Spruch: Farbe", "#FFFFFF"],
@@ -554,24 +557,45 @@
         n.avail = n.maxWidth - 2 * (n.pad + n.sp);
         return n;
       }
+      function wrapLines(o, ctx) {
+        const gaps = (t) => Math.max(0, Array.from(t).length - 1);
+        const b = !ctx && weightOf(o) >= 600 ? Math.max(1, Math.round(o.size * (weightOf(o) >= 800 ? 0.035 : 0.022))) : 0;
+        const width = ctx ? (t) => {
+          ctx.font = cssFont(o, o.size);
+          let w = 0;
+          for (const c of Array.from(t)) w += ctx.measureText(c).width;
+          return w + o.spacing * gaps(t) + (o.italic ? o.size * 0.25 : 0);
+        } : (t) => measure(t).advance * o.size / 64 + o.spacing * gaps(t) + 2 * b + (o.italic ? 0.3 * o.size : 0);
+        const out = [];
+        for (const line of o.lines) {
+          let cur = "";
+          for (const word of line.split(/ +/)) {
+            const next = cur ? cur + " " + word : word;
+            if (cur && width(next) > o.avail) {
+              out.push(cur);
+              cur = word;
+            } else cur = next;
+          }
+          out.push(cur);
+        }
+        return out;
+      }
       function core(o, ctx = o.font === STANDARD2 ? null : canvas2d2()) {
-        const rows = o.lines.map((l) => Array.from(l)), gapsOf = (r) => Math.max(0, r.length - 1);
+        const text = o.wrap === false ? o.lines : wrapLines(o, ctx);
+        const rows = text.map((l) => Array.from(l)), gapsOf = (r) => Math.max(0, r.length - 1);
         if (!ctx) {
-          const measured = o.lines.map((l) => l ? measure(l) : { letters: [], advance: 0 }), b = weightOf(o) >= 600 ? Math.max(1, Math.round(o.size * (weightOf(o) >= 800 ? 0.035 : 0.022))) : 0, slant = o.italic ? 0.2 * 1.5 * o.size : 0;
+          const measured = text.map((l) => l ? measure(l) : { letters: [], advance: 0 }), b = weightOf(o) >= 600 ? Math.max(1, Math.round(o.size * (weightOf(o) >= 800 ? 0.035 : 0.022))) : 0, slant = o.italic ? 0.2 * 1.5 * o.size : 0;
           let scale = o.size / 64;
           measured.forEach((m, i) => {
             if (m.advance) scale = Math.min(scale, (o.avail - 2 * b - o.spacing * gapsOf(rows[i]) - slant) / m.advance);
           });
-          if (rows.length > 1) {
-            const all = measure(o.lines.join(" "));
-            if (all.advance) scale = Math.min(scale, (o.avail - 2 * b - o.spacing * gapsOf(Array.from(o.lines.join(" "))) - slant) / all.advance);
-          }
           if (!(scale > 0)) throw Error("Textfl\xE4che ist zu klein.");
           const skew = o.italic ? Math.ceil(0.2 * 96 * scale) : 0, lineH2 = Math.round(96 * scale * 0.9);
           const lines = measured.map((m, i) => ({ letters: m.letters, w: m.advance ? Math.ceil(m.advance * scale + o.spacing * gapsOf(rows[i])) : 0 }));
           const inner = Math.max(...lines.map((l) => l.w));
           return {
             kind: "glyph",
+            text,
             lines,
             scale,
             b,
@@ -583,23 +607,21 @@
             h: Math.ceil(96 * scale) + lineH2 * (lines.length - 1) + 2 * b
           };
         }
-        let px = o.size, widths, totals, total, fit;
-        const joined = Array.from(o.lines.join(" "));
+        let px = o.size, widths, totals, total;
         const measureAll = () => {
           ctx.font = cssFont(o, px);
           widths = rows.map((r) => r.map((c) => ctx.measureText(c).width));
           totals = widths.map((w2, i) => w2.reduce((a, v) => a + v, 0) + o.spacing * gapsOf(rows[i]) + (o.italic && w2.length ? px * 0.25 : 0));
           total = Math.max(...totals);
-          fit = rows.length > 1 ? Math.max(total, joined.reduce((a, c) => a + ctx.measureText(c).width, 0) + o.spacing * gapsOf(joined) + (o.italic ? px * 0.25 : 0)) : total;
         };
         measureAll();
-        for (let i = 0; i < 4 && fit > o.avail; i++) {
-          px *= o.avail / fit;
+        for (let i = 0; i < 4 && total > o.avail; i++) {
+          px *= o.avail / total;
           measureAll();
         }
-        if (!(px > 0) || fit > o.avail + 1) throw Error("Textfl\xE4che ist zu klein.");
+        if (!(px > 0) || total > o.avail + 1) throw Error("Textfl\xE4che ist zu klein.");
         let asc = px * 0.8, desc = px * 0.22;
-        for (const l of o.lines) if (l) {
+        for (const l of text) if (l) {
           const m = ctx.measureText(l);
           asc = Math.max(asc, m.actualBoundingBoxAscent || 0);
           desc = Math.max(desc, m.actualBoundingBoxDescent || 0);
@@ -642,7 +664,7 @@
         const w = x1 - x0 + 3, h = y1 - y0 + 3, alpha = new Uint8Array(w * h);
         for (let y = y0; y <= y1; y++) for (let x2 = x0; x2 <= x1; x2++)
           alpha[(y - y0 + 1) * w + (x2 - x0 + 1)] = data[(y * cw + x2) * 4 + 3];
-        return { kind: "canvas", px, alpha, w, h };
+        return { kind: "canvas", text, px, alpha, w, h };
       }
       function textBox(opts) {
         const o = normalize(opts);
@@ -655,7 +677,7 @@
           const longest = Math.max(...o.lines.map((l) => Array.from(l).length));
           c = ctx ? core(o, ctx) : { w: Math.min(o.avail, longest * o.size), h: o.size * o.lines.length, px: o.size };
         }
-        return { w: c.w + 2 * (o.pad + o.sp), h: c.h + 2 * (o.pad + o.sp), px: c.px, canvas: c.kind === "canvas" };
+        return { w: c.w + 2 * (o.pad + o.sp), h: c.h + 2 * (o.pad + o.sp), px: c.px, canvas: c.kind === "canvas", lines: c.text || o.lines };
       }
       function metrics(text, size, stroke, plate, maxWidth) {
         const b = textBox({ text, size, stroke, plate, maxWidth });
@@ -836,20 +858,93 @@
           return inside;
         };
       }
-      var circle = (cx, cy, r) => (u, v) => (u - cx) ** 2 + (v - cy) ** 2 <= r * r;
-      var union = (...fs2) => (u, v) => fs2.some((f) => f(u, v));
-      var minus = (a, b) => (u, v) => a(u, v) && !b(u, v);
       var shift = (f, dx, dy) => (u, v) => f(u - dx, v - dy);
-      var flag = (u, v) => {
-        if (u < 0.59 || u > 0.8) return false;
-        const t = Math.max(0, (u - 0.595) / 0.205), top = 0.19 + 0.13 * (1 - (1 - t) ** 2);
-        return v >= top && v <= top + 0.13;
-      };
-      var note = union(
-        polygon([[0.475, 0.19], [0.595, 0.19], [0.595, 0.665], [0.475, 0.665]]),
-        flag,
-        minus(circle(0.385, 0.665, 0.21), circle(0.385, 0.665, 0.09))
-      );
+      var TIKTOK_PATH = "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z";
+      function pathPolygons(d) {
+        const tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g), polys = [];
+        let i = 0, cmd = "", x = 0, y = 0, sx = 0, sy = 0, cx = 0, cy = 0, poly = null;
+        const num = () => Number(tokens[i++]);
+        const cubic = (x1, y1, x2, y2, x3, y3) => {
+          for (let k = 1; k <= 16; k++) {
+            const t = k / 16, m = 1 - t;
+            poly.push([m * m * m * x + 3 * m * m * t * x1 + 3 * m * t * t * x2 + t * t * t * x3, m * m * m * y + 3 * m * m * t * y1 + 3 * m * t * t * y2 + t * t * t * y3]);
+          }
+          cx = x2;
+          cy = y2;
+          x = x3;
+          y = y3;
+        };
+        while (i < tokens.length) {
+          if (/[a-zA-Z]/.test(tokens[i])) cmd = tokens[i++];
+          const rel = cmd === cmd.toLowerCase(), ox = rel ? x : 0, oy = rel ? y : 0;
+          switch (cmd.toUpperCase()) {
+            case "M":
+              x = ox + num();
+              y = oy + num();
+              sx = x;
+              sy = y;
+              poly = [[x, y]];
+              polys.push(poly);
+              cmd = rel ? "l" : "L";
+              break;
+            case "L":
+              x = ox + num();
+              y = oy + num();
+              poly.push([x, y]);
+              break;
+            case "H":
+              x = ox + num();
+              poly.push([x, y]);
+              break;
+            case "V":
+              y = oy + num();
+              poly.push([x, y]);
+              break;
+            case "C": {
+              const a = [num(), num(), num(), num(), num(), num()];
+              cubic(ox + a[0], oy + a[1], ox + a[2], oy + a[3], ox + a[4], oy + a[5]);
+              break;
+            }
+            case "S": {
+              const a = [num(), num(), num(), num()];
+              cubic(2 * x - cx, 2 * y - cy, ox + a[0], oy + a[1], ox + a[2], oy + a[3]);
+              break;
+            }
+            case "Z":
+              x = sx;
+              y = sy;
+              break;
+            default:
+              throw Error("SVG-Befehl nicht unterst\xFCtzt: " + cmd);
+          }
+          if (!/[CScs]/.test(cmd)) {
+            cx = x;
+            cy = y;
+          }
+        }
+        return polys;
+      }
+      function rasterShape(polys, box, N = 1024) {
+        const [bx, by2, bw] = box, grid = new Uint8Array(N * N);
+        for (let r = 0; r < N; r++) {
+          const v = by2 + (r + 0.5) / N * bw, xs = [];
+          for (const poly of polys) for (let k = 0, j = poly.length - 1; k < poly.length; j = k++) {
+            const [x1, y1] = poly[j], [x2, y2] = poly[k];
+            if (y1 > v !== y2 > v) xs.push(x1 + (v - y1) * (x2 - x1) / (y2 - y1));
+          }
+          xs.sort((a, b) => a - b);
+          for (let k = 0; k + 1 < xs.length; k += 2) {
+            const c0 = Math.max(0, Math.ceil((xs[k] - bx) / bw * N - 0.5)), c1 = Math.min(N - 1, Math.floor((xs[k + 1] - bx) / bw * N - 0.5));
+            if (c1 >= c0) grid.fill(1, r * N + c0, r * N + c1 + 1);
+          }
+        }
+        return (u, v) => {
+          if (u < 0 || v < 0 || u >= 1 || v >= 1) return false;
+          return grid[Math.floor(v * N) * N + Math.floor(u * N)] === 1;
+        };
+      }
+      var tiktokNote = null;
+      var note = (u, v) => (tiktokNote || (tiktokNote = rasterShape(pathPolygons(TIKTOK_PATH), [12 - 19.35, 12 - 19.35, 38.7])))(u, v);
       var tile = roundRect(0, 0, 1, 1, 0.22);
       var logos = {
         YouTube: [
@@ -981,9 +1076,11 @@
           shadow: s2.shadow ? { color: s2.shadowColor, x: s2.shadowX * k, y: s2.shadowY * k, blur: s2.shadowBlur * k, opacity: s2.shadowOpacity / 100 } : null
         };
       }
+      var BRAND_SIZE = 64;
+      var BRAND_RES = 3;
       function brandStyle(s2) {
         const values = Object.fromEntries(groups.Textstil.map(([key]) => [key, s2[brandKey(key)]]));
-        return { ...hookStyle({ ...values, text: s2.handle }, 1080), maxWidth: 1600 };
+        return { ...hookStyle({ ...values, size: BRAND_SIZE, text: s2.handle }, 1080 * BRAND_RES), maxWidth: 1600 * BRAND_RES };
       }
       function titleTracks(legacy) {
         return legacy ? { hook: 3, brand: 4 } : { hook: 4, brand: 3 };
@@ -1137,8 +1234,8 @@
             bg: s2.outroBg,
             ink: s2.outroInk,
             stroke: s2.outroStroke,
-            font: s2.font,
-            weight: weights[s2.weight] || 400,
+            font: s2.outroFont,
+            weight: weights[s2.outroWeight] || 900,
             logos,
             lineSize: s2.outroLineSize,
             lineInk: s2.outroLineInk,
@@ -3260,7 +3357,7 @@
         camY: "Facecam-Position Y (px)",
         titleX: "Mitte X (px)",
         titleY: "Mitte Y (px)",
-        brandSize: "Breite (px im Short)",
+        brandSize: "Gr\xF6\xDFe (Breite in px)",
         brandX: "Mitte X (px)",
         brandY: "Mitte Y (px)"
       };
@@ -3351,7 +3448,8 @@
         if (s2.title) {
           const style = hookStyle(s2, g.W), m = textBox(style), k = 117 / g.W;
           box(
-            s2.upper ? s2.text.toUpperCase() : s2.text,
+            // 0.1.28: Vorschau zeigt den automatischen Zeilenumbruch wie die Grafik.
+            m.lines ? m.lines.join("\n") : s2.upper ? s2.text.toUpperCase() : s2.text,
             s2.titleX / 100,
             s2.titleY / 100,
             m.w / g.W,
@@ -3560,7 +3658,6 @@
     outroNameSize: "Kanalname gestalten",
     outroLogoSize: "Logos gestalten"
   };
-  var sliders = new Set(model.groups.Outro.filter((f) => typeof f[2] === "number").map((f) => f[0]));
   var fontCache = /* @__PURE__ */ new Map();
   function fontInstalled(name) {
     if (name === STANDARD) return true;
@@ -3721,7 +3818,7 @@
     });
   }
   function textField(parent, f) {
-    if (f[0] === "font" || f[0] === "brandTextFont") return fontField(parent, f);
+    if (f[0] === "font" || f[0] === "brandTextFont" || f[0] === "outroFont") return fontField(parent, f);
     if (typeof f[2] === "string" && f[2].startsWith("#")) return colorField(parent, f);
     const [key, label0, base, options] = f, label = units.labels[key] || label0, r = row(parent, label);
     if (typeof base === "boolean") {
@@ -3769,19 +3866,20 @@
         scrub(i, show(options), max, px ? 1 : key === "seconds" ? 0.025 : key === "lcExposure" ? 0.01 : 0.25);
       }
       let range = null;
-      if (sliders.has(key)) {
-        const line = el("label", parent);
-        line.className = "rgb range-row";
-        range = el("input", line);
+      if (typeof base === "number" && typeof options === "number" && Number.isFinite(f[4])) {
+        r.classList.add("number-field");
+        const lo = Number(show(options)), hi = Number(show(f[4])), span = hi - lo;
+        range = el("input", r);
         range.type = "range";
-        range.min = String(options);
-        range.max = String(f[4]);
-        range.step = f[4] - options > 20 ? "1" : "0.1";
-        range.value = String(s[key]);
+        range.min = String(Math.min(lo, hi));
+        range.max = String(Math.max(lo, hi));
+        range.step = px ? "1" : /seconds|Seconds|Time/.test(key) ? "0.05" : span >= 50 ? "1" : span >= 5 ? "0.05" : "0.01";
+        range.value = String(show(s[key]));
         range.setAttribute("aria-label", label + " Regler");
         range.addEventListener("input", () => {
-          s[key] = Number(range.value);
-          i.value = range.value;
+          const v = Number(range.value);
+          s[key] = px ? units.fromDisplay(key, v, dims()) : v;
+          i.value = String(px ? show(s[key]) : v);
           try {
             refresh();
           } catch (e) {
@@ -3802,6 +3900,7 @@
     }
   }
   var palette = ["#FFFFFF", "#000000", "#19191F", "#8B5CF6", "#6D28D9", "#EC4899", "#EF4444", "#F97316", "#FACC15", "#22C55E", "#06B6D4", "#3B82F6"];
+  var grays = ["#0D0D0D", "#1A1A1A", "#262626", "#333333", "#404040", "#4D4D4D", "#595959", "#666666", "#737373", "#808080", "#8C8C8C", "#999999", "#A6A6A6", "#B3B3B3", "#BFBFBF", "#CCCCCC", "#D9D9D9", "#E6E6E6"];
   function colorField(parent, f) {
     const [key, label] = f, r = row(parent, label);
     r.classList.add("color-row");
@@ -3817,7 +3916,7 @@
     box.hidden = true;
     const chips = el("div", box);
     chips.className = "chips";
-    const sliders2 = ["R", "G", "B"].map((c) => {
+    const sliders = ["R", "G", "B"].map((c) => {
       const line = el("label", box);
       line.className = "rgb";
       el("span", line, c);
@@ -3836,7 +3935,7 @@
       swatch.style.background = v;
       if (from !== "hex") hex.value = v;
       const rgb = [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
-      sliders2.forEach((x, i) => {
+      sliders.forEach((x, i) => {
         if (from !== "slider") x.range.value = String(rgb[i]);
         x.num.textContent = String(rgb[i]);
       });
@@ -3851,7 +3950,7 @@
         status(e.message, true);
       }
     }
-    for (const c of palette) {
+    for (const c of key.startsWith("outro") ? [...palette, ...grays] : palette) {
       const b = el("button", chips);
       b.className = "chip";
       b.style.background = c;
@@ -3859,10 +3958,10 @@
       b.setAttribute("aria-label", label + " " + c);
       b.addEventListener("click", () => commit(c));
     }
-    sliders2.forEach(
+    sliders.forEach(
       (x) => x.range.addEventListener(
         "input",
-        () => commit("#" + sliders2.map((y) => Number(y.range.value).toString(16).padStart(2, "0")).join(""), "slider")
+        () => commit("#" + sliders.map((y) => Number(y.range.value).toString(16).padStart(2, "0")).join(""), "slider")
       )
     );
     hex.addEventListener("input", () => {
@@ -4300,7 +4399,7 @@
         if (name === "Item-Box" || name === "Facecam") sourcePicker(body, name === "Facecam");
         if (name === "Facecam") cameraCrop(body);
         if (name === "Farbkorrektur") colorIntro(body);
-        fields.filter((f) => !["cx", "cy", "cw", "ch", "logo", "logoW", "logoH", "aspect", "shortForm", "title", "text"].includes(f[0])).filter(([key]) => !key.startsWith("brandText") || s.brandType === "Benutzername").filter(([key]) => !["bgTint", "bgTintAmount"].includes(key) || s.bg === "Gameplay Blur").filter((f) => !needs[f[0]] || s[needs[f[0]]]).forEach((f) => {
+        fields.filter((f) => !["cx", "cy", "cw", "ch", "logo", "logoW", "logoH", "aspect", "shortForm", "title", "text"].includes(f[0])).filter(([key]) => !key.startsWith("brandText") || s.brandType === "Benutzername").filter(([key]) => key !== "brandTextSize").filter(([key]) => !["bgTint", "bgTintAmount"].includes(key) || s.bg === "Gameplay Blur").filter((f) => !needs[f[0]] || s[needs[f[0]]]).forEach((f) => {
           if (headings[f[0]]) el("h3", body, headings[f[0]]);
           textField(body, f);
         });

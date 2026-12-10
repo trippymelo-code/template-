@@ -258,3 +258,8 @@ summary {cursor:pointer}
 /* 0.1.27: Schieberegler unter Zahlenfeldern (Outro-Größen) */
 .range-row { display: flex; align-items: center; margin: -2px 0 8px; }
 .range-row input[type="range"] { flex: 1; width: auto; min-width: 0; padding: 0; border: 0; background: transparent; accent-color: #8b5cf6; }
+/* 0.1.28: Zahlenfelder: Beschriftung | Zahl | Schieberegler in einer Zeile */
+.field.number-field { flex-wrap: nowrap; }
+.field.number-field label { flex: 1 1 42%; }
+.field.number-field input[type="text"] { width: 58px; flex: 0 0 58px; text-align: right; }
+.field.number-field input[type="range"] { flex: 1 1 40%; width: auto; min-width: 60px; margin-left: 8px; padding: 0; border: 0; background: transparent; accent-color: #8b5cf6; }

@@ -4,7 +4,9 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.1.27
+## Aktuelles Premiere-Panel · 0.1.28
+
+Version 0.1.28: Schriftgröße wirkt immer (automatischer Zeilenumbruch statt Verkleinern), Schieberegler neben jedem Zahlenfeld, Branding nur noch mit einer Größe, Outro mit eigener Schriftart und Grauskala, TikTok-Logo aus dem Simple-Icons-Vektorpfad (CC0). 56 automatisierte Tests bestanden.
 
 Version 0.1.27: Outro mit Schiebereglern für die Größe von Spruch, Kanalname und Logos sowie eigenen Farben und Konturen je Element, TikTok-Logo neu gezeichnet, Titelgröße bleibt bei Enter gleich, Schrift von Branding und Titel auch bei Premiere-Textebenen änderbar (automatischer Wechsel zur Bild-Fassung). 55 automatisierte Tests bestanden.
 

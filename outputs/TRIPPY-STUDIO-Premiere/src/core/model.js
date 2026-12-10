@@ -147,6 +147,9 @@ const groups = {
     // 0.1.26: Schwarzer Hintergrund, graue Kontur statt lila Akzent, optionaler Pop-Effekt.
     ["outroBg", "Hintergrundfarbe", "#000000"],
     ["outroAnim", "Pop-Effekt", "Mini-Pop", animations],
+    // 0.1.28: Eigene Schrift fürs Outro (vorher immer die Titelschrift).
+    ["outroFont", "Schriftart", "TRIPPY Standard"],
+    ["outroWeight", "Schriftschnitt", "Black", Object.keys(weights)],
     // 0.1.27: Spruch, Kanalname und Logos getrennt: Größe per Schieberegler, Farbe und Kontur je Element.
     ["outroLineSize", "Spruch: Größe (px)", 54, 16, 200],
     ["outroLineInk", "Spruch: Farbe", "#FFFFFF"],

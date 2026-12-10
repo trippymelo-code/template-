@@ -29,9 +29,13 @@ function hookStyle(s, W) {
     shadow: s.shadow ? { color: s.shadowColor, x: s.shadowX * k, y: s.shadowY * k, blur: s.shadowBlur * k, opacity: s.shadowOpacity / 100 } : null,
   };
 }
+// 0.1.28: Das Branding hat nur noch eine Größe (Breite im Short). Der Schriftzug wird immer in derselben
+// Grundgröße (64) in dreifacher Auflösung gezeichnet und dann skaliert; Kontur, Schatten und Abstände
+// bleiben dadurch im Verhältnis. Die frühere eigene Schriftgröße entfällt.
+const BRAND_SIZE = 64, BRAND_RES = 3;
 function brandStyle(s) {
   const values = Object.fromEntries(groups.Textstil.map(([key]) => [key, s[brandKey(key)]]));
-  return {...hookStyle({...values, text:s.handle}, 1080), maxWidth:1600};
+  return {...hookStyle({...values, size:BRAND_SIZE, text:s.handle}, 1080 * BRAND_RES), maxWidth:1600 * BRAND_RES};
 }
 // 0.1.24: Branding liegt unter dem Titel (V4), der Titel obenauf (V5). Shorts bis 0.1.23 hatten
 // Titel V4 und Branding V5; update.js erkennt sie und plant mit legacyTitles in der alten Reihenfolge.
@@ -191,7 +195,7 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
     while (tracks.length < T.outro) tracks.push(null);
     const logos = [["YouTube", s.outroYouTube], ["TikTok", s.outroTikTok], ["Twitch", s.outroTwitch]].filter((l) => l[1]).map((l) => l[0]);
     const a = bitmap("outro", outroArt, g.W, g.H, { line: s.outroLine, name: s.outroName, bg: s.outroBg, ink: s.outroInk,
-      stroke: s.outroStroke, font: s.font, weight: weights[s.weight] || 400, logos,
+      stroke: s.outroStroke, font: s.outroFont, weight: weights[s.outroWeight] || 900, logos,
       lineSize: s.outroLineSize, lineInk: s.outroLineInk, lineStroke: s.outroLineStroke, lineStrokeWidth: s.outroLineStrokeWidth,
       nameSize: s.outroNameSize, nameStrokeWidth: s.outroNameStrokeWidth,
       logoSize: s.outroLogoSize, logoStroke: s.outroLogoStroke, logoBorder: s.outroLogoBorder });

@@ -64,7 +64,11 @@ test("0.1.27: Enter ändert die Titelgröße nicht",()=>{
   const s={...model.preset(),size:140};
   const one=art.textBox(hookStyle({...s,text:"DAS IST EIN SEHR LANGER TITEL HIER"},1080));
   const two=art.textBox(hookStyle({...s,text:"DAS IST EIN SEHR\nLANGER TITEL HIER"},1080));
-  assert.ok(one.px<140,"lange Zeile wird verkleinert");assert.equal(two.px,one.px);
+  // 0.1.28: Zu lange Zeilen werden umbrochen statt verkleinert; die Größe wirkt immer.
+  assert.equal(one.px,140,"lange Zeile wird umbrochen, nicht verkleinert");assert.equal(two.px,140);
+  assert.ok(one.lines.length>1);
+  const small=art.textBox(hookStyle({...s,size:80,text:"DAS IST EIN SEHR LANGER TITEL HIER"},1080));
+  assert.ok(one.h>small.h*1.5,"größere Schrift = größere Grafik, nicht nur größere Hinterlegung");
   assert.equal(art.textBox(hookStyle({...s,text:"KURZ\nZWEI"},1080)).px,140,"kurze Zeilen behalten die eingestellte Größe");
 });
 test("0.1.27: Outro-Größen und Konturfarben je Element",()=>{
@@ -81,4 +85,15 @@ test("0.1.27: Outro-Größen und Konturfarben je Element",()=>{
   assert.equal(count(none,"140,140,140"),0,"ohne Kontur kein Grau");
   const s=model.preset();assert.equal(s.outroLineSize,54);assert.equal(s.outroLogoBorder,6);
   assert.throws(()=>model.validate({...s,outroLineSize:500}),/Spruch: Größe/);
+});
+test("0.1.28: Outro-Schrift, Branding mit einer Größe, TikTok aus dem Vektorpfad",()=>{
+  const s={...model.preset(),fps:"30"};
+  assert.equal(s.outroFont,"TRIPPY Standard");assert.equal(s.outroWeight,"Black");
+  const {brandStyle}=require("../src/core/timeline");
+  const a=brandStyle({...s,brandTextSize:20}),b=brandStyle({...s,brandTextSize:200});
+  assert.deepEqual(a,b,"Branding-Schriftgröße wirkt nicht mehr, nur die Größe im Short");
+  assert.equal(a.size,192);
+  const art=outroArt(540,960,{line:"",name:"",bg:"#000000",ink:"#FFFFFF",stroke:"#8C8C8C",font:"TRIPPY Standard",weight:900,logos:["TikTok"]});
+  const colors=new Set();for(let y=0;y<art.h;y++)for(let x=0;x<art.w;x++){const [r,g,b2]=pixel(art,x,y);colors.add(r+","+g+","+b2);}
+  assert.ok(colors.has("255,255,255")&&colors.has("37,244,238")&&colors.has("254,44,85"),"Note weiß mit Türkis und Rot");
 });

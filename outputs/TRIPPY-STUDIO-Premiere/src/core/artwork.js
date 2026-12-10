@@ -75,40 +75,55 @@ function normalize(o) {
   n.avail = n.maxWidth - 2 * (n.pad + n.sp);
   return n;
 }
+// 0.1.28: Zu lange Zeilen werden an Leerzeichen umbrochen statt verkleinert. So wirkt die Schriftgröße
+// immer, und Enter ändert die Größe nicht (0.1.25–0.1.27 verkleinerten den ganzen Text auf die Breite;
+// größer gestellt wuchs dann nur die Hinterlegung). Verkleinert wird nur noch, wenn ein Wort allein zu breit ist.
+function wrapLines(o, ctx) {
+  const gaps = (t) => Math.max(0, Array.from(t).length - 1);
+  const b = !ctx && weightOf(o) >= 600 ? Math.max(1, Math.round(o.size * (weightOf(o) >= 800 ? 0.035 : 0.022))) : 0;
+  const width = ctx
+    ? (t) => { ctx.font = cssFont(o, o.size); let w = 0; for (const c of Array.from(t)) w += ctx.measureText(c).width; return w + o.spacing * gaps(t) + (o.italic ? o.size * 0.25 : 0); }
+    : (t) => (measure(t).advance * o.size) / 64 + o.spacing * gaps(t) + 2 * b + (o.italic ? 0.3 * o.size : 0);
+  const out = [];
+  for (const line of o.lines) {
+    let cur = "";
+    for (const word of line.split(/ +/)) {
+      const next = cur ? cur + " " + word : word;
+      if (cur && width(next) > o.avail) { out.push(cur); cur = word; } else cur = next;
+    }
+    out.push(cur);
+  }
+  return out;
+}
 // Maße des reinen Schriftbilds (ohne Kontur, Hinterlegung, Schatten).
 function core(o, ctx = o.font === STANDARD ? null : canvas2d()) {
-  const rows = o.lines.map((l) => Array.from(l)), gapsOf = (r) => Math.max(0, r.length - 1);
+  const text = o.wrap === false ? o.lines : wrapLines(o, ctx);
+  const rows = text.map((l) => Array.from(l)), gapsOf = (r) => Math.max(0, r.length - 1);
   if (!ctx) {
-    const measured = o.lines.map((l) => (l ? measure(l) : { letters: [], advance: 0 })),
+    const measured = text.map((l) => (l ? measure(l) : { letters: [], advance: 0 })),
       b = weightOf(o) >= 600 ? Math.max(1, Math.round(o.size * (weightOf(o) >= 800 ? 0.035 : 0.022))) : 0,
       slant = o.italic ? 0.2 * 1.5 * o.size : 0;
     let scale = o.size / 64;
     measured.forEach((m, i) => { if (m.advance) scale = Math.min(scale, (o.avail - 2 * b - o.spacing * gapsOf(rows[i]) - slant) / m.advance); });
-    // 0.1.27: Verkleinert wird nach dem ganzen Text in einer Zeile. Bisher wurde ein zu langer Titel
-    // verkleinert, nach Enter passten die kürzeren Zeilen wieder und der Text sprang auf volle Größe.
-    if (rows.length > 1) { const all = measure(o.lines.join(" ")); if (all.advance) scale = Math.min(scale, (o.avail - 2 * b - o.spacing * gapsOf(Array.from(o.lines.join(" "))) - slant) / all.advance); }
     if (!(scale > 0)) throw Error("Textfläche ist zu klein.");
     const skew = o.italic ? Math.ceil(0.2 * 96 * scale) : 0, lineH = Math.round(96 * scale * 0.9);
     const lines = measured.map((m, i) => ({ letters: m.letters, w: m.advance ? Math.ceil(m.advance * scale + o.spacing * gapsOf(rows[i])) : 0 }));
     const inner = Math.max(...lines.map((l) => l.w));
-    return { kind: "glyph", lines, scale, b, skew, px: scale * 64, lineH, inner,
+    return { kind: "glyph", text, lines, scale, b, skew, px: scale * 64, lineH, inner,
       w: inner + 2 * b + skew, h: Math.ceil(96 * scale) + lineH * (lines.length - 1) + 2 * b };
   }
-  let px = o.size, widths, totals, total, fit;
-  // 0.1.27: fit = Breite des ganzen Texts in einer Zeile (siehe Glyphenweg); Enter ändert die Größe nicht.
-  const joined = Array.from(o.lines.join(" "));
+  let px = o.size, widths, totals, total;
   const measureAll = () => {
     ctx.font = cssFont(o, px);
     widths = rows.map((r) => r.map((c) => ctx.measureText(c).width));
     totals = widths.map((w, i) => w.reduce((a, v) => a + v, 0) + o.spacing * gapsOf(rows[i]) + (o.italic && w.length ? px * 0.25 : 0));
     total = Math.max(...totals);
-    fit = rows.length > 1 ? Math.max(total, joined.reduce((a, c) => a + ctx.measureText(c).width, 0) + o.spacing * gapsOf(joined) + (o.italic ? px * 0.25 : 0)) : total;
   };
   measureAll();
-  for (let i = 0; i < 4 && fit > o.avail; i++) { px *= o.avail / fit; measureAll(); }
-  if (!(px > 0) || fit > o.avail + 1) throw Error("Textfläche ist zu klein.");
+  for (let i = 0; i < 4 && total > o.avail; i++) { px *= o.avail / total; measureAll(); }
+  if (!(px > 0) || total > o.avail + 1) throw Error("Textfläche ist zu klein.");
   let asc = px * 0.8, desc = px * 0.22;
-  for (const l of o.lines) if (l) {
+  for (const l of text) if (l) {
     const m = ctx.measureText(l);
     asc = Math.max(asc, m.actualBoundingBoxAscent || 0); desc = Math.max(desc, m.actualBoundingBoxDescent || 0);
   }
@@ -140,7 +155,7 @@ function core(o, ctx = o.font === STANDARD ? null : canvas2d()) {
   const w = x1 - x0 + 3, h = y1 - y0 + 3, alpha = new Uint8Array(w * h);
   for (let y = y0; y <= y1; y++) for (let x2 = x0; x2 <= x1; x2++)
     alpha[(y - y0 + 1) * w + (x2 - x0 + 1)] = data[(y * cw + x2) * 4 + 3];
-  return { kind: "canvas", px, alpha, w, h };
+  return { kind: "canvas", text, px, alpha, w, h };
 }
 function textBox(opts) {
   const o = normalize(opts);
@@ -152,7 +167,7 @@ function textBox(opts) {
     const longest=Math.max(...o.lines.map(l=>Array.from(l).length));
     c=ctx ? core(o,ctx) : {w:Math.min(o.avail,longest*o.size),h:o.size*o.lines.length,px:o.size};
   }
-  return { w: c.w + 2 * (o.pad + o.sp), h: c.h + 2 * (o.pad + o.sp), px: c.px, canvas: c.kind === "canvas" };
+  return { w: c.w + 2 * (o.pad + o.sp), h: c.h + 2 * (o.pad + o.sp), px: c.px, canvas: c.kind === "canvas", lines: c.text || o.lines };
 }
 // Kompatibel zu älteren Aufrufen (Branding, Vorschau).
 function metrics(text, size, stroke, plate, maxWidth) {

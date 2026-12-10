@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.1.27 – Schnellstart
+TRIPPY STUDIO 0.1.28 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -68,6 +68,12 @@ Titel und Branding werden als Textebenen an ihre Position gesetzt. Premiere 26 m
 
 Titel als Bild oder als Premiere-Textebene (ab 0.1.23)
 Standard ist wieder der Bild-Titel: Text, Schrift, Kontur, Schatten und Hinterlegung lassen sich jederzeit im Tool ändern und werden live in den Short übernommen. Unter Textstil kann „Als Premiere-Textebene einfügen“ eingeschaltet werden. Dann sind Titel und Benutzername in Premiere mit dem Textwerkzeug bearbeitbar. Premiere 26 gibt solche Textebenen aber nicht ans Panel frei: Im Tool lassen sich dann nur noch Position und Größe ändern, und die Kontur übernimmt Premiere nicht.
+
+Neu in 0.1.28
+Schriftgröße wirkt: Zu lange Titel wurden bisher auf die Breite verkleinert, größer gestellt wuchs dann nur die Hinterlegung. Jetzt bricht der Text an Leerzeichen automatisch um und die eingestellte Schriftgröße gilt immer. Enter ändert die Größe nicht.
+Schieberegler: Jedes Zahlenfeld hat rechts neben der Zahl einen Regler (Beschriftung | Zahl | Regler). Zahl eintippen, mit der Maus ziehen oder den Regler schieben.
+Branding: Nur noch „Größe (Breite in px)“. Die eigene Schriftgröße entfällt; der Schriftzug wird in hoher Auflösung gezeichnet und skaliert, Kontur und Schatten bleiben im Verhältnis.
+Outro: eigene Schriftart und Schriftschnitt, Grauskala bei allen Outro-Farben, TikTok-Note aus dem Vektorpfad von Simple Icons (CC0).
 
 Neu in 0.1.27
 Outro gestalten: Unter „Outro“ haben Spruch, Kanalname und Logos je eine Größe mit Schieberegler (nach links kleiner, nach rechts größer), eine eigene Farbe, eine eigene Konturfarbe und Konturstärke. Die Logos haben eine eigene Randfarbe und Randstärke.

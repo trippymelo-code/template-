@@ -26,8 +26,6 @@ for (const [key, parent] of Object.entries(needs)) {
 const switches = new Set(Object.values(needs));
 const headings = { font: "Schrift", ink: "Farbe & Kontur", plate: "Hinterlegung", shadow: "Schatten", lcExposure: "Manuell anpassen",
   outroLineSize: "Spruch gestalten", outroNameSize: "Kanalname gestalten", outroLogoSize: "Logos gestalten" };
-// 0.1.27: Zahlenfelder mit zusätzlichem Schieberegler (wie bei R/G/B) zum Ziehen nach links und rechts.
-const sliders = new Set(model.groups.Outro.filter((f) => typeof f[2] === "number").map((f) => f[0]));
 const fontCache = new Map();
 // true/false, ob Windows die Schrift kennt; null, wenn keine Prüfung möglich ist.
 function fontInstalled(name) {
@@ -191,7 +189,7 @@ function fontField(parent, f) {
   });
 }
 function textField(parent, f) {
-  if (f[0] === "font" || f[0] === "brandTextFont") return fontField(parent, f);
+  if (f[0] === "font" || f[0] === "brandTextFont" || f[0] === "outroFont") return fontField(parent, f);
   if (typeof f[2] === "string" && f[2].startsWith("#")) return colorField(parent, f);
   const [key, label0, base, options] = f,
     label = units.labels[key] || label0,
@@ -238,20 +236,23 @@ function textField(parent, f) {
       const max=()=>show(opposite?Math.min(f[4],(key.startsWith("item")?99.9:99.999)-s[opposite]):f[4]);
       scrub(i,show(options),max,px?1:key==="seconds"?0.025:key==="lcExposure"?0.01:0.25);
     }
+    // 0.1.28: Jedes Zahlenfeld hat rechts neben der Zahl einen Schieberegler (wie R/G/B):
+    // Beschriftung | Zahl | Regler. Zahl eintippen, ziehen oder den Regler schieben.
     let range = null;
-    if (sliders.has(key)) {
-      const line = el("label", parent);
-      line.className = "rgb range-row";
-      range = el("input", line);
+    if (typeof base === "number" && typeof options === "number" && Number.isFinite(f[4])) {
+      r.classList.add("number-field");
+      const lo = Number(show(options)), hi = Number(show(f[4])), span = hi - lo;
+      range = el("input", r);
       range.type = "range";
-      range.min = String(options);
-      range.max = String(f[4]);
-      range.step = f[4] - options > 20 ? "1" : "0.1";
-      range.value = String(s[key]);
+      range.min = String(Math.min(lo, hi));
+      range.max = String(Math.max(lo, hi));
+      range.step = px ? "1" : /seconds|Seconds|Time/.test(key) ? "0.05" : span >= 50 ? "1" : span >= 5 ? "0.05" : "0.01";
+      range.value = String(show(s[key]));
       range.setAttribute("aria-label", label + " Regler");
       range.addEventListener("input", () => {
-        s[key] = Number(range.value);
-        i.value = range.value;
+        const v = Number(range.value);
+        s[key] = px ? units.fromDisplay(key, v, dims()) : v;
+        i.value = String(px ? show(s[key]) : v);
         try { refresh(); } catch (e) { by("status").textContent = e.message; }
       });
     }
@@ -272,6 +273,8 @@ function textField(parent, f) {
 }
 // 0.1.10: Farbauswahl ohne Hex-Kenntnis: Farbfelder, R/G/B-Regler und optional Hex-Code.
 const palette = ["#FFFFFF","#000000","#19191F","#8B5CF6","#6D28D9","#EC4899","#EF4444","#F97316","#FACC15","#22C55E","#06B6D4","#3B82F6"];
+// 0.1.28: Outro-Farben zusätzlich mit einer Grauskala von fast Schwarz bis fast Weiß.
+const grays = ["#0D0D0D","#1A1A1A","#262626","#333333","#404040","#4D4D4D","#595959","#666666","#737373","#808080","#8C8C8C","#999999","#A6A6A6","#B3B3B3","#BFBFBF","#CCCCCC","#D9D9D9","#E6E6E6"];
 function colorField(parent, f) {
   const [key, label] = f,
     r = row(parent, label);
@@ -322,7 +325,7 @@ function colorField(parent, f) {
       status(e.message, true);
     }
   }
-  for (const c of palette) {
+  for (const c of key.startsWith("outro") ? [...palette, ...grays] : palette) {
     const b = el("button", chips);
     b.className = "chip";
     b.style.background = c;
@@ -747,6 +750,8 @@ function render() {
       fields
         .filter((f) => !["cx","cy","cw","ch","logo", "logoW", "logoH","aspect","shortForm","title","text"].includes(f[0]))
         .filter(([key]) => !key.startsWith("brandText") || s.brandType === "Benutzername")
+        // 0.1.28: Branding wird nur über „Größe“ skaliert; eine eigene Schriftgröße gibt es nicht mehr.
+        .filter(([key]) => key !== "brandTextSize")
         .filter(([key]) => !["bgTint","bgTintAmount"].includes(key) || s.bg === "Gameplay Blur")
         .filter((f) => !needs[f[0]] || s[needs[f[0]]])
         .forEach((f) => {

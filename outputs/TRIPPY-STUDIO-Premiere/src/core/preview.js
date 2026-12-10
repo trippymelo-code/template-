@@ -67,7 +67,8 @@ function preview(s, src, cam) {
   if (s.title) {
     const style = hookStyle(s, g.W), m = textBox(style), k = 117 / g.W;
     box(
-      s.upper ? s.text.toUpperCase() : s.text,
+      // 0.1.28: Vorschau zeigt den automatischen Zeilenumbruch wie die Grafik.
+      m.lines ? m.lines.join("\n") : s.upper ? s.text.toUpperCase() : s.text,
       s.titleX / 100,
       s.titleY / 100,
       m.w / g.W,

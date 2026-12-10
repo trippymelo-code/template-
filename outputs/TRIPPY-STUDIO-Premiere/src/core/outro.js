@@ -25,18 +25,57 @@ const minus = (a, b) => (u, v) => a(u, v) && !b(u, v);
 const shift = (f, dx, dy) => (u, v) => f(u - dx, v - dy);
 
 // 0.1.26: Note sauber gezeichnet (Stiel, geschwungene Fahne, Notenkopf als Ring) und im Quadrat mittig.
-// 0.1.27: Note neu: Notenkopf als dicker Ring links unten, Stiel rechts daran, Fahne als
-// geschwungene Fahne vom Stielende nach rechts unten (Oberkante nach innen gewölbt) (wie das TikTok-Zeichen). Mittig im Quadrat.
-const flag = (u, v) => {
-  if (u < 0.59 || u > 0.80) return false;
-  const t = Math.max(0, (u - 0.595) / 0.205), top = 0.19 + 0.13 * (1 - (1 - t) ** 2);
-  return v >= top && v <= top + 0.13;
-};
-const note = union(
-  polygon([[0.475, 0.19], [0.595, 0.19], [0.595, 0.665], [0.475, 0.665]]),
-  flag,
-  minus(circle(0.385, 0.665, 0.21), circle(0.385, 0.665, 0.09)),
-);
+// 0.1.28: TikTok-Note aus dem Vektorpfad von Simple Icons (CC0, viewBox 24x24). Der Pfad wird einmal in
+// ein 1024er-Raster gefüllt (Scanline, gerade/ungerade), das Zeichnen fragt dann nur noch das Raster ab.
+const TIKTOK_PATH = "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z";
+// SVG-Pfad (M L H V C S Z, absolut und relativ) in Polygone zerlegen; Kurven in 16 Stücke.
+function pathPolygons(d) {
+  const tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g), polys = [];
+  let i = 0, cmd = "", x = 0, y = 0, sx = 0, sy = 0, cx = 0, cy = 0, poly = null;
+  const num = () => Number(tokens[i++]);
+  const cubic = (x1, y1, x2, y2, x3, y3) => {
+    for (let k = 1; k <= 16; k++) {
+      const t = k / 16, m = 1 - t;
+      poly.push([m * m * m * x + 3 * m * m * t * x1 + 3 * m * t * t * x2 + t * t * t * x3, m * m * m * y + 3 * m * m * t * y1 + 3 * m * t * t * y2 + t * t * t * y3]);
+    }
+    cx = x2; cy = y2; x = x3; y = y3;
+  };
+  while (i < tokens.length) {
+    if (/[a-zA-Z]/.test(tokens[i])) cmd = tokens[i++];
+    const rel = cmd === cmd.toLowerCase(), ox = rel ? x : 0, oy = rel ? y : 0;
+    switch (cmd.toUpperCase()) {
+      case "M": x = ox + num(); y = oy + num(); sx = x; sy = y; poly = [[x, y]]; polys.push(poly); cmd = rel ? "l" : "L"; break;
+      case "L": x = ox + num(); y = oy + num(); poly.push([x, y]); break;
+      case "H": x = ox + num(); poly.push([x, y]); break;
+      case "V": y = oy + num(); poly.push([x, y]); break;
+      case "C": { const a = [num(), num(), num(), num(), num(), num()]; cubic(ox + a[0], oy + a[1], ox + a[2], oy + a[3], ox + a[4], oy + a[5]); break; }
+      case "S": { const a = [num(), num(), num(), num()]; cubic(2 * x - cx, 2 * y - cy, ox + a[0], oy + a[1], ox + a[2], oy + a[3]); break; }
+      case "Z": x = sx; y = sy; break;
+      default: throw Error("SVG-Befehl nicht unterstützt: " + cmd);
+    }
+    if (!/[CScs]/.test(cmd)) { cx = x; cy = y; }
+  }
+  return polys;
+}
+function rasterShape(polys, box, N = 1024) {
+  const [bx, by, bw] = box, grid = new Uint8Array(N * N);
+  for (let r = 0; r < N; r++) {
+    const v = by + ((r + 0.5) / N) * bw, xs = [];
+    for (const poly of polys) for (let k = 0, j = poly.length - 1; k < poly.length; j = k++) {
+      const [x1, y1] = poly[j], [x2, y2] = poly[k];
+      if ((y1 > v) !== (y2 > v)) xs.push(x1 + ((v - y1) * (x2 - x1)) / (y2 - y1));
+    }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const c0 = Math.max(0, Math.ceil(((xs[k] - bx) / bw) * N - 0.5)), c1 = Math.min(N - 1, Math.floor(((xs[k + 1] - bx) / bw) * N - 0.5));
+      if (c1 >= c0) grid.fill(1, r * N + c0, r * N + c1 + 1);
+    }
+  }
+  return (u, v) => { if (u < 0 || v < 0 || u >= 1 || v >= 1) return false; return grid[Math.floor(v * N) * N + Math.floor(u * N)] === 1; };
+}
+// Note mittig, etwa 62 % der Kachel hoch: 24er-Pfad auf ein Quadrat von 38,7 Einheiten abbilden.
+let tiktokNote = null;
+const note = (u, v) => (tiktokNote || (tiktokNote = rasterShape(pathPolygons(TIKTOK_PATH), [12 - 19.35, 12 - 19.35, 38.7])))(u, v);
 // Jeweils Liste aus [Farbe, Form] in Malreihenfolge, Koordinaten 0–1 im Logoquadrat.
 // 0.1.26: Alle drei Logos als gleich große abgerundete Kacheln (vorher war YouTube ein flaches Rechteck).
 const tile = roundRect(0, 0, 1, 1, 0.22);

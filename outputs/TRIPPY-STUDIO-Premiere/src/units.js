@@ -17,7 +17,7 @@ const labels = {
   camSize: "Facecam-Breite (px im Short)",
   camX: "Facecam-Position X (px)", camY: "Facecam-Position Y (px)",
   titleX: "Mitte X (px)", titleY: "Mitte Y (px)",
-  brandSize: "Breite (px im Short)", brandX: "Mitte X (px)", brandY: "Mitte Y (px)",
+  brandSize: "Größe (Breite in px)", brandX: "Mitte X (px)", brandY: "Mitte Y (px)",
 };
 function round(v) {
   return Math.round(v * 10) / 10;
