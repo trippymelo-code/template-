@@ -116,6 +116,28 @@ var TrippyStudioCEP=(function(){
   return false;
  }
  var CROP=/ADBE Crop|\bCrop\b|Beschneiden|Zuschneiden/i,BLUR=/Gaussian Blur|Gaußscher Weichzeichner/i;
+ // 0.1.16: Lumetri-Farbe. Parameternamen der Grundkorrektur bzw. „Kreativ“ auf Englisch und Deutsch;
+ // der erste Treffer ist jeweils der Regler der Grundkorrektur.
+ var LUMETRI=/Lumetri/i,LUMETRI_NAMES=["Lumetri Color","Lumetri-Farbe","Lumetri Farbe"];
+ var LC={exposure:/^(Exposure|Belichtung)$/i,contrast:/^(Contrast|Kontrast)$/i,highlights:/^(Highlights|Lichter)$/i,
+  shadows:/^(Shadows|Tiefen)$/i,temperature:/^(Temperature|Temperatur)$/i,tint:/^(Tint|Farbton)$/i,
+  saturation:/^(Saturation|Sättigung)$/i,vibrance:/^(Vibrance|Dynamik)$/i,sharpen:/^(Sharpen|Schärfen|Scharfzeichnen)$/i};
+ function lumetriComponent(index,clip,create){
+  var comp=component(clip,LUMETRI);
+  if(!comp&&create&&addEffect(index,LUMETRI_NAMES))comp=component(clip,LUMETRI);
+  return comp;
+ }
+ // Lumetri-Fehler brechen das Erstellen nicht ab; sie erscheinen als Hinweis im Panel.
+ function setLumetri(index,clip,values,notes){
+  var comp=lumetriComponent(index,clip,true),missed=[];
+  if(!comp){notes.push("Lumetri-Farbe auf V"+(index+1)+" fehlt. Effekt manuell hinzufügen.");return;}
+  for(var k in LC)if(LC.hasOwnProperty(k)&&values.hasOwnProperty(k)){
+   var pr=prop(comp,LC[k]);
+   if(!pr){missed.push(k);continue;}
+   try{pr.setValue(values[k],1);}catch(e){missed.push(k);}
+  }
+  if(missed.length)notes.push("Lumetri V"+(index+1)+": "+missed.join(", ")+" nicht gesetzt.");
+ }
  function openTimeline(p,s){
   p.openSequence(s.sequenceID);
   if(!p.activeSequence||String(p.activeSequence.sequenceID)!==String(s.sequenceID))throw Error("Timeline konnte nicht geöffnet werden: "+s.name);
@@ -260,6 +282,7 @@ var TrippyStudioCEP=(function(){
      }
      else notes.push("Crop auf V"+(i+1)+" kontrollieren (links/oben/rechts/unten in %: "+[Math.round(vals[0]*100),Math.round(vals[1]*100),Math.round(vals[2]*100),Math.round(vals[3]*100)].join("/") +").");
     }
+    if(l.lumetri)setLumetri(i,clip,l.lumetri,notes);
     if(i===0&&blur){
      var b=component(clip,BLUR)||(addEffect(0,["Gaussian Blur","Gaußscher Weichzeichner"])?component(clip,BLUR):null),amount=prop(b,/blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount/i);
      if(amount)setValue(amount,blur,"Unschärfe");else notes.push("Gaußschen Weichzeichner auf V1 prüfen, Zielwert "+blur+".");
@@ -347,6 +370,15 @@ var TrippyStudioCEP=(function(){
     var r=e.rect,values=[r[0],r[1],1-r[0]-r[2],1-r[1]-r[3]],side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i];
     var crop=component(clip,/ADBE Crop|\bCrop\b|Beschneiden|Zuschneiden/i)||motion;
     for(j=0;j<4;j++)param(crop,side[j],Math.max(0,values[j]*100),label+"Crop",opt.rect);
+   }
+   if(e.lumetri){
+    var lcomp=lumetriComponent(e.index,clip,!opt.lumetri);
+    if(!lcomp){if(!opt.lumetri)notes.push(label+"Lumetri-Farbe fehlt.");}
+    else for(var lk in LC)if(LC.hasOwnProperty(lk)&&e.lumetri.hasOwnProperty(lk)){
+     var lp=prop(lcomp,LC[lk]);if(!lp)continue;
+     if(lp.isTimeVarying&&lp.isTimeVarying()){notes.push(label+"Lumetri "+lk+" hat Keyframes.");continue;}
+     (function(pr,v){var old=pr.getValue();if(Math.abs(Number(old)-Number(v))>0.00001)ops.push({old:old,value:v,write:function(x){pr.setValue(x,1);}});})(lp,e.lumetri[lk]);
+    }
    }
    if(e.duration)duration(clip,e.duration);
    if(e.replace)graphic(clip.projectItem,e.replace);

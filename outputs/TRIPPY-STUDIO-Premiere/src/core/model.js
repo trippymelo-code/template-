@@ -1,4 +1,5 @@
 const layouts = require("../presets/layouts.json");
+const { fonts } = require("./artwork");
 // [key, label, default, minimum/options, maximum]. All positions are canvas percentages.
 // 0.1.10: Standardwerte = Preset „Test“ (Classic, 9:16), mit dem der erste funktionierende Short entstand.
 const groups = {
@@ -73,16 +74,45 @@ const groups = {
   Titel: [
     ["title", "Hook aktiv", true],
     ["text", "Titeltext", "#1 VIN LARPER"],
+    ["titleX", "Mitte X (%)", 50, -100, 200],
+    ["titleY", "Mitte Y (%)", 25, -100, 200],
+    ["full", "Gesamter Clip", false],
+    ["seconds", "Einstieg (s)", 3.5, 0.05, 120],
+  ],
+  // 0.1.16: Textstil als eigene Gruppe. Gespeichert bleibt alles flach in den Einstellungen.
+  Textstil: [
+    ["font", "Schriftart", "TRIPPY Standard", fonts],
     ["size", "Schriftgröße (px bei 1080)", 80, 8, 240],
+    ["bold", "Fett", false],
+    ["italic", "Kursiv", false],
+    ["upper", "Großbuchstaben", false],
+    ["spacing", "Zeichenabstand (px bei 1080)", 0, -10, 60],
     ["ink", "Schriftfarbe", "#FFFFFF"],
     ["strokeColor", "Konturfarbe", "#000000"],
     ["stroke", "Kontur (px bei 1080)", 4, 0, 20],
     ["plate", "Hinterlegung", true],
     ["plateColor", "Hintergrundfarbe", "#6D28D9"],
-    ["titleX", "Mitte X (%)", 50, -100, 200],
-    ["titleY", "Mitte Y (%)", 25, -100, 200],
-    ["full", "Gesamter Clip", false],
-    ["seconds", "Einstieg (s)", 3.5, 0.05, 120],
+    ["plateRadius", "Ecken abrunden (px bei 1080)", 0, 0, 80],
+    ["shadow", "Schatten", false],
+    ["shadowColor", "Schattenfarbe", "#000000"],
+    ["shadowX", "Schatten X (px bei 1080)", 4, -40, 40],
+    ["shadowY", "Schatten Y (px bei 1080)", 6, -40, 40],
+    ["shadowBlur", "Schatten-Weichheit (px bei 1080)", 8, 0, 40],
+    ["shadowOpacity", "Schatten-Deckkraft (%)", 70, 0, 100],
+  ],
+  // 0.1.16: Lumetri-Farbe in Premiere. Nur die wichtigsten Regler der Grundkorrektur und „Kreativ“.
+  Farbkorrektur: [
+    ["lcOn", "Farbkorrektur aktiv", false],
+    ["lcTarget", "Anwenden auf", "Gameplay + Hintergrund", ["Gameplay + Hintergrund", "Nur Gameplay", "Alles inkl. Facecam"]],
+    ["lcExposure", "Belichtung", 0, -3, 3],
+    ["lcContrast", "Kontrast", 0, -100, 100],
+    ["lcHighlights", "Lichter", 0, -100, 100],
+    ["lcShadows", "Tiefen", 0, -100, 100],
+    ["lcTemperature", "Temperatur (kalt ↔ warm)", 0, -100, 100],
+    ["lcTint", "Farbton (grün ↔ magenta)", 0, -100, 100],
+    ["lcSaturation", "Sättigung", 100, 0, 200],
+    ["lcVibrance", "Dynamik", 0, -100, 100],
+    ["lcSharpen", "Schärfe", 0, 0, 100],
   ],
   Branding: [
     ["brand", "Branding aktiv", true],
@@ -112,7 +142,8 @@ function validate(s) {
     throw Error("Einstellungen oder Layout fehlen.");
   const clean = preset(s.layout);
   for (const [k, label, base, range, max] of fields) {
-    const v = s[k] === undefined && (k === "aspect" || k === "shortForm" || k.startsWith("item")) ? base : s[k];
+    // Ältere Einstellungen ohne neue Felder erhalten deren Standardwert.
+    const v = s[k] === undefined ? base : s[k];
     if (
       typeof v !== typeof base ||
       (Array.isArray(range) && !range.includes(v)) ||
@@ -241,7 +272,22 @@ function layout(s, source, camera) {
   ],W*s.itemSize/100*(s.itemScale/100),s.itemX/100,s.itemY/100,W,H):null;
   return { W, H, game, face, back, item };
 }
+// Werte für Lumetri-Farbe (Schlüssel wie in host.jsx) oder null, wenn die Korrektur aus ist.
+const lumetriKeys = ["exposure", "contrast", "highlights", "shadows", "temperature", "tint", "saturation", "vibrance", "sharpen"];
+function lumetri(s) {
+  if (!s.lcOn) return null;
+  return Object.fromEntries(lumetriKeys.map((k) => [k, s["lc" + k[0].toUpperCase() + k.slice(1)]]));
+}
+const neutralLumetri = Object.fromEntries(lumetriKeys.map((k) => [k, k === "saturation" ? 100 : 0]));
+// Schlüssel, die ein Stil-Preset der jeweiligen Gruppe speichert.
+const styleKeys = {
+  Textstil: groups.Textstil.map((f) => f[0]),
+  Farbkorrektur: groups.Farbkorrektur.map((f) => f[0]),
+};
 module.exports = {
+  lumetri,
+  neutralLumetri,
+  styleKeys,
   dimensions,
   layouts,
   groups,

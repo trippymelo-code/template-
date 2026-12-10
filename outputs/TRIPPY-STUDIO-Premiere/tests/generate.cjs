@@ -2,7 +2,7 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {JSDOM}=require("jsdom"),fs=require("fs"),path=require("path"),vm=require("vm"),os=require("os");
 const root=path.resolve(__dirname,"../panel"),sourcePath="C:\\Videos\\fixture.mp4";
-for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl","Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel","Timeline"]){
+for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl","Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel","Timeline","Textstil & Farbe"]){
  test(variant,async()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-cep-"));
   const doc=new JSDOM(fs.readFileSync(path.join(root,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
@@ -48,6 +48,29 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      assert.deepEqual(args[4],["sequence:7"]);
      assert.match(fs.readFileSync(args[2],"utf8"),/<pathurl>sequence:7<\/pathurl>/);
      assert.match(el("status").textContent,/Erstellt: SHORT_Schnitt_Gameplay Only_001\. /);
+     return;
+   }
+   if(variant==="Textstil & Farbe"){
+     // 0.1.16: Look wählen, Schrift ändern, Textstil als Standard speichern, Layout zurücksetzen.
+     el("capture").click();await settle();
+     const button=t=>Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent===t);
+     const font=()=>w.document.querySelector('select[aria-label="Schriftart"]');
+     assert.equal(font().options.length,16);
+     button("Gaming kräftig").click();await settle();
+     font().value="Impact";font().dispatchEvent(new w.Event("change"));
+     w.document.querySelector('input[aria-label="Textstil-Presetname"]').value="Mein Stil";
+     Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent==="Als Preset speichern (wird Standard)").click();await settle();
+     let lib=JSON.parse(w.localStorage.getItem("trippy.library.v1"));
+     assert.equal(lib.defaults.Textstil,"Mein Stil");assert.equal(lib.styles.Textstil[0].values.font,"Impact");assert.ok(button("★ Mein Stil"));
+     font().value="Montserrat";font().dispatchEvent(new w.Event("change"));
+     button("Layout zurücksetzen").click();await settle();
+     lib=JSON.parse(w.localStorage.getItem("trippy.library.v1"));
+     assert.equal(lib.last.font,"Impact");assert.equal(lib.last.lcOn,false);
+     button("Gaming kräftig").click();await settle();
+     el("generate").click();await settle();
+     const args=imports[0];assert.ok(args,el("status").textContent);
+     assert.equal(args[3][1].lumetri.contrast,15);assert.equal(args[3][0].lumetri.saturation,110);assert.equal(args[3][3].lumetri,null);
+     assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(args[2]),"Einstellungen.json"))).settings.font,"Impact");
      return;
    }
    if(!["Item-Auswahl","Videodatei"].includes(variant)&&!variant.startsWith("Facecam aus")){el("capture").click();await settle();}

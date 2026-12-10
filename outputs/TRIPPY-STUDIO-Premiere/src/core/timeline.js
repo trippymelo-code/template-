@@ -1,4 +1,4 @@
-const { layout } = require("./model");
+const { layout, lumetri } = require("./model");
 const { textArt, tga, rgb, frameArt } = require("./artwork");
 // A position edit reuses the same bitmap. Keep at most one bitmap per layer.
 function artworkCache() {
@@ -17,6 +17,17 @@ function solidArt(color) {
   return tga(256, 256, () => pixel);
 }
 const draw = (layer, render, ...args) => render(...args);
+// 0.1.16: Alle Titel-Stilwerte in Pixeln der Short-Leinwand.
+function hookStyle(s, W) {
+  const k = W / 1080;
+  return {
+    text: s.text, size: s.size * k, ink: s.ink, outline: s.strokeColor, stroke: s.stroke * k,
+    plate: s.plate ? s.plateColor : null, maxWidth: W * 0.96,
+    font: s.font, bold: s.bold, italic: s.italic, upper: s.upper, spacing: s.spacing * k,
+    radius: s.plateRadius * k,
+    shadow: s.shadow ? { color: s.shadowColor, x: s.shadowX * k, y: s.shadowY * k, blur: s.shadowBlur * k, opacity: s.shadowOpacity / 100 } : null,
+  };
+}
 function plan(s, source, cam, extra, bitmap = draw) {
   const g = layout(s, source, cam),
     fps = s.fps === "Auto" ? source.fps : Number(s.fps);
@@ -103,15 +114,7 @@ function plan(s, source, cam, extra, bitmap = draw) {
     tracks.push(art("Item-Rahmen",bitmap("items", frameArt, w, h, edge, s.itemColor),item.x,item.y,w*factor));
   }
   if (s.title) {
-    const a = bitmap("hook", textArt,
-      s.text,
-      (s.size * g.W) / 1080,
-      s.ink,
-      s.strokeColor,
-      (s.stroke * g.W) / 1080,
-      s.plate ? s.plateColor : null,
-      g.W * 0.96,
-    );
+    const a = bitmap("hook", textArt, hookStyle(s, g.W));
     tracks[3] = art(
       "Hook",
       a,
@@ -163,6 +166,14 @@ function plan(s, source, cam, extra, bitmap = draw) {
       );
     }
   }
+  // 0.1.16: Lumetri-Werte für die Spuren aus dem Gameplay-Bild (Items immer wie Gameplay).
+  const look = lumetri(s);
+  if (look)
+    for (const l of tracks)
+      if (l && !l.c.still && (l.key === "Gameplay" || l.key === "Items" ||
+        (l.key === "Hintergrund" && s.lcTarget !== "Nur Gameplay") ||
+        (l.key === "Facecam" && s.lcTarget === "Alles inkl. Facecam")))
+        l.lumetri = look;
   if (s.audio === "Quelle" && source.channels !== 0) {
     if (![1, 2].includes(source.channels))
       throw Error(
@@ -342,4 +353,4 @@ function hookSrt(text, frames, fps) {
     String(ms % 1000).padStart(3, "0");
   return "1\r\n00:00:00,000 --> " + stamp + "\r\n" + text + "\r\n";
 }
-module.exports = { artworkCache, plan, xml, url, rate, hookSrt };
+module.exports = { artworkCache, plan, xml, url, rate, hookSrt, hookStyle };

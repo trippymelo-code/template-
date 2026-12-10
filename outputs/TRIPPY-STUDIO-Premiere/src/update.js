@@ -1,5 +1,5 @@
 const {call,disk,path}=require("./bridge");
-const {pack,unpack,fields}=require("./core/model");
+const {pack,unpack,fields,neutralLumetri}=require("./core/model");
 const {artworkCache,plan,hookSrt}=require("./core/timeline");
 
 const sequenceKey=p=>"trippy.short."+p.id+"."+p.seqId;
@@ -77,6 +77,8 @@ async function apply(settings, target){
     }
     if('scale' in edit||'scaleY' in edit){edit.widthScale=b.motion.scale;edit.heightScale=b.motion.scaleY||b.motion.scale;edit.free=!!b.motion.scaleY;}
     edit.opacity=b.opacity;edit.optional.opacity=a.opacity===b.opacity;
+    // 0.1.16: Farbkorrektur live; beim Ausschalten werden neutrale Werte geschrieben.
+    if(b.lumetri||a?.lumetri){edit.lumetri=b.lumetri||neutralLumetri;edit.optional.lumetri=equal(a?.lumetri||null,b.lumetri||null);}
     if(i===0&&settings.bg==='Gameplay Blur'){edit.blur=after.blur;edit.optional.blur=before.blur===after.blur;}
     if(a.frames!==b.frames)edit.duration=b.frames/after.fps;
     const left=before.assets.find(x=>x.c===a.c),right=after.assets.find(x=>x.c===b.c);

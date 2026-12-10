@@ -52,11 +52,12 @@ function setup(){
   }
   class Time{get ticks(){return String(this.seconds*ticks)}}
   const qe={project:{
-    getVideoEffectByName:n=>n==="Crop"?{name:n}:null,
+    getVideoEffectByName:n=>n==="Crop"||n==="Lumetri Color"?{name:n}:null,
     getActiveSequence:()=>({getVideoTrackAt:i=>({getItemAt:()=>({addVideoEffect(fx){
       effects.push([i,fx.name]);
       const c=p.activeSequence.videoTracks[i].clips[0];
-      c.components.push({matchName:"ADBE Crop",properties:list("numItems",["Left","Top","Right","Bottom"].map(param))});
+      if(fx.name==="Lumetri Color")c.components.push({matchName:"AE.ADBE Lumetri",displayName:"Lumetri Color",properties:list("numItems",["Basic Correction","Temperature","Tint","Exposure","Contrast","Highlights","Shadows","Whites","Blacks","Saturation","Vibrance"].map(param))});
+      else c.components.push({matchName:"ADBE Crop",properties:list("numItems",["Left","Top","Right","Bottom"].map(param))});
     }})})})}};
   const ctx=vm.createContext({app:{project:p,enableQE(){}},qe,Folder:{startup:{fsName:"C:/Premiere"},myDocuments:{fsName:"C:/Docs"}},File,Time});
   vm.runInContext(fs.readFileSync(path.join(__dirname,"../panel/jsx/host.jsx"),"utf8"),ctx);
@@ -96,4 +97,19 @@ test("Short-Timeline selbst wird als Quelle abgelehnt",()=>{
   const {call,p,cut}=setup();cut.name="SHORT_alt";
   const r=call("timeline");assert.equal(r.ok,false);assert.match(r.error,/bereits ein Short/);
   p.activeSequence=null;assert.match(call("timeline").error,/Timeline/);
+});
+test("0.1.16: Lumetri-Farbe wird angelegt, gesetzt und live angepasst",()=>{
+  const {call,p,effects}=setup(),seq="sequence:7";
+  const look={exposure:.5,contrast:20,highlights:-10,shadows:5,temperature:8,tint:0,saturation:110,vibrance:15,sharpen:10};
+  const layer={path:seq,start:1,frames:120,pos:[.5,.5],scale:1,opacity:100,crop:[0,0,1,1],label:"Gameplay",lumetri:look};
+  const r=call("finish","A","SHORT_Farbe","S.xml",[null,layer],[seq],1080,1920,30,0,null,[{start:1,frames:120}],true);
+  assert.equal(r.ok,true,r.error);
+  assert.deepEqual(effects,[[1,"Lumetri Color"]]);
+  // Schärfe fehlt im Modell: Hinweis statt Abbruch.
+  assert.match(r.value.note,/Lumetri V2: sharpen nicht gesetzt/);
+  const lc=p.activeSequence.videoTracks[1].clips[0].components[1].properties,val=n=>lc.find(x=>x.displayName===n).getValue();
+  assert.deepEqual([val("Exposure"),val("Contrast"),val("Saturation"),val("Vibrance")],[.5,20,110,15]);
+  const edit={index:1,path:seq,lumetri:{...look,contrast:35},optional:{lumetri:false}};
+  const a=call("apply","A",p.activeSequence.sequenceID,1080,1920,[edit]);
+  assert.equal(a.ok,true,a.error);assert.equal(val("Contrast"),35);assert.equal(effects.length,1);
 });

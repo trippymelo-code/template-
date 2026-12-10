@@ -6,6 +6,35 @@ const host = require("./adapter"),
 const {drag,scrub,bounded}=require("./drag");
 const units = require("./units");
 const { preview } = require("./core/preview");
+const color = require("./core/color");
+const { STANDARD, canvas2d } = require("./core/artwork");
+// 0.1.16: Felder, die nur bei aktivem Schalter erscheinen, und Zwischenüberschriften.
+const needs = {
+  plateColor: "plate", plateRadius: "plate",
+  shadowColor: "shadow", shadowX: "shadow", shadowY: "shadow", shadowBlur: "shadow", shadowOpacity: "shadow",
+  ...Object.fromEntries(model.groups.Farbkorrektur.map((f) => f[0]).filter((k) => k !== "lcOn").map((k) => [k, "lcOn"])),
+};
+const switches = new Set(Object.values(needs));
+const headings = { font: "Schrift", ink: "Farbe & Kontur", plate: "Hinterlegung", shadow: "Schatten", lcExposure: "Manuell anpassen" };
+const fontCache = new Map();
+// true/false, ob Windows die Schrift kennt; null, wenn keine Prüfung möglich ist.
+function fontInstalled(name) {
+  if (name === STANDARD) return true;
+  if (fontCache.has(name)) return fontCache.get(name);
+  const ctx = canvas2d();
+  let found = null;
+  if (ctx) {
+    found = false;
+    for (const base of ["monospace", "serif"]) {
+      ctx.font = "72px " + base;
+      const plain = ctx.measureText("mmmmmmmmmmlliWW@#1").width;
+      ctx.font = '72px "' + name + '", ' + base;
+      if (ctx.measureText("mmmmmmmmmmlliWW@#1").width !== plain) found = true;
+    }
+  }
+  fontCache.set(name, found);
+  return found;
+}
 let db,
   s,
   main,
@@ -108,7 +137,32 @@ function dims(source = loadedSources?.game || main) {
 function cameraSource() {
   return s.camSource === "Separater Clip" ? (loadedSources?.camera || cam) : (loadedSources?.game || main);
 }
+function fontField(parent, f) {
+  const r = row(parent, f[1]), select = el("select", r);
+  select.className = "font-select";
+  select.setAttribute("aria-label", f[1]);
+  for (const name of f[3]) {
+    const o = el("option", select, name + (fontInstalled(name) === false ? " (nicht installiert)" : ""));
+    o.value = name;
+    if (name !== STANDARD) o.style.fontFamily = '"' + name + '", Arial';
+  }
+  select.value = s.font;
+  const hint = el("p", parent);
+  hint.className = "hint";
+  const explain = () => {
+    hint.textContent = s.font === STANDARD ? "Eingebettete Schrift, funktioniert auf jedem Rechner."
+      : fontInstalled(s.font) === false ? "Diese Schrift ist unter Windows nicht installiert. Der Titel nutzt dann Arial. Schrift installieren und Premiere neu starten."
+      : "Windows-Schrift; der Titel wird als Grafik erzeugt.";
+  };
+  explain();
+  select.addEventListener("change", () => {
+    s.font = select.value;
+    explain();
+    try { refresh(); } catch (e) { status(e.message, true); }
+  });
+}
 function textField(parent, f) {
+  if (f[0] === "font") return fontField(parent, f);
   if (typeof f[2] === "string" && f[2].startsWith("#")) return colorField(parent, f);
   const [key, label0, base, options] = f,
     label = units.labels[key] || label0,
@@ -130,6 +184,7 @@ function textField(parent, f) {
         toggle.textContent = show(v) + " ▾";
         choices.style.display = "none";
         refresh();
+        if (switches.has(key)) render();
       });
   } else {
     const px = typeof base === "number" && units.axes[key];
@@ -139,7 +194,7 @@ function textField(parent, f) {
       i.dataset.setting=key;
       const opposite={left:"right",right:"left",top:"bottom",bottom:"top",itemLeft:"itemRight",itemRight:"itemLeft",itemTop:"itemBottom",itemBottom:"itemTop"}[key];
       const max=()=>show(opposite?Math.min(f[4],(key.startsWith("item")?99.9:99.999)-s[opposite]):f[4]);
-      scrub(i,show(options),max,px?1:key==="seconds"?0.025:0.25);
+      scrub(i,show(options),max,px?1:key==="seconds"?0.025:key==="lcExposure"?0.01:0.25);
     }
     i.addEventListener("input", () => {
       const n = i.value.trim() ? Number(i.value.replace(",", ".")) : NaN;
@@ -460,10 +515,112 @@ function library(body) {
     if (f) await f.write(raw);
   });
   btn(body, "Layout zurücksetzen", () => {
-    s = model.preset(s.layout);
+    s = store.withDefaults(db, model.preset(s.layout));
     chosen = "";
     done("Layout zurückgesetzt.", true);
   });
+}
+// 0.1.16: Stil-Presets je Gruppe. Das zuletzt gespeicherte Preset wird Standard (★) und gilt
+// beim Zurücksetzen des Layouts; beim Panelstart bleiben ohnehin die letzten Werte erhalten.
+function stylePresets(body, kind) {
+  const list = db.styles[kind];
+  el("h3", body, kind + "-Presets");
+  const name = input(row(body, "Presetname"), "", kind + "-Presetname");
+  btn(body, "Als Preset speichern (wird Standard)", () => {
+    const n = store.nameOf(name.value), values = store.pickStyle(kind, model.validate(s)), old = store.find(list, n);
+    if (old) old.values = values;
+    else list.push({ name: n, values });
+    db.defaults[kind] = (old || list[list.length - 1]).name;
+    store.persist(db);
+    render();
+    status(kind + "-Preset gespeichert und als Standard gesetzt: " + n);
+  });
+  for (const entry of list) {
+    const line = el("div", body);
+    line.className = "preset-row";
+    const standard = db.defaults[kind] === entry.name;
+    btn(line, (standard ? "★ " : "") + entry.name, () => {
+      Object.assign(s, entry.values);
+      refresh();
+      render();
+      status(kind + "-Preset geladen: " + entry.name);
+    }, standard ? "active" : "");
+    btn(line, standard ? "Standard" : "Als Standard", () => {
+      if (standard) delete db.defaults[kind];
+      else db.defaults[kind] = entry.name;
+      store.persist(db);
+      render();
+    }, "small");
+    btn(line, "✕", () => {
+      list.splice(list.indexOf(entry), 1);
+      if (standard) delete db.defaults[kind];
+      store.persist(db);
+      render();
+      status(kind + "-Preset gelöscht: " + entry.name);
+    }, "small");
+  }
+}
+function waitFor(video, event, ms) {
+  return new Promise((ok, fail) => {
+    const timer = setTimeout(() => fail(Error("Das Video antwortet nicht. Auto-Korrektur abgebrochen.")), ms);
+    video.addEventListener(event, () => { clearTimeout(timer); ok(); }, { once: true });
+    video.addEventListener("error", () => { clearTimeout(timer); fail(Error("Das Panel kann dieses Video nicht lesen. Werte manuell einstellen.")); }, { once: true });
+  });
+}
+// Sechs Einzelbilder des Quellclips (bei einer Timeline: ihr erster Videoclip) in kleiner Auflösung.
+async function sampleFrames(source) {
+  const file = source.sequence ? source.preview : source.path;
+  if (!file || /^sequence:/i.test(file)) throw Error("Für die Auto-Korrektur fehlt ein lesbarer Videoclip in der Quelle.");
+  const video = document.createElement("video");
+  video.muted = true; video.preload = "auto";
+  video.src = require("./bridge").mediaURL(file);
+  await waitFor(video, "loadeddata", 10000);
+  const from = source.sequence ? source.previewStart || 0 : source.start,
+    to = source.sequence ? source.previewEnd || video.duration : source.end;
+  const canvas = document.createElement("canvas");
+  canvas.width = 192; canvas.height = 108;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true }), frames = [];
+  try {
+    for (let k = 0; k < 6; k++) {
+      video.currentTime = from + ((to - from) * (k + 0.5)) / 6;
+      await waitFor(video, "seeked", 6000);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      frames.push(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+    }
+  } catch (e) {
+    if (e && e.name === "SecurityError") throw Error("Premiere-Panel darf das Video nicht auslesen. Premiere nach dem Update neu starten.");
+    throw e;
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+  }
+  return frames;
+}
+async function autoColor() {
+  const source = loadedSources?.game || main;
+  if (!source) throw Error("Zuerst die Timeline oder einen Clip übernehmen.");
+  status("Auto-Korrektur: Einzelbilder auswerten …");
+  const values = color.autoLook(color.analyze(await sampleFrames(source)));
+  Object.assign(s, values, { lcOn: true });
+  open.add("Farbkorrektur");
+  refresh();
+  render();
+  status("Auto-Korrektur gesetzt: " + color.describe(values) + ". Unten von Hand nachjustieren.");
+}
+function colorIntro(body) {
+  const hint = el("p", body, "Auto wertet Einzelbilder der Quelle aus (Helligkeit, Kontrast, Farbstich, Sättigung) und setzt die Regler. Danach unten von Hand nachjustieren. In Premiere wird dafür „Lumetri-Farbe“ angelegt.");
+  hint.className = "hint";
+  btn(body, "Auto-Korrektur", autoColor, "primary");
+  el("h3", body, "Looks");
+  const looks = el("div", body);
+  looks.className = "tools";
+  for (const [name, values] of Object.entries(color.looks))
+    btn(looks, name, () => {
+      Object.assign(s, values, { lcOn: true });
+      refresh();
+      render();
+      status("Look „" + name + "“ gesetzt.");
+    });
 }
 function render() {
   const {W,H}=model.dimensions(s);
@@ -483,7 +640,9 @@ function render() {
       name,
       () => {
         if(s.layout===name)return;
-        s = {...model.preset(name),aspect:s.aspect,shortForm:s.shortForm,title:s.title,text:s.text,width:s.width,fps:s.fps};
+        // 0.1.16: Textstil und Farbkorrektur bleiben beim Layoutwechsel erhalten.
+        const keep = Object.fromEntries([...model.styleKeys.Textstil, ...model.styleKeys.Farbkorrektur].map((k) => [k, s[k]]));
+        s = {...model.preset(name),...keep,aspect:s.aspect,shortForm:s.shortForm,title:s.title,text:s.text,width:s.width,fps:s.fps};
         chosen = "";
         refresh();
         render();
@@ -495,9 +654,15 @@ function render() {
     fold(by("settings"), name, (body) => {
       if(name==="Item-Box"||name==="Facecam")sourcePicker(body,name==="Facecam");
       if(name==='Facecam')cameraCrop(body);
+      if(name==="Farbkorrektur")colorIntro(body);
       fields
         .filter((f) => !["cx","cy","cw","ch","logo", "logoW", "logoH","aspect","shortForm","title","text"].includes(f[0]))
-        .forEach((f) => textField(body, f));
+        .filter((f) => !needs[f[0]] || s[needs[f[0]]])
+        .forEach((f) => {
+          if (headings[f[0]]) el("h3", body, headings[f[0]]);
+          textField(body, f);
+        });
+      if(name==="Textstil"||name==="Farbkorrektur")stylePresets(body,name);
       if (name === "Gameplay")
         btn(body, "Horizontal zentrieren", () => {
           s.gameX = 50;

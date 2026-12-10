@@ -1,5 +1,5 @@
 const { call, disk, path } = require("./bridge");
-const { plan, xml, hookSrt } = require("./core/timeline");
+const { plan, xml, hookSrt, hookStyle } = require("./core/timeline");
 const { pack } = require("./core/model");
 const { textArt } = require("./core/artwork");
 async function active() {
@@ -199,6 +199,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
             opacity: l.opacity,
             frames: l.frames,
             start:l.c.start, still:!!l.c.still, label:l.key,
+            lumetri: l.lumetri || null,
           }
         : null,
     ),
@@ -228,15 +229,7 @@ async function updateHook(s) {
     old = JSON.parse(localStorage.getItem(key) || "null");
   if (!old) throw Error("Den erzeugten Short mit Hook aktivieren.");
   const W = old.width,
-    a = textArt(
-      s.text,
-      (s.size * W) / 1080,
-      s.ink,
-      s.strokeColor,
-      (s.stroke * W) / 1080,
-      s.plate ? s.plateColor : null,
-      W * 0.96,
-    );
+    a = textArt(hookStyle(s, W));
   const target = path.join(
     path.dirname(old.path),
     "Hook_" + Date.now().toString(36) + ".tga",

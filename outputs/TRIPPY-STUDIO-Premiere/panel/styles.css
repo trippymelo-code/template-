@@ -196,3 +196,32 @@ input {
   cursor: pointer;
   margin-bottom: 4px;
 }
+.preset-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.preset-row button:first-child {
+  flex: 1;
+  text-align: left;
+}
+.preset-row .small, button.small {
+  flex: none;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.font-select {
+  max-width: 60%;
+  color: #f5f5f5;
+  background: #292932;
+  padding: 4px;
+  border: 1px solid #454550;
+  border-radius: 4px;
+}
+.group h3 {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #a78bfa;
+}

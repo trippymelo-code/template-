@@ -16,6 +16,15 @@ Erster Short
 Timeline als Quelle ab 0.1.15
 Die übernommene Timeline wird als verschachtelte Sequenz auf die Spuren des Shorts gelegt (Hintergrund, Gameplay, Facecam aus dem Spielbild, Item-Box). Schnitte, Effekte und Ton der Timeline bleiben dadurch erhalten und Änderungen an der Schnitt-Timeline erscheinen automatisch im Short. Eine zusätzliche REPLAY_-Sequenz entsteht nicht, denn die Timeline ist bereits das Replay. Der Ton der Timeline liegt einmal auf A1. Crop und Gaußscher Weichzeichner werden direkt in Premiere hinzugefügt. Für die Ausschnittwahl im Quellbild zeigt das Panel den ersten Videoclip der Timeline. Eine SHORT_-Timeline selbst kann nicht als Quelle dienen.
 
+Textstil ab 0.1.16
+Unter „Textstil“ lassen sich Schriftart, Größe, Fett, Kursiv, Großbuchstaben, Zeichenabstand, Schrift- und Konturfarbe, Hinterlegung mit abgerundeten Ecken sowie ein Schatten (Farbe, Versatz X/Y, Weichheit, Deckkraft) einstellen. Zur Auswahl stehen „TRIPPY Standard“ (eingebettet, funktioniert immer) und 15 verbreitete Creator-Schriften: Montserrat, Bebas Neue, Anton, Impact, Poppins, Oswald, Roboto, Bangers, Luckiest Guy, Komika Axis, The Bold Font, Arial Black, Futura, Gotham und Burbank Big Condensed. Nicht installierte Schriften sind in der Liste markiert; der Titel nutzt dann Arial. Kostenlose Schriften wie Montserrat, Bebas Neue, Anton, Poppins, Oswald, Roboto, Bangers und Luckiest Guy gibt es bei Google Fonts. Nach der Installation Premiere neu starten.
+
+Farbkorrektur ab 0.1.16
+„Auto-Korrektur“ wertet sechs Einzelbilder der Quelle aus (Helligkeit, Kontrast, Farbstich, Sättigung) und setzt daraus Belichtung, Kontrast, Lichter, Tiefen, Temperatur, Farbton, Sättigung, Dynamik und Schärfe. Das geschieht regelbasiert auf dem Rechner, ohne Online-Dienst. Darunter lassen sich die Werte unter „Manuell anpassen“ nachjustieren. Die Looks „Neutral“, „Gaming kräftig“, „Kino warm“ und „Kühl & klar“ sind Startpunkte. Premiere legt beim Erstellen auf Gameplay, Item-Box und je nach Auswahl Hintergrund und Facecam den Effekt „Lumetri-Farbe“ an. Verbundene Shorts übernehmen Änderungen live.
+
+Stil-Presets
+Textstil und Farbkorrektur haben jeweils eigene Presets. „Als Preset speichern“ macht das Preset zum Standard (★). Der Standard gilt bei „Layout zurücksetzen“, beim Layoutwechsel bleiben die aktuellen Stilwerte erhalten. „Als Standard“ und „✕“ ändern bzw. löschen ein Preset.
+
 Live-Bearbeitung ab 0.1.13
 Nach „Replay + Short erstellen“ sind Regler und Vorschau mit diesem Short verbunden. Für einen vorhandenen Short die SHORT_-Timeline öffnen und einmal „Werte aus aktivem Short laden“ wählen. Ein Zahlenfeld anklicken und tippen oder bei gedrückter Maustaste nach links oder rechts ziehen. Premiere übernimmt gültige Werte bereits während der Bewegung. Das gilt auch beim Verschieben der Facecam oder Item-Box in der Vorschau.
 Beim Wechsel zu einer anderen Timeline deren Werte laden. Die Auswahl eines neuen Gameplay-Clips beendet die Verbindung zum bisherigen Short. Änderungen am Format oder Spuraufbau erfordern weiterhin eine neue Ausgabe.

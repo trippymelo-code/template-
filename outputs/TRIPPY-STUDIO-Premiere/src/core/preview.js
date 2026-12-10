@@ -1,5 +1,6 @@
 const { layout } = require("./model");
-const { metrics } = require("./artwork");
+const { metrics, textBox } = require("./artwork");
+const { hookStyle } = require("./timeline");
 const demo = { w: 1920, h: 1080, fps: 60, start: 0, end: 1 };
 function preview(s, src, cam) {
   const screen = document.getElementById("screen"),
@@ -63,15 +64,9 @@ function preview(s, src, cam) {
     facecam.title="Facecam mit der Maus verschieben";
   }
   if (s.title) {
-    const m = metrics(
-      s.text,
-      (s.size * g.W) / 1080,
-      (s.stroke * g.W) / 1080,
-      s.plate,
-      g.W * 0.96,
-    );
+    const style = hookStyle(s, g.W), m = textBox(style), k = 117 / g.W;
     box(
-      s.text,
+      s.upper ? s.text.toUpperCase() : s.text,
       s.titleX / 100,
       s.titleY / 100,
       m.w / g.W,
@@ -79,8 +74,14 @@ function preview(s, src, cam) {
       s.plate ? s.plateColor : "transparent",
       {
         color: s.ink,
-        fontWeight: "bold",
-        fontSize: Math.max(4, (m.scale * 64 * 117) / g.W) + "px",
+        fontFamily: s.font === "TRIPPY Standard" ? "inherit" : '"' + s.font + '", Arial, sans-serif',
+        fontWeight: s.bold ? "900" : "bold",
+        fontStyle: s.italic ? "italic" : "normal",
+        letterSpacing: style.spacing * k + "px",
+        borderRadius: s.plate ? style.radius * k + "px" : "0",
+        WebkitTextStroke: s.stroke ? Math.max(0.3, style.stroke * k) + "px " + s.strokeColor : "0",
+        textShadow: style.shadow ? style.shadow.x * k + "px " + style.shadow.y * k + "px " + style.shadow.blur * k + "px " + s.shadowColor : "none",
+        fontSize: Math.max(4, m.px * k) + "px",
       },
     );
   }
