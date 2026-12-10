@@ -14,7 +14,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "pick", "finish", "relink", "apply"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply"]);
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -662,6 +662,7 @@
       }
       var esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
       function url(path) {
+        if (/^sequence:/i.test(path)) return path;
         const p = path.replace(/\\/g, "/");
         if (!/^[a-z]:\//i.test(p) && !p.startsWith("//"))
           throw Error("Kein absoluter Medienpfad: " + path);
@@ -750,7 +751,7 @@
           const val = (k) => f.querySelector(k)?.textContent;
           const fps = Number(val("rate > timebase")) * (val("rate > ntsc") === "TRUE" ? 1e3 / 1001 : 1);
           const raw = decodeURIComponent(val("pathurl"));
-          const media = (raw.startsWith("file://localhost/") ? raw.slice(17) : raw.replace(/^file:/, "")).replace(/\//g, "\\");
+          const media = raw.startsWith("sequence:") ? raw : (raw.startsWith("file://localhost/") ? raw.slice(17) : raw.replace(/^file:/, "")).replace(/\//g, "\\");
           return {
             path: media,
             name: val("name"),
@@ -881,6 +882,12 @@
         delete c.columns;
         return c;
       }
+      async function captureTimeline() {
+        const c = await call2("timeline");
+        if (!(c.w > 0 && c.h > 0 && c.fps > 0 && c.end > c.start))
+          throw Error("Timeline ohne g\xFCltiges Bildformat oder ohne Inhalt.");
+        return c;
+      }
       function aligned(main2, c) {
         if (!c || !main2.seqId || main2.seqId !== c.seqId) return c;
         const start = c.start + main2.timelineStart - c.timelineStart;
@@ -900,6 +907,8 @@
         const project = await call2("project"), camera = s2.cam && s2.camSource === "Separater Clip" ? cam2 : null;
         if (!main2 || [main2, camera, extra].some((c) => c && c.projectId !== project.id))
           throw Error("Auswahl im aktiven Projekt neu \xFCbernehmen.");
+        if (main2.sequence && !s2.shortForm)
+          throw Error("Die Timeline ist bereits das Replay. \u201EZus\xE4tzlich Short mit Template erstellen\u201C aktivieren.");
         const shortName = nextName(main2, custom || s2.layout, project.names);
         const replayName = "REPLAY_" + shortName.slice(6);
         const name = s2.shortForm ? shortName : replayName;
@@ -976,7 +985,7 @@
         });
         const file = path.join(dir, name + ".xml");
         let partner = null;
-        if (s2.shortForm) {
+        if (s2.shortForm && !main2.sequence) {
           const replayFile = path.join(dir, replayName + ".xml");
           disk.writeFileSync(replayFile, xml(replayName, replay));
           partner = { name: replayName, file: replayFile, path: main2.path, w: main2.w, h: main2.h, fps: main2.fps, frames, start: main2.start, audio: !!main2.channels };
@@ -1011,7 +1020,8 @@
           p.fps,
           p.blur,
           partner,
-          p.audio.map((l) => l ? { start: l.c.start, frames: l.frames } : null)
+          p.audio.map((l) => l ? { start: l.c.start, frames: l.frames } : null),
+          !!main2.sequence
         );
         if (s2.shortForm) require_update().remember(project.id, summary.id, dir);
         if (p.tracks[3])
@@ -1046,7 +1056,7 @@
         localStorage.setItem(key, JSON.stringify(old));
         return "Hook im aktiven Short aktualisiert.";
       }
-      module.exports = { active, capture, generate, updateHook, defaultFolder };
+      module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder };
     }
   });
 
@@ -1655,7 +1665,21 @@
         area.replaceChildren();
         el("p", area, "Das Panel kann dieses Video nicht anzeigen. Den Ausschnitt \xFCber die vier Pixelwerte einstellen.");
       }, { once: true });
-      video.src = require_bridge().mediaURL(source.path);
+      const still = source.sequence ? source.preview : source.path;
+      if (!still || /^sequence:/i.test(still)) {
+        area.replaceChildren();
+        el("p", area, "F\xFCr diese Timeline gibt es kein Vorschauvideo. Den Ausschnitt \xFCber die vier Pixelwerte einstellen.");
+        return;
+      }
+      if (source.sequence) {
+        seek.min = source.previewStart || 0;
+        seek.max = source.previewEnd || source.end;
+        seek.value = String(source.previewStart || 0);
+      }
+      video.addEventListener("loadedmetadata", () => {
+        if (source.sequence) video.currentTime = source.previewStart || 0;
+      });
+      video.src = require_bridge().mediaURL(still);
       let anchor = null, pointer = null;
       const point = (e) => {
         const r = stage.getBoundingClientRect();
@@ -1846,8 +1870,8 @@
   }
   function render() {
     const { W, H } = model.dimensions(s);
-    by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? " \xB7 Replay + " + (chosen || s.layout) + " \xB7 " + W + " \xD7 " + H : " \xB7 Replay im Quellformat");
-    by("generate").textContent = s.shortForm ? "Replay + Short erstellen" : "Replay erstellen";
+    by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? (main?.sequence ? " \xB7 Timeline \u2192 " : " \xB7 Replay + ") + (chosen || s.layout) + " \xB7 " + W + " \xD7 " + H : " \xB7 Replay im Quellformat");
+    by("generate").textContent = main?.sequence ? "Short aus Timeline erstellen" : s.shortForm ? "Replay + Short erstellen" : "Replay erstellen";
     by("shortForm").checked = s.shortForm;
     by("shortControls").hidden = !s.shortForm;
     by("settings").hidden = !s.shortForm;
@@ -2014,8 +2038,12 @@
       status("Startfehler: " + e.message, true);
       return;
     }
-    async function takeSource(filename = "") {
-      const c = await host.capture(false, filename);
+    async function takeSource(filename = "", timeline = false) {
+      const c = timeline ? await host.captureTimeline() : await host.capture(false, filename);
+      if (c.sequence && !s.shortForm) {
+        s.shortForm = true;
+        save();
+      }
       if (main?.projectId !== c.projectId) {
         cam = null;
         audio = null;
@@ -2026,8 +2054,9 @@
       by("project").textContent = c.projectName + " \xB7 " + c.seqName;
       by("source").textContent = sourceInfo(c);
       render();
-      status("Quellclip \xFCbernommen.");
+      status(c.sequence ? "Timeline \xFCbernommen: " + c.name + ". Die Sequenz wird verschachtelt in den Short gelegt." : "Quellclip \xFCbernommen.");
     }
+    by("timeline").onclick = () => run(() => takeSource("", true));
     by("capture").onclick = () => run(() => takeSource());
     by("browseClip").onclick = () => run(async () => {
       status("Videodatei auf diesem Rechner ausw\xE4hlen \u2026");
@@ -2057,8 +2086,12 @@
       "click",
       () => run(async () => {
         if (!main) {
-          status("Markierten Videoclip aus Premiere \xFCbernehmen \u2026");
-          main = await host.capture();
+          status("Aktive Timeline aus Premiere \xFCbernehmen \u2026");
+          main = await host.captureTimeline();
+          if (!s.shortForm) {
+            s.shortForm = true;
+            save();
+          }
           by("source").textContent = sourceInfo(main);
           render();
         }

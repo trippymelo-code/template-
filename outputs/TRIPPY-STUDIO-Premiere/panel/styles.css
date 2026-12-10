@@ -188,3 +188,11 @@ input {
 .item-mark { position:absolute; border:2px solid white; box-sizing:border-box; pointer-events:none; }
 #screen .item-drag { pointer-events:auto; cursor:grab; touch-action:none; }
 #screen .item-drag:active { cursor:grabbing; }
+.alt-source {
+  margin-top: 6px;
+  color: #bbb;
+}
+.alt-source summary {
+  cursor: pointer;
+  margin-bottom: 4px;
+}

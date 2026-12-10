@@ -274,7 +274,16 @@ function sourcePicker(body, camera){
       area.replaceChildren();
       el("p",area,"Das Panel kann dieses Video nicht anzeigen. Den Ausschnitt über die vier Pixelwerte einstellen.");
     },{once:true});
-    video.src=require("./bridge").mediaURL(source.path);
+    // 0.1.15: Bei einer Timeline-Quelle zeigt das Panel den ersten Videoclip der Timeline.
+    const still=source.sequence?source.preview:source.path;
+    if(!still||/^sequence:/i.test(still)){
+      area.replaceChildren();
+      el("p",area,"Für diese Timeline gibt es kein Vorschauvideo. Den Ausschnitt über die vier Pixelwerte einstellen.");
+      return;
+    }
+    if(source.sequence){seek.min=source.previewStart||0;seek.max=source.previewEnd||source.end;seek.value=String(source.previewStart||0);}
+    video.addEventListener("loadedmetadata",()=>{if(source.sequence)video.currentTime=source.previewStart||0;});
+    video.src=require("./bridge").mediaURL(still);
     let anchor=null,pointer=null;
     const point=e=>{
       const r=stage.getBoundingClientRect();
@@ -458,8 +467,8 @@ function library(body) {
 }
 function render() {
   const {W,H}=model.dimensions(s);
-  by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? " · Replay + "+(chosen||s.layout)+" · "+W+" × "+H : " · Replay im Quellformat");
-  by("generate").textContent=s.shortForm?"Replay + Short erstellen":"Replay erstellen";
+  by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? (main?.sequence?" · Timeline → ":" · Replay + ")+(chosen||s.layout)+" · "+W+" × "+H : " · Replay im Quellformat");
+  by("generate").textContent=main?.sequence?"Short aus Timeline erstellen":s.shortForm?"Replay + Short erstellen":"Replay erstellen";
   by("shortForm").checked=s.shortForm;
   by("shortControls").hidden=!s.shortForm;
   by("settings").hidden=!s.shortForm;
@@ -607,8 +616,9 @@ async function init() {
     status("Startfehler: " + e.message, true);
     return;
   }
-  async function takeSource(filename="") {
-      const c = await host.capture(false,filename);
+  async function takeSource(filename="",timeline=false) {
+      const c = timeline ? await host.captureTimeline() : await host.capture(false,filename);
+      if (c.sequence && !s.shortForm) { s.shortForm = true; save(); }
       if (main?.projectId !== c.projectId) {
         cam = null;
         audio = null;
@@ -618,8 +628,9 @@ async function init() {
       by("project").textContent = c.projectName + " · " + c.seqName;
       by("source").textContent = sourceInfo(c);
       render();
-      status("Quellclip übernommen.");
+      status(c.sequence?"Timeline übernommen: "+c.name+". Die Sequenz wird verschachtelt in den Short gelegt.":"Quellclip übernommen.");
   }
+  by("timeline").onclick=()=>run(()=>takeSource("",true));
   by("capture").onclick=()=>run(()=>takeSource());
   by("browseClip").onclick=()=>run(async()=>{
     status("Videodatei auf diesem Rechner auswählen …");
@@ -641,8 +652,9 @@ async function init() {
   by("generate").addEventListener("click", () =>
     run(async () => {
       if (!main) {
-        status("Markierten Videoclip aus Premiere übernehmen …");
-        main = await host.capture();
+        status("Aktive Timeline aus Premiere übernehmen …");
+        main = await host.captureTimeline();
+        if (!s.shortForm) { s.shortForm = true; save(); }
         by("source").textContent = sourceInfo(main);
         render();
       }

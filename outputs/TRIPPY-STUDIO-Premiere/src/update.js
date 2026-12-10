@@ -41,7 +41,7 @@ async function context(expected){
     const val=k=>f.querySelector(k)?.textContent;
     const fps=Number(val("rate > timebase"))*(val("rate > ntsc")==="TRUE"?1000/1001:1);
     const raw=decodeURIComponent(val("pathurl"));
-    const media=(raw.startsWith("file://localhost/")?raw.slice(17):raw.replace(/^file:/,"")).replace(/\//g,"\\");
+    const media=raw.startsWith("sequence:")?raw:(raw.startsWith("file://localhost/")?raw.slice(17):raw.replace(/^file:/,"")).replace(/\//g,"\\");
     return {path:media,name:val("name"),w:Number(val("width")),h:Number(val("height")),fps,
       start:Number(l.querySelector("in").textContent)/fps,end:Number(l.querySelector("out").textContent)/fps,
       channels:Number(val("channelcount"))||0};

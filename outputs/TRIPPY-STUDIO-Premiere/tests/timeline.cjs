@@ -1,0 +1,99 @@
+// 0.1.15: Aktive Timeline als Quelle. Führt das echte host.jsx gegen ein Premiere-Modell aus.
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const ticks=254016000000;
+function list(key,items=[]){Object.defineProperty(items,key,{get(){return this.length}});return items;}
+function param(displayName){return {displayName,setValue(v){this.v=v},getValue(){return this.v}}}
+function setup(){
+  const media="C:/Videos/Teil1.mp4",seqs=list("numSequences"),opened=[],effects=[];
+  function clip(projectItem,inSec,dur,owner){
+    const c={projectItem,start:{seconds:0},inPoint:{seconds:inSec},nodeId:String(Math.random()),
+      components:list("numItems",[{matchName:"ADBE Motion",properties:list("numItems",[param("Position"),param("Scale")])}]),
+      get duration(){return {seconds:this._end-this.start.seconds}},
+      get outPoint(){return {seconds:this.inPoint.seconds+this.duration.seconds}},
+      set end(t){this._end=t.seconds},get end(){return {seconds:this._end}},
+      remove(){owner.splice(owner.indexOf(c),1);}};
+    c._end=dur;return c;
+  }
+  function track(audioOf){
+    const clips=list("numItems");
+    return {clips,overwriteClip(item,at){
+      assert.equal(at,"0");clips.length=0;
+      // Wie Premiere: Eine verschachtelte Sequenz bringt ihren Ton auf A1 mit und beginnt an ihrer In-Marke.
+      const nested=item.isSequence(),src=nested?seqs.find(s=>s.projectItem===item):null;
+      const inSec=nested?src.inMark:0,dur=nested?src.endSec-inSec:2;
+      clips.push(clip(item,inSec,dur,clips));
+      if(nested&&audioOf){const a=audioOf().audioTracks[0].clips;a.length=0;a.push(clip(item,inSec,dur,a));}
+    }};
+  }
+  function sequence(name,w,h){
+    const s={name,sequenceID:String(seqs.length+7),timebase:ticks/30,inMark:0,endSec:0,
+      getSettings:()=>({videoFrameWidth:w,videoFrameHeight:h})};
+    s.projectItem={name,nodeId:"node-"+name,isSequence:()=>true,isOffline:()=>false,getMediaPath:()=>""};
+    s.videoTracks=list("numTracks",[0,1,2,3,4,5].map(()=>track(()=>s)));
+    s.audioTracks=list("numTracks",[track(),track()]);
+    seqs.push(s);return s;
+  }
+  // Schnitt-Timeline aus zwei Clips, In 1 s / Out 5 s, Gesamtlänge 6 s.
+  const cut=sequence("Schnitt",1920,1080);
+  const file={name:"Teil1.mp4",isSequence:()=>false,isOffline:()=>false,getMediaPath:()=>media};
+  cut.videoTracks[0].clips.push(clip(file,0,3,cut.videoTracks[0].clips));
+  cut.audioTracks[0].clips.push(clip(file,0,3,cut.audioTracks[0].clips));
+  cut.end=String(6*ticks);cut.endSec=6;cut.inMark=1;
+  cut.getInPointAsTime=()=>({seconds:1});cut.getOutPointAsTime=()=>({seconds:5});
+  const p={documentID:"A",name:"Projekt",sequences:seqs,activeSequence:cut,rootItem:{findItemsMatchingMediaPath:()=>[]},
+    newSequence(name,preset){assert.match(preset,/Short.sqpreset$/);return sequence(name,1080,1920)},
+    openSequence(id){this.activeSequence=seqs.find(s=>s.sequenceID===id);opened.push(this.activeSequence.name)}};
+  class File{
+    constructor(name){this.fsName=name;this.parent={fsName:"C:/out"};this.exists=true}
+    open(){return true}close(){} read(){return ["VideoFrameRate","VideoFrameSize","PreviewVideoFrameSize","InitialNumberOfVideoTracks"].map(k=>"<"+k+">0</"+k+">").join("")}
+    write(){return true}
+  }
+  class Time{get ticks(){return String(this.seconds*ticks)}}
+  const qe={project:{
+    getVideoEffectByName:n=>n==="Crop"?{name:n}:null,
+    getActiveSequence:()=>({getVideoTrackAt:i=>({getItemAt:()=>({addVideoEffect(fx){
+      effects.push([i,fx.name]);
+      const c=p.activeSequence.videoTracks[i].clips[0];
+      c.components.push({matchName:"ADBE Crop",properties:list("numItems",["Left","Top","Right","Bottom"].map(param))});
+    }})})})}};
+  const ctx=vm.createContext({app:{project:p,enableQE(){}},qe,Folder:{startup:{fsName:"C:/Premiere"},myDocuments:{fsName:"C:/Docs"}},File,Time});
+  vm.runInContext(fs.readFileSync(path.join(__dirname,"../panel/jsx/host.jsx"),"utf8"),ctx);
+  const call=(method,...args)=>JSON.parse(vm.runInContext("TrippyStudioCEP."+method+"("+args.map(a=>JSON.stringify(a)).join(",")+")",ctx));
+  return {p,cut,seqs,opened,effects,call,media};
+}
+test("Timeline übernehmen liefert Format, In/Out und Vorschauclip",()=>{
+  const {call,media}=setup(),r=call("timeline");
+  assert.equal(r.ok,true,r.error);
+  const v=r.value;
+  assert.equal(v.path,"sequence:7");assert.equal(v.sequence,true);
+  assert.deepEqual([v.w,v.h,v.fps,v.start,v.end,v.channels],[1920,1080,30,1,5,2]);
+  assert.equal(v.preview,media);
+});
+test("Short aus Timeline: verschachtelt, gekürzt, ein Tonclip, Crop ergänzt",()=>{
+  const {call,p,seqs,effects}=setup(),seq="sequence:7";
+  const layer=(label,crop)=>({path:seq,start:1,frames:120,pos:[.5,.5],scale:1,opacity:100,crop,label});
+  const r=call("finish","A","SHORT_Schnitt","S.xml",[layer("Hintergrund",[0,0,1,1]),layer("Gameplay",[.1,0,.8,1])],[seq],1080,1920,30,0,null,[{start:1,frames:120}],true);
+  assert.equal(r.ok,true,r.error);
+  assert.deepEqual(seqs.map(s=>s.name),["Schnitt","SHORT_Schnitt"],"keine zusätzliche Replay-Sequenz");
+  const short=p.activeSequence;assert.equal(short.name,"SHORT_Schnitt");
+  for(const i of [0,1]){
+    const c=short.videoTracks[i].clips[0];
+    assert.equal(c.projectItem.name,"Schnitt");assert.equal(c.duration.seconds,4);assert.equal(c.inPoint.seconds,1);
+  }
+  assert.equal(short.audioTracks[0].clips.length,1);assert.equal(short.audioTracks[0].clips[0].duration.seconds,4);
+  assert.equal(short.audioTracks[1].clips.length,0);
+  assert.deepEqual(effects,[[1,"Crop"]]);
+  const crop=short.videoTracks[1].clips[0].components[1].properties;
+  assert.equal(Math.round(crop[0].getValue()),10);assert.equal(Math.round(crop[2].getValue()),10);
+  // Live-Bearbeitung erkennt die verschachtelte Timeline als erwartetes Medium.
+  const edit={index:1,path:seq,scale:1.5,heightScale:1.5,widthScale:1.5,free:false};
+  assert.equal(call("apply","A",short.sequenceID,1080,1920,[edit]).ok,true);
+  assert.equal(short.videoTracks[1].clips[0].components[0].properties[1].getValue(),150);
+});
+test("Short-Timeline selbst wird als Quelle abgelehnt",()=>{
+  const {call,p,cut}=setup();cut.name="SHORT_alt";
+  const r=call("timeline");assert.equal(r.ok,false);assert.match(r.error,/bereits ein Short/);
+  p.activeSequence=null;assert.match(call("timeline").error,/Timeline/);
+});

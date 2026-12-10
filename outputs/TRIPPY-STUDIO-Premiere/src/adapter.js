@@ -55,6 +55,13 @@ async function capture(audio = false, filename = "") {
   delete c.columns;
   return c;
 }
+// 0.1.15: Die aktive Timeline (z. B. mehrere zusammengeschnittene Clips) als Quelle.
+async function captureTimeline() {
+  const c = await call("timeline");
+  if (!(c.w > 0 && c.h > 0 && c.fps > 0 && c.end > c.start))
+    throw Error("Timeline ohne gültiges Bildformat oder ohne Inhalt.");
+  return c;
+}
 function aligned(main, c) {
   if (!c || !main.seqId || main.seqId !== c.seqId) return c;
   const start = c.start + main.timelineStart - c.timelineStart;
@@ -84,6 +91,8 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
     [main, camera, extra].some((c) => c && c.projectId !== project.id)
   )
     throw Error("Auswahl im aktiven Projekt neu übernehmen.");
+  if (main.sequence && !s.shortForm)
+    throw Error("Die Timeline ist bereits das Replay. „Zusätzlich Short mit Template erstellen“ aktivieren.");
   const shortName = nextName(main, custom || s.layout, project.names);
   const replayName = "REPLAY_" + shortName.slice(6);
   const name = s.shortForm ? shortName : replayName;
@@ -163,7 +172,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
   });
   const file = path.join(dir, name+".xml");
   let partner=null;
-  if(s.shortForm){
+  if(s.shortForm && !main.sequence){
     const replayFile=path.join(dir,replayName+".xml");
     disk.writeFileSync(replayFile,xml(replayName,replay));
     partner={name:replayName,file:replayFile,path:main.path,w:main.w,h:main.h,fps:main.fps,frames,start:main.start,audio:!!main.channels};
@@ -200,6 +209,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
     p.blur,
     partner,
     p.audio.map(l=>l?{start:l.c.start,frames:l.frames}:null),
+    !!main.sequence,
   );
   if(s.shortForm)require('./update').remember(project.id,summary.id,dir);
   if (p.tracks[3])
@@ -237,4 +247,4 @@ async function updateHook(s) {
   localStorage.setItem(key, JSON.stringify(old));
   return "Hook im aktiven Short aktualisiert.";
 }
-module.exports = { active, capture, generate, updateHook, defaultFolder };
+module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder };

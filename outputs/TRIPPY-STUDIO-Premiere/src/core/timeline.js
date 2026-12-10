@@ -199,6 +199,8 @@ const esc = (v) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 function url(path) {
+  // 0.1.15: Verschachtelte Quell-Timeline; nur als Verweis im gespeicherten XML, nicht importiert.
+  if (/^sequence:/i.test(path)) return path;
   const p = path.replace(/\\/g, "/");
   if (!/^[a-z]:\//i.test(p) && !p.startsWith("//"))
     throw Error("Kein absoluter Medienpfad: " + path);

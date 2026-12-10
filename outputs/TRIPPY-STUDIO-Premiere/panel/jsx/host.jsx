@@ -16,12 +16,30 @@ var TrippyStudioCEP=(function(){
  function id(p){return String(p.documentID||p.path||p.name);}
  function seconds(time){return Number(time.seconds);}
  function norm(p){return String(p).replace(/\//g,"\\").toLowerCase();}
+ // 0.1.15: Die aktive Timeline kann selbst die Quelle sein. Sie wird als verschachtelte Sequenz
+ // eingesetzt und intern als "sequence:<ID>" statt über einen Medienpfad geführt.
+ function nested(path){return /^sequence:/i.test(String(path));}
+ function findSequence(p,sid){for(var i=0;i<p.sequences.numSequences;i++)if(String(p.sequences[i].sequenceID)===String(sid))return p.sequences[i];return null;}
+ function key(item){
+  if(!item)return "";
+  if(item.isSequence&&item.isSequence()){
+   var p=app.project;
+   for(var i=0;i<p.sequences.numSequences;i++){var q=p.sequences[i].projectItem;if(q&&String(q.nodeId)===String(item.nodeId))return norm("sequence:"+p.sequences[i].sequenceID);}
+   return "sequence:?";
+  }
+  return norm(item.getMediaPath());
+ }
  function metadata(p){
   var seq=p.activeSequence,names=[];
   for(var i=0;i<p.sequences.numSequences;i++)names.push(String(p.sequences[i].name).toLowerCase());
   return {id:id(p),name:p.name,projectPath:String(p.path||""),documents:Folder.myDocuments.fsName,seqId:seq?String(seq.sequenceID):null,seqName:seq?seq.name:"",names:names};
  }
  function sourceItem(p,path){
+  if(nested(path)){
+   var q=findSequence(p,String(path).slice(9));
+   if(!q||!q.projectItem)throw Error("Die Quell-Timeline fehlt im Projekt. Timeline erneut übernehmen.");
+   return q.projectItem;
+  }
   var hits=p.rootItem.findItemsMatchingMediaPath(path,true);
   if(hits&&hits.length)return hits[0];
   if(!(new File(path)).exists)throw Error("Mediendatei fehlt: "+path);
@@ -46,6 +64,26 @@ var TrippyStudioCEP=(function(){
   return {projectId:id(p),projectName:p.name,seqName:s?s.name:"",seqId:t?String(s.sequenceID):null,timelineStart:t?seconds(t.start):null,
    path:item.getMediaPath(),name:item.name,start:start,end:end,fps:fps,columns:item.getProjectColumnsMetadata(),audioKnownAbsent:absent,channelCount:chan};
  }
+ function captureTimeline(){
+  var p=project(),s=p.activeSequence,i,j;
+  if(!s)throw Error("Zuerst die Timeline mit dem fertigen Schnitt öffnen.");
+  if(/^SHORT_/i.test(String(s.name)))throw Error("Die aktive Timeline ist bereits ein Short. Die Schnitt-Timeline öffnen.");
+  var st=s.getSettings(),fps=254016000000/Number(s.timebase),total=Number(s.end)/254016000000,a=0,b=total;
+  try{a=Number(s.getInPointAsTime().seconds);b=Number(s.getOutPointAsTime().seconds);}catch(ignore){}
+  if(!(a>=0&&a<total))a=0;
+  if(!(b>a&&b<=total+.001))b=total;
+  if(!(total>0))throw Error("Die aktive Timeline ist leer.");
+  var sound=false,preview="",ps=0,pe=0;
+  for(i=0;i<s.audioTracks.numTracks&&!sound;i++)if(s.audioTracks[i].clips.numItems)sound=true;
+  // Für die Ausschnittwahl im Panel: erster lokaler Videoclip der Timeline als Vorschaubild.
+  for(i=0;i<s.videoTracks.numTracks&&!preview;i++)for(j=0;j<s.videoTracks[i].clips.numItems;j++){
+   var c=s.videoTracks[i].clips[j],it=c.projectItem;
+   if(it&&!it.isSequence()&&!it.isOffline()&&/\.(mp4|mov|mkv|m4v|webm|avi)$/i.test(String(it.getMediaPath()))){preview=it.getMediaPath();ps=seconds(c.inPoint);pe=seconds(c.outPoint);break;}
+  }
+  return {projectId:id(p),projectName:p.name,seqName:s.name,seqId:null,timelineStart:null,sequence:true,
+   path:"sequence:"+String(s.sequenceID),name:s.name,start:a,end:b,fps:fps,w:Number(st.videoFrameWidth),h:Number(st.videoFrameHeight),
+   channels:sound?2:0,preview:preview,previewStart:ps,previewEnd:pe};
+ }
  function prop(comp,re){if(!comp)return null;var props=comp.properties;for(var i=0;i<props.numItems;i++)if(re.test(String(props[i].displayName)))return props[i];return null;}
  function component(clip,re){var cs=clip.components;for(var i=0;i<cs.numItems;i++)if(re.test(String(cs[i].matchName)+" "+String(cs[i].displayName)))return cs[i];return null;}
  function setValue(param,v,label){
@@ -61,6 +99,23 @@ var TrippyStudioCEP=(function(){
   if(!sub)throw Error("Premiere konnte den Quellausschnitt nicht anlegen: "+name);
   return sub;
  }
+ // Verschachtelte Timeline auf den gewählten Bereich kürzen (In-/Out-Marken der Quell-Timeline).
+ function trimNested(clip,start,dur,fps,label){
+  if(Math.abs(seconds(clip.inPoint)-start)>.5/fps){var a=new Time();a.seconds=start;try{clip.inPoint=a;}catch(ignore){}}
+  var e=new Time();e.seconds=seconds(clip.start)+dur;clip.end=e;
+  if(Math.abs(seconds(clip.inPoint)-start)>.55/fps||Math.abs(seconds(clip.duration)-dur)>.55/fps)
+   throw Error("Timeline-Ausschnitt auf "+label+" konnte nicht gesetzt werden. In-/Out-Marken der Quell-Timeline prüfen.");
+ }
+ // Fehlende Effekte (Crop, Gaußscher Weichzeichner) über das QE-DOM ergänzen. Liefert true bei Erfolg.
+ function addEffect(index,names){
+  try{
+   app.enableQE();
+   var qs=qe.project.getActiveSequence(),qi=qs.getVideoTrackAt(index).getItemAt(0);
+   for(var n=0;n<names.length;n++){var fx=qe.project.getVideoEffectByName(names[n]);if(fx){qi.addVideoEffect(fx);return true;}}
+  }catch(ignore){}
+  return false;
+ }
+ var CROP=/ADBE Crop|\bCrop\b|Beschneiden|Zuschneiden/i,BLUR=/Gaussian Blur|Gaußscher Weichzeichner/i;
  function openTimeline(p,s){
   p.openSequence(s.sequenceID);
   if(!p.activeSequence||String(p.activeSequence.sequenceID)!==String(s.sequenceID))throw Error("Timeline konnte nicht geöffnet werden: "+s.name);
@@ -94,24 +149,43 @@ var TrippyStudioCEP=(function(){
   var seq=p.newSequence(name,nativePreset(file,W,H,fps,layers.length));
   if(!seq||!seq.sequenceID)throw Error("Premiere konnte die Short-Sequenz nicht anlegen.");
   openTimeline(p,seq);
+  var deep=false,t,j;
   for(var i=0;i<layers.length;i++){
    var l=layers[i];if(!l)continue;
-   var item=sourceItem(p,l.path);
-   if(!l.still)item=excerpt(item,name+" "+l.label,l.start,l.frames/fps,true,false);
+   var item=sourceItem(p,l.path),inner=nested(l.path);
+   if(!l.still&&!inner)item=excerpt(item,name+" "+l.label,l.start,l.frames/fps,true,false);
    var track=seq.videoTracks[i];
    if(!track)throw Error("Bildspur V"+(i+1)+" fehlt.");
    track.overwriteClip(item,"0");
-   if(track.clips.numItems!==1)throw Error("Einfügen auf V"+(i+1)+" fehlgeschlagen.");
+   if(track.clips.numItems!==1)throw Error(inner?"Timeline auf V"+(i+1)+" wurde nicht als Verschachtelung eingefügt. In der Premiere-Timeline „Sequenzen als Verschachtelung einfügen“ aktivieren.":"Einfügen auf V"+(i+1)+" fehlgeschlagen.");
+   if(inner){deep=true;trimNested(track.clips[0],l.start,l.frames/fps,fps,"V"+(i+1));}
    if(l.still){var end=new Time();end.seconds=l.frames/fps;track.clips[0].end=end;}
   }
-  for(i=0;i<audio.length;i++)if(audio[i]){
+  // Jede eingesetzte Timeline bringt ihren Ton mit. Behalten wird genau ein Tonclip, falls gewünscht.
+  if(deep){
+   var want=-1,kt=-1,kj=-1;
+   for(i=0;i<audio.length;i++)if(audio[i]&&nested(audio[i]))want=i;
+   for(t=0;t<seq.audioTracks.numTracks&&kt<0&&want>=0;t++)for(j=0;j<seq.audioTracks[t].clips.numItems;j++)
+    if(nested(key(seq.audioTracks[t].clips[j].projectItem))){kt=t;kj=j;break;}
+   for(t=seq.audioTracks.numTracks-1;t>=0;t--)for(j=seq.audioTracks[t].clips.numItems-1;j>=0;j--){
+    var ac=seq.audioTracks[t].clips[j];
+    if(t===kt&&j===kj)continue;
+    if(nested(key(ac.projectItem)))ac.remove(false,false);
+   }
+   if(kt>=0){
+    var kc=seq.audioTracks[kt].clips;
+    if(kc.numItems!==1)throw Error("Ton der Quell-Timeline konnte nicht eindeutig gesetzt werden.");
+    trimNested(kc[0],timing[want].start,timing[want].frames/fps,fps,"A"+(kt+1));
+   }
+  }
+  for(i=0;i<audio.length;i++)if(audio[i]&&!nested(audio[i])){
    var a=timing[i],sound=excerpt(sourceItem(p,audio[i]),name+" A"+(i+1),a.start,a.frames/fps,false,true);
    if(!seq.audioTracks[i])throw Error("Tonspur A"+(i+1)+" fehlt.");
    seq.audioTracks[i].overwriteClip(sound,"0");
   }
   return seq;
  }
- function finish(pid,name,file,layers,audio,W,H,fps,blur,partner,timing){
+ function finish(pid,name,file,layers,audio,W,H,fps,blur,partner,timing,fromTimeline){
   var p=project(),i,j,before={},seq=null,notes=[];
   if(id(p)!==pid)throw Error("Projekt hat gewechselt.");
   for(i=0;i<p.sequences.numSequences;i++){
@@ -120,7 +194,10 @@ var TrippyStudioCEP=(function(){
   }
   var replay=null;
   try{
-   if(!partner){
+   if(fromTimeline){
+    seq=fillNative(p,name,file,layers,audio,timing,W,H,fps);
+    openTimeline(p,seq);
+   }else if(!partner){
     var r=layers[0];
     seq=makeReplay(p,{name:name,path:r.path,start:r.start,frames:r.frames,fps:fps,audio:!!audio[0]});
    }else{
@@ -164,7 +241,7 @@ var TrippyStudioCEP=(function(){
     var track=seq.videoTracks[i];
     if(!track||track.clips.numItems!==1)throw Error("Unerwartete Belegung auf V"+(i+1));
     var clip=track.clips[0];
-    if(!clip.projectItem||clip.projectItem.isOffline()||norm(clip.projectItem.getMediaPath())!==norm(l.path))throw Error("Falsches Medium auf V"+(i+1));
+    if(!clip.projectItem||clip.projectItem.isOffline()||key(clip.projectItem)!==norm(l.path))throw Error("Falsches Medium auf V"+(i+1));
     if(Math.abs(seconds(clip.duration)-l.frames/fps)>.55/fps)throw Error("Unerwartete Dauer auf V"+(i+1));
     var motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),op=component(clip,/ADBE Opacity|Deckkraft/i);
     setValue(prop(motion,/^Position$/i),l.pos,"Position");
@@ -173,7 +250,7 @@ var TrippyStudioCEP=(function(){
     if(l.opacity!==100)setValue(prop(op,/^(Opacity|Deckkraft)$/i),l.opacity,"Deckkraft");
     var rect=l.crop,vals=[rect[0],rect[1],1-rect[0]-rect[2],1-rect[1]-rect[3]];
     if(vals[0]>.00001||vals[1]>.00001||vals[2]>.00001||vals[3]>.00001){
-     var crop=component(clip,/ADBE Crop|\bCrop\b|Beschneiden|Zuschneiden/i)||motion;
+     var crop=component(clip,CROP)||(addEffect(i,["Crop","Zuschneiden","Beschneiden"])?component(clip,CROP):null)||motion;
      var side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i];
      var available=true;for(j=0;j<4;j++)if(!prop(crop,side[j]))available=false;
      if(available){for(j=0;j<4;j++)setValue(prop(crop,side[j]),Math.max(0,vals[j]*100),"Crop");}
@@ -184,21 +261,22 @@ var TrippyStudioCEP=(function(){
      else notes.push("Crop auf V"+(i+1)+" kontrollieren (links/oben/rechts/unten in %: "+[Math.round(vals[0]*100),Math.round(vals[1]*100),Math.round(vals[2]*100),Math.round(vals[3]*100)].join("/") +").");
     }
     if(i===0&&blur){
-     var b=component(clip,/Gaussian Blur|Gaußscher Weichzeichner/i),amount=prop(b,/blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount/i);
+     var b=component(clip,BLUR)||(addEffect(0,["Gaussian Blur","Gaußscher Weichzeichner"])?component(clip,BLUR):null),amount=prop(b,/blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount/i);
      if(amount)setValue(amount,blur,"Unschärfe");else notes.push("Gaußschen Weichzeichner auf V1 prüfen, Zielwert "+blur+".");
     }
    }
    // 0.1.14: Der XML-Import von Premiere übernimmt den Ton nicht in jedem Fall. Live beobachtet bei
    // Shorts mit Item-Box (V8/V9): Bild vollständig, Tonspur leer. Fehlende Quellen werden deshalb
    // wie im Ersatzweg fillNative direkt auf ihre Tonspur gelegt.
-   if(partner){
+   if(partner||fromTimeline){
     for(i=0;i<audio.length;i++)if(audio[i]){
      var present=false;
      for(var t=0;t<seq.audioTracks.numTracks&&!present;t++)for(j=0;j<seq.audioTracks[t].clips.numItems;j++){
       var pc=seq.audioTracks[t].clips[j];
-      if(pc.projectItem&&norm(pc.projectItem.getMediaPath())===norm(audio[i])){present=true;break;}
+      if(pc.projectItem&&key(pc.projectItem)===norm(audio[i])){present=true;break;}
      }
      if(present)continue;
+     if(nested(audio[i]))throw Error("Ton der Quell-Timeline fehlt im Short.");
      var at=seq.audioTracks[i];
      if(!at)throw Error("Tonspur A"+(i+1)+" fehlt im Short.");
      if(at.clips.numItems)throw Error("Tonspur A"+(i+1)+" ist bereits belegt.");
@@ -212,7 +290,7 @@ var TrippyStudioCEP=(function(){
    var wanted={},found={};
    for(i=0;i<audio.length;i++)if(audio[i])wanted[norm(audio[i])]=true;
    for(i=0;i<seq.audioTracks.numTracks;i++)for(j=0;j<seq.audioTracks[i].clips.numItems;j++){
-    var ac=seq.audioTracks[i].clips[j],ap=ac.projectItem?norm(ac.projectItem.getMediaPath()):"";
+    var ac=seq.audioTracks[i].clips[j],ap=key(ac.projectItem);
     if(!wanted[ap])throw Error("Unerwartete Audiobelegung auf A"+(i+1));
     found[ap]=true;
    }
@@ -257,7 +335,7 @@ var TrippyStudioCEP=(function(){
   }
   for(i=0;i<edits.length;i++){
    var e=edits[i],track=s.videoTracks[e.index],clip=track&&track.clips.numItems===1?track.clips[0]:null;
-   if(!clip||!clip.projectItem||norm(clip.projectItem.getMediaPath())!==norm(e.path))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
+   if(!clip||!clip.projectItem||key(clip.projectItem)!==norm(e.path))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
    var opt=e.optional||{},motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
    if(e.position)param(motion,/^Position$/i,e.position,label+"Position",opt.position);
    if("scaleY" in e)param(motion,/uniform scale|einheitliche skalier|gleichm.*skalier|proportional skalier/i,!e.scaleY,label+"Proportionen",opt.scaleY);
@@ -296,5 +374,5 @@ var TrippyStudioCEP=(function(){
   else f=(new File(arg)).saveDlg("Preset als JSON speichern","*.json");
   return f?f.fsName:null;
  }
- return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink)};
+ return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink)};
 })();

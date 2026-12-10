@@ -2,7 +2,7 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {JSDOM}=require("jsdom"),fs=require("fs"),path=require("path"),vm=require("vm"),os=require("os");
 const root=path.resolve(__dirname,"../panel"),sourcePath="C:\\Videos\\fixture.mp4";
-for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl","Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel"]){
+for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl","Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel","Timeline"]){
  test(variant,async()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-cep-"));
   const doc=new JSDOM(fs.readFileSync(path.join(root,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
@@ -17,6 +17,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
    const method=code.match(/^TrippyStudioCEP\.(\w+)/)[1];calls.push(method);
    if(method==="pick")throw Error("Unerwarteter modaler Hostdialog");
    if(method==="capture"&&variant==="Videodatei")assert.equal(JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]")[1],sourcePath);
+   if(method==="timeline")return cb(JSON.stringify({ok:true,value:{projectId:"A",projectName:"Test",seqName:"Schnitt",seqId:null,sequence:true,path:"sequence:7",name:"Schnitt",start:1,end:3,fps:30,w:1920,h:1080,channels:2,preview:sourcePath,previewStart:0,previewEnd:2}}));
    if(method==="capture")return cb(JSON.stringify({ok:true,value:{projectId:"A",name:"fixture.mp4",path:selectedPath,start:0,end:2,fps:30,columns:JSON.stringify([{ColumnID:"VideoInfo",ColumnValue:"1920 x 1080"},{ColumnID:"AudioInfo",ColumnValue:"Stereo"}])}}));
    if(method==="apply"){
      const args=JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]");
@@ -35,6 +36,21 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
    w.eval(fs.readFileSync(path.join(root,"panel.js"),"utf8"));w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
    const settle=()=>new Promise(r=>setImmediate(r));await settle();
    assert.deepEqual(calls, [], "Kein Premiere-Zugriff beim Panelstart");
+   if(variant==="Timeline"){
+     // 0.1.15: Ohne übernommene Quelle nimmt „Generate“ die aktive Timeline und schaltet den Short ein.
+     el("shortForm").click();assert.equal(el("shortForm").checked,false);
+     Array.from(el("templates").children).find(b=>b.textContent==="Gameplay Only").click();await settle();
+     el("generate").click();await settle();
+     const args=imports[0];assert.ok(args,el("status").textContent);
+     assert.ok(calls.includes("timeline"));assert.ok(!calls.includes("capture"));
+     assert.equal(args[1],"SHORT_Schnitt_Gameplay Only_001");assert.equal(args[9],null);assert.equal(args[11],true);
+     assert.ok(args[3].filter(Boolean).some(l=>l.path==="sequence:7"&&l.start===1&&l.frames/args[7]===2));
+     assert.deepEqual(args[4],["sequence:7"]);
+     assert.match(fs.readFileSync(args[2],"utf8"),/<pathurl>sequence:7<\/pathurl>/);
+     assert.match(el("status").textContent,/Erstellt: SHORT_Schnitt_Gameplay Only_001\. /);
+     return;
+   }
+   if(!["Item-Auswahl","Videodatei"].includes(variant)&&!variant.startsWith("Facecam aus")){el("capture").click();await settle();}
    if(variant==="Item-Auswahl"||variant.startsWith("Facecam aus")){
      el("capture").click();await settle();
      const button=text=>Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent===text);

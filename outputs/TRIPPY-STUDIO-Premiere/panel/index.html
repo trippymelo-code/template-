@@ -8,14 +8,18 @@
     <main id="panel">
       <header>
         <h1>TRIPPY STUDIO</h1>
-        <span>Deadlock Shorts Creator · 0.1.14</span>
+        <span>Deadlock Shorts Creator · 0.1.15</span>
       </header>
-      <p id="project">Projekt wird beim Übernehmen des Quellclips geprüft.</p>
+      <p id="project">Projekt wird beim Übernehmen der Quelle geprüft.</p>
       <section>
-        <h2>Quellclip</h2>
-        <p id="source">Einen Clip in Premiere markieren.</p>
-        <button id="capture">Auswahl übernehmen</button>
-        <button id="browseClip">Videodatei auswählen …</button>
+        <h2>Quelle</h2>
+        <p id="source">Die Timeline mit dem fertigen Schnitt öffnen. In-/Out-Marken begrenzen den Bereich, sonst wird die ganze Timeline verwendet.</p>
+        <button id="timeline" class="primary">Aktive Timeline übernehmen</button>
+        <details class="alt-source">
+          <summary>Andere Quelle (einzelner Clip)</summary>
+          <button id="capture">Markierten Clip übernehmen</button>
+          <button id="browseClip">Videodatei auswählen …</button>
+        </details>
       </section>
       <section>
         <h2>Sequenzen erstellen</h2>
