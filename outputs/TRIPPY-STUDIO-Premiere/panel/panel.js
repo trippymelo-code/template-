@@ -756,7 +756,7 @@
             channels: 0
           };
           if (bitmap2.textStyle) c.name = key + ".mogrt";
-          assets.push({ c, bytes: bitmap2.bytes, textStyle: bitmap2.textStyle });
+          assets.push({ c, bytes: bitmap2.bytes, textStyle: bitmap2.textStyle, fallbackBytes: bitmap2.fallbackBytes });
           return media(
             key,
             c,
@@ -2126,7 +2126,13 @@
         if (layer !== "hook" && layer !== "brand") return render2(...args);
         const style = args[0];
         const box = textBox(style);
-        return { ...box, textStyle: { ...style, size: box.px } };
+        let fallback = null;
+        try {
+          fallback = render2(...args);
+        } catch (e) {
+          fallback = null;
+        }
+        return { ...box, textStyle: { ...style, size: box.px }, fallbackBytes: fallback && fallback.w === box.w && fallback.h === box.h ? fallback.bytes : null };
       }
       function color2(hex) {
         return parseInt(hex.slice(1), 16);
@@ -2364,7 +2370,7 @@
   var require_adapter = __commonJS({
     "src/adapter.js"(exports, module) {
       var { call: call2, disk, path } = require_bridge();
-      var { plan, xml, hookSrt, hookStyle } = require_timeline();
+      var { plan, xml, url, hookSrt, hookStyle } = require_timeline();
       var { pack } = require_model();
       var { writeTitle, nativeTextBitmap } = require_native_text();
       var { textArt } = require_artwork();
@@ -2453,8 +2459,14 @@
         disk.mkdirSync(dir);
         for (const a of p.assets) {
           a.c.path = path.join(dir, a.c.name);
-          if (a.textStyle) writeTitle(path.join(project.appDir, "Essential Graphics", "Basic Title.mogrt"), a.c.path, a.textStyle, p.g.W, p.g.H);
-          else disk.writeFileSync(a.c.path, a.bytes);
+          if (a.textStyle) {
+            writeTitle(path.join(project.appDir, "Essential Graphics", "Basic Title.mogrt"), a.c.path, a.textStyle, p.g.W, p.g.H);
+            if (a.fallbackBytes) {
+              a.c.fallback = a.c.path.replace(/\.mogrt$/i, ".tga");
+              disk.writeFileSync(a.c.fallback, a.fallbackBytes);
+            }
+            a.c.text = a.textStyle.upper ? a.textStyle.text.toUpperCase() : a.textStyle.text;
+          } else disk.writeFileSync(a.c.path, a.bytes);
         }
         disk.writeFileSync(path.join(dir, "Einstellungen.json"), pack(s2));
         if (p.tracks[3])
@@ -2532,6 +2544,8 @@
             (l) => l ? {
               path: l.c.path,
               nativeText: /\.mogrt$/i.test(l.c.path),
+              fallback: l.c.fallback || null,
+              text: l.c.text || null,
               pos: l.motion.position,
               scale: l.motion.scale,
               scaleY: l.motion.scaleY || 0,
@@ -2555,6 +2569,13 @@
           !!main2.sequence
         );
         if (summary.textItems) disk.writeFileSync(path.join(dir, "Textebenen.json"), JSON.stringify(summary.textItems));
+        for (const [index, fallback] of Object.entries(summary.fallbacks || {})) {
+          const layer = p.tracks[index];
+          if (!layer) continue;
+          const before = url(layer.c.path), after = url(fallback);
+          disk.writeFileSync(file, disk.readFileSync(file, "utf8").split(before).join(after));
+          layer.c.path = fallback;
+        }
         if (s2.shortForm) require_update().remember(project.id, summary.id, dir);
         if (p.tracks[3])
           localStorage.setItem(

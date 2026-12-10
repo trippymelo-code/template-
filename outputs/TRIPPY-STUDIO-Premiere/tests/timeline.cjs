@@ -52,8 +52,8 @@ function setup(){
   }
   class Time{get ticks(){return String(this.seconds*ticks)}}
   const qe={project:{
-    getVideoEffectByName:n=>["Crop","Lumetri Color","Gaußscher Weichzeichner","Einfärben"].includes(n)?{name:n}:null,
-    getActiveSequence:()=>({getVideoTrackAt:i=>({getItemAt:()=>({addVideoEffect(fx){
+    getVideoEffectByName:n=>(n==="Crop"&&qe.noCrop?null:1)&&["Crop","Lumetri Color","Gaußscher Weichzeichner","Einfärben"].includes(n)?{name:n}:null,
+    getActiveSequence:()=>({addTracks(n){const q=p.activeSequence;for(let k=0;k<n;k++)q.videoTracks.push(track(()=>q));},getVideoTrackAt:i=>({getItemAt:()=>({addVideoEffect(fx){
       effects.push([i,fx.name]);
       const c=p.activeSequence.videoTracks[i].clips[0];
       if(fx.name==="Lumetri Color")c.components.push({matchName:"AE.ADBE Lumetri",displayName:"Lumetri Color",properties:list("numItems",["Basic Correction","Temperature","Tint","Exposure","Contrast","Highlights","Shadows","Whites","Blacks","Saturation","Vibrance"].map(param))});
@@ -67,7 +67,7 @@ function setup(){
   const ctx=vm.createContext({app:{project:p,enableQE(){}},qe,Folder:{startup:{fsName:"C:/Premiere"},myDocuments:{fsName:"C:/Docs"}},File,Time});
   vm.runInContext(fs.readFileSync(path.join(__dirname,"../panel/jsx/host.jsx"),"utf8"),ctx);
   const call=(method,...args)=>JSON.parse(vm.runInContext("TrippyStudioCEP."+method+"("+args.map(a=>JSON.stringify(a)).join(",")+")",ctx));
-  return {p,cut,seqs,opened,effects,call,media};
+  return {p,cut,seqs,opened,effects,call,media,qe};
 }
 test("Timeline übernehmen liefert Format, In/Out und Vorschauclip",()=>{
   const {call,media}=setup(),r=call("timeline");
@@ -135,4 +135,41 @@ test("Fehlenden V1-Weichzeichner live ergänzen und RGB-Tönung ändern",()=>{
   assert.equal(clip.components[2].properties[0].getValue(),32);
   assert.equal(colors[2].getValue(),0);
   assert.deepEqual(effects,[[0,"Einfärben"],[0,"Gaußscher Weichzeichner"]]);
+});
+test("0.1.20: fehlende Spuren V7–V9, falscher Text in der Textvorlage, Item-Box ohne Crop",()=>{
+  const {call,p,qe}=setup(),seq="sequence:7";
+  const still=path=>({name:path,isSequence:()=>false,isOffline:()=>false,getMediaPath:()=>path});
+  p.rootItem.findItemsMatchingMediaPath=path=>[still(path)];p.importFiles=()=>{};
+  // Wie live beobachtet: Premiere legt nur 6 Bildspuren an, die Textvorlage zeigt „New Text Layer“
+  // und der Crop-Effekt lässt sich nicht ergänzen.
+  qe.noCrop=true;
+  const create=p.newSequence;
+  p.newSequence=function(name,preset){
+    const s=create.call(this,name,preset);
+    s.importMGT=(file,at,v)=>{
+      const clips=s.videoTracks[v].clips,c={projectItem:still(file),nodeId:"mgt",start:{seconds:0},_end:10,
+        set end(t){this._end=t.seconds},get end(){return {seconds:this._end}},get duration(){return {seconds:this._end}},
+        remove(){clips.splice(clips.indexOf(c),1)},
+        components:list("numItems",[{displayName:"Text",properties:list("numItems",[{v:JSON.stringify({mTextParam:{mStyleSheet:{mText:"New Text Layer"}}}),getValue(){return this.v},setValue(){}}])}])};
+      clips.push(c);return c;
+    };
+    return s;
+  };
+  const base={start:1,frames:120,pos:[.5,.5],scale:1,opacity:100,crop:[0,0,1,1]};
+  const layers=Array(9).fill(null);
+  layers[1]={...base,path:seq,label:"Gameplay"};
+  layers[3]={...base,path:"C:/out/Hook.mogrt",nativeText:true,fallback:"C:/out/Hook.tga",text:"TEST",still:true,label:"Hook"};
+  layers[7]={...base,path:seq,label:"Items",crop:[.01,.87,.2,.99]};
+  layers[8]={...base,path:"C:/out/Item-Rahmen.tga",still:true,label:"Item-Rahmen"};
+  const r=call("finish","A","SHORT_Items","S.xml",layers,[seq],1080,1920,30,0,null,[{start:1,frames:120}],true);
+  assert.equal(r.ok,true,r.error);
+  const short=p.activeSequence;
+  assert.equal(short.videoTracks.numTracks,9,"V7–V9 nachträglich angelegt");
+  assert.equal(short.videoTracks[3].clips.length,1);
+  assert.equal(short.videoTracks[3].clips[0].projectItem.getMediaPath(),"C:/out/Hook.tga","Titel als Bild statt „New Text Layer“");
+  assert.deepEqual(r.value.fallbacks,{3:"C:/out/Hook.tga"});
+  assert.equal(short.videoTracks[7].clips[0].disabled,true);
+  assert.equal(short.videoTracks[8].clips.length,1,"Item-Rahmen trotzdem vorhanden");
+  assert.match(r.value.note,/Item-Box auf V8 deaktiviert/);
+  assert.match(r.value.note,/V4: Premiere zeigt den Vorlagentext/);
 });

@@ -57,7 +57,7 @@ function plan(s, source, cam, extra, bitmap = draw) {
       channels: 0,
     };
     if (bitmap.textStyle) c.name = key + ".mogrt";
-    assets.push({ c, bytes: bitmap.bytes, textStyle: bitmap.textStyle });
+    assets.push({ c, bytes: bitmap.bytes, textStyle: bitmap.textStyle, fallbackBytes: bitmap.fallbackBytes });
     return media(
       key,
       c,

@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.1.19 – Schnellstart
+TRIPPY STUDIO 0.1.20 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -56,3 +56,6 @@ Die Box in der Short-Vorschau ziehen oder Breite und Mittelpunkt in Pixeln einst
 Item-Skalierung und Kameraauswahl ab 0.1.12
 Unter Item-Box die Item-Skalierung (%) eingeben oder ziehen. 100 % entspricht der eingestellten Boxbreite, 150 % vergrößert den ausgewählten Inhalt und seinen Rahmen um die Hälfte. Der Mittelpunkt und der Quellausschnitt bleiben erhalten. Zulässig sind 10 bis 300 %.
 Unter Facecam auf „Facecam im Quellbild markieren“ klicken, ein Vorschaubild wählen und ein Rechteck um die Kamera ziehen. Für eine eingebrannte OBS-Kamera den Gameplay-Clip übernehmen. Für einen separaten Kameraclip diesen zuerst mit „Auswahl als Facecam“ zuweisen. Bei fest eingestelltem Kamera-Bildformat passt das Layout den markierten Bereich zusätzlich an. Für den exakten Ausschnitt „Bildformat → Quelle“ wählen. Bei einem verbundenen Short werden vorhandene Ebenen automatisch aktualisiert.
+
+Korrekturen 0.1.20
+Fehlen im neuen Short die Spuren V7–V9, legt das Panel sie selbst an; die Item-Box auf V8/V9 erscheint dadurch wieder. Lässt sich die Item-Spur nicht zuschneiden, bricht die Erstellung nicht mehr ab: V8 wird deaktiviert und der Hinweis nennt den nächsten Schritt. Zeigt Premiere statt des Titels den Vorlagentext „New Text Layer“ oder landet die Textebene nicht auf V4/V5, wird der Titel automatisch als Bild eingesetzt und im Hinweis vermerkt.

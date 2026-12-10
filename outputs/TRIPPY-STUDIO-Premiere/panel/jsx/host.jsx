@@ -193,19 +193,72 @@ var TrippyStudioCEP=(function(){
   try{if(!out.write(data))throw Error("Sequenzvorlage konnte nicht geschrieben werden.");}finally{out.close();}
   return out.fsName;
  }
- function fillNative(p,name,file,layers,audio,timing,W,H,fps){
+ // 0.1.20: Premiere übernimmt InitialNumberOfVideoTracks aus der Sequenzvorlage nicht immer
+ // (live: 6 statt 9 Spuren, Item-Box auf V8/V9 brach ab). Fehlende Spuren per QE anlegen.
+ function ensureTracks(seq,n){
+  var have=seq.videoTracks.numTracks;
+  if(have>=n)return;
+  try{app.enableQE();qe.project.getActiveSequence().addTracks(n-have,have,0);}catch(ignore){}
+  if(seq.videoTracks.numTracks<n)throw Error("Premiere hat nur "+seq.videoTracks.numTracks+" Bildspuren angelegt, benötigt werden "+n+". Im Short Spuren bis V"+n+" hinzufügen und erneut erstellen.");
+ }
+ // Quelltext-Parameter einer Premiere-Textebene (JSON mit mTextParam) oder null.
+ function textParam(clip){
+  var comps=clip.components;
+  for(var i=0;i<comps.numItems;i++){
+   var props=comps[i].properties;
+   for(var j=0;j<props.numItems;j++){
+    var pr=props[j],raw,doc;
+    try{raw=pr.getValue();if(typeof raw!=="string"||raw.indexOf("mTextParam")<0)continue;doc=JSON.parse(raw);}catch(ignore){continue;}
+    if(doc.mTextParam&&doc.mTextParam.mStyleSheet)return {prop:pr,doc:doc};
+   }
+  }
+  return null;
+ }
+ function stillOnTrack(p,seq,i,path,frames,fps){
+  var track=seq.videoTracks[i];
+  track.overwriteClip(sourceItem(p,path),"0");
+  if(track.clips.numItems!==1)throw Error("Einfügen auf V"+(i+1)+" fehlgeschlagen.");
+  var end=new Time();end.seconds=frames/fps;track.clips[0].end=end;
+ }
+ // 0.1.20: Textebene einsetzen und prüfen. Live zeigte Premiere „New Text Layer“ statt des Titels
+ // und die Ebene lag nicht auf V4. Dann wird die Textebene entfernt und der Titel als Bild eingesetzt.
+ function placeTitle(p,seq,i,l,fps,notes){
+  var inserted=null,reason="";
+  try{
+   inserted=seq.importMGT(l.path,"0",i,0);
+   var track=seq.videoTracks[i];
+   if(!inserted)reason="Premiere hat die Textvorlage nicht eingefügt";
+   else if(!track||track.clips.numItems!==1)reason="die Textebene lag nicht auf V"+(i+1);
+   else{
+    var t=textParam(track.clips[0]);
+    if(t&&l.text&&t.doc.mTextParam.mStyleSheet.mText!==l.text){
+     t.doc.mTextParam.mStyleSheet.mText=l.text;
+     try{t.prop.setValue(JSON.stringify(t.doc),1);}catch(ignore){}
+     t=textParam(track.clips[0]);
+     if(t&&t.doc.mTextParam.mStyleSheet.mText!==l.text)reason="Premiere zeigt den Vorlagentext statt des Titels";
+    }
+    if(!t)notes.push("Text auf V"+(i+1)+" in Premiere kontrollieren.");
+   }
+  }catch(e){reason=String(e.message||e);}
+  if(!reason){var te=new Time();te.seconds=l.frames/fps;seq.videoTracks[i].clips[0].end=te;return;}
+  if(inserted&&inserted.remove)try{inserted.remove(false,false);}catch(ignore){}
+  var left=seq.videoTracks[i];
+  if(left)for(var k=left.clips.numItems-1;k>=0;k--)try{left.clips[k].remove(false,false);}catch(ignore){}
+  if(!l.fallback)throw Error("Textebene auf V"+(i+1)+": "+reason+".");
+  stillOnTrack(p,seq,i,l.fallback,l.frames,fps);
+  l.nativeText=false;l.path=l.fallback;l.still=true;l.fellBack=true;
+  notes.push("V"+(i+1)+": "+reason+". Titel als Bild eingefügt.");
+ }
+ function fillNative(p,name,file,layers,audio,timing,W,H,fps,notes){
   var seq=p.newSequence(name,nativePreset(file,W,H,fps,layers.length));
   if(!seq||!seq.sequenceID)throw Error("Premiere konnte die Short-Sequenz nicht anlegen.");
   openTimeline(p,seq);
-  var deep=false,t,j;
+  var deep=false,t,j,used=0;
+  for(t=0;t<layers.length;t++)if(layers[t])used=t+1;
+  ensureTracks(seq,used);
   for(var i=0;i<layers.length;i++){
    var l=layers[i];if(!l)continue;
-   if(l.nativeText){
-    var title=seq.importMGT(l.path,"0",i,0);
-    if(!title)throw Error("Premiere konnte die Textebene auf V"+(i+1)+" nicht einfügen.");
-    var titleEnd=new Time();titleEnd.seconds=l.frames/fps;title.end=titleEnd;
-    continue;
-   }
+   if(l.nativeText){placeTitle(p,seq,i,l,fps,notes||[]);continue;}
    var item=sourceItem(p,l.path),inner=nested(l.path);
    if(!l.still&&!inner)item=excerpt(item,name+" "+l.label,l.start,l.frames/fps,true,false);
    var track=seq.videoTracks[i];
@@ -249,7 +302,7 @@ var TrippyStudioCEP=(function(){
   var replay=null;
   try{
    if(fromTimeline){
-    seq=fillNative(p,name,file,layers,audio,timing,W,H,fps);
+    seq=fillNative(p,name,file,layers,audio,timing,W,H,fps,notes);
     openTimeline(p,seq);
    }else if(!partner){
     var r=layers[0];
@@ -270,7 +323,7 @@ var TrippyStudioCEP=(function(){
      for(i=0;i<layers.length;i++)if(layers[i]&&(!seq.videoTracks[i]||!seq.videoTracks[i].clips.numItems))populated=false;
      if(!populated){seq.name=name+" (XML-Import)";seq=null;}
     }
-    if(!seq)seq=fillNative(p,name,file,layers,audio,timing,W,H,fps);
+    if(!seq)seq=fillNative(p,name,file,layers,audio,timing,W,H,fps,notes);
     openTimeline(p,seq);
    }
    if(partner){
@@ -310,8 +363,9 @@ var TrippyStudioCEP=(function(){
      var available=true;for(j=0;j<4;j++)if(!prop(crop,side[j]))available=false;
      if(available){for(j=0;j<4;j++)setValue(prop(crop,side[j]),Math.max(0,vals[j]*100),"Crop");}
      else if(l.label==="Items"){
+      // 0.1.20: Kein Abbruch mehr; der Short entsteht, die ungeschnittene Item-Spur bleibt aus.
       clip.disabled=true;
-      throw Error("Premiere konnte den Item-Ausschnitt auf V8 nicht zuschneiden. Die Item-Spur ist deaktiviert.");
+      notes.push("Item-Box auf V"+(i+1)+" deaktiviert: Premiere konnte nicht zuschneiden. Effekt „Zuschneiden“ auf V"+(i+1)+" hinzufügen und die Spur aktivieren.");
      }
      else notes.push("Crop auf V"+(i+1)+" kontrollieren (links/oben/rechts/unten in %: "+[Math.round(vals[0]*100),Math.round(vals[1]*100),Math.round(vals[2]*100),Math.round(vals[3]*100)].join("/") +").");
     }
@@ -355,9 +409,12 @@ var TrippyStudioCEP=(function(){
    p.openSequence(seq.sequenceID);
    if(!p.activeSequence||p.activeSequence.sequenceID!==seq.sequenceID)throw Error("Sequenz konnte nicht geöffnet werden.");
    notes.push("SDR/Rec.709 in den Sequenzeinstellungen prüfen.");
-   var textItems={};
-   for(i=0;i<layers.length;i++)if(layers[i]&&layers[i].nativeText)textItems[i]=String(seq.videoTracks[i].clips[0].nodeId);
-   return {id:String(seq.sequenceID),textItems:textItems,note:notes.join(" ")};
+   var textItems={},fallbacks={};
+   for(i=0;i<layers.length;i++)if(layers[i]){
+    if(layers[i].nativeText)textItems[i]=String(seq.videoTracks[i].clips[0].nodeId);
+    if(layers[i].fellBack)fallbacks[i]=layers[i].fallback;
+   }
+   return {id:String(seq.sequenceID),textItems:textItems,fallbacks:fallbacks,note:notes.join(" ")};
   }catch(e){throw Error((seq?seq.name+" ist angelegt. ":replay?replay.name+" ist angelegt. ":"")+"Bearbeitung unvollständig: "+e.message);}
  }
  function queueText(clip,changes,ops){

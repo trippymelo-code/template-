@@ -8,7 +8,10 @@ function nativeTextBitmap(layer, render, ...args) {
   if (layer !== "hook" && layer !== "brand") return render(...args);
   const style = args[0];
   const box = textBox(style);
-  return {...box, textStyle:{...style,size:box.px}};
+  // 0.1.20: Bild-Fassung als Ersatz, falls Premiere die Textvorlage nicht korrekt einsetzt.
+  let fallback = null;
+  try { fallback = render(...args); } catch (e) { fallback = null; }
+  return {...box, textStyle:{...style,size:box.px}, fallbackBytes: fallback && fallback.w === box.w && fallback.h === box.h ? fallback.bytes : null};
 }
 function color(hex) { return parseInt(hex.slice(1),16); }
 function nativeValues(style) {

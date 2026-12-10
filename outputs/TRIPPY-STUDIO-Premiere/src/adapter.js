@@ -1,5 +1,5 @@
 const { call, disk, path } = require("./bridge");
-const { plan, xml, hookSrt, hookStyle } = require("./core/timeline");
+const { plan, xml, url, hookSrt, hookStyle } = require("./core/timeline");
 const { pack } = require("./core/model");
 const {writeTitle,nativeTextBitmap}=require("./native-text");
 const { textArt } = require("./core/artwork");
@@ -111,7 +111,14 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
   disk.mkdirSync(dir);
   for (const a of p.assets) {
     a.c.path = path.join(dir, a.c.name);
-    if (a.textStyle) writeTitle(path.join(project.appDir,"Essential Graphics","Basic Title.mogrt"),a.c.path,a.textStyle,p.g.W,p.g.H);
+    if (a.textStyle) {
+      writeTitle(path.join(project.appDir,"Essential Graphics","Basic Title.mogrt"),a.c.path,a.textStyle,p.g.W,p.g.H);
+      if (a.fallbackBytes) {
+        a.c.fallback = a.c.path.replace(/\.mogrt$/i, ".tga");
+        disk.writeFileSync(a.c.fallback, a.fallbackBytes);
+      }
+      a.c.text = a.textStyle.upper ? a.textStyle.text.toUpperCase() : a.textStyle.text;
+    }
     else disk.writeFileSync(a.c.path, a.bytes);
   }
   disk.writeFileSync(path.join(dir, "Einstellungen.json"), pack(s));
@@ -194,6 +201,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
       l
         ? {
             path: l.c.path, nativeText: /\.mogrt$/i.test(l.c.path),
+            fallback: l.c.fallback || null, text: l.c.text || null,
             pos: l.motion.position,
             scale: l.motion.scale,
             scaleY: l.motion.scaleY || 0,
@@ -216,6 +224,15 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
     !!main.sequence,
   );
   if(summary.textItems)disk.writeFileSync(path.join(dir,"Textebenen.json"),JSON.stringify(summary.textItems));
+  // 0.1.20: Ist eine Textebene als Bild eingesetzt worden, zeigt die gespeicherte Vorlage auf das Bild,
+  // damit Live-Änderungen und „Werte aus aktivem Short laden“ weiter funktionieren.
+  for (const [index, fallback] of Object.entries(summary.fallbacks || {})) {
+    const layer = p.tracks[index];
+    if (!layer) continue;
+    const before = url(layer.c.path), after = url(fallback);
+    disk.writeFileSync(file, disk.readFileSync(file, "utf8").split(before).join(after));
+    layer.c.path = fallback;
+  }
   if(s.shortForm)require('./update').remember(project.id,summary.id,dir);
   if (p.tracks[3])
     localStorage.setItem(
