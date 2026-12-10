@@ -58,7 +58,7 @@ function canvas2d() {
   return ctx && typeof ctx.measureText === "function" && typeof ctx.getImageData === "function" ? ctx : null;
 }
 function cssFont(o, px) {
-  return (o.italic ? "italic " : "") + (o.bold ? "900 " : "400 ") + px.toFixed(2) + 'px "' + o.font + '", Arial, sans-serif';
+  return (o.italic ? "italic " : "") + (o.bold ? "900 " : "400 ") + px.toFixed(2) + 'px "' + (o.font === "The Bold Font" ? 'THE BOLD FONT (FREE VERSION)", "The Bold Font' : o.font) + '", Arial, sans-serif';
 }
 function normalize(o) {
   const n = { font: STANDARD, bold: false, italic: false, upper: false, spacing: 0, radius: 0, shadow: null, ...o };

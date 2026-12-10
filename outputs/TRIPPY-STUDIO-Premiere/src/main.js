@@ -14,12 +14,16 @@ const needs = {
   shadowColor: "shadow", shadowX: "shadow", shadowY: "shadow", shadowBlur: "shadow", shadowOpacity: "shadow",
   ...Object.fromEntries(model.groups.Farbkorrektur.map((f) => f[0]).filter((k) => k !== "lcOn").map((k) => [k, "lcOn"])),
 };
+for (const [key, parent] of Object.entries(needs)) {
+  if (model.groups.Textstil.some(f => f[0] === key)) needs[model.brandKey(key)] = model.brandKey(parent);
+}
 const switches = new Set(Object.values(needs));
 const headings = { font: "Schrift", ink: "Farbe & Kontur", plate: "Hinterlegung", shadow: "Schatten", lcExposure: "Manuell anpassen" };
 const fontCache = new Map();
 // true/false, ob Windows die Schrift kennt; null, wenn keine Prüfung möglich ist.
 function fontInstalled(name) {
   if (name === STANDARD) return true;
+  if (name === "The Bold Font" && fontInstalled("THE BOLD FONT (FREE VERSION)") === true) return true;
   if (fontCache.has(name)) return fontCache.get(name);
   const ctx = canvas2d();
   let found = null;
@@ -143,31 +147,42 @@ function fontField(parent, f) {
   select.setAttribute("aria-label", f[1]);
   for (const name of f[3]) {
     const o = el("option", select, name + (fontInstalled(name) === false ? " (nicht installiert)" : ""));
+    o.disabled = fontInstalled(name) === false;
     o.value = name;
     if (name !== STANDARD) o.style.fontFamily = '"' + name + '", Arial';
   }
-  select.value = s.font;
+  select.value = s[f[0]];
   const hint = el("p", parent);
   hint.className = "hint";
   const explain = () => {
-    hint.textContent = s.font === STANDARD ? "Eingebettete Schrift, funktioniert auf jedem Rechner."
-      : fontInstalled(s.font) === false ? "Diese Schrift ist unter Windows nicht installiert. Der Titel nutzt dann Arial. Schrift installieren und Premiere neu starten."
+    hint.textContent = s[f[0]] === STANDARD ? "Eingebettete Schrift, funktioniert auf jedem Rechner."
+      : fontInstalled(s[f[0]]) === false ? "Diese Schrift ist unter Windows nicht installiert. Der Titel nutzt dann Arial. Schrift installieren und Premiere neu starten."
       : "Windows-Schrift; der Titel wird als Grafik erzeugt.";
   };
   explain();
   select.addEventListener("change", () => {
-    s.font = select.value;
+    s[f[0]] = select.value;
     explain();
     try { refresh(); } catch (e) { status(e.message, true); }
   });
 }
 function textField(parent, f) {
-  if (f[0] === "font") return fontField(parent, f);
+  if (f[0] === "font" || f[0] === "brandTextFont") return fontField(parent, f);
   if (typeof f[2] === "string" && f[2].startsWith("#")) return colorField(parent, f);
   const [key, label0, base, options] = f,
     label = units.labels[key] || label0,
     r = row(parent, label);
-  if (Array.isArray(options) || typeof base === "boolean") {
+  if (typeof base === "boolean") {
+    const toggle = el("input", r);
+    toggle.type = "checkbox";
+    toggle.checked = s[key];
+    toggle.setAttribute("aria-label", label);
+    toggle.onchange = () => {
+      s[key] = toggle.checked;
+      refresh();
+      if (switches.has(key) || key === "bg" || key === "brandType") render();
+    };
+  } else if (Array.isArray(options)) {
     const list = Array.isArray(options) ? options : [true, false],
       show = (v) => (typeof v === "boolean" ? (v ? "Ein" : "Aus") : String(v));
     const choices = el("div", parent);
@@ -184,7 +199,7 @@ function textField(parent, f) {
         toggle.textContent = show(v) + " ▾";
         choices.style.display = "none";
         refresh();
-        if (switches.has(key)) render();
+        if (switches.has(key) || key === "bg" || key === "brandType") render();
       });
   } else {
     const px = typeof base === "number" && units.axes[key];
@@ -302,7 +317,8 @@ function sourceInfo(c) {
 }
 function sourcePicker(body, camera){
   const area=el("div",body);
-  btn(body,camera?"Facecam im Quellbild markieren":"Items im Quellbild markieren",()=>{
+  btn(body,camera?"Facecam im Quellbild markieren":"Items im Quellbild markieren",async()=>{
+    if (!loadedSources && (!main || main.sequence)) main = await host.captureTimeline();
     const source=camera?cameraSource():(loadedSources?.game||main);
     if(!source)throw Error(camera&&s.camSource==="Separater Clip"?"Zuerst „Auswahl als Facecam“ verwenden.":"Zuerst den Gameplay-Clip übernehmen.");
     if(area.firstChild){area.replaceChildren();return;}
@@ -362,7 +378,7 @@ function sourcePicker(body, camera){
       if(r-l<0.1||b-t<0.1){original();return;}
       if(camera)Object.assign(s,{cam:true,cx:l/100,cy:t/100,cw:(r-l)/100,ch:(b-t)/100});
       else Object.assign(s,{itemOn:true,itemLeft:l,itemTop:t,itemRight:100-r,itemBottom:100-b});
-      refresh();render();status(camera?"Facecam-Ausschnitt übernommen.":"Item-Bereich übernommen. Die Box in der Short-Vorschau positionieren.");
+      refresh();render();status(camera?"Facecam-Ausschnitt übernommen.":"Item-Bereich übernommen. Position und Größe stehen im Feintuning.");
     };
   });
 }
@@ -489,17 +505,6 @@ function library(body) {
     chosen = "";
     done("Preset gelöscht.");
   });
-  for (const entry of db.entries)
-    btn(
-      body,
-      entry.name,
-      () => {
-        chosen = entry.name;
-        s = model.validate(entry.settings);
-        done("Preset geladen.", true);
-      },
-      chosen === entry.name ? "active" : "",
-    );
   btn(body, "JSON importieren", async () => {
     const f = await fs.getFileForOpening({ types: ["json"] });
     if (!f) return;
@@ -622,10 +627,45 @@ function colorIntro(body) {
       status("Look „" + name + "“ gesetzt.");
     });
 }
+
+function lookOptions() {
+  const select = by("look");
+  select.innerHTML = "";
+  el("option", select, "Aktuelle Einstellungen").value = "";
+  for (const [label, prefix, names] of [
+    ["Gespeicherte Presets", "preset:", db.entries.map(entry => entry.name)],
+    ["Layouts", "layout:", Object.keys(model.layouts)]
+  ]) {
+    if (!names.length) continue;
+    const group = el("optgroup", select);
+    group.label = label;
+    for (const name of names) el("option", group, name).value = prefix + name;
+  }
+}
+function candidate() {
+  const value = by("look").value;
+  if (value.startsWith("preset:")) {
+    const entry = store.find(db.entries, value.slice(7));
+    return {name: entry.name, settings: model.validate(entry.settings)};
+  }
+  if (value.startsWith("layout:")) {
+    const name = value.slice(7);
+    const keep = [...model.styleKeys.Textstil, ...model.styleKeys.Farbkorrektur,
+      ...model.groups.Branding.map(f => f[0]), ...model.groups.Ausgabe.map(f => f[0]), "title", "text"];
+    const settings = name === s.layout ? {...s} : Object.assign(model.preset(name),
+      Object.fromEntries(keep.map(key => [key, s[key]])));
+    return {name: "", settings: {...settings, shortForm: true}};
+  }
+  return {name: chosen, settings: s};
+}
+function showLook() {
+  const state = s;
+  preview(state, loadedSources?.game || main, state.camSource === "Separater Clip" ? (loadedSources?.camera || cam) : (loadedSources?.game || main));
+}
 function render() {
   const {W,H}=model.dimensions(s);
   by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? (main?.sequence?" · Timeline → ":" · Replay + ")+(chosen||s.layout)+" · "+W+" × "+H : " · Replay im Quellformat");
-  by("generate").textContent=main?.sequence?"Short aus Timeline erstellen":s.shortForm?"Replay + Short erstellen":"Replay erstellen";
+  by("generate").textContent=(!main||main.sequence)?"Short aus Timeline erstellen":s.shortForm?"Replay + Short erstellen":"Replay erstellen";
   by("shortForm").checked=s.shortForm;
   by("shortControls").hidden=!s.shortForm;
   by("settings").hidden=!s.shortForm;
@@ -633,22 +673,10 @@ function render() {
   by("withTitle").checked=s.title;
   by("hookText").value=s.text;
   by("hookText").disabled=!s.title;
-  by("templates").innerHTML = "";
-  for (const name of Object.keys(model.layouts))
-    btn(
-      by("templates"),
-      name,
-      () => {
-        if(s.layout===name)return;
-        // 0.1.16: Textstil und Farbkorrektur bleiben beim Layoutwechsel erhalten.
-        const keep = Object.fromEntries([...model.styleKeys.Textstil, ...model.styleKeys.Farbkorrektur].map((k) => [k, s[k]]));
-        s = {...model.preset(name),...keep,aspect:s.aspect,shortForm:s.shortForm,title:s.title,text:s.text,width:s.width,fps:s.fps};
-        chosen = "";
-        refresh();
-        render();
-      },
-      s.layout === name ? "active" : "",
-    );
+  lookOptions();
+  by("hudPickers").innerHTML = "";
+  sourcePicker(by("hudPickers"),true);
+  sourcePicker(by("hudPickers"),false);
   by("settings").innerHTML = "";
   for (const [name, fields] of Object.entries(model.groups)) {
     fold(by("settings"), name, (body) => {
@@ -657,6 +685,8 @@ function render() {
       if(name==="Farbkorrektur")colorIntro(body);
       fields
         .filter((f) => !["cx","cy","cw","ch","logo", "logoW", "logoH","aspect","shortForm","title","text"].includes(f[0]))
+        .filter(([key]) => !key.startsWith("brandText") || s.brandType === "Benutzername")
+        .filter(([key]) => !["bgTint","bgTintAmount"].includes(key) || s.bg === "Gameplay Blur")
         .filter((f) => !needs[f[0]] || s[needs[f[0]]])
         .forEach((f) => {
           if (headings[f[0]]) el("h3", body, headings[f[0]]);
@@ -725,7 +755,13 @@ function render() {
   }
   by("presets").innerHTML = "";
   fold(by("presets"), "Preset-Verwaltung", library);
-  preview(s, loadedSources?.game || main, cameraSource());
+  showLook();
+}
+function setFine(expanded) {
+  by("fine").hidden = !expanded;
+  by("fineButton").setAttribute("aria-expanded", String(expanded));
+  by("fineButton").textContent = expanded ? "Feintuning schließen" : "Feintuning öffnen";
+  by("columns").classList.toggle("expanded", expanded);
 }
 async function folder(force = false) {
   const key = "trippy.assets.token",
@@ -750,6 +786,7 @@ async function init() {
   initialized = true;
   const screen=by("screen");
   drag(screen,event=>{
+
     const item=event.target.closest(".item-drag");
     if((!item&&!event.target.closest(".facecam-drag"))||busy)return;
     const [x,y]=item?["itemX","itemY"]:["camX","camY"];
@@ -776,6 +813,18 @@ async function init() {
   try {
     db = store.read();
     s = db.last;
+    by("confirmLook").onclick = () => run(() => {
+      const next = candidate();
+      if (next.settings !== s) { s = next.settings; chosen = next.name; refresh(); }
+      render();
+      status("Vorlage geladen: " + (chosen || s.layout));
+    });
+    by("saveHud").onclick = () => run(() => {
+      chosen = store.add(db.entries, by("hudName").value, s);
+      save(); render(); by("hudName").value = "";
+      status("UI-Bereiche als Preset gespeichert: " + chosen);
+    });
+    by("fineButton").onclick = () => setFine(by("fine").hidden);
     render();
   } catch (e) {
     status("Startfehler: " + e.message, true);
@@ -816,9 +865,11 @@ async function init() {
   });
   by("generate").addEventListener("click", () =>
     run(async () => {
-      if (!main) {
+      if (!main || main.sequence) {
         status("Aktive Timeline aus Premiere übernehmen …");
-        main = await host.captureTimeline();
+        const current = await host.captureTimeline();
+        if (main && main.projectId !== current.projectId) { cam=null; audio=null; }
+        main = current; loadedSources=null;
         if (!s.shortForm) { s.shortForm = true; save(); }
         by("source").textContent = sourceInfo(main);
         render();

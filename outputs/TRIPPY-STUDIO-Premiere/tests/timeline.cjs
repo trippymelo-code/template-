@@ -52,11 +52,16 @@ function setup(){
   }
   class Time{get ticks(){return String(this.seconds*ticks)}}
   const qe={project:{
-    getVideoEffectByName:n=>n==="Crop"||n==="Lumetri Color"?{name:n}:null,
+    getVideoEffectByName:n=>["Crop","Lumetri Color","Gaußscher Weichzeichner","Einfärben"].includes(n)?{name:n}:null,
     getActiveSequence:()=>({getVideoTrackAt:i=>({getItemAt:()=>({addVideoEffect(fx){
       effects.push([i,fx.name]);
       const c=p.activeSequence.videoTracks[i].clips[0];
       if(fx.name==="Lumetri Color")c.components.push({matchName:"AE.ADBE Lumetri",displayName:"Lumetri Color",properties:list("numItems",["Basic Correction","Temperature","Tint","Exposure","Contrast","Highlights","Shadows","Whites","Blacks","Saturation","Vibrance"].map(param))});
+      else if(fx.name==="Gaußscher Weichzeichner")c.components.push({displayName:fx.name,properties:list("numItems",[param("Weichzeichnung")])});
+      else if(fx.name==="Einfärben"){
+        const endpoint=displayName=>({displayName,v:[255,0,0,0],getColorValue(){return this.v},setColorValue(a,r,g,b){this.v=[a,r,g,b];return 0}});
+        c.components.push({displayName:fx.name,properties:list("numItems",[endpoint("Schwarz abbilden auf"),endpoint("Weiß abbilden auf"),param("Stärke")])});
+      }
       else c.components.push({matchName:"ADBE Crop",properties:list("numItems",["Left","Top","Right","Bottom"].map(param))});
     }})})})}};
   const ctx=vm.createContext({app:{project:p,enableQE(){}},qe,Folder:{startup:{fsName:"C:/Premiere"},myDocuments:{fsName:"C:/Docs"}},File,Time});
@@ -112,4 +117,22 @@ test("0.1.16: Lumetri-Farbe wird angelegt, gesetzt und live angepasst",()=>{
   const edit={index:1,path:seq,lumetri:{...look,contrast:35},optional:{lumetri:false}};
   const a=call("apply","A",p.activeSequence.sequenceID,1080,1920,[edit]);
   assert.equal(a.ok,true,a.error);assert.equal(val("Contrast"),35);assert.equal(effects.length,1);
+});
+
+test("Fehlenden V1-Weichzeichner live ergänzen und RGB-Tönung ändern",()=>{
+  const {call,p,effects}=setup(),seq="sequence:7";
+  const layer={path:seq,start:1,frames:120,pos:[.5,.5],scale:1,opacity:100,crop:[0,0,1,1],label:"Hintergrund",tint:{color:"#8040FF",amount:16}};
+  const created=call("finish","A","SHORT_RGB","S.xml",[layer],[seq],1080,1920,30,0,null,[{start:1,frames:120}],true);
+  assert.equal(created.ok,true,created.error);
+  const clip=p.activeSequence.videoTracks[0].clips[0];
+  const colors=clip.components[1].properties;
+  assert.deepEqual(colors[0].getColorValue(),[255,128,64,255]);
+  assert.deepEqual(colors[1].getColorValue(),[255,128,64,255]);
+  assert.equal(colors[2].getValue(),16);
+  const edit={index:0,path:seq,blur:32,tint:{color:"#8040FF",amount:0}};
+  const result=call("apply","A",p.activeSequence.sequenceID,1080,1920,[edit]);
+  assert.equal(result.ok,true,result.error);
+  assert.equal(clip.components[2].properties[0].getValue(),32);
+  assert.equal(colors[2].getValue(),0);
+  assert.deepEqual(effects,[[0,"Einfärben"],[0,"Gaußscher Weichzeichner"]]);
 });

@@ -1,4 +1,4 @@
-const { layout, lumetri } = require("./model");
+const { layout, lumetri, brandKey, groups } = require("./model");
 const { textArt, tga, rgb, frameArt } = require("./artwork");
 // A position edit reuses the same bitmap. Keep at most one bitmap per layer.
 function artworkCache() {
@@ -27,6 +27,10 @@ function hookStyle(s, W) {
     radius: s.plateRadius * k,
     shadow: s.shadow ? { color: s.shadowColor, x: s.shadowX * k, y: s.shadowY * k, blur: s.shadowBlur * k, opacity: s.shadowOpacity / 100 } : null,
   };
+}
+function brandStyle(s) {
+  const values = Object.fromEntries(groups.Textstil.map(([key]) => [key, s[brandKey(key)]]));
+  return {...hookStyle({...values, text:s.handle}, 1080), maxWidth:1600};
 }
 function plan(s, source, cam, extra, bitmap = draw) {
   const g = layout(s, source, cam),
@@ -154,7 +158,7 @@ function plan(s, source, cam, extra, bitmap = draw) {
         s.brandOpacity,
       );
     } else {
-      const a = bitmap("brand", textArt, s.handle, 64, "#FFFFFF", "#000000", 2, null, 1600);
+      const a = bitmap("brand", textArt, brandStyle(s));
       tracks[4] = art(
         "Branding",
         a,
@@ -353,4 +357,4 @@ function hookSrt(text, frames, fps) {
     String(ms % 1000).padStart(3, "0");
   return "1\r\n00:00:00,000 --> " + stamp + "\r\n" + text + "\r\n";
 }
-module.exports = { artworkCache, plan, xml, url, rate, hookSrt, hookStyle };
+module.exports = { brandStyle, artworkCache, plan, xml, url, rate, hookSrt, hookStyle };

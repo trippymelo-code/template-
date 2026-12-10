@@ -111,11 +111,37 @@ var TrippyStudioCEP=(function(){
   try{
    app.enableQE();
    var qs=qe.project.getActiveSequence(),qi=qs.getVideoTrackAt(index).getItemAt(0);
-   for(var n=0;n<names.length;n++){var fx=qe.project.getVideoEffectByName(names[n]);if(fx){qi.addVideoEffect(fx);return true;}}
+   for(var n=0;n<names.length;n++){try{var fx=qe.project.getVideoEffectByName(names[n]);if(fx){qi.addVideoEffect(fx);return true;}}catch(missing){}}
   }catch(ignore){}
   return false;
  }
- var CROP=/ADBE Crop|\bCrop\b|Beschneiden|Zuschneiden/i,BLUR=/Gaussian Blur|Gaußscher Weichzeichner/i;
+ var CROP=/ADBE Crop|\bCrop\b|Beschneiden|Zuschneiden/i,BLUR=/Gaussian[ _-]*Blur|Blur *\(Gaussian\)|Gau[ßs]+sch.*Weichzeichner|Weichzeichnen.*Gau[ßs]/i;
+ var BLUR_AMOUNT=/^(blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount|amount|radius|blur radius|weichzeichnungsradius|stärke|stärke des weichzeichners|blur strength|blur)$/i;
+ function blurComponent(clip,create){
+  var c=component(clip,BLUR);
+  if(!c&&create&&addEffect(0,["Gaussian Blur","Gaußscher Weichzeichner","Blur (Gaussian)","Weichzeichnen (Gaußsch)","Gaußscher Weichzeichner (veraltet)","Gaussian Blur (Legacy)"]))c=component(clip,BLUR);
+  return c;
+ }
+ // Both endpoints map to one RGB color. Amount blends the flat color over V1.
+ function tintEdits(clip,tint,ops){
+  var match=/AE.ADBE Tint|ADBE Tint|\bTint\b|Einfärben/i,c=component(clip,match);
+  if(!c&&!tint.amount)return;
+  if(!c&&addEffect(0,["Tint","Einfärben"]))c=component(clip,match);
+  var black=prop(c,/map black to|schwarz abbilden auf/i),white=prop(c,/map white to|weiß abbilden auf/i),
+      amount=prop(c,/amount to tint|^stärke$|stärke der färbung/i);
+  if(!black||!white||!amount)throw Error("V1: Effekt Einfärben oder RGB-Parameter fehlt.");
+  var hex=tint.color,rgba=[255,parseInt(hex.substr(1,2),16),parseInt(hex.substr(3,2),16),parseInt(hex.substr(5,2),16)];
+  function endpoint(p){
+   if(p.isTimeVarying&&p.isTimeVarying())throw Error("V1: Tönung enthält Keyframes.");
+   var old=p.getColorValue();
+   if(String(old)!==String(rgba))ops.push({old:old,value:rgba,write:function(v){
+    if(p.setColorValue(v[0],v[1],v[2],v[3],1)!==0 && String(p.getColorValue())!==String(v))throw Error("V1: RGB-Farbe wurde nicht übernommen.");
+   }});
+  }
+  endpoint(black);endpoint(white);
+  if(amount.isTimeVarying&&amount.isTimeVarying())throw Error("V1: Tönungsstärke enthält Keyframes.");
+  if(Number(amount.getValue())!==tint.amount)ops.push({old:amount.getValue(),value:tint.amount,write:function(v){setValue(amount,v,"Tönungsstärke");}});
+ }
  // 0.1.16: Lumetri-Farbe. Parameternamen der Grundkorrektur bzw. „Kreativ“ auf Englisch und Deutsch;
  // der erste Treffer ist jeweils der Regler der Grundkorrektur.
  var LUMETRI=/Lumetri/i,LUMETRI_NAMES=["Lumetri Color","Lumetri-Farbe","Lumetri Farbe"];
@@ -282,9 +308,10 @@ var TrippyStudioCEP=(function(){
      }
      else notes.push("Crop auf V"+(i+1)+" kontrollieren (links/oben/rechts/unten in %: "+[Math.round(vals[0]*100),Math.round(vals[1]*100),Math.round(vals[2]*100),Math.round(vals[3]*100)].join("/") +").");
     }
+    if(i===0&&l.tint){var colors=[];tintEdits(clip,l.tint,colors);for(var ci=0;ci<colors.length;ci++)colors[ci].write(colors[ci].value);}
     if(l.lumetri)setLumetri(i,clip,l.lumetri,notes);
     if(i===0&&blur){
-     var b=component(clip,BLUR)||(addEffect(0,["Gaussian Blur","Gaußscher Weichzeichner"])?component(clip,BLUR):null),amount=prop(b,/blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount/i);
+     var amount=prop(blurComponent(clip,true),BLUR_AMOUNT);
      if(amount)setValue(amount,blur,"Unschärfe");else notes.push("Gaußschen Weichzeichner auf V1 prüfen, Zielwert "+blur+".");
     }
    }
@@ -365,7 +392,11 @@ var TrippyStudioCEP=(function(){
    if(e.free&&("scale" in e||"scaleY" in e))param(motion,/scale width|skalierungsbreite|breite skalieren/i,e.widthScale*100,label+"Breite",opt.scale);
    if("scale" in e||"scaleY" in e)param(motion,/^(Scale|Scale Height|Skalierung|Skalieren|Skalierungshöhe|Höhe skalieren)$/i,e.heightScale*100,label+"Skalierung",opt.scale);
    if("opacity" in e)param(component(clip,/ADBE Opacity|Deckkraft/i),/^(Opacity|Deckkraft)$/i,e.opacity,label+"Deckkraft",opt.opacity);
-   if("blur" in e)param(component(clip,/Gaussian Blur|Gaußscher Weichzeichner/i),/blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount/i,e.blur,label+"Unschärfe",opt.blur);
+   if("blur" in e){
+    var bc=blurComponent(clip,e.blur>0);
+    if(bc||e.blur)param(bc,BLUR_AMOUNT,e.blur,label+"Unschärfe",opt.blur);
+   }
+   if(e.tint)tintEdits(clip,e.tint,ops);
    if(e.rect){
     var r=e.rect,values=[r[0],r[1],1-r[0]-r[2],1-r[1]-r[3]],side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i];
     var crop=component(clip,/ADBE Crop|\bCrop\b|Beschneiden|Zuschneiden/i)||motion;

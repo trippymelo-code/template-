@@ -1,6 +1,6 @@
 const { layout } = require("./model");
-const { metrics, textBox } = require("./artwork");
-const { hookStyle } = require("./timeline");
+const { textBox } = require("./artwork");
+const { hookStyle, brandStyle } = require("./timeline");
 const demo = { w: 1920, h: 1080, fps: 60, start: 0, end: 1 };
 function preview(s, src, cam) {
   const screen = document.getElementById("screen"),
@@ -38,6 +38,7 @@ function preview(s, src, cam) {
     backgroundImage:blurred?"repeating-linear-gradient(45deg, transparent 0 8%, #645d7b 8% 12%)":"none",
     opacity: String((s.opacity * s.brightness) / 10000),
   });
+  if (blurred && s.bgTintAmount) box("",0.5,0.5,1,1,s.bgTint,{opacity:String(s.bgTintAmount/100)});
   box(
     "Gameplay",
     g.game.x,
@@ -89,7 +90,7 @@ function preview(s, src, cam) {
     const logo = s.brandType === "PNG-Logo",
       m = logo
         ? { w: s.logoW, h: s.logoH }
-        : metrics(s.handle, 64, 2, false, 1600);
+        : textBox(brandStyle(s));
     box(
       logo ? "Logo" : s.handle,
       s.brandX / 100,
@@ -97,7 +98,7 @@ function preview(s, src, cam) {
       s.brandSize / 100,
       ((((s.brandSize / 100) * g.W) / g.H) * m.h) / m.w,
       "transparent",
-      { opacity: String(s.brandOpacity / 100), fontSize: "6px" },
+      { opacity: String(s.brandOpacity / 100), fontSize: "6px", color:s.brandTextInk, fontFamily:s.brandTextFont, fontStyle:s.brandTextItalic?"italic":"normal", fontWeight:s.brandTextBold?"bold":"normal" },
     );
   }
   if(g.item){

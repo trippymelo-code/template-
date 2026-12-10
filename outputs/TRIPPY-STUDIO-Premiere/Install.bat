@@ -7,6 +7,8 @@ robocopy "%~dp0panel" "%TRIPPY_DEST%" /E /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS
 if errorlevel 8 goto failed
 reg add "HKCU\Software\Adobe\CSXS.12" /v PlayerDebugMode /t REG_SZ /d 1 /f >nul
 if errorlevel 1 goto failed
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install-Fonts.ps1"
+if errorlevel 1 goto failed
 echo TRIPPY STUDIO ist installiert.
 echo Premiere neu starten. Fenster - Erweiterungen - TRIPPY STUDIO.
 pause
@@ -22,3 +24,4 @@ echo Installation fehlgeschlagen. Bitte die Meldung oben pruefen.
 :stop
 pause
 exit /b 1
+

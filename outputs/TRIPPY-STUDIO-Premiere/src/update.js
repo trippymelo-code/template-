@@ -80,6 +80,8 @@ async function apply(settings, target){
     // 0.1.16: Farbkorrektur live; beim Ausschalten werden neutrale Werte geschrieben.
     if(b.lumetri||a?.lumetri){edit.lumetri=b.lumetri||neutralLumetri;edit.optional.lumetri=equal(a?.lumetri||null,b.lumetri||null);}
     if(i===0&&settings.bg==='Gameplay Blur'){edit.blur=after.blur;edit.optional.blur=before.blur===after.blur;}
+    if(i===0 && settings.bg==="Gameplay Blur" && (settings.bgTintAmount || old.bgTintAmount))
+      edit.tint={color:settings.bgTint, amount:settings.bgTintAmount};
     if(a.frames!==b.frames)edit.duration=b.frames/after.fps;
     const left=before.assets.find(x=>x.c===a.c),right=after.assets.find(x=>x.c===b.c);
     if(right&&left&&left.bytes!==right.bytes&&(left.bytes.length!==right.bytes.length||!left.bytes.every((v,n)=>v===right.bytes[n]))){

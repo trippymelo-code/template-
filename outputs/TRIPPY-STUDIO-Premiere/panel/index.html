@@ -8,33 +8,30 @@
     <main id="panel">
       <header>
         <h1>TRIPPY STUDIO</h1>
-        <span>Deadlock Shorts Creator · 0.1.16</span>
+        <span>Deadlock Shorts Creator · 0.1.18</span>
       </header>
-      <p id="project">Projekt wird beim Übernehmen der Quelle geprüft.</p>
-      <section>
-        <h2>Quelle</h2>
-        <p id="source">Die Timeline mit dem fertigen Schnitt öffnen. In-/Out-Marken begrenzen den Bereich, sonst wird die ganze Timeline verwendet.</p>
-        <button id="timeline" class="primary">Aktive Timeline übernehmen</button>
-        <details class="alt-source">
-          <summary>Andere Quelle (einzelner Clip)</summary>
-          <button id="capture">Markierten Clip übernehmen</button>
-          <button id="browseClip">Videodatei auswählen …</button>
-        </details>
-      </section>
-      <section>
-        <h2>Sequenzen erstellen</h2>
-        <p>Der gewählte Ausschnitt erhält eine eigene Replay-Sequenz im Quellformat.</p>
-        <label><input id="shortForm" type="checkbox"> Zusätzlich Short mit Template erstellen</label>
-      </section>
-      <section id="shortControls">
-        <h2>Short-Format und Titel</h2>
-        <label>Bildformat (Breite : Höhe) <select id="aspect"></select></label>
-        <label><input id="withTitle" type="checkbox"> Titel einblenden</label>
+      <div id="editor">
+        <button id="fineButton" aria-controls="fine" aria-expanded="false">Feintuning öffnen</button>
+        <div id="columns"><div id="editing">
+          <button id="generate" class="primary">Short aus Timeline erstellen</button>
+          <details id="hud"><summary>UIs auswählen</summary>
+            <p>Ziehe im Quellbild einen Rahmen um die Facecam oder die Items. Die Bereiche werden relativ zur Bildgröße gespeichert.</p>
+            <div id="hudPickers"></div>
+            <label>Presetname <input id="hudName" maxlength="60"></label>
+            <button id="saveHud">Als Preset speichern</button>
+          </details>
+          <details><summary>Layout oder Preset laden</summary><select id="look" aria-label="Layout oder Preset"></select><button id="confirmLook">Laden</button></details>
+          <section id="shortControls">
+        <h2>Titel</h2>
+        <label class="switch-row">Titel einblenden <input id="withTitle" type="checkbox"></label>
         <label>Titeltext <input id="hookText" maxlength="180" list="hookSuggestions"></label>
         <datalist id="hookSuggestions"><option value="#1 VIN LARPER"></option><option value="Deadlock Highlight"></option><option value="Clutch des Tages"></option></datalist>
-        <h2>Layout</h2>
-        <div id="templates" class="choices"></div>
-        <div class="preview-band">
+      </section>
+          <p id="status" role="status">Bereit</p>
+        </div><aside id="fine" hidden><h2>Feintuning</h2>
+          <label>Bildformat <select id="aspect"></select></label>
+          <div id="settings"></div><section id="presets"></section>
+          <details><summary>Position im Short anpassen</summary><div class="preview-band">
           <div id="screen"></div>
           <div class="legend">
             <strong>Layout-Vorschau</strong>
@@ -42,17 +39,16 @@
             <small>Schematisch · Facecam zum Verschieben ziehen · Safe Zone gestrichelt</small>
           </div>
         </div>
-      </section>
-      <div id="settings"></div>
-      <section id="presets"></section>
-      <footer>
-        <p id="summary"></p>
-        <button id="loadShort">Werte aus aktivem Short laden</button>
-        <button id="generate" class="primary">GENERATE SHORT</button>
-        <p id="status" role="status">Bereit</p>
-        <div id="history"></div>
-      </footer>
-    </main>
-    <script src="panel.js"></script>
+</details>
+          <details><summary>Quelle und Sequenz</summary>
+            <p id="source">Beim Erstellen wird die aktive Timeline übernommen.</p>
+            <button id="timeline">Aktive Timeline verwenden</button>
+            <button id="capture">Markierten Clip übernehmen</button><button id="browseClip">Videodatei auswählen …</button>
+            <label class="switch-row">Zusätzlich Short bei Einzelclip erstellen <input id="shortForm" type="checkbox"></label>
+            <p id="project"></p><p id="summary"></p><button id="loadShort">Werte aus aktivem Short laden</button>
+          </details><div id="history"></div>
+        </aside></div>
+      </div>
+    </main><script src="panel.js"></script>
   </body>
 </html>

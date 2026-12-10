@@ -189,7 +189,7 @@
         return ctx && typeof ctx.measureText === "function" && typeof ctx.getImageData === "function" ? ctx : null;
       }
       function cssFont(o, px) {
-        return (o.italic ? "italic " : "") + (o.bold ? "900 " : "400 ") + px.toFixed(2) + 'px "' + o.font + '", Arial, sans-serif';
+        return (o.italic ? "italic " : "") + (o.bold ? "900 " : "400 ") + px.toFixed(2) + 'px "' + (o.font === "The Bold Font" ? 'THE BOLD FONT (FREE VERSION)", "The Bold Font' : o.font) + '", Arial, sans-serif';
       }
       function normalize(o) {
         const n = { font: STANDARD2, bold: false, italic: false, upper: false, spacing: 0, radius: 0, shadow: null, ...o };
@@ -452,6 +452,8 @@
             "Gameplay Blur",
             ["Aus", "Gameplay Blur", "Schwarz", "Violett", "Farbe"]
           ],
+          ["bgTint", "Gameplay-T\xF6nung (RGB)", "#8950DC"],
+          ["bgTintAmount", "Deckkraft der T\xF6nung (%)", 0, 0, 100],
           ["bgColor", "Eigene Farbe", "#19191F"],
           ["bgZoom", "F\xFCllzoom (%)", 180, 100, 300],
           ["blur", "Unsch\xE4rfe (%)", 15, 0, 100],
@@ -514,6 +516,11 @@
           ["logoH", "Logo-H\xF6he (px)", 512, 1, 32768]
         ]
       };
+      var brandKey = (key) => "brandText" + key[0].toUpperCase() + key.slice(1);
+      var brandDefaults = { size: 64, stroke: 2, plate: false };
+      for (const [key, label, base, ...range] of groups.Textstil) {
+        groups.Branding.push([brandKey(key), label, brandDefaults[key] ?? base, ...range]);
+      }
       var fields = Object.values(groups).flat();
       function preset(layout2 = "Classic") {
         if (!Object.prototype.hasOwnProperty.call(layouts, layout2))
@@ -650,6 +657,7 @@
         Farbkorrektur: groups.Farbkorrektur.map((f) => f[0])
       };
       module.exports = {
+        brandKey,
         lumetri,
         neutralLumetri,
         styleKeys,
@@ -670,7 +678,7 @@
   // src/core/timeline.js
   var require_timeline = __commonJS({
     "src/core/timeline.js"(exports, module) {
-      var { layout, lumetri } = require_model();
+      var { layout, lumetri, brandKey, groups } = require_model();
       var { textArt, tga, rgb, frameArt } = require_artwork();
       function artworkCache() {
         const layers = /* @__PURE__ */ new Map();
@@ -706,6 +714,10 @@
           radius: s2.plateRadius * k,
           shadow: s2.shadow ? { color: s2.shadowColor, x: s2.shadowX * k, y: s2.shadowY * k, blur: s2.shadowBlur * k, opacity: s2.shadowOpacity / 100 } : null
         };
+      }
+      function brandStyle(s2) {
+        const values = Object.fromEntries(groups.Textstil.map(([key]) => [key, s2[brandKey(key)]]));
+        return { ...hookStyle({ ...values, text: s2.handle }, 1080), maxWidth: 1600 };
       }
       function plan(s2, source, cam2, extra, bitmap = draw) {
         const g = layout(s2, source, cam2), fps = s2.fps === "Auto" ? source.fps : Number(s2.fps);
@@ -824,7 +836,7 @@
               s2.brandOpacity
             );
           } else {
-            const a = bitmap("brand", textArt, s2.handle, 64, "#FFFFFF", "#000000", 2, null, 1600);
+            const a = bitmap("brand", textArt, brandStyle(s2));
             tracks[4] = art(
               "Branding",
               a,
@@ -916,7 +928,7 @@
         const stamp = two(Math.floor(ms / 36e5)) + ":" + two(Math.floor(ms / 6e4) % 60) + ":" + two(Math.floor(ms / 1e3) % 60) + "," + String(ms % 1e3).padStart(3, "0");
         return "1\r\n00:00:00,000 --> " + stamp + "\r\n" + text + "\r\n";
       }
-      module.exports = { artworkCache, plan, xml, url, rate, hookSrt, hookStyle };
+      module.exports = { brandStyle, artworkCache, plan, xml, url, rate, hookSrt, hookStyle };
     }
   });
 
@@ -1016,6 +1028,8 @@
             edit.blur = after.blur;
             edit.optional.blur = before.blur === after.blur;
           }
+          if (i === 0 && settings.bg === "Gameplay Blur" && (settings.bgTintAmount || old.bgTintAmount))
+            edit.tint = { color: settings.bgTint, amount: settings.bgTintAmount };
           if (a.frames !== b.frames) edit.duration = b.frames / after.fps;
           const left = before.assets.find((x) => x.c === a.c), right = after.assets.find((x) => x.c === b.c);
           if (right && left && left.bytes !== right.bytes && (left.bytes.length !== right.bytes.length || !left.bytes.every((v, n) => v === right.bytes[n]))) {
@@ -1224,7 +1238,8 @@
               start: l.c.start,
               still: !!l.c.still,
               label: l.key,
-              lumetri: l.lumetri || null
+              lumetri: l.lumetri || null,
+              tint: l.key === "Hintergrund" && s2.bg === "Gameplay Blur" && s2.bgTintAmount ? { color: s2.bgTint, amount: s2.bgTintAmount } : null
             } : null
           ),
           p.audio.map((l) => l ? l.c.path : null),
@@ -1459,8 +1474,8 @@
   var require_preview = __commonJS({
     "src/core/preview.js"(exports, module) {
       var { layout } = require_model();
-      var { metrics, textBox } = require_artwork();
-      var { hookStyle } = require_timeline();
+      var { textBox } = require_artwork();
+      var { hookStyle, brandStyle } = require_timeline();
       var demo = { w: 1920, h: 1080, fps: 60, start: 0, end: 1 };
       function preview2(s2, src, cam2) {
         const screen = document.getElementById("screen"), g = layout(s2, src || demo, cam2);
@@ -1497,6 +1512,7 @@
           backgroundImage: blurred ? "repeating-linear-gradient(45deg, transparent 0 8%, #645d7b 8% 12%)" : "none",
           opacity: String(s2.opacity * s2.brightness / 1e4)
         });
+        if (blurred && s2.bgTintAmount) box("", 0.5, 0.5, 1, 1, s2.bgTint, { opacity: String(s2.bgTintAmount / 100) });
         box(
           "Gameplay",
           g.game.x,
@@ -1543,7 +1559,7 @@
           );
         }
         if (s2.brand) {
-          const logo = s2.brandType === "PNG-Logo", m = logo ? { w: s2.logoW, h: s2.logoH } : metrics(s2.handle, 64, 2, false, 1600);
+          const logo = s2.brandType === "PNG-Logo", m = logo ? { w: s2.logoW, h: s2.logoH } : textBox(brandStyle(s2));
           box(
             logo ? "Logo" : s2.handle,
             s2.brandX / 100,
@@ -1551,7 +1567,7 @@
             s2.brandSize / 100,
             s2.brandSize / 100 * g.W / g.H * m.h / m.w,
             "transparent",
-            { opacity: String(s2.brandOpacity / 100), fontSize: "6px" }
+            { opacity: String(s2.brandOpacity / 100), fontSize: "6px", color: s2.brandTextInk, fontFamily: s2.brandTextFont, fontStyle: s2.brandTextItalic ? "italic" : "normal", fontWeight: s2.brandTextBold ? "bold" : "normal" }
           );
         }
         if (g.item) {
@@ -1705,11 +1721,15 @@
     shadowOpacity: "shadow",
     ...Object.fromEntries(model.groups.Farbkorrektur.map((f) => f[0]).filter((k) => k !== "lcOn").map((k) => [k, "lcOn"]))
   };
+  for (const [key, parent] of Object.entries(needs)) {
+    if (model.groups.Textstil.some((f) => f[0] === key)) needs[model.brandKey(key)] = model.brandKey(parent);
+  }
   var switches = new Set(Object.values(needs));
   var headings = { font: "Schrift", ink: "Farbe & Kontur", plate: "Hinterlegung", shadow: "Schatten", lcExposure: "Manuell anpassen" };
   var fontCache = /* @__PURE__ */ new Map();
   function fontInstalled(name) {
     if (name === STANDARD) return true;
+    if (name === "The Bold Font" && fontInstalled("THE BOLD FONT (FREE VERSION)") === true) return true;
     if (fontCache.has(name)) return fontCache.get(name);
     const ctx = canvas2d();
     let found = null;
@@ -1829,18 +1849,19 @@
     select.setAttribute("aria-label", f[1]);
     for (const name of f[3]) {
       const o = el("option", select, name + (fontInstalled(name) === false ? " (nicht installiert)" : ""));
+      o.disabled = fontInstalled(name) === false;
       o.value = name;
       if (name !== STANDARD) o.style.fontFamily = '"' + name + '", Arial';
     }
-    select.value = s.font;
+    select.value = s[f[0]];
     const hint = el("p", parent);
     hint.className = "hint";
     const explain = () => {
-      hint.textContent = s.font === STANDARD ? "Eingebettete Schrift, funktioniert auf jedem Rechner." : fontInstalled(s.font) === false ? "Diese Schrift ist unter Windows nicht installiert. Der Titel nutzt dann Arial. Schrift installieren und Premiere neu starten." : "Windows-Schrift; der Titel wird als Grafik erzeugt.";
+      hint.textContent = s[f[0]] === STANDARD ? "Eingebettete Schrift, funktioniert auf jedem Rechner." : fontInstalled(s[f[0]]) === false ? "Diese Schrift ist unter Windows nicht installiert. Der Titel nutzt dann Arial. Schrift installieren und Premiere neu starten." : "Windows-Schrift; der Titel wird als Grafik erzeugt.";
     };
     explain();
     select.addEventListener("change", () => {
-      s.font = select.value;
+      s[f[0]] = select.value;
       explain();
       try {
         refresh();
@@ -1850,10 +1871,20 @@
     });
   }
   function textField(parent, f) {
-    if (f[0] === "font") return fontField(parent, f);
+    if (f[0] === "font" || f[0] === "brandTextFont") return fontField(parent, f);
     if (typeof f[2] === "string" && f[2].startsWith("#")) return colorField(parent, f);
     const [key, label0, base, options] = f, label = units.labels[key] || label0, r = row(parent, label);
-    if (Array.isArray(options) || typeof base === "boolean") {
+    if (typeof base === "boolean") {
+      const toggle = el("input", r);
+      toggle.type = "checkbox";
+      toggle.checked = s[key];
+      toggle.setAttribute("aria-label", label);
+      toggle.onchange = () => {
+        s[key] = toggle.checked;
+        refresh();
+        if (switches.has(key) || key === "bg" || key === "brandType") render();
+      };
+    } else if (Array.isArray(options)) {
       const list = Array.isArray(options) ? options : [true, false], show = (v) => typeof v === "boolean" ? v ? "Ein" : "Aus" : String(v);
       const choices = el("div", parent);
       choices.className = "choices";
@@ -1868,7 +1899,7 @@
           toggle.textContent = show(v) + " \u25BE";
           choices.style.display = "none";
           refresh();
-          if (switches.has(key)) render();
+          if (switches.has(key) || key === "bg" || key === "brandType") render();
         });
     } else {
       const px = typeof base === "number" && units.axes[key];
@@ -1970,7 +2001,8 @@
   }
   function sourcePicker(body, camera) {
     const area = el("div", body);
-    btn(body, camera ? "Facecam im Quellbild markieren" : "Items im Quellbild markieren", () => {
+    btn(body, camera ? "Facecam im Quellbild markieren" : "Items im Quellbild markieren", async () => {
+      if (!loadedSources && (!main || main.sequence)) main = await host.captureTimeline();
       const source = camera ? cameraSource() : loadedSources?.game || main;
       if (!source) throw Error(camera && s.camSource === "Separater Clip" ? "Zuerst \u201EAuswahl als Facecam\u201C verwenden." : "Zuerst den Gameplay-Clip \xFCbernehmen.");
       if (area.firstChild) {
@@ -2061,7 +2093,7 @@
         else Object.assign(s, { itemOn: true, itemLeft: l, itemTop: t, itemRight: 100 - r, itemBottom: 100 - b });
         refresh();
         render();
-        status(camera ? "Facecam-Ausschnitt \xFCbernommen." : "Item-Bereich \xFCbernommen. Die Box in der Short-Vorschau positionieren.");
+        status(camera ? "Facecam-Ausschnitt \xFCbernommen." : "Item-Bereich \xFCbernommen. Position und Gr\xF6\xDFe stehen im Feintuning.");
       };
     });
   }
@@ -2184,17 +2216,6 @@
       chosen = "";
       done("Preset gel\xF6scht.");
     });
-    for (const entry of db.entries)
-      btn(
-        body,
-        entry.name,
-        () => {
-          chosen = entry.name;
-          s = model.validate(entry.settings);
-          done("Preset geladen.", true);
-        },
-        chosen === entry.name ? "active" : ""
-      );
     btn(body, "JSON importieren", async () => {
       const f = await fs.getFileForOpening({ types: ["json"] });
       if (!f) return;
@@ -2320,10 +2341,52 @@
         status("Look \u201E" + name + "\u201C gesetzt.");
       });
   }
+  function lookOptions() {
+    const select = by("look");
+    select.innerHTML = "";
+    el("option", select, "Aktuelle Einstellungen").value = "";
+    for (const [label, prefix, names] of [
+      ["Gespeicherte Presets", "preset:", db.entries.map((entry) => entry.name)],
+      ["Layouts", "layout:", Object.keys(model.layouts)]
+    ]) {
+      if (!names.length) continue;
+      const group = el("optgroup", select);
+      group.label = label;
+      for (const name of names) el("option", group, name).value = prefix + name;
+    }
+  }
+  function candidate() {
+    const value = by("look").value;
+    if (value.startsWith("preset:")) {
+      const entry = store.find(db.entries, value.slice(7));
+      return { name: entry.name, settings: model.validate(entry.settings) };
+    }
+    if (value.startsWith("layout:")) {
+      const name = value.slice(7);
+      const keep = [
+        ...model.styleKeys.Textstil,
+        ...model.styleKeys.Farbkorrektur,
+        ...model.groups.Branding.map((f) => f[0]),
+        ...model.groups.Ausgabe.map((f) => f[0]),
+        "title",
+        "text"
+      ];
+      const settings = name === s.layout ? { ...s } : Object.assign(
+        model.preset(name),
+        Object.fromEntries(keep.map((key) => [key, s[key]]))
+      );
+      return { name: "", settings: { ...settings, shortForm: true } };
+    }
+    return { name: chosen, settings: s };
+  }
+  function showLook() {
+    const state = s;
+    preview(state, loadedSources?.game || main, state.camSource === "Separater Clip" ? loadedSources?.camera || cam : loadedSources?.game || main);
+  }
   function render() {
     const { W, H } = model.dimensions(s);
     by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? (main?.sequence ? " \xB7 Timeline \u2192 " : " \xB7 Replay + ") + (chosen || s.layout) + " \xB7 " + W + " \xD7 " + H : " \xB7 Replay im Quellformat");
-    by("generate").textContent = main?.sequence ? "Short aus Timeline erstellen" : s.shortForm ? "Replay + Short erstellen" : "Replay erstellen";
+    by("generate").textContent = !main || main.sequence ? "Short aus Timeline erstellen" : s.shortForm ? "Replay + Short erstellen" : "Replay erstellen";
     by("shortForm").checked = s.shortForm;
     by("shortControls").hidden = !s.shortForm;
     by("settings").hidden = !s.shortForm;
@@ -2331,28 +2394,17 @@
     by("withTitle").checked = s.title;
     by("hookText").value = s.text;
     by("hookText").disabled = !s.title;
-    by("templates").innerHTML = "";
-    for (const name of Object.keys(model.layouts))
-      btn(
-        by("templates"),
-        name,
-        () => {
-          if (s.layout === name) return;
-          const keep = Object.fromEntries([...model.styleKeys.Textstil, ...model.styleKeys.Farbkorrektur].map((k) => [k, s[k]]));
-          s = { ...model.preset(name), ...keep, aspect: s.aspect, shortForm: s.shortForm, title: s.title, text: s.text, width: s.width, fps: s.fps };
-          chosen = "";
-          refresh();
-          render();
-        },
-        s.layout === name ? "active" : ""
-      );
+    lookOptions();
+    by("hudPickers").innerHTML = "";
+    sourcePicker(by("hudPickers"), true);
+    sourcePicker(by("hudPickers"), false);
     by("settings").innerHTML = "";
     for (const [name, fields] of Object.entries(model.groups)) {
       fold(by("settings"), name, (body) => {
         if (name === "Item-Box" || name === "Facecam") sourcePicker(body, name === "Facecam");
         if (name === "Facecam") cameraCrop(body);
         if (name === "Farbkorrektur") colorIntro(body);
-        fields.filter((f) => !["cx", "cy", "cw", "ch", "logo", "logoW", "logoH", "aspect", "shortForm", "title", "text"].includes(f[0])).filter((f) => !needs[f[0]] || s[needs[f[0]]]).forEach((f) => {
+        fields.filter((f) => !["cx", "cy", "cw", "ch", "logo", "logoW", "logoH", "aspect", "shortForm", "title", "text"].includes(f[0])).filter(([key]) => !key.startsWith("brandText") || s.brandType === "Benutzername").filter(([key]) => !["bgTint", "bgTintAmount"].includes(key) || s.bg === "Gameplay Blur").filter((f) => !needs[f[0]] || s[needs[f[0]]]).forEach((f) => {
           if (headings[f[0]]) el("h3", body, headings[f[0]]);
           textField(body, f);
         });
@@ -2421,7 +2473,13 @@
     }
     by("presets").innerHTML = "";
     fold(by("presets"), "Preset-Verwaltung", library);
-    preview(s, loadedSources?.game || main, cameraSource());
+    showLook();
+  }
+  function setFine(expanded) {
+    by("fine").hidden = !expanded;
+    by("fineButton").setAttribute("aria-expanded", String(expanded));
+    by("fineButton").textContent = expanded ? "Feintuning schlie\xDFen" : "Feintuning \xF6ffnen";
+    by("columns").classList.toggle("expanded", expanded);
   }
   async function folder(force = false) {
     const key = "trippy.assets.token", token = localStorage.getItem(key);
@@ -2491,6 +2549,24 @@
     try {
       db = store.read();
       s = db.last;
+      by("confirmLook").onclick = () => run(() => {
+        const next = candidate();
+        if (next.settings !== s) {
+          s = next.settings;
+          chosen = next.name;
+          refresh();
+        }
+        render();
+        status("Vorlage geladen: " + (chosen || s.layout));
+      });
+      by("saveHud").onclick = () => run(() => {
+        chosen = store.add(db.entries, by("hudName").value, s);
+        save();
+        render();
+        by("hudName").value = "";
+        status("UI-Bereiche als Preset gespeichert: " + chosen);
+      });
+      by("fineButton").onclick = () => setFine(by("fine").hidden);
       render();
     } catch (e) {
       status("Startfehler: " + e.message, true);
@@ -2543,9 +2619,15 @@
     by("generate").addEventListener(
       "click",
       () => run(async () => {
-        if (!main) {
+        if (!main || main.sequence) {
           status("Aktive Timeline aus Premiere \xFCbernehmen \u2026");
-          main = await host.captureTimeline();
+          const current = await host.captureTimeline();
+          if (main && main.projectId !== current.projectId) {
+            cam = null;
+            audio = null;
+          }
+          main = current;
+          loadedSources = null;
           if (!s.shortForm) {
             s.shortForm = true;
             save();

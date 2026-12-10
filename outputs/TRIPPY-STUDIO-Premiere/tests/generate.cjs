@@ -36,10 +36,17 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
    w.eval(fs.readFileSync(path.join(root,"panel.js"),"utf8"));w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
    const settle=()=>new Promise(r=>setImmediate(r));await settle();
    assert.deepEqual(calls, [], "Kein Premiere-Zugriff beim Panelstart");
+   assert.equal(el("editor").hidden,false);
+   assert.equal(el("fine").hidden,true);
+   el("fineButton").click();assert.equal(el("fine").hidden,false);
+   async function chooseGameplay(){
+     el("look").value="layout:Gameplay Only";
+     el("confirmLook").click();await settle();
+   }
    if(variant==="Timeline"){
      // 0.1.15: Ohne übernommene Quelle nimmt „Generate“ die aktive Timeline und schaltet den Short ein.
+     await chooseGameplay();
      el("shortForm").click();assert.equal(el("shortForm").checked,false);
-     Array.from(el("templates").children).find(b=>b.textContent==="Gameplay Only").click();await settle();
      el("generate").click();await settle();
      const args=imports[0];assert.ok(args,el("status").textContent);
      assert.ok(calls.includes("timeline"));assert.ok(!calls.includes("capture"));
@@ -96,6 +103,9 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
        assert.equal(imports[0][3][2].path,selectedPath);
        return;
      }
+     el("hudName").value="Mein HUD";el("saveHud").click();await settle();
+     const entry=JSON.parse(w.localStorage.getItem("trippy.library.v1")).entries.find(e=>e.name==="Mein HUD");
+     assert.deepEqual([entry.settings.itemLeft,entry.settings.itemTop,entry.settings.itemRight,entry.settings.itemBottom],[60,70,20,20]);
      assert.ok(w.document.querySelector(".item-drag"));
      el("generate").click();await settle();const call=imports[0];assert.ok(call,el("status").textContent);
      assert.equal(call[3][7].path,sourcePath);assert.deepEqual(call[3][7].crop,[.6,.7,.2,.1]);
@@ -134,7 +144,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      el("hookText").value="Mein Hook";el("hookText").dispatchEvent(new w.Event("input"));
      if(variant.includes("ohne"))el("withTitle").click();
    }
-   if(variant!=="Bestehenden Short aktualisieren")Array.from(el("templates").children).find(b=>b.textContent==="Gameplay Only").click();await settle();
+   if(variant!=="Bestehenden Short aktualisieren")await chooseGameplay();
    if(variant==="Nur Replay")el("shortForm").click();
    el("generate").click();await settle();
    if(variant==="Bestehenden Short aktualisieren"){

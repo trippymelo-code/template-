@@ -200,6 +200,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
             frames: l.frames,
             start:l.c.start, still:!!l.c.still, label:l.key,
             lumetri: l.lumetri || null,
+            tint: l.key === "Hintergrund" && s.bg === "Gameplay Blur" && s.bgTintAmount ? {color:s.bgTint, amount:s.bgTintAmount} : null,
           }
         : null,
     ),

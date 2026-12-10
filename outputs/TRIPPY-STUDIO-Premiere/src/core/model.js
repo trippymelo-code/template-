@@ -65,6 +65,8 @@ const groups = {
       "Gameplay Blur",
       ["Aus", "Gameplay Blur", "Schwarz", "Violett", "Farbe"],
     ],
+    ["bgTint", "Gameplay-Tönung (RGB)", "#8950DC"],
+    ["bgTintAmount", "Deckkraft der Tönung (%)", 0, 0, 100],
     ["bgColor", "Eigene Farbe", "#19191F"],
     ["bgZoom", "Füllzoom (%)", 180, 100, 300],
     ["blur", "Unschärfe (%)", 15, 0, 100],
@@ -127,6 +129,11 @@ const groups = {
     ["logoH", "Logo-Höhe (px)", 512, 1, 32768],
   ],
 };
+const brandKey = key => "brandText" + key[0].toUpperCase() + key.slice(1);
+const brandDefaults = { size: 64, stroke: 2, plate: false };
+for (const [key,label,base,...range] of groups.Textstil) {
+  groups.Branding.push([brandKey(key), label, brandDefaults[key] ?? base, ...range]);
+}
 const fields = Object.values(groups).flat();
 function preset(layout = "Classic") {
   if (!Object.prototype.hasOwnProperty.call(layouts, layout))
@@ -284,7 +291,7 @@ const styleKeys = {
   Textstil: groups.Textstil.map((f) => f[0]),
   Farbkorrektur: groups.Farbkorrektur.map((f) => f[0]),
 };
-module.exports = {
+module.exports = { brandKey,
   lumetri,
   neutralLumetri,
   styleKeys,

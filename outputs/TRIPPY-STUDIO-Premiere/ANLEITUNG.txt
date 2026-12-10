@@ -1,3 +1,10 @@
+TRIPPY STUDIO 0.1.18 – Schnellstart
+ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
+Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
+Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
+Im Feintuning unter Hintergrund den Modus Gameplay Blur wählen. Die RGB-Farbe und ihre Deckkraft tönen V1. Für ein leichtes Violett z. B. #8950DC und 15 % einstellen.
+Unter Branding / Benutzername sind Schrift, Fett, Kursiv, Farbe, Kontur, Hinterlegung und Schatten unabhängig vom Titel einstellbar.
+
 TRIPPY STUDIO · Premiere-Panel für Windows · CEP 12 / Premiere 26.x
 
 Öffnen
@@ -6,12 +13,8 @@ Premiere vollständig schließen und wieder starten. Im Menü „Fenster > Erwei
 Bei fehlendem Menüeintrag oder auf einem anderen Rechner
 Das gesamte ZIP entpacken und Install.bat doppelklicken. Anschließend Premiere neu starten. Der Installer kopiert den Ordner panel nach %APPDATA%\Adobe\CEP\extensions\TrippyStudio. Er setzt für den aktuellen Windows-Benutzer HKCU\Software\Adobe\CSXS.12\PlayerDebugMode auf den Zeichenfolgenwert 1. Diese Einstellung erlaubt lokal entwickelte, unsignierte CEP-Panels dieses Benutzers. Dafür sind weder Internet noch Creative Cloud Desktop noch Administratorrechte erforderlich.
 
-Erster Short
-1. Ein Premiere-Projekt öffnen und die Timeline mit dem fertigen Schnitt öffnen, z. B. mehrere zusammengeschnittene Clips. Optional mit In- und Out-Marke den gewünschten Bereich begrenzen, sonst gilt die ganze Timeline. Im Panel „Aktive Timeline übernehmen“ drücken. Ohne übernommene Quelle nimmt „Replay + Short erstellen“ ebenfalls die aktive Timeline.
-2. Alternativ unter „Andere Quelle (einzelner Clip)“ einen markierten Clip übernehmen oder eine Videodatei auswählen. Namen, In-/Out-Punkte und Bildgröße kontrollieren.
-3. „Zusätzlich Short mit Template erstellen“ anhaken. Bildformat (Breite zu Höhe), Layout und optionalen Titel wählen. 9:16 ist das übliche Hochformat. 19:8 und 19:16 sind breiter als hoch. Auch die umgekehrten Hochformate sind verfügbar. Die Auflösung wird auf gerade Pixelmaße im gewählten Verhältnis berechnet.
-4. „Replay + Short erstellen“ drücken. Das Panel legt für denselben Quell-In/Out-Bereich zwei nummerierte Sequenzen an. REPLAY_ enthält den Ausschnitt im Quellformat mit seinem Mono-/Stereoton, SHORT_ den Ausschnitt mit Template und gewähltem Titel. Premiere öffnet den Short. Bei deaktiviertem Häkchen erzeugt „Replay erstellen“ ausschließlich das Replay. Bereits geschnittene Timeline-Effekte oder Spurautomation sind nicht Teil des Quellausschnitts. Der Medienordner liegt standardmäßig neben dem Projekt, bei ungespeicherten Projekten unter Dokumente.
-5. Hinweise im Panel lesen. Insbesondere SDR/Rec.709 sowie die vom XML-Importer übernommenen Crop- und Blur-Effekte im Programmmonitor kontrollieren.
+Alternative Einzelclip-Quelle
+Unter Feintuning > Quelle und Sequenz einen markierten Clip oder eine Videodatei wählen. Beim Erstellen entstehen Replay und Short. Ohne die Option für den zusätzlichen Short wird nur das Replay erstellt. Über „Aktive Timeline verwenden“ wieder zur Timeline wechseln.
 
 Timeline als Quelle ab 0.1.15
 Die übernommene Timeline wird als verschachtelte Sequenz auf die Spuren des Shorts gelegt (Hintergrund, Gameplay, Facecam aus dem Spielbild, Item-Box). Schnitte, Effekte und Ton der Timeline bleiben dadurch erhalten und Änderungen an der Schnitt-Timeline erscheinen automatisch im Short. Eine zusätzliche REPLAY_-Sequenz entsteht nicht, denn die Timeline ist bereits das Replay. Der Ton der Timeline liegt einmal auf A1. Crop und Gaußscher Weichzeichner werden direkt in Premiere hinzugefügt. Für die Ausschnittwahl im Quellbild zeigt das Panel den ersten Videoclip der Timeline. Eine SHORT_-Timeline selbst kann nicht als Quelle dienen.
