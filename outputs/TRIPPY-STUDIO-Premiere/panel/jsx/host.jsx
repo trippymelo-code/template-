@@ -507,9 +507,10 @@ var TrippyStudioCEP=(function(){
   }
   for(i=0;i<edits.length;i++){
    var e=edits[i],track=s.videoTracks[e.index],clip=track&&track.clips.numItems===1?track.clips[0]:null;
-   if(!clip||!clip.projectItem||(e.nativeId?String(clip.nodeId)!==e.nativeId:key(clip.projectItem)!==norm(e.path)))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
+   // 0.1.23: Textebenen haben in Premiere 26 kein projectItem; sie werden über ihre nodeId erkannt.
+   if(!clip||(e.nativeId?String(clip.nodeId)!==e.nativeId:(!clip.projectItem||key(clip.projectItem)!==norm(e.path))))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
    var opt=e.optional||{},motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
-   if(e.nativeStyle)queueText(clip,e.nativeStyle,ops);
+   if(e.nativeStyle){try{queueText(clip,e.nativeStyle,ops);}catch(textError){notes.push("V"+(e.index+1)+": Text und Stil der Premiere-Textebene direkt in Premiere ändern (Eigenschaften oder Textwerkzeug).");}}
    if(e.position)param(motion,/^Position$/i,e.position,label+"Position",opt.position);
    if("scaleY" in e)param(motion,/uniform scale|einheitliche skalier|gleichm.*skalier|proportional skalier/i,!e.scaleY,label+"Proportionen",opt.scaleY);
    if(e.free&&("scale" in e||"scaleY" in e))param(motion,/scale width|skalierungsbreite|breite skalieren/i,e.widthScale*100,label+"Breite",opt.scale);

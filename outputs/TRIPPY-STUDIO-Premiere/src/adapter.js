@@ -103,7 +103,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
   if(![0,1,2].includes(main.channels))throw Error("Für die Replay-Sequenz muss Premiere die Quelle als stumm, Mono oder Stereo erkennen. Audioinformationen im Projektfenster einblenden.");
   const original={key:main.name,c:main,frames,opacity:100,motion:{rect:[0,0,1,1],position:[0.5,0.5],scale:1}};
   const replay={g:{W:main.w,H:main.h},fps:main.fps,frames,tracks:[original],audio:main.channels?[original]:[],assets:[],blur:0};
-  const p = s.shortForm ? plan(s, main, aligned(main, camera), aligned(main, extra), nativeTextBitmap) : replay;
+  const p = s.shortForm ? plan(s, main, aligned(main, camera), aligned(main, extra), s.textLayers ? nativeTextBitmap : undefined) : replay;
   const dir = path.join(
     folder.nativePath,
     name + "_" + Date.now().toString(36),

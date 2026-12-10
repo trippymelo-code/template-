@@ -238,4 +238,9 @@ test("0.1.22: Textebene ohne projectItem (Premiere 26) wird positioniert und ble
   assert.equal(JSON.stringify(short.videoTracks[4].clips[0].components[0].properties[0].getValue()),"[0.5,0.7]");
   assert.doesNotMatch(r.value.note,/Falsches Medium|als Bild/);
   assert.equal(JSON.stringify(r.value.textItems),JSON.stringify({3:"mgt3",4:"mgt4"}));
+  // 0.1.23: Live-Bearbeitung erkennt die Textebene über nodeId, obwohl projectItem fehlt (live: Zeile 510).
+  const live=call("apply","A",short.sequenceID,1080,1920,[{index:3,nativeId:"mgt3",optional:{},position:[.5,.3],nativeStyle:{sheet:{mText:"NEU"}}}]);
+  assert.equal(live.ok,true,live.error);
+  assert.equal(JSON.stringify(short.videoTracks[3].clips[0].components[0].properties[0].getValue()),"[0.5,0.3]");
+  assert.match(live.value.note,/V4: Text und Stil der Premiere-Textebene direkt in Premiere ändern/);
 });

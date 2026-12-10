@@ -484,6 +484,9 @@
         ],
         // 0.1.16: Textstil als eigene Gruppe. Gespeichert bleibt alles flach in den Einstellungen.
         Textstil: [
+          // 0.1.23: Premiere 26 gibt Textebenen nicht ans Panel frei (keine Live-Änderung, keine Kontur).
+          // Standard ist deshalb wieder der Bild-Titel; die Textebene ist optional.
+          ["textLayers", "Als Premiere-Textebene einf\xFCgen", false],
           ["font", "Schriftart", "TRIPPY Standard", fonts],
           ["size", "Schriftgr\xF6\xDFe (px bei 1080)", 80, 8, 240],
           ["bold", "Fett", false],
@@ -2451,7 +2454,7 @@
         if (![0, 1, 2].includes(main2.channels)) throw Error("F\xFCr die Replay-Sequenz muss Premiere die Quelle als stumm, Mono oder Stereo erkennen. Audioinformationen im Projektfenster einblenden.");
         const original = { key: main2.name, c: main2, frames, opacity: 100, motion: { rect: [0, 0, 1, 1], position: [0.5, 0.5], scale: 1 } };
         const replay = { g: { W: main2.w, H: main2.h }, fps: main2.fps, frames, tracks: [original], audio: main2.channels ? [original] : [], assets: [], blur: 0 };
-        const p = s2.shortForm ? plan(s2, main2, aligned(main2, camera), aligned(main2, extra), nativeTextBitmap) : replay;
+        const p = s2.shortForm ? plan(s2, main2, aligned(main2, camera), aligned(main2, extra), s2.textLayers ? nativeTextBitmap : void 0) : replay;
         const dir = path.join(
           folder2.nativePath,
           name + "_" + Date.now().toString(36)

@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.1.22 – Schnellstart
+TRIPPY STUDIO 0.1.23 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -65,3 +65,6 @@ Ein Fehler beim Einrichten einer Spur bricht die übrigen Spuren nicht mehr ab. 
 
 Korrekturen 0.1.22
 Titel und Branding werden als Textebenen an ihre Position gesetzt. Premiere 26 meldet für Textebenen kein Projektelement; das wurde bisher als „Falsches Medium“ gewertet und die Ebenen blieben übereinander in der Bildmitte. Lässt sich eine Textebene nicht positionieren, setzt das Panel den Titel als Bild an die richtige Stelle.
+
+Titel als Bild oder als Premiere-Textebene (ab 0.1.23)
+Standard ist wieder der Bild-Titel: Text, Schrift, Kontur, Schatten und Hinterlegung lassen sich jederzeit im Tool ändern und werden live in den Short übernommen. Unter Textstil kann „Als Premiere-Textebene einfügen“ eingeschaltet werden. Dann sind Titel und Benutzername in Premiere mit dem Textwerkzeug bearbeitbar. Premiere 26 gibt solche Textebenen aber nicht ans Panel frei: Im Tool lassen sich dann nur noch Position und Größe ändern, und die Kontur übernimmt Premiere nicht.

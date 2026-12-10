@@ -83,6 +83,9 @@ const groups = {
   ],
   // 0.1.16: Textstil als eigene Gruppe. Gespeichert bleibt alles flach in den Einstellungen.
   Textstil: [
+    // 0.1.23: Premiere 26 gibt Textebenen nicht ans Panel frei (keine Live-Änderung, keine Kontur).
+    // Standard ist deshalb wieder der Bild-Titel; die Textebene ist optional.
+    ["textLayers", "Als Premiere-Textebene einfügen", false],
     ["font", "Schriftart", "TRIPPY Standard", fonts],
     ["size", "Schriftgröße (px bei 1080)", 80, 8, 240],
     ["bold", "Fett", false],

@@ -60,6 +60,13 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
    }
    if(variant==="Native Textebenen"){
      const {unzipSync,gunzipSync}=require("../src/vendor/fflate");
+     // 0.1.23: Standard ist der Bild-Titel; die Premiere-Textebene ist eine Option.
+     el("generate").click();await settle();
+     assert.ok(imports[0],el("status").textContent);
+     for(const index of [3,4]){const layer=imports[0][3][index];assert.equal(layer.nativeText,false);assert.match(layer.path,/\.tga$/);}
+     imports.length=0;
+     const native=w.document.querySelector('input[aria-label="Als Premiere-Textebene einfügen"]');
+     assert.equal(native.checked,false);native.click();
      const toggle=w.document.querySelector('input[aria-label="Kontur aktivieren"]');
      assert.equal(toggle.checked,true);toggle.click();
      el("hookText").value="l · Grüße!";el("hookText").dispatchEvent(new w.Event("input"));
