@@ -84,6 +84,9 @@ function core(o, ctx = o.font === STANDARD ? null : canvas2d()) {
       slant = o.italic ? 0.2 * 1.5 * o.size : 0;
     let scale = o.size / 64;
     measured.forEach((m, i) => { if (m.advance) scale = Math.min(scale, (o.avail - 2 * b - o.spacing * gapsOf(rows[i]) - slant) / m.advance); });
+    // 0.1.27: Verkleinert wird nach dem ganzen Text in einer Zeile. Bisher wurde ein zu langer Titel
+    // verkleinert, nach Enter passten die kürzeren Zeilen wieder und der Text sprang auf volle Größe.
+    if (rows.length > 1) { const all = measure(o.lines.join(" ")); if (all.advance) scale = Math.min(scale, (o.avail - 2 * b - o.spacing * gapsOf(Array.from(o.lines.join(" "))) - slant) / all.advance); }
     if (!(scale > 0)) throw Error("Textfläche ist zu klein.");
     const skew = o.italic ? Math.ceil(0.2 * 96 * scale) : 0, lineH = Math.round(96 * scale * 0.9);
     const lines = measured.map((m, i) => ({ letters: m.letters, w: m.advance ? Math.ceil(m.advance * scale + o.spacing * gapsOf(rows[i])) : 0 }));
@@ -91,16 +94,19 @@ function core(o, ctx = o.font === STANDARD ? null : canvas2d()) {
     return { kind: "glyph", lines, scale, b, skew, px: scale * 64, lineH, inner,
       w: inner + 2 * b + skew, h: Math.ceil(96 * scale) + lineH * (lines.length - 1) + 2 * b };
   }
-  let px = o.size, widths, totals, total;
+  let px = o.size, widths, totals, total, fit;
+  // 0.1.27: fit = Breite des ganzen Texts in einer Zeile (siehe Glyphenweg); Enter ändert die Größe nicht.
+  const joined = Array.from(o.lines.join(" "));
   const measureAll = () => {
     ctx.font = cssFont(o, px);
     widths = rows.map((r) => r.map((c) => ctx.measureText(c).width));
     totals = widths.map((w, i) => w.reduce((a, v) => a + v, 0) + o.spacing * gapsOf(rows[i]) + (o.italic && w.length ? px * 0.25 : 0));
     total = Math.max(...totals);
+    fit = rows.length > 1 ? Math.max(total, joined.reduce((a, c) => a + ctx.measureText(c).width, 0) + o.spacing * gapsOf(joined) + (o.italic ? px * 0.25 : 0)) : total;
   };
   measureAll();
-  for (let i = 0; i < 4 && total > o.avail; i++) { px *= o.avail / total; measureAll(); }
-  if (!(px > 0) || total > o.avail + 1) throw Error("Textfläche ist zu klein.");
+  for (let i = 0; i < 4 && fit > o.avail; i++) { px *= o.avail / fit; measureAll(); }
+  if (!(px > 0) || fit > o.avail + 1) throw Error("Textfläche ist zu klein.");
   let asc = px * 0.8, desc = px * 0.22;
   for (const l of o.lines) if (l) {
     const m = ctx.measureText(l);

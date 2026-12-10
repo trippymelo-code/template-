@@ -246,6 +246,15 @@ test("0.1.22: Textebene ohne projectItem (Premiere 26) wird positioniert und ble
   assert.equal(live.ok,true,live.error);
   assert.equal(JSON.stringify(short.videoTracks[3].clips[0].components[0].properties[0].getValue()),"[0.5,0.3]");
   assert.match(live.value.note,/V4: Text und Stil der Premiere-Textebene direkt in Premiere ändern/);
+  // 0.1.27: Schrift/Stil geändert: Textebene V5 (Branding) wird durch die Bild-Fassung ersetzt.
+  const swap=call("toImage","A",short.sequenceID,4,"mgt4","C:/out/Branding2.tga",120,30,{pos:[.5,.75],scale:.8,opacity:100,anim:null});
+  assert.equal(swap.ok,true,swap.error);
+  const img=short.videoTracks[4].clips;assert.equal(img.length,1);
+  assert.equal(img[0].projectItem.getMediaPath(),"C:/out/Branding2.tga");
+  assert.equal(JSON.stringify(img[0].components[0].properties[0].getValue()),"[0.5,0.75]");
+  assert.equal(img[0].end.seconds,4);
+  const wrong=call("toImage","A",short.sequenceID,4,"mgt4","C:/out/Branding3.tga",120,30,{pos:[.5,.5],scale:1,opacity:100});
+  assert.equal(wrong.ok,false,"zweiter Tausch erkennt fehlende Textebene");
 });
 test("0.1.25: Facecam unter dem Gameplay, Outro am Ende, Plop-Effekt per Keyframes",()=>{
   const {call,p}=setup({opacity:true}),seq="sequence:7";

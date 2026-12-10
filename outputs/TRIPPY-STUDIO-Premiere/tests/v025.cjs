@@ -60,3 +60,25 @@ test("0.1.26: Outro-Standard schwarz mit grauer Kontur und Mini-Pop",()=>{
   assert.equal(plan({...s,fps:"30",outroAnim:"Aus"},source,null,null).tracks[9].anim,null);
   assert.ok(model.animations.includes("Mini-Pop"));
 });
+test("0.1.27: Enter ändert die Titelgröße nicht",()=>{
+  const s={...model.preset(),size:140};
+  const one=art.textBox(hookStyle({...s,text:"DAS IST EIN SEHR LANGER TITEL HIER"},1080));
+  const two=art.textBox(hookStyle({...s,text:"DAS IST EIN SEHR\nLANGER TITEL HIER"},1080));
+  assert.ok(one.px<140,"lange Zeile wird verkleinert");assert.equal(two.px,one.px);
+  assert.equal(art.textBox(hookStyle({...s,text:"KURZ\nZWEI"},1080)).px,140,"kurze Zeilen behalten die eingestellte Größe");
+});
+test("0.1.27: Outro-Größen und Konturfarben je Element",()=>{
+  const base={line:"LIVE ALMOST EVERY DAY",name:"TRIPPYMELO",bg:"#000000",ink:"#FFFFFF",stroke:"#8C8C8C",font:"TRIPPY Standard",weight:900,logos:["YouTube","TikTok","Twitch"]};
+  const count=(a,rgb)=>{let n=0;for(let y=0;y<a.h;y++)for(let x=0;x<a.w;x++)if(pixel(a,x,y).slice(0,3).join()===rgb)n++;return n;};
+  const lit=a=>{let top=a.h,bottom=0;for(let y=0;y<a.h;y++)for(let x=0;x<a.w;x+=2)if(pixel(a,x,y)[0]>40){top=Math.min(top,y);bottom=Math.max(bottom,y);}return bottom-top;};
+  const plain=outroArt(540,960,base);
+  const big=outroArt(540,960,{...base,lineSize:100,nameSize:200,logoSize:240});
+  assert.ok(lit(big)>lit(plain)*1.2,"größer eingestellt = höher");
+  const colored=outroArt(540,960,{...base,lineStroke:"#FF0000",stroke:"#00FF00",logoStroke:"#0000FF",lineStrokeWidth:6,nameStrokeWidth:10,logoBorder:12});
+  assert.ok(count(colored,"255,0,0")>20,"Spruch-Kontur rot");assert.ok(count(colored,"0,255,0")>20,"Kanalname-Kontur grün");
+  assert.ok(count(colored,"0,0,255")>20,"Logo-Rand blau");
+  const none=outroArt(540,960,{...base,logoBorder:0,lineStrokeWidth:0,nameStrokeWidth:0});
+  assert.equal(count(none,"140,140,140"),0,"ohne Kontur kein Grau");
+  const s=model.preset();assert.equal(s.outroLineSize,54);assert.equal(s.outroLogoBorder,6);
+  assert.throws(()=>model.validate({...s,outroLineSize:500}),/Spruch: Größe/);
+});

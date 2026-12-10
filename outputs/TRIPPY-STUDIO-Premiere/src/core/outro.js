@@ -25,10 +25,17 @@ const minus = (a, b) => (u, v) => a(u, v) && !b(u, v);
 const shift = (f, dx, dy) => (u, v) => f(u - dx, v - dy);
 
 // 0.1.26: Note sauber gezeichnet (Stiel, geschwungene Fahne, Notenkopf als Ring) und im Quadrat mittig.
+// 0.1.27: Note neu: Notenkopf als dicker Ring links unten, Stiel rechts daran, Fahne als
+// geschwungene Fahne vom Stielende nach rechts unten (Oberkante nach innen gewölbt) (wie das TikTok-Zeichen). Mittig im Quadrat.
+const flag = (u, v) => {
+  if (u < 0.59 || u > 0.80) return false;
+  const t = Math.max(0, (u - 0.595) / 0.205), top = 0.19 + 0.13 * (1 - (1 - t) ** 2);
+  return v >= top && v <= top + 0.13;
+};
 const note = union(
-  polygon([[0.51, 0.20], [0.61, 0.20], [0.61, 0.64], [0.51, 0.64]]),
-  polygon([[0.61, 0.20], [0.66, 0.27], [0.74, 0.32], [0.80, 0.33], [0.80, 0.43], [0.71, 0.42], [0.61, 0.36]]),
-  minus(circle(0.42, 0.64, 0.15), circle(0.42, 0.64, 0.06)),
+  polygon([[0.475, 0.19], [0.595, 0.19], [0.595, 0.665], [0.475, 0.665]]),
+  flag,
+  minus(circle(0.385, 0.665, 0.21), circle(0.385, 0.665, 0.09)),
 );
 // Jeweils Liste aus [Farbe, Form] in Malreihenfolge, Koordinaten 0–1 im Logoquadrat.
 // 0.1.26: Alle drei Logos als gleich große abgerundete Kacheln (vorher war YouTube ein flaches Rechteck).
@@ -86,21 +93,26 @@ function blit(px, W, H, art, cx, top) {
 }
 function outroArt(W, H, o) {
   // 0.1.26: Einfarbiger Hintergrund (Standard Schwarz), Text und Logos mit grauer Kontur, kein lila Schein.
+  // 0.1.27: Größen und Konturen je Element (Werte in px bezogen auf 1080 px Breite); ohne Angabe die Standards.
   const k = W / 1080, px = new Float32Array(W * H * 3), bg = rgb(o.bg), stroke = o.stroke || "#8C8C8C";
+  const num = (v, d) => (Number.isFinite(v) ? v : d);
+  const lineSize = num(o.lineSize, 54), nameSize = num(o.nameSize, 128), logoSize = num(o.logoSize, 170);
+  const lineStroke = o.lineStroke || stroke, logoStroke = o.logoStroke || stroke;
   for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) px[i * 3 + c] = bg[c];
   const font = { font: o.font, weight: o.weight, italic: false, upper: false, spacing: 0, radius: 0, shadow: null, maxWidth: W * 0.9 };
   const parts = [];
-  if (o.line.trim()) parts.push(textArt({ ...font, text: o.line, size: 54 * k, ink: o.ink, outline: stroke, stroke: 3 * k, plate: null, spacing: 3 * k }));
-  if (o.name.trim()) parts.push(textArt({ ...font, text: o.name, size: 128 * k, ink: o.ink, outline: stroke, stroke: 6 * k, plate: null }));
-  const names = o.logos.filter((n) => logos[n]), size = Math.round(170 * k), gap = Math.round(56 * k);
-  const gapText = 44 * k, gapLogos = 90 * k;
+  if (o.line.trim()) parts.push(textArt({ ...font, text: o.line, size: lineSize * k, ink: o.lineInk || o.ink, outline: lineStroke,
+    stroke: num(o.lineStrokeWidth, 3) * k, plate: null, spacing: (lineSize / 18) * k }));
+  if (o.name.trim()) parts.push(textArt({ ...font, text: o.name, size: nameSize * k, ink: o.ink, outline: stroke, stroke: num(o.nameStrokeWidth, 6) * k, plate: null }));
+  const names = o.logos.filter((n) => logos[n]), size = Math.round(logoSize * k), gap = Math.round(logoSize * 0.33 * k);
+  const gapText = 44 * k, gapLogos = 90 * k, border = num(o.logoBorder, 6) / logoSize;
   let total = parts.reduce((a, p) => a + p.h, 0) + gapText * Math.max(0, parts.length - 1) + (names.length ? gapLogos + size : 0);
   let y = (H - total) / 2;
   parts.forEach((p, i) => { blit(px, W, H, p, W / 2, y); y += p.h + (i < parts.length - 1 ? gapText : 0); });
   if (names.length) {
     y += gapLogos;
     const row = names.length * size + (names.length - 1) * gap;
-    names.forEach((n, i) => paintLogo(px, W, H, n, (W - row) / 2 + i * (size + gap), y, size, 0.035, stroke));
+    names.forEach((n, i) => paintLogo(px, W, H, n, (W - row) / 2 + i * (size + gap), y, size, border, logoStroke));
   }
   return tga(W, H, (x, yy) => { const i = (yy * W + x) * 3; return [Math.round(px[i]), Math.round(px[i + 1]), Math.round(px[i + 2]), 255]; });
 }

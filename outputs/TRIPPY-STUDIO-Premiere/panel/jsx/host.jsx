@@ -611,5 +611,20 @@ function animate(clip,v){
   else f=(new File(arg)).saveDlg("Preset als JSON speichern","*.json");
   return f?f.fsName:null;
  }
- return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink)};
+ // 0.1.27: Premiere 26 gibt Schrift, Text und Stil von Textebenen nicht ans Panel frei. Ändert man sie
+ // im Panel, ersetzt das Panel die Textebene durch die Bild-Fassung; danach ist alles live änderbar.
+ function toImage(pid,sid,i,nativeId,file,frames,fps,l){
+  var p=project(),s=p.activeSequence;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt.");
+  var track=s.videoTracks[i];
+  if(!track||track.clips.numItems!==1)throw Error("V"+(i+1)+" wurde umgeschnitten.");
+  var old=track.clips[0];
+  if(nativeId?String(old.nodeId)!==String(nativeId):(old.projectItem&&!/\.mogrt$/i.test(String(old.projectItem.getMediaPath()))))throw Error("V"+(i+1)+" enthält keine Textebene des Panels mehr.");
+  old.remove(false,false);
+  stillOnTrack(p,s,i,file,frames,fps);
+  var notes=[];
+  styleLayer(i,{pos:l.pos,scale:l.scale,opacity:l.opacity,crop:[0,0,1,1],anim:l.anim||null},s.videoTracks[i].clips[0],0,notes);
+  return {note:notes.join(" ")};
+ }
+ return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage)};
 })();

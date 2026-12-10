@@ -24,7 +24,10 @@ for (const [key, parent] of Object.entries(needs)) {
   if (model.groups.Textstil.some(f => f[0] === key)) needs[model.brandKey(key)] = model.brandKey(parent);
 }
 const switches = new Set(Object.values(needs));
-const headings = { font: "Schrift", ink: "Farbe & Kontur", plate: "Hinterlegung", shadow: "Schatten", lcExposure: "Manuell anpassen" };
+const headings = { font: "Schrift", ink: "Farbe & Kontur", plate: "Hinterlegung", shadow: "Schatten", lcExposure: "Manuell anpassen",
+  outroLineSize: "Spruch gestalten", outroNameSize: "Kanalname gestalten", outroLogoSize: "Logos gestalten" };
+// 0.1.27: Zahlenfelder mit zusätzlichem Schieberegler (wie bei R/G/B) zum Ziehen nach links und rechts.
+const sliders = new Set(model.groups.Outro.filter((f) => typeof f[2] === "number").map((f) => f[0]));
 const fontCache = new Map();
 // true/false, ob Windows die Schrift kennt; null, wenn keine Prüfung möglich ist.
 function fontInstalled(name) {
@@ -235,12 +238,30 @@ function textField(parent, f) {
       const max=()=>show(opposite?Math.min(f[4],(key.startsWith("item")?99.9:99.999)-s[opposite]):f[4]);
       scrub(i,show(options),max,px?1:key==="seconds"?0.025:key==="lcExposure"?0.01:0.25);
     }
+    let range = null;
+    if (sliders.has(key)) {
+      const line = el("label", parent);
+      line.className = "rgb range-row";
+      range = el("input", line);
+      range.type = "range";
+      range.min = String(options);
+      range.max = String(f[4]);
+      range.step = f[4] - options > 20 ? "1" : "0.1";
+      range.value = String(s[key]);
+      range.setAttribute("aria-label", label + " Regler");
+      range.addEventListener("input", () => {
+        s[key] = Number(range.value);
+        i.value = range.value;
+        try { refresh(); } catch (e) { by("status").textContent = e.message; }
+      });
+    }
     i.addEventListener("input", () => {
       const n = i.value.trim() ? Number(i.value.replace(",", ".")) : NaN;
       s[key] =
         typeof base === "number"
           ? px ? units.fromDisplay(key, n, dims()) : n
           : i.value;
+      if (range && Number.isFinite(n)) range.value = String(n);
       try {
         refresh();
       } catch (e) {

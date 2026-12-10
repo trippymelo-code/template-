@@ -62,15 +62,17 @@ async function context(expected){
   const named=(id,re)=>{const v=clip(id);return !!v&&re.test(String(v.name||"")+" "+path.basename(String(v.path||"")));};
   const legacy=clip("v5")?!named("v5",/hook/i):named("v4",/hook/i);
   const opts={legacyTitles:legacy,legacyCam};
-  return {p,dir,old,clip,hook,textItems,legacy,legacyCam,opts,T:videoTracks(opts)};
+  // 0.1.27: Spuren, deren Premiere-Textebene durch die Bild-Fassung ersetzt wurde (Index -> Bildpfad).
+  const images=JSON.parse(localStorage.getItem(sequenceKey(p)+".images")||"{}");
+  return {p,dir,old,clip,hook,textItems,images,legacy,legacyCam,opts,T:videoTracks(opts)};
 }
 const bitmap = artworkCache();
 function activePlan(settings,c){
   const source=c.clip("v"+(c.T.game+1)),cam=settings.camSource==="Separater Clip"?c.clip("v"+(c.T.face+1)):null;
   const {nativeTextBitmap}=require("./native-text");
   return plan(settings,source,cam,c.clip("a2"),(layer,render,...args)=>{
-    const id=layer==="hook"?"v"+(c.T.hook+1):layer==="brand"?"v"+(c.T.brand+1):null;
-    if(id && /\.mogrt$/i.test(c.clip(id)?.path||""))return nativeTextBitmap(layer,render,...args);
+    const index=layer==="hook"?c.T.hook:layer==="brand"?c.T.brand:null;
+    if(index!==null && !c.images[index] && /\.mogrt$/i.test(c.clip("v"+(index+1))?.path||""))return nativeTextBitmap(layer,render,...args);
     return bitmap(layer,render,...args);
   },c.opts);
 }
@@ -96,11 +98,12 @@ async function apply(settings, target){
   const before=activePlan(old,c),after=activePlan(settings,c),edits=[],graphics=[];
   const oldPaths=JSON.parse(localStorage.getItem(sequenceKey(c.p)+".graphics")||"{}");
   let hostResult;
+  const swapNotes=[];
   for(let i=0;i<after.tracks.length;i++){
     const a=before.tracks[i],b=after.tracks[i];if(!b)continue;
     const source=c.clip("v"+(i+1));
     if(!source)throw Error("Vorlage für Spur V"+(i+1)+" fehlt.");
-    if(/\.mogrt$/i.test(source.path)){
+    if(/\.mogrt$/i.test(source.path)&&!c.images[i]){
       const {nativeValues}=require("./native-text");
       const oldText=nativeValues(before.assets.find(x=>x.c===a.c).textStyle);
       const newText=nativeValues(after.assets.find(x=>x.c===b.c).textStyle);
@@ -115,7 +118,22 @@ async function apply(settings, target){
       if(a.frames!==b.frames)edit.duration=b.frames/after.fps;
       if(a.opacity!==b.opacity)edit.opacity=b.opacity;
       animEdit(edit,a,b);
-      if(Object.keys(change).length)edit.nativeStyle=change;
+      // 0.1.27: Text, Schrift oder Stil geändert: Premiere gibt das an Textebenen nicht frei. Die Textebene
+      // wird deshalb durch die Bild-Fassung ersetzt; danach wirken alle Regler wie beim Bild-Titel.
+      if(Object.keys(change).length){
+        const images={...c.images,[i]:true},plain=activePlan(settings,{...c,images}),l=plain.tracks[i];
+        const asset=plain.assets.find(x=>x.c===l.c);
+        const file=path.join(c.dir,Date.now().toString(36)+"_"+asset.c.name);
+        disk.writeFileSync(file,asset.bytes);
+        const r=await call("toImage",c.p.id,c.p.seqId,i,c.textItems[i]||null,file,l.frames,after.fps,
+          {pos:l.motion.position,scale:l.motion.scale,opacity:l.opacity,anim:l.anim||null});
+        c.images[i]=file;oldPaths[i]=file;
+        localStorage.setItem(sequenceKey(c.p)+".images",JSON.stringify(c.images));
+        localStorage.setItem(sequenceKey(c.p)+".graphics",JSON.stringify(oldPaths));
+        if(i===c.T.hook)localStorage.setItem("trippy.cep.hook."+c.p.id+"."+c.p.seqId,JSON.stringify({path:file,width:after.g.W}));
+        swapNotes.push("V"+(i+1)+": Premiere-Textebene durch Bild ersetzt, Schrift und Stil sind jetzt im Panel änderbar."+(r?.note?" "+r.note:""));
+        continue;
+      }
       if(Object.keys(edit).length>3){
         if(!edit.nativeId)throw Error("Kennung der Premiere-Textebene fehlt. Text direkt in Premiere bearbeiten.");
         edits.push(edit);
@@ -162,6 +180,6 @@ async function apply(settings, target){
     const file=path.join(c.dir,"Einstellungen.json"),tmp=file+"."+Date.now()+".tmp";
     disk.writeFileSync(tmp,pack(settings));disk.renameSync(tmp,file);
   }
-  return "Einstellungen in "+c.p.seqName+" übernommen."+(hostResult?.note?" "+hostResult.note:"")+outroNote;
+  return "Einstellungen in "+c.p.seqName+" übernommen."+(swapNotes.length?" "+swapNotes.join(" "):"")+(hostResult?.note?" "+hostResult.note:"")+outroNote;
 }
 module.exports={apply,context,remember};

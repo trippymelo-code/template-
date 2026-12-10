@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage"]);
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -261,9 +261,19 @@
           ["outroName", "Kanalname", "TRIPPYMELO"],
           // 0.1.26: Schwarzer Hintergrund, graue Kontur statt lila Akzent, optionaler Pop-Effekt.
           ["outroBg", "Hintergrundfarbe", "#000000"],
-          ["outroInk", "Schriftfarbe", "#FFFFFF"],
-          ["outroStroke", "Konturfarbe", "#8C8C8C"],
           ["outroAnim", "Pop-Effekt", "Mini-Pop", animations],
+          // 0.1.27: Spruch, Kanalname und Logos getrennt: Größe per Schieberegler, Farbe und Kontur je Element.
+          ["outroLineSize", "Spruch: Gr\xF6\xDFe (px)", 54, 16, 200],
+          ["outroLineInk", "Spruch: Farbe", "#FFFFFF"],
+          ["outroLineStroke", "Spruch: Konturfarbe", "#8C8C8C"],
+          ["outroLineStrokeWidth", "Spruch: Konturst\xE4rke (px)", 3, 0, 20],
+          ["outroNameSize", "Kanalname: Gr\xF6\xDFe (px)", 128, 30, 320],
+          ["outroInk", "Kanalname: Farbe", "#FFFFFF"],
+          ["outroStroke", "Kanalname: Konturfarbe", "#8C8C8C"],
+          ["outroNameStrokeWidth", "Kanalname: Konturst\xE4rke (px)", 6, 0, 30],
+          ["outroLogoSize", "Logos: Gr\xF6\xDFe (px)", 170, 60, 320],
+          ["outroLogoStroke", "Logos: Randfarbe", "#8C8C8C"],
+          ["outroLogoBorder", "Logos: Randst\xE4rke (px)", 6, 0, 30],
           ["outroYouTube", "YouTube-Logo", true],
           ["outroTikTok", "TikTok-Logo", true],
           ["outroTwitch", "Twitch-Logo", true]
@@ -552,6 +562,10 @@
           measured.forEach((m, i) => {
             if (m.advance) scale = Math.min(scale, (o.avail - 2 * b - o.spacing * gapsOf(rows[i]) - slant) / m.advance);
           });
+          if (rows.length > 1) {
+            const all = measure(o.lines.join(" "));
+            if (all.advance) scale = Math.min(scale, (o.avail - 2 * b - o.spacing * gapsOf(Array.from(o.lines.join(" "))) - slant) / all.advance);
+          }
           if (!(scale > 0)) throw Error("Textfl\xE4che ist zu klein.");
           const skew = o.italic ? Math.ceil(0.2 * 96 * scale) : 0, lineH2 = Math.round(96 * scale * 0.9);
           const lines = measured.map((m, i) => ({ letters: m.letters, w: m.advance ? Math.ceil(m.advance * scale + o.spacing * gapsOf(rows[i])) : 0 }));
@@ -569,19 +583,21 @@
             h: Math.ceil(96 * scale) + lineH2 * (lines.length - 1) + 2 * b
           };
         }
-        let px = o.size, widths, totals, total;
+        let px = o.size, widths, totals, total, fit;
+        const joined = Array.from(o.lines.join(" "));
         const measureAll = () => {
           ctx.font = cssFont(o, px);
           widths = rows.map((r) => r.map((c) => ctx.measureText(c).width));
           totals = widths.map((w2, i) => w2.reduce((a, v) => a + v, 0) + o.spacing * gapsOf(rows[i]) + (o.italic && w2.length ? px * 0.25 : 0));
           total = Math.max(...totals);
+          fit = rows.length > 1 ? Math.max(total, joined.reduce((a, c) => a + ctx.measureText(c).width, 0) + o.spacing * gapsOf(joined) + (o.italic ? px * 0.25 : 0)) : total;
         };
         measureAll();
-        for (let i = 0; i < 4 && total > o.avail; i++) {
-          px *= o.avail / total;
+        for (let i = 0; i < 4 && fit > o.avail; i++) {
+          px *= o.avail / fit;
           measureAll();
         }
-        if (!(px > 0) || total > o.avail + 1) throw Error("Textfl\xE4che ist zu klein.");
+        if (!(px > 0) || fit > o.avail + 1) throw Error("Textfl\xE4che ist zu klein.");
         let asc = px * 0.8, desc = px * 0.22;
         for (const l of o.lines) if (l) {
           const m = ctx.measureText(l);
@@ -824,10 +840,15 @@
       var union = (...fs2) => (u, v) => fs2.some((f) => f(u, v));
       var minus = (a, b) => (u, v) => a(u, v) && !b(u, v);
       var shift = (f, dx, dy) => (u, v) => f(u - dx, v - dy);
+      var flag = (u, v) => {
+        if (u < 0.59 || u > 0.8) return false;
+        const t = Math.max(0, (u - 0.595) / 0.205), top = 0.19 + 0.13 * (1 - (1 - t) ** 2);
+        return v >= top && v <= top + 0.13;
+      };
       var note = union(
-        polygon([[0.51, 0.2], [0.61, 0.2], [0.61, 0.64], [0.51, 0.64]]),
-        polygon([[0.61, 0.2], [0.66, 0.27], [0.74, 0.32], [0.8, 0.33], [0.8, 0.43], [0.71, 0.42], [0.61, 0.36]]),
-        minus(circle(0.42, 0.64, 0.15), circle(0.42, 0.64, 0.06))
+        polygon([[0.475, 0.19], [0.595, 0.19], [0.595, 0.665], [0.475, 0.665]]),
+        flag,
+        minus(circle(0.385, 0.665, 0.21), circle(0.385, 0.665, 0.09))
       );
       var tile = roundRect(0, 0, 1, 1, 0.22);
       var logos = {
@@ -880,13 +901,25 @@
       }
       function outroArt(W, H, o) {
         const k = W / 1080, px = new Float32Array(W * H * 3), bg = rgb(o.bg), stroke = o.stroke || "#8C8C8C";
+        const num = (v, d) => Number.isFinite(v) ? v : d;
+        const lineSize = num(o.lineSize, 54), nameSize = num(o.nameSize, 128), logoSize = num(o.logoSize, 170);
+        const lineStroke = o.lineStroke || stroke, logoStroke = o.logoStroke || stroke;
         for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) px[i * 3 + c] = bg[c];
         const font = { font: o.font, weight: o.weight, italic: false, upper: false, spacing: 0, radius: 0, shadow: null, maxWidth: W * 0.9 };
         const parts = [];
-        if (o.line.trim()) parts.push(textArt({ ...font, text: o.line, size: 54 * k, ink: o.ink, outline: stroke, stroke: 3 * k, plate: null, spacing: 3 * k }));
-        if (o.name.trim()) parts.push(textArt({ ...font, text: o.name, size: 128 * k, ink: o.ink, outline: stroke, stroke: 6 * k, plate: null }));
-        const names = o.logos.filter((n) => logos[n]), size = Math.round(170 * k), gap = Math.round(56 * k);
-        const gapText = 44 * k, gapLogos = 90 * k;
+        if (o.line.trim()) parts.push(textArt({
+          ...font,
+          text: o.line,
+          size: lineSize * k,
+          ink: o.lineInk || o.ink,
+          outline: lineStroke,
+          stroke: num(o.lineStrokeWidth, 3) * k,
+          plate: null,
+          spacing: lineSize / 18 * k
+        }));
+        if (o.name.trim()) parts.push(textArt({ ...font, text: o.name, size: nameSize * k, ink: o.ink, outline: stroke, stroke: num(o.nameStrokeWidth, 6) * k, plate: null }));
+        const names = o.logos.filter((n) => logos[n]), size = Math.round(logoSize * k), gap = Math.round(logoSize * 0.33 * k);
+        const gapText = 44 * k, gapLogos = 90 * k, border = num(o.logoBorder, 6) / logoSize;
         let total = parts.reduce((a, p) => a + p.h, 0) + gapText * Math.max(0, parts.length - 1) + (names.length ? gapLogos + size : 0);
         let y = (H - total) / 2;
         parts.forEach((p, i) => {
@@ -896,7 +929,7 @@
         if (names.length) {
           y += gapLogos;
           const row2 = names.length * size + (names.length - 1) * gap;
-          names.forEach((n, i) => paintLogo(px, W, H, n, (W - row2) / 2 + i * (size + gap), y, size, 0.035, stroke));
+          names.forEach((n, i) => paintLogo(px, W, H, n, (W - row2) / 2 + i * (size + gap), y, size, border, logoStroke));
         }
         return tga(W, H, (x, yy) => {
           const i = (yy * W + x) * 3;
@@ -1106,7 +1139,16 @@
             stroke: s2.outroStroke,
             font: s2.font,
             weight: weights[s2.weight] || 400,
-            logos
+            logos,
+            lineSize: s2.outroLineSize,
+            lineInk: s2.outroLineInk,
+            lineStroke: s2.outroLineStroke,
+            lineStrokeWidth: s2.outroLineStrokeWidth,
+            nameSize: s2.outroNameSize,
+            nameStrokeWidth: s2.outroNameStrokeWidth,
+            logoSize: s2.outroLogoSize,
+            logoStroke: s2.outroLogoStroke,
+            logoBorder: s2.outroLogoBorder
           });
           tracks[T.outro] = art("Outro", a, 0.5, 0.5, g.W, outroFrames, 100, frames);
           tracks[T.outro].anim = animation(s2.outroAnim, 0.3);
@@ -2648,15 +2690,16 @@
         };
         const legacy = clip("v5") ? !named("v5", /hook/i) : named("v4", /hook/i);
         const opts = { legacyTitles: legacy, legacyCam };
-        return { p, dir, old, clip, hook, textItems, legacy, legacyCam, opts, T: videoTracks(opts) };
+        const images = JSON.parse(localStorage.getItem(sequenceKey(p) + ".images") || "{}");
+        return { p, dir, old, clip, hook, textItems, images, legacy, legacyCam, opts, T: videoTracks(opts) };
       }
       var bitmap = artworkCache();
       function activePlan(settings, c) {
         const source = c.clip("v" + (c.T.game + 1)), cam2 = settings.camSource === "Separater Clip" ? c.clip("v" + (c.T.face + 1)) : null;
         const { nativeTextBitmap } = require_native_text();
         return plan(settings, source, cam2, c.clip("a2"), (layer, render2, ...args) => {
-          const id = layer === "hook" ? "v" + (c.T.hook + 1) : layer === "brand" ? "v" + (c.T.brand + 1) : null;
-          if (id && /\.mogrt$/i.test(c.clip(id)?.path || "")) return nativeTextBitmap(layer, render2, ...args);
+          const index = layer === "hook" ? c.T.hook : layer === "brand" ? c.T.brand : null;
+          if (index !== null && !c.images[index] && /\.mogrt$/i.test(c.clip("v" + (index + 1))?.path || "")) return nativeTextBitmap(layer, render2, ...args);
           return bitmap(layer, render2, ...args);
         }, c.opts);
       }
@@ -2690,12 +2733,13 @@
         const before = activePlan(old, c), after = activePlan(settings, c), edits = [], graphics = [];
         const oldPaths = JSON.parse(localStorage.getItem(sequenceKey(c.p) + ".graphics") || "{}");
         let hostResult;
+        const swapNotes = [];
         for (let i = 0; i < after.tracks.length; i++) {
           const a = before.tracks[i], b = after.tracks[i];
           if (!b) continue;
           const source = c.clip("v" + (i + 1));
           if (!source) throw Error("Vorlage f\xFCr Spur V" + (i + 1) + " fehlt.");
-          if (/\.mogrt$/i.test(source.path)) {
+          if (/\.mogrt$/i.test(source.path) && !c.images[i]) {
             const { nativeValues } = require_native_text();
             const oldText = nativeValues(before.assets.find((x) => x.c === a.c).textStyle);
             const newText = nativeValues(after.assets.find((x) => x.c === b.c).textStyle);
@@ -2710,7 +2754,30 @@
             if (a.frames !== b.frames) edit2.duration = b.frames / after.fps;
             if (a.opacity !== b.opacity) edit2.opacity = b.opacity;
             animEdit(edit2, a, b);
-            if (Object.keys(change).length) edit2.nativeStyle = change;
+            if (Object.keys(change).length) {
+              const images = { ...c.images, [i]: true }, plain = activePlan(settings, { ...c, images }), l = plain.tracks[i];
+              const asset = plain.assets.find((x) => x.c === l.c);
+              const file = path.join(c.dir, Date.now().toString(36) + "_" + asset.c.name);
+              disk.writeFileSync(file, asset.bytes);
+              const r = await call2(
+                "toImage",
+                c.p.id,
+                c.p.seqId,
+                i,
+                c.textItems[i] || null,
+                file,
+                l.frames,
+                after.fps,
+                { pos: l.motion.position, scale: l.motion.scale, opacity: l.opacity, anim: l.anim || null }
+              );
+              c.images[i] = file;
+              oldPaths[i] = file;
+              localStorage.setItem(sequenceKey(c.p) + ".images", JSON.stringify(c.images));
+              localStorage.setItem(sequenceKey(c.p) + ".graphics", JSON.stringify(oldPaths));
+              if (i === c.T.hook) localStorage.setItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId, JSON.stringify({ path: file, width: after.g.W }));
+              swapNotes.push("V" + (i + 1) + ": Premiere-Textebene durch Bild ersetzt, Schrift und Stil sind jetzt im Panel \xE4nderbar." + (r?.note ? " " + r.note : ""));
+              continue;
+            }
             if (Object.keys(edit2).length > 3) {
               if (!edit2.nativeId) throw Error("Kennung der Premiere-Textebene fehlt. Text direkt in Premiere bearbeiten.");
               edits.push(edit2);
@@ -2772,7 +2839,7 @@
           disk.writeFileSync(tmp, pack(settings));
           disk.renameSync(tmp, file);
         }
-        return "Einstellungen in " + c.p.seqName + " \xFCbernommen." + (hostResult?.note ? " " + hostResult.note : "") + outroNote;
+        return "Einstellungen in " + c.p.seqName + " \xFCbernommen." + (swapNotes.length ? " " + swapNotes.join(" ") : "") + (hostResult?.note ? " " + hostResult.note : "") + outroNote;
       }
       module.exports = { apply, context, remember };
     }
@@ -3483,7 +3550,17 @@
     if (model.groups.Textstil.some((f) => f[0] === key)) needs[model.brandKey(key)] = model.brandKey(parent);
   }
   var switches = new Set(Object.values(needs));
-  var headings = { font: "Schrift", ink: "Farbe & Kontur", plate: "Hinterlegung", shadow: "Schatten", lcExposure: "Manuell anpassen" };
+  var headings = {
+    font: "Schrift",
+    ink: "Farbe & Kontur",
+    plate: "Hinterlegung",
+    shadow: "Schatten",
+    lcExposure: "Manuell anpassen",
+    outroLineSize: "Spruch gestalten",
+    outroNameSize: "Kanalname gestalten",
+    outroLogoSize: "Logos gestalten"
+  };
+  var sliders = new Set(model.groups.Outro.filter((f) => typeof f[2] === "number").map((f) => f[0]));
   var fontCache = /* @__PURE__ */ new Map();
   function fontInstalled(name) {
     if (name === STANDARD) return true;
@@ -3691,9 +3768,31 @@
         const max = () => show(opposite ? Math.min(f[4], (key.startsWith("item") ? 99.9 : 99.999) - s[opposite]) : f[4]);
         scrub(i, show(options), max, px ? 1 : key === "seconds" ? 0.025 : key === "lcExposure" ? 0.01 : 0.25);
       }
+      let range = null;
+      if (sliders.has(key)) {
+        const line = el("label", parent);
+        line.className = "rgb range-row";
+        range = el("input", line);
+        range.type = "range";
+        range.min = String(options);
+        range.max = String(f[4]);
+        range.step = f[4] - options > 20 ? "1" : "0.1";
+        range.value = String(s[key]);
+        range.setAttribute("aria-label", label + " Regler");
+        range.addEventListener("input", () => {
+          s[key] = Number(range.value);
+          i.value = range.value;
+          try {
+            refresh();
+          } catch (e) {
+            by("status").textContent = e.message;
+          }
+        });
+      }
       i.addEventListener("input", () => {
         const n = i.value.trim() ? Number(i.value.replace(",", ".")) : NaN;
         s[key] = typeof base === "number" ? px ? units.fromDisplay(key, n, dims()) : n : i.value;
+        if (range && Number.isFinite(n)) range.value = String(n);
         try {
           refresh();
         } catch (e) {
@@ -3718,7 +3817,7 @@
     box.hidden = true;
     const chips = el("div", box);
     chips.className = "chips";
-    const sliders = ["R", "G", "B"].map((c) => {
+    const sliders2 = ["R", "G", "B"].map((c) => {
       const line = el("label", box);
       line.className = "rgb";
       el("span", line, c);
@@ -3737,7 +3836,7 @@
       swatch.style.background = v;
       if (from !== "hex") hex.value = v;
       const rgb = [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
-      sliders.forEach((x, i) => {
+      sliders2.forEach((x, i) => {
         if (from !== "slider") x.range.value = String(rgb[i]);
         x.num.textContent = String(rgb[i]);
       });
@@ -3760,10 +3859,10 @@
       b.setAttribute("aria-label", label + " " + c);
       b.addEventListener("click", () => commit(c));
     }
-    sliders.forEach(
+    sliders2.forEach(
       (x) => x.range.addEventListener(
         "input",
-        () => commit("#" + sliders.map((y) => Number(y.range.value).toString(16).padStart(2, "0")).join(""), "slider")
+        () => commit("#" + sliders2.map((y) => Number(y.range.value).toString(16).padStart(2, "0")).join(""), "slider")
       )
     );
     hex.addEventListener("input", () => {

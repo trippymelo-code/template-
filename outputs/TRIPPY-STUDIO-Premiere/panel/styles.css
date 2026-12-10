@@ -255,3 +255,6 @@ summary {cursor:pointer}
   #fine {position:fixed;right:4px;top:48px;bottom:6px;width:min(92vw,355px);overflow:auto;z-index:3;box-shadow:-6px 0 18px #0009}
   #fineButton[aria-expanded=true] {position:fixed;right:4px;top:8px;z-index:4}
 }
+/* 0.1.27: Schieberegler unter Zahlenfeldern (Outro-Größen) */
+.range-row { display: flex; align-items: center; margin: -2px 0 8px; }
+.range-row input[type="range"] { flex: 1; width: auto; min-width: 0; padding: 0; border: 0; background: transparent; accent-color: #8b5cf6; }
