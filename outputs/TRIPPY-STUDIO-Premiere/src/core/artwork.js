@@ -57,13 +57,18 @@ function canvas2d() {
   try { ctx = c.getContext("2d"); } catch (e) { ctx = null; }
   return ctx && typeof ctx.measureText === "function" && typeof ctx.getImageData === "function" ? ctx : null;
 }
+// 0.1.25: Schriftschnitt als Zahl (100–900); ältere Aufrufe mit bold=true entsprechen 900.
+function weightOf(o) { return typeof o.weight === "number" ? o.weight : o.bold ? 900 : 400; }
 function cssFont(o, px) {
-  return (o.italic ? "italic " : "") + (o.bold ? "900 " : "400 ") + px.toFixed(2) + 'px "' + (o.font === "The Bold Font" ? 'THE BOLD FONT (FREE VERSION)", "The Bold Font' : o.font) + '", Arial, sans-serif';
+  const name = String(o.font).replace(/["\\]/g, "");
+  return (o.italic ? "italic " : "") + weightOf(o) + " " + px.toFixed(2) + 'px "' + (name === "The Bold Font" ? 'THE BOLD FONT (FREE VERSION)", "The Bold Font' : name) + '", Arial, sans-serif';
 }
 function normalize(o) {
   const n = { font: STANDARD, bold: false, italic: false, upper: false, spacing: 0, radius: 0, shadow: null, ...o };
-  n.text = n.upper ? String(n.text).toUpperCase() : String(n.text);
-  if (!Array.from(n.text).length) throw Error("Titeltext fehlt.");
+  n.text = (n.upper ? String(n.text).toUpperCase() : String(n.text)).replace(/\r\n?/g, "\n");
+  // 0.1.25: Mehrzeilige Titel; jede Zeile wird mittig gesetzt.
+  n.lines = n.text.split("\n");
+  if (!n.lines.some((l) => Array.from(l).length)) throw Error("Titeltext fehlt.");
   n.stroke = Math.max(0, n.stroke || 0);
   n.pad = Math.ceil(n.stroke + (n.plate ? n.size * 0.18 : 2));
   n.sp = n.shadow ? Math.ceil(Math.max(Math.abs(n.shadow.x), Math.abs(n.shadow.y)) + 2 * n.shadow.blur) : 0;
@@ -72,40 +77,49 @@ function normalize(o) {
 }
 // Maße des reinen Schriftbilds (ohne Kontur, Hinterlegung, Schatten).
 function core(o, ctx = o.font === STANDARD ? null : canvas2d()) {
-  const chars = Array.from(o.text), gaps = Math.max(0, chars.length - 1);
+  const rows = o.lines.map((l) => Array.from(l)), gapsOf = (r) => Math.max(0, r.length - 1);
   if (!ctx) {
-    const { letters, advance } = measure(o.text),
-      b = o.bold ? Math.max(1, Math.round(o.size * 0.035)) : 0,
+    const measured = o.lines.map((l) => (l ? measure(l) : { letters: [], advance: 0 })),
+      b = weightOf(o) >= 600 ? Math.max(1, Math.round(o.size * (weightOf(o) >= 800 ? 0.035 : 0.022))) : 0,
       slant = o.italic ? 0.2 * 1.5 * o.size : 0;
-    const scale = Math.min(o.size / 64, (o.avail - 2 * b - o.spacing * gaps - slant) / advance);
+    let scale = o.size / 64;
+    measured.forEach((m, i) => { if (m.advance) scale = Math.min(scale, (o.avail - 2 * b - o.spacing * gapsOf(rows[i]) - slant) / m.advance); });
     if (!(scale > 0)) throw Error("Textfläche ist zu klein.");
-    const skew = o.italic ? Math.ceil(0.2 * 96 * scale) : 0;
-    return { kind: "glyph", letters, scale, b, skew, px: scale * 64,
-      w: Math.ceil(advance * scale + o.spacing * gaps) + 2 * b + skew, h: Math.ceil(96 * scale) + 2 * b };
+    const skew = o.italic ? Math.ceil(0.2 * 96 * scale) : 0, lineH = Math.round(96 * scale * 0.9);
+    const lines = measured.map((m, i) => ({ letters: m.letters, w: m.advance ? Math.ceil(m.advance * scale + o.spacing * gapsOf(rows[i])) : 0 }));
+    const inner = Math.max(...lines.map((l) => l.w));
+    return { kind: "glyph", lines, scale, b, skew, px: scale * 64, lineH, inner,
+      w: inner + 2 * b + skew, h: Math.ceil(96 * scale) + lineH * (lines.length - 1) + 2 * b };
   }
-  let px = o.size, widths, total;
+  let px = o.size, widths, totals, total;
   const measureAll = () => {
     ctx.font = cssFont(o, px);
-    widths = chars.map((c) => ctx.measureText(c).width);
-    total = widths.reduce((a, v) => a + v, 0) + o.spacing * gaps + (o.italic ? px * 0.25 : 0);
+    widths = rows.map((r) => r.map((c) => ctx.measureText(c).width));
+    totals = widths.map((w, i) => w.reduce((a, v) => a + v, 0) + o.spacing * gapsOf(rows[i]) + (o.italic && w.length ? px * 0.25 : 0));
+    total = Math.max(...totals);
   };
   measureAll();
   for (let i = 0; i < 4 && total > o.avail; i++) { px *= o.avail / total; measureAll(); }
   if (!(px > 0) || total > o.avail + 1) throw Error("Textfläche ist zu klein.");
-  const m = ctx.measureText(o.text),
-    asc = Math.max(m.actualBoundingBoxAscent || 0, px * 0.8),
-    desc = Math.max(m.actualBoundingBoxDescent || 0, px * 0.22);
+  let asc = px * 0.8, desc = px * 0.22;
+  for (const l of o.lines) if (l) {
+    const m = ctx.measureText(l);
+    asc = Math.max(asc, m.actualBoundingBoxAscent || 0); desc = Math.max(desc, m.actualBoundingBoxDescent || 0);
+  }
+  const lineH = Math.ceil(asc + desc + px * 0.08), body = asc + desc + lineH * (rows.length - 1);
   // 0.1.24: Großzügig zeichnen und auf das tatsächliche Schriftbild zuschneiden. Bisher ragten
   // kursive und fette Buchstaben über die knappe Zeichenfläche hinaus und wurden abgeschnitten.
-  const margin = Math.ceil(px * 0.5), cw = Math.ceil(total) + 4 + 2 * margin, ch = Math.ceil(asc + desc) + 4 + 2 * margin;
+  const margin = Math.ceil(px * 0.5), cw = Math.ceil(total) + 4 + 2 * margin, ch = Math.ceil(body) + 4 + 2 * margin;
   const cv = ctx.canvas;
   cv.width = cw; cv.height = ch;
   ctx.clearRect(0, 0, cw, ch);
   ctx.font = cssFont(o, px);
   ctx.fillStyle = "#ffffff";
   ctx.textBaseline = "alphabetic";
-  let x = 2 + margin;
-  chars.forEach((c, i) => { ctx.fillText(c, x, 2 + margin + asc); x += widths[i] + o.spacing; });
+  rows.forEach((r, li) => {
+    let x = 2 + margin + (total - totals[li]) / 2;
+    r.forEach((c, i) => { ctx.fillText(c, x, 2 + margin + asc + li * lineH); x += widths[li][i] + o.spacing; });
+  });
   const data = ctx.getImageData(0, 0, cw, ch).data;
   let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
   for (let y = 0; y < ch; y++) for (let x2 = 0; x2 < cw; x2++) if (data[(y * cw + x2) * 4 + 3]) {
@@ -113,7 +127,10 @@ function core(o, ctx = o.font === STANDARD ? null : canvas2d()) {
   }
   if (x1 < 0) { x0 = margin; y0 = margin; x1 = cw - margin - 1; y1 = ch - margin - 1; }
   // Senkrecht die volle Schrifthöhe behalten, damit Titel mit und ohne Unterlängen gleich hoch sitzen.
-  y0 = Math.min(y0, 2 + margin); y1 = Math.max(y1, Math.min(ch - 1, Math.ceil(2 + margin + asc + desc)));
+  y0 = Math.min(y0, 2 + margin); y1 = Math.max(y1, Math.min(ch - 1, Math.ceil(2 + margin + body)));
+  // Waagerecht symmetrisch zuschneiden, damit mehrzeilige Titel mittig bleiben.
+  const mid = 2 + margin + total / 2, half = Math.max(mid - x0, x1 - mid);
+  x0 = Math.max(0, Math.floor(mid - half)); x1 = Math.min(cw - 1, Math.ceil(mid + half));
   const w = x1 - x0 + 3, h = y1 - y0 + 3, alpha = new Uint8Array(w * h);
   for (let y = y0; y <= y1; y++) for (let x2 = x0; x2 <= x1; x2++)
     alpha[(y - y0 + 1) * w + (x2 - x0 + 1)] = data[(y * cw + x2) * 4 + 3];
@@ -126,7 +143,8 @@ function textBox(opts) {
   catch(e) {
     if (!String(e.message).startsWith("Zeichen im Titelfont fehlt")) throw e;
     const ctx=canvas2d();
-    c=ctx ? core(o,ctx) : {w:Math.min(o.avail,o.text.length*o.size),h:o.size,px:o.size};
+    const longest=Math.max(...o.lines.map(l=>Array.from(l).length));
+    c=ctx ? core(o,ctx) : {w:Math.min(o.avail,longest*o.size),h:o.size*o.lines.length,px:o.size};
   }
   return { w: c.w + 2 * (o.pad + o.sp), h: c.h + 2 * (o.pad + o.sp), px: c.px, canvas: c.kind === "canvas" };
 }
@@ -208,21 +226,24 @@ function textArt(text, size, ink, outline, stroke, plate, maxWidth) {
     w = c.w + 2 * off, h = c.h + 2 * off;
   let mask = new Uint8Array(w * h);
   if (c.kind === "glyph") {
-    let pen = 0;
-    c.letters.forEach(([advance, encoded], index) => {
-      const runs = decode(encoded);
-      for (let i = 0; i < runs.length; i += 4) {
-        const [y, x, len, a] = runs.slice(i, i + 4);
-        const shift = c.skew ? Math.round((96 - y - 0.5) * c.scale * 0.2) : 0,
-          base = off + c.b + shift + index * o.spacing;
-        const x0 = base + Math.round((pen + x) * c.scale),
-          x1 = base + Math.round((pen + x + len) * c.scale);
-        const y0 = off + c.b + Math.round(y * c.scale),
-          y1 = off + c.b + Math.round((y + 1) * c.scale);
-        for (let j = y0; j < Math.min(h, y1); j++)
-          mask.fill(a, j * w + Math.max(0, x0), j * w + Math.min(w, x1));
-      }
-      pen += advance;
+    c.lines.forEach((line, li) => {
+      let pen = 0;
+      const dx = Math.round((c.inner - line.w) / 2), dy = li * c.lineH;
+      line.letters.forEach(([advance, encoded], index) => {
+        const runs = decode(encoded);
+        for (let i = 0; i < runs.length; i += 4) {
+          const [y, x, len, a] = runs.slice(i, i + 4);
+          const shift = c.skew ? Math.round((96 - y - 0.5) * c.scale * 0.2) : 0,
+            base = off + c.b + shift + index * o.spacing + dx;
+          const x0 = base + Math.round((pen + x) * c.scale),
+            x1 = base + Math.round((pen + x + len) * c.scale);
+          const y0 = off + c.b + dy + Math.round(y * c.scale),
+            y1 = off + c.b + dy + Math.round((y + 1) * c.scale);
+          for (let j = Math.max(0, y0); j < Math.min(h, y1); j++)
+            mask.fill(a, j * w + Math.max(0, x0), j * w + Math.min(w, x1));
+        }
+        pen += advance;
+      });
     });
     mask = dilate(mask, w, h, c.b);
   } else {
@@ -282,4 +303,4 @@ function frameArt(w, h, thickness, color) {
     Math.min(x, y, w - 1 - x, h - 1 - y) < thickness ? c : clear,
   );
 }
-module.exports = { metrics, textBox, textArt, frameArt, tga, rgb, fonts, STANDARD, canvas2d, strokeMask };
+module.exports = { weightOf, cssFont, metrics, textBox, textArt, frameArt, tga, rgb, fonts, STANDARD, canvas2d, strokeMask };

@@ -1,10 +1,10 @@
-TRIPPY STUDIO 0.1.24 – Schnellstart
+TRIPPY STUDIO 0.1.25 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
 Im Feintuning unter Hintergrund den Modus Gameplay Blur wählen. Die RGB-Farbe und ihre Deckkraft tönen V1. Für ein leichtes Violett z. B. #8950DC und 15 % einstellen.
 Für neue Shorts legt das Panel Titel und Benutzernamen als Premiere-Textebenen an. Den Grafikclip auf V4 (Titel) oder V5 (Branding) auswählen und den Text mit dem Textwerkzeug im Programmmonitor bearbeiten. Unter Eigenschaften lassen sich Schrift und Kontur ändern. Ältere Shorts behalten ihre vorhandenen Bildclips. Die lokale Premiere-Vorlage Essential Graphics/Basic Title.mogrt muss vorhanden sein.
-Unter Branding / Benutzername sind Schrift, Fett, Kursiv, Farbe, Kontur, Hinterlegung und Schatten unabhängig vom Titel einstellbar.
+Unter Branding / Benutzername sind Schrift, Schriftschnitt, Kursiv, Farbe, Kontur, Hinterlegung und Schatten unabhängig vom Titel einstellbar.
 
 TRIPPY STUDIO · Premiere-Panel für Windows · CEP 12 / Premiere 26.x
 
@@ -68,6 +68,13 @@ Titel und Branding werden als Textebenen an ihre Position gesetzt. Premiere 26 m
 
 Titel als Bild oder als Premiere-Textebene (ab 0.1.23)
 Standard ist wieder der Bild-Titel: Text, Schrift, Kontur, Schatten und Hinterlegung lassen sich jederzeit im Tool ändern und werden live in den Short übernommen. Unter Textstil kann „Als Premiere-Textebene einfügen“ eingeschaltet werden. Dann sind Titel und Benutzername in Premiere mit dem Textwerkzeug bearbeitbar. Premiere 26 gibt solche Textebenen aber nicht ans Panel frei: Im Tool lassen sich dann nur noch Position und Größe ändern, und die Kontur übernimmt Premiere nicht.
+
+Neu in 0.1.25
+Titeltext mehrzeilig: Im Feld „Titeltext“ erzeugt Enter eine neue Zeile (höchstens 6 Zeilen). Jede Zeile wird mittig gesetzt.
+Die Facecam liegt jetzt auf V2 unter dem Gameplay auf V3. Überlappen sich beide, ist das Gameplay vorn. Ältere Shorts behalten ihre Reihenfolge.
+Schriftart: Die Liste zeigt zuerst die empfohlenen Schriften, darunter alle unter Windows installierten Schriften. „Fett“ wurde zu „Schriftschnitt“ (Dünn bis Black). Unter der Schriftart steht, welche Schnitte die Schrift wirklich hat. Gibt es nur einen Schnitt (z. B. Impact, Anton, Bebas Neue), sieht die Schrift in jedem Schnitt gleich kräftig aus.
+Einblend-Effekt: Unter Titel (und Branding) wählen: Plop, Einblenden, Von unten, Zoom oder Aus, dazu die Effektdauer. Das Panel setzt Keyframes auf Skalierung, Position und Deckkraft am Clipanfang.
+Outro: Unter „Outro“ hängt das Panel ein Bild ans Ende des Shorts (Standard 1 s, Spur V10): Spruch „LIVE ALMOST EVERY DAY“, Kanalname und die Logos von YouTube, TikTok und Twitch. Texte, Farben, Dauer und Logos sind einstellbar. Outro ein/aus gilt beim nächsten Erstellen.
 
 Titel und Branding ab 0.1.24
 Neue Shorts legen das Branding auf V4 und den Titel auf V5, der Titel liegt also immer obenauf. Ältere Shorts behalten ihre Reihenfolge und bleiben live bearbeitbar. Der Schatten fällt vom Schriftzug, auch auf die Hinterlegung. Kursive und fette Buchstaben werden nicht mehr abgeschnitten. Die Kontur ist rund und geglättet. Titel und Branding haben je einen eigenen Schalter „Als Premiere-Textebene einfügen“.

@@ -1,5 +1,6 @@
-const { layout, lumetri, brandKey, groups } = require("./model");
+const { layout, lumetri, brandKey, groups, weights } = require("./model");
 const { textArt, tga, rgb, frameArt } = require("./artwork");
+const { outroArt } = require("./outro");
 // A position edit reuses the same bitmap. Keep at most one bitmap per layer.
 function artworkCache() {
   const layers = new Map();
@@ -23,7 +24,7 @@ function hookStyle(s, W) {
   return {
     text: s.text, size: s.size * k, ink: s.ink, outline: s.strokeColor, stroke: s.strokeOn === false ? 0 : s.stroke * k,
     plate: s.plate ? s.plateColor : null, maxWidth: W * 0.96,
-    font: s.font, bold: s.bold, italic: s.italic, upper: s.upper, spacing: s.spacing * k,
+    font: s.font, weight: weights[s.weight] || 400, italic: s.italic, upper: s.upper, spacing: s.spacing * k,
     radius: s.plateRadius * k,
     shadow: s.shadow ? { color: s.shadowColor, x: s.shadowX * k, y: s.shadowY * k, blur: s.shadowBlur * k, opacity: s.shadowOpacity / 100 } : null,
   };
@@ -35,8 +36,14 @@ function brandStyle(s) {
 // 0.1.24: Branding liegt unter dem Titel (V4), der Titel obenauf (V5). Shorts bis 0.1.23 hatten
 // Titel V4 und Branding V5; update.js erkennt sie und plant mit legacyTitles in der alten Reihenfolge.
 function titleTracks(legacy) { return legacy ? { hook: 3, brand: 4 } : { hook: 4, brand: 3 }; }
+// 0.1.25: Facecam liegt unter dem Gameplay (V2), das Gameplay darüber (V3). Shorts bis 0.1.24
+// hatten Gameplay V2 und Facecam V3 (legacyCam). Das Outro liegt immer auf V10.
+function videoTracks(opts = {}) {
+  return { ...titleTracks(opts.legacyTitles), game: opts.legacyCam ? 1 : 2, face: opts.legacyCam ? 2 : 1, outro: 9 };
+}
+const animation = (type, seconds) => (type && type !== "Aus" ? { type, seconds } : null);
 function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
-  const T = titleTracks(opts.legacyTitles);
+  const T = videoTracks(opts);
   const g = layout(s, source, cam),
     fps = s.fps === "Auto" ? source.fps : Number(s.fps);
   if (s.cam && !g.face) throw Error("Separaten Facecam-Clip übernehmen.");
@@ -45,10 +52,10 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
   const tracks = Array(6).fill(null),
     assets = [],
     audio = [];
-  function media(key, c, motion, framesLong = frames, opacity = 100) {
-    return { key, c, motion, frames: framesLong, opacity };
+  function media(key, c, motion, framesLong = frames, opacity = 100, at = 0) {
+    return { key, c, motion, frames: framesLong, opacity, at };
   }
-  function art(key, bitmap, x, y, width, framesLong, opacity) {
+  function art(key, bitmap, x, y, width, framesLong, opacity, at) {
     const c = {
       w: bitmap.w,
       h: bitmap.h,
@@ -56,7 +63,7 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
       name: key + ".tga",
       fps,
       start: 0,
-      end: frames / fps,
+      end: Math.max(frames, framesLong || 0) / fps,
       still: true,
       channels: 0,
     };
@@ -68,6 +75,7 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
       { position: [x, y], scale: width / bitmap.w, rect: [0, 0, 1, 1] },
       framesLong,
       opacity,
+      at,
     );
   }
   if (s.bg === "Gameplay Blur")
@@ -92,12 +100,12 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
       (s.opacity * s.brightness) / 100,
     );
   }
-  tracks[1] = media("Gameplay", source, g.game);
+  tracks[T.game] = media("Gameplay", source, g.game);
   if (g.face) {
     const c = s.camSource === "Separater Clip" ? cam : source;
     if (c.end - c.start + 0.5 / c.fps < frames / fps - 0.5 / fps)
       throw Error("Der Facecam-Bereich ist kürzer als das Gameplay.");
-    tracks[2] = media("Facecam", c, g.face);
+    tracks[T.face] = media("Facecam", c, g.face);
     if (s.border > 0) {
       const b = Math.max(1, Math.round((s.border * g.W) / 1080));
       const w = Math.round(g.face.w) + 2 * b,
@@ -134,6 +142,7 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
         ? frames
         : Math.min(frames, Math.max(1, Math.round(s.seconds * fps))),
     );
+    tracks[T.hook].anim = animation(s.anim, s.animTime);
   }
   if (s.brand) {
     const width = (g.W * s.brandSize) / 100;
@@ -174,6 +183,16 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
         s.brandOpacity,
       );
     }
+    tracks[T.brand].anim = animation(s.brandAnim, s.animTime);
+  }
+  let outroFrames = 0;
+  if (s.outro) {
+    outroFrames = Math.max(1, Math.round(s.outroSeconds * fps));
+    while (tracks.length < T.outro) tracks.push(null);
+    const logos = [["YouTube", s.outroYouTube], ["TikTok", s.outroTikTok], ["Twitch", s.outroTwitch]].filter((l) => l[1]).map((l) => l[0]);
+    const a = bitmap("outro", outroArt, g.W, g.H, { line: s.outroLine, name: s.outroName, bg: s.outroBg, ink: s.outroInk,
+      accent: s.outroAccent, font: s.font, weight: weights[s.weight] || 400, logos });
+    tracks[T.outro] = art("Outro", a, 0.5, 0.5, g.W, outroFrames, 100, frames);
   }
   // 0.1.16: Lumetri-Werte für die Spuren aus dem Gameplay-Bild (Items immer wie Gameplay).
   const look = lumetri(s);
@@ -206,6 +225,7 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
     g,
     fps,
     frames,
+    total: frames + outroFrames,
     tracks,
     assets,
     audio,
@@ -301,8 +321,10 @@ function xml(name, p) {
       Math.ceil((c.duration || c.end) * c.fps) +
       "</duration>" +
       rate(c.fps) +
-      "<start>0</start><end>" +
-      l.frames +
+      "<start>" +
+      (l.at || 0) +
+      "</start><end>" +
+      ((l.at || 0) + l.frames) +
       "</end><in>" +
       start +
       "</in><out>" +
@@ -337,7 +359,7 @@ function xml(name, p) {
     '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="5"><sequence id="short"><name>' +
     esc(name) +
     "</name><duration>" +
-    p.frames +
+    (p.total || p.frames) +
     "</duration>" +
     sequenceRate +
     "<media><video><format>" +
@@ -360,6 +382,6 @@ function hookSrt(text, frames, fps) {
     two(Math.floor(ms / 1000) % 60) +
     "," +
     String(ms % 1000).padStart(3, "0");
-  return "1\r\n00:00:00,000 --> " + stamp + "\r\n" + text + "\r\n";
+  return "1\r\n00:00:00,000 --> " + stamp + "\r\n" + String(text).replace(/\r?\n/g, "\r\n") + "\r\n";
 }
-module.exports = { titleTracks, brandStyle, artworkCache, plan, xml, url, rate, hookSrt, hookStyle };
+module.exports = { videoTracks, titleTracks, brandStyle, artworkCache, plan, xml, url, rate, hookSrt, hookStyle };

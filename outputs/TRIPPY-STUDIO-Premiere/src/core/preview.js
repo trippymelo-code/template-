@@ -1,4 +1,4 @@
-const { layout } = require("./model");
+const { layout, weights } = require("./model");
 const { textBox } = require("./artwork");
 const { hookStyle, brandStyle } = require("./timeline");
 const demo = { w: 1920, h: 1080, fps: 60, start: 0, end: 1 };
@@ -76,7 +76,10 @@ function preview(s, src, cam) {
       {
         color: s.ink,
         fontFamily: s.font === "TRIPPY Standard" ? "inherit" : '"' + s.font + '", Arial, sans-serif',
-        fontWeight: s.bold ? "900" : "bold",
+        fontWeight: String(weights[s.weight] || 400),
+        whiteSpace: "pre",
+        textAlign: "center",
+        lineHeight: "1.05",
         fontStyle: s.italic ? "italic" : "normal",
         letterSpacing: style.spacing * k + "px",
         borderRadius: s.plate ? style.radius * k + "px" : "0",
@@ -98,7 +101,7 @@ function preview(s, src, cam) {
       s.brandSize / 100,
       ((((s.brandSize / 100) * g.W) / g.H) * m.h) / m.w,
       "transparent",
-      { opacity: String(s.brandOpacity / 100), fontSize: "6px", color:s.brandTextInk, fontFamily:s.brandTextFont, fontStyle:s.brandTextItalic?"italic":"normal", fontWeight:s.brandTextBold?"bold":"normal" },
+      { opacity: String(s.brandOpacity / 100), fontSize: "6px", color:s.brandTextInk, fontFamily:s.brandTextFont, fontStyle:s.brandTextItalic?"italic":"normal", fontWeight:String(weights[s.brandTextWeight] || 400) },
     );
   }
   if(g.item){

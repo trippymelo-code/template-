@@ -1,6 +1,6 @@
 const { call, disk, path } = require("./bridge");
-const { plan, xml, url, hookSrt, hookStyle, titleTracks } = require("./core/timeline");
-const HOOK = titleTracks(false).hook;
+const { plan, xml, url, hookSrt, hookStyle, videoTracks } = require("./core/timeline");
+const HOOK = videoTracks().hook;
 const { pack } = require("./core/model");
 const {writeTitle,nativeTextBitmap}=require("./native-text");
 const { textArt } = require("./core/artwork");
@@ -120,7 +120,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
         a.c.fallback = a.c.path.replace(/\.mogrt$/i, ".tga");
         disk.writeFileSync(a.c.fallback, a.fallbackBytes);
       }
-      a.c.text = a.textStyle.upper ? a.textStyle.text.toUpperCase() : a.textStyle.text;
+      a.c.text = (a.textStyle.upper ? a.textStyle.text.toUpperCase() : a.textStyle.text).replace(/\r?\n/g, "\r");
     }
     else disk.writeFileSync(a.c.path, a.bytes);
   }
@@ -210,7 +210,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
             scaleY: l.motion.scaleY || 0,
             crop: l.motion.rect,
             opacity: l.opacity,
-            frames: l.frames,
+            frames: l.frames, at: l.at || 0, anim: l.anim || null,
             start:l.c.start, still:!!l.c.still, label:l.key,
             lumetri: l.lumetri || null,
             tint: l.key === "Hintergrund" && s.bg === "Gameplay Blur" && s.bgTintAmount ? {color:s.bgTint, amount:s.bgTintAmount} : null,

@@ -8,7 +8,7 @@
     <main id="panel">
       <header>
         <h1>TRIPPY STUDIO</h1>
-        <span>Deadlock Shorts Creator · 0.1.24</span>
+        <span>Deadlock Shorts Creator · 0.1.25</span>
       </header>
       <div id="editor">
         <button id="fineButton" aria-controls="fine" aria-expanded="false">Feintuning öffnen</button>
@@ -24,8 +24,7 @@
           <section id="shortControls">
         <h2>Titel</h2>
         <label class="switch-row">Titel einblenden <input id="withTitle" type="checkbox"></label>
-        <label>Titeltext <input id="hookText" maxlength="180" list="hookSuggestions"></label>
-        <datalist id="hookSuggestions"><option value="#1 VIN LARPER"></option><option value="Deadlock Highlight"></option><option value="Clutch des Tages"></option></datalist>
+        <label>Titeltext <textarea id="hookText" maxlength="180" rows="2" placeholder="Enter für eine neue Zeile"></textarea></label>
       </section>
           <p id="status" role="status">Bereit</p>
         </div><aside id="fine" hidden><h2>Feintuning</h2>

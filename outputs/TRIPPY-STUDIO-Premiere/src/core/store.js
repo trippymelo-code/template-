@@ -1,4 +1,4 @@
-const { validate, pack, unpack, preset, styleKeys } = require("./model");
+const { validate, pack, unpack, preset, styleKeys, migrate } = require("./model");
 const key = "trippy.library.v1";
 function read() {
   const raw = localStorage.getItem(key);
@@ -16,7 +16,7 @@ function read() {
 }
 // 0.1.16: Stil-Presets je Gruppe (Textstil, Farbkorrektur) und das jeweilige Standard-Preset.
 function pickStyle(kind, settings) {
-  const clean = validate({ ...preset(), ...settings });
+  const clean = validate({ ...preset(), ...migrate(settings) });
   return Object.fromEntries(styleKeys[kind].map((k) => [k, clean[k]]));
 }
 function styles(data) {

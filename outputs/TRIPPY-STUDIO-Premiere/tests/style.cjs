@@ -10,13 +10,17 @@ test("15 Schriften plus Standard, alte Einstellungen bekommen Standardwerte",()=
   assert.equal(art.fonts.length,16);assert.equal(art.fonts[0],"TRIPPY Standard");
   const legacy=model.preset();for(const k of [...model.styleKeys.Textstil,...model.styleKeys.Farbkorrektur])if(!["size","ink","strokeColor","stroke","plate","plateColor"].includes(k))delete legacy[k];
   const s=model.validate(legacy);
-  assert.equal(s.font,"TRIPPY Standard");assert.equal(s.bold,false);assert.equal(s.lcOn,false);assert.equal(s.lcSaturation,100);
-  assert.throws(()=>model.validate({...s,font:"Comic Sans"}),/Schriftart/);
+  assert.equal(s.font,"TRIPPY Standard");assert.equal(s.weight,"Normal");assert.equal(s.lcOn,false);assert.equal(s.lcSaturation,100);
+  // 0.1.25: Jede installierte Schrift ist erlaubt, Steuerzeichen nicht.
+  assert.equal(model.validate({...s,font:"Comic Sans MS"}).font,"Comic Sans MS");
+  assert.throws(()=>model.validate({...s,font:"Comic\nSans"}),/Schriftart/);
+  // Alte Einstellungen mit „Fett“ werden zu Schriftschnitt Black.
+  assert.equal(model.validate({...legacy,bold:true}).weight,"Black");assert.equal(model.validate({...legacy,bold:true}).bold,undefined);
 });
 test("Fett, Großbuchstaben, Zeichenabstand und Schatten verändern die Grafik",()=>{
   const s={...model.preset(),plate:false,stroke:0};
   const base=art.textArt(hookStyle(s,1080));
-  const bold=art.textArt(hookStyle({...s,bold:true},1080));
+  const bold=art.textArt(hookStyle({...s,weight:"Black"},1080));
   assert.ok(alpha(bold)>alpha(base)*1.1,"fett deckt mehr Fläche");
   const wide=art.textArt(hookStyle({...s,spacing:20},1080));assert.ok(wide.w>base.w);
   assert.equal(hookStyle({...s,upper:true,text:"abc"},1080).upper,true);
@@ -56,7 +60,7 @@ test("Stil-Presets: Standard wird beim Zurücksetzen angewendet",()=>{
   db.styles.Textstil.push({name:"Fett",values:store.pickStyle("Textstil",{bold:true,font:"Impact",size:100})});
   db.defaults.Textstil="Fett";store.persist(db);
   const again=store.read();assert.equal(again.styles.Textstil[0].values.font,"Impact");
-  const fresh=store.withDefaults(again,model.preset());assert.equal(fresh.bold,true);assert.equal(fresh.size,100);assert.equal(fresh.layout,"Classic");
+  const fresh=store.withDefaults(again,model.preset());assert.equal(fresh.weight,"Black");assert.equal(fresh.size,100);assert.equal(fresh.layout,"Classic");
   again.styles.Textstil.length=0;store.persist(again);assert.equal(store.read().defaults.Textstil,undefined);
   delete global.localStorage;
 });

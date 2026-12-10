@@ -4,26 +4,27 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
 const ticks=254016000000;
 function list(key,items=[]){Object.defineProperty(items,key,{get(){return this.length}});return items;}
-function param(displayName){return {displayName,setValue(v){this.v=v},getValue(){return this.v}}}
-function setup(){
+function param(displayName){return {displayName,keys:[],setValue(v){this.v=v},getValue(){return this.v},
+  setTimeVarying(b){this.tv=b;if(!b)this.keys=[];},isTimeVarying(){return !!this.tv},addKey(){},setValueAtKey(t,v){this.keys.push([t,v]);}}}
+function setup(opts={}){
   const media="C:/Videos/Teil1.mp4",seqs=list("numSequences"),opened=[],effects=[];
-  function clip(projectItem,inSec,dur,owner){
-    const c={projectItem,start:{seconds:0},inPoint:{seconds:inSec},nodeId:String(Math.random()),
-      components:list("numItems",[{matchName:"ADBE Motion",properties:list("numItems",[param("Position"),param("Scale")])}]),
+  function clip(projectItem,inSec,dur,owner,at=0){
+    const c={projectItem,start:{seconds:at},inPoint:{seconds:inSec},nodeId:String(Math.random()),
+      components:list("numItems",[{matchName:"ADBE Motion",properties:list("numItems",[param("Position"),param("Scale")])}].concat(opts.opacity?[{matchName:"ADBE Opacity",properties:list("numItems",[param("Opacity")])}]:[])),
       get duration(){return {seconds:this._end-this.start.seconds}},
       get outPoint(){return {seconds:this.inPoint.seconds+this.duration.seconds}},
       set end(t){this._end=t.seconds},get end(){return {seconds:this._end}},
       remove(){owner.splice(owner.indexOf(c),1);}};
-    c._end=dur;return c;
+    c._end=at+dur;return c;
   }
   function track(audioOf){
     const clips=list("numItems");
-    return {clips,overwriteClip(item,at){
-      assert.equal(at,"0");clips.length=0;
+    return {clips,overwriteClip(item,time){
+      const at=Number(time);assert.ok(Number.isFinite(at)&&at>=0,"Startzeit "+time);clips.length=0;
       // Wie Premiere: Eine verschachtelte Sequenz bringt ihren Ton auf A1 mit und beginnt an ihrer In-Marke.
       const nested=item.isSequence(),src=nested?seqs.find(s=>s.projectItem===item):null;
       const inSec=nested?src.inMark:0,dur=nested?src.endSec-inSec:2;
-      clips.push(clip(item,inSec,dur,clips));
+      clips.push(clip(item,inSec,dur,clips,at));
       if(nested&&audioOf){const a=audioOf().audioTracks[0].clips;a.length=0;a.push(clip(item,inSec,dur,a));}
     }};
   }
@@ -243,4 +244,26 @@ test("0.1.22: Textebene ohne projectItem (Premiere 26) wird positioniert und ble
   assert.equal(live.ok,true,live.error);
   assert.equal(JSON.stringify(short.videoTracks[3].clips[0].components[0].properties[0].getValue()),"[0.5,0.3]");
   assert.match(live.value.note,/V4: Text und Stil der Premiere-Textebene direkt in Premiere ändern/);
+});
+test("0.1.25: Facecam unter dem Gameplay, Outro am Ende, Plop-Effekt per Keyframes",()=>{
+  const {call,p}=setup({opacity:true}),seq="sequence:7";
+  const still=path=>({name:path,isSequence:()=>false,isOffline:()=>false,getMediaPath:()=>path});
+  p.rootItem.findItemsMatchingMediaPath=path=>[still(path)];p.importFiles=()=>{};
+  const base={start:1,frames:120,pos:[.5,.5],scale:1,opacity:100,crop:[0,0,1,1]};
+  const layers=Array(10).fill(null);
+  layers[1]={...base,path:seq,label:"Facecam",crop:[0,.3,.2,.2]};
+  layers[2]={...base,path:seq,label:"Gameplay"};
+  layers[4]={...base,frames:90,path:"C:/out/Hook.tga",still:true,label:"Hook",pos:[.5,.25],anim:{type:"Plop",seconds:.4}};
+  layers[9]={...base,frames:30,at:120,path:"C:/out/Outro.tga",still:true,label:"Outro"};
+  const r=call("finish","A","SHORT_Outro","S.xml",layers,[seq],1080,1920,30,0,null,[{start:1,frames:120}],true);
+  assert.equal(r.ok,true,r.error);
+  const short=p.activeSequence,outro=short.videoTracks[9].clips[0],hook=short.videoTracks[4].clips[0];
+  assert.equal(outro.start.seconds,4,"Outro beginnt nach dem Gameplay");
+  assert.equal(outro.end.seconds,5,"Outro dauert 1 s");
+  const scale=hook.components[0].properties[1],opacity=hook.components[1].properties[0];
+  assert.equal(scale.isTimeVarying(),true);
+  assert.deepEqual(scale.keys.map(k=>Math.round(k[1])),[0,118,95,100]);
+  assert.ok(Math.abs(scale.keys[3][0]-.4)<1e-9,"Effekt endet nach 0,4 s");
+  assert.deepEqual(opacity.keys.map(k=>k[1]),[0,100]);
+  assert.doesNotMatch(r.value.note,/Einblend-Effekt/);
 });

@@ -1,5 +1,6 @@
 const layouts = require("../presets/layouts.json");
-const { fonts } = require("./artwork");
+const animations = ["Aus", "Plop", "Einblenden", "Von unten", "Zoom"];
+const weights = { "Dünn": 100, "Leicht": 300, "Normal": 400, "Mittel": 500, "Halbfett": 600, "Fett": 700, "Extrafett": 800, "Black": 900 };
 // [key, label, default, minimum/options, maximum]. All positions are canvas percentages.
 // 0.1.10: Standardwerte = Preset „Test“ (Classic, 9:16), mit dem der erste funktionierende Short entstand.
 const groups = {
@@ -80,15 +81,19 @@ const groups = {
     ["titleY", "Mitte Y (%)", 25, -100, 200],
     ["full", "Gesamter Clip", false],
     ["seconds", "Einstieg (s)", 3.5, 0.05, 120],
+    // 0.1.25: Einblend-Effekt per Keyframes auf Bewegung/Deckkraft.
+    ["anim", "Einblend-Effekt", "Plop", animations],
+    ["animTime", "Effektdauer (s)", 0.35, 0.05, 2],
   ],
   // 0.1.16: Textstil als eigene Gruppe. Gespeichert bleibt alles flach in den Einstellungen.
   Textstil: [
     // 0.1.23: Premiere 26 gibt Textebenen nicht ans Panel frei (keine Live-Änderung, keine Kontur).
     // Standard ist deshalb wieder der Bild-Titel; die Textebene ist optional.
     ["textLayers", "Als Premiere-Textebene einfügen", false],
-    ["font", "Schriftart", "TRIPPY Standard", fonts],
+    // 0.1.25: Alle installierten Windows-Schriften und frei wählbarer Schriftschnitt statt nur „Fett“.
+    ["font", "Schriftart", "TRIPPY Standard"],
     ["size", "Schriftgröße (px bei 1080)", 80, 8, 240],
-    ["bold", "Fett", false],
+    ["weight", "Schriftschnitt", "Normal", Object.keys(weights)],
     ["italic", "Kursiv", false],
     ["upper", "Großbuchstaben", false],
     ["spacing", "Zeichenabstand (px bei 1080)", 0, -10, 60],
@@ -131,6 +136,20 @@ const groups = {
     ["logo", "PNG-Dateipfad", ""],
     ["logoW", "Logo-Breite (px)", 512, 1, 32768],
     ["logoH", "Logo-Höhe (px)", 512, 1, 32768],
+    ["brandAnim", "Einblend-Effekt", "Aus", animations],
+  ],
+  // 0.1.25: Kurzes Outro am Ende mit Spruch, Kanalname und Plattform-Logos.
+  Outro: [
+    ["outro", "Outro anhängen", true],
+    ["outroSeconds", "Outro-Dauer (s)", 1, 0.5, 5],
+    ["outroLine", "Spruch", "LIVE ALMOST EVERY DAY"],
+    ["outroName", "Kanalname", "TRIPPYMELO"],
+    ["outroBg", "Hintergrundfarbe", "#0E0B16"],
+    ["outroInk", "Schriftfarbe", "#FFFFFF"],
+    ["outroAccent", "Akzentfarbe", "#8B5CF6"],
+    ["outroYouTube", "YouTube-Logo", true],
+    ["outroTikTok", "TikTok-Logo", true],
+    ["outroTwitch", "Twitch-Logo", true],
   ],
 };
 const brandKey = key => "brandText" + key[0].toUpperCase() + key.slice(1);
@@ -148,9 +167,21 @@ function preset(layout = "Classic") {
     layouts[layout],
   );
 }
+// 0.1.25: „Fett“ (an/aus) wurde zum Schriftschnitt. Alte Einstellungen mit Fett behalten ihr Aussehen.
+function migrate(s) {
+  if (!s || typeof s !== "object") return s;
+  const out = { ...s };
+  for (const [bold, weight] of [["bold", "weight"], ["brandTextBold", "brandTextWeight"]]) {
+    if (out[weight] === undefined && typeof out[bold] === "boolean") out[weight] = out[bold] ? "Black" : "Normal";
+    delete out[bold];
+  }
+  if (typeof out.text === "string") out.text = out.text.replace(/\r\n?/g, "\n");
+  return out;
+}
 function validate(s) {
   if (!s || typeof s !== "object" || typeof s.layout !== "string")
     throw Error("Einstellungen oder Layout fehlen.");
+  s = migrate(s);
   const clean = preset(s.layout);
   for (const [k, label, base, range, max] of fields) {
     // Ältere Einstellungen ohne neue Felder erhalten deren Standardwert.
@@ -162,7 +193,7 @@ function validate(s) {
         (!Number.isFinite(v) ||
           (typeof range === "number" && (v < range || v > max)))) ||
       (typeof v === "string" &&
-        (v.length > (k === "logo" ? 1024 : 180) || /[\x00-\x1f]/.test(v))) ||
+        (v.length > (k === "logo" ? 1024 : 180) || (k === "text" ? /[\x00-\x09\x0b-\x1f]/ : /[\x00-\x1f]/).test(v))) ||
       (typeof base === "string" &&
         base.startsWith("#") &&
         base.length === 7 &&
@@ -177,6 +208,8 @@ function validate(s) {
   if (clean.cx + clean.cw > 1.0000001 || clean.cy + clean.ch > 1.0000001)
     throw Error("Facecam-Quellbereich liegt außerhalb des Bildes.");
   if (clean.shortForm && clean.title && !clean.text.trim()) throw Error("Titeltext fehlt.");
+  if (clean.text.split("\n").length > 6) throw Error("Titeltext: höchstens 6 Zeilen.");
+  if (clean.shortForm && clean.outro && !clean.outroName.trim() && !clean.outroLine.trim()) throw Error("Outro-Text fehlt.");
   if (clean.brand && clean.brandType === "Benutzername" && !clean.handle.trim())
     throw Error("Benutzername fehlt.");
   return clean;
@@ -295,7 +328,7 @@ const styleKeys = {
   Textstil: groups.Textstil.map((f) => f[0]),
   Farbkorrektur: groups.Farbkorrektur.map((f) => f[0]),
 };
-module.exports = { brandKey,
+module.exports = { brandKey, migrate, weights, animations,
   lumetri,
   neutralLumetri,
   styleKeys,

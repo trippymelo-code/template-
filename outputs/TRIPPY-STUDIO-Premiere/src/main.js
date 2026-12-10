@@ -7,13 +7,18 @@ const {drag,scrub,bounded}=require("./drag");
 const units = require("./units");
 const { preview } = require("./core/preview");
 const color = require("./core/color");
-const { STANDARD, canvas2d } = require("./core/artwork");
+const { STANDARD, canvas2d, fonts: featured } = require("./core/artwork");
+// 0.1.25: Alle installierten Schriften; ohne Node-Zugriff bleibt die kuratierte Liste.
+function systemFonts() {
+  try { return require("./fonts").installedFonts(); } catch (e) { return new Map(); }
+}
 // 0.1.16: Felder, die nur bei aktivem Schalter erscheinen, und Zwischenüberschriften.
 const needs = {
   stroke:"strokeOn", strokeColor:"strokeOn",
   plateColor: "plate", plateRadius: "plate",
   shadowColor: "shadow", shadowX: "shadow", shadowY: "shadow", shadowBlur: "shadow", shadowOpacity: "shadow",
   ...Object.fromEntries(model.groups.Farbkorrektur.map((f) => f[0]).filter((k) => k !== "lcOn").map((k) => [k, "lcOn"])),
+  ...Object.fromEntries(model.groups.Outro.map((f) => f[0]).filter((k) => k !== "outro").map((k) => [k, "outro"])),
 };
 for (const [key, parent] of Object.entries(needs)) {
   if (model.groups.Textstil.some(f => f[0] === key)) needs[model.brandKey(key)] = model.brandKey(parent);
@@ -24,6 +29,7 @@ const fontCache = new Map();
 // true/false, ob Windows die Schrift kennt; null, wenn keine Prüfung möglich ist.
 function fontInstalled(name) {
   if (name === STANDARD) return true;
+  if (systemFonts().has(name)) return true;
   if (name === "The Bold Font" && fontInstalled("THE BOLD FONT (FREE VERSION)") === true) return true;
   if (fontCache.has(name)) return fontCache.get(name);
   const ctx = canvas2d();
@@ -147,19 +153,32 @@ function fontField(parent, f) {
   const r = row(parent, f[1]), select = el("select", r);
   select.className = "font-select";
   select.setAttribute("aria-label", f[1]);
-  for (const name of f[3]) {
-    const o = el("option", select, name + (fontInstalled(name) === false ? " (nicht installiert)" : ""));
+  const option = (parent, name) => {
+    const o = el("option", parent, name + (fontInstalled(name) === false ? " (nicht installiert)" : ""));
     o.disabled = fontInstalled(name) === false;
     o.value = name;
     if (name !== STANDARD) o.style.fontFamily = '"' + name + '", Arial';
+  };
+  const installed = [...systemFonts().keys()].sort((a, b) => a.localeCompare(b, "de"));
+  const top = installed.length ? el("optgroup", select) : select;
+  if (installed.length) top.label = "Empfohlen";
+  for (const name of featured) option(top, name);
+  if (installed.length) {
+    const all = el("optgroup", select);
+    all.label = "Alle installierten Schriften";
+    for (const name of installed) if (!featured.includes(name)) option(all, name);
   }
+  if (![...select.options].some((o) => o.value === s[f[0]])) option(select, s[f[0]]);
   select.value = s[f[0]];
   const hint = el("p", parent);
   hint.className = "hint";
+  const names = { 100: "Dünn", 200: "Dünn", 300: "Leicht", 400: "Normal", 500: "Mittel", 600: "Halbfett", 700: "Fett", 800: "Extrafett", 900: "Black" };
   const explain = () => {
-    hint.textContent = s[f[0]] === STANDARD ? "Eingebettete Schrift, funktioniert auf jedem Rechner."
+    const faces = systemFonts().get(s[f[0]]) || [];
+    const cuts = [...new Set(faces.filter((x) => !x.italic).sort((a, b) => a.weight - b.weight).map((x) => names[Math.round(x.weight / 100) * 100] || x.weight))];
+    hint.textContent = s[f[0]] === STANDARD ? "Eingebettete Schrift, funktioniert auf jedem Rechner. Schriftschnitt: Normal oder ab Halbfett verstärkt."
       : fontInstalled(s[f[0]]) === false ? "Diese Schrift ist unter Windows nicht installiert. Der Titel nutzt dann Arial. Schrift installieren und Premiere neu starten."
-      : "Windows-Schrift; der Titel wird als Grafik erzeugt.";
+      : "Windows-Schrift; der Titel wird als Grafik erzeugt." + (cuts.length ? " Vorhandene Schnitte: " + cuts.join(", ") + (cuts.length === 1 ? " (diese Schrift gibt es nur in einem Schnitt)." : ".") : "");
   };
   explain();
   select.addEventListener("change", () => {
@@ -206,7 +225,10 @@ function textField(parent, f) {
   } else {
     const px = typeof base === "number" && units.axes[key];
     const show = (v) => (px ? units.toDisplay(key, v, dims()) : v);
-    const i = input(r, show(s[key]), label);
+    let i;
+    // 0.1.25: Titeltext mehrzeilig (Enter = neue Zeile).
+    if (key === "text") { i = el("textarea", r); i.rows = 2; i.maxLength = 180; i.value = s[key]; i.setAttribute("aria-label", label); }
+    else i = input(r, show(s[key]), label);
     if(typeof base==="number"){
       i.dataset.setting=key;
       const opposite={left:"right",right:"left",top:"bottom",bottom:"top",itemLeft:"itemRight",itemRight:"itemLeft",itemTop:"itemBottom",itemBottom:"itemTop"}[key];

@@ -1,6 +1,6 @@
 const {call,disk,path}=require("./bridge");
 const {pack,unpack,fields,neutralLumetri}=require("./core/model");
-const {artworkCache,plan,hookSrt,titleTracks}=require("./core/timeline");
+const {artworkCache,plan,hookSrt,videoTracks}=require("./core/timeline");
 
 const sequenceKey=p=>"trippy.short."+p.id+"."+p.seqId;
 function remember(projectId,seqId,dir){
@@ -26,7 +26,11 @@ async function context(expected){
     if(!dirs.length)throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den ursprünglichen Medienordner wählen.");
     dir=path.join(root,dirs[0]);
   }
-  const old=unpack(disk.readFileSync(path.join(dir,"Einstellungen.json"),"utf8"));
+  const saved=disk.readFileSync(path.join(dir,"Einstellungen.json"),"utf8"),old=unpack(saved);
+  // 0.1.25: Shorts aus älteren Versionen haben weder Outro noch Einblend-Effekt.
+  const known=JSON.parse(saved).settings||{};
+  if(!("outro" in known))old.outro=false;
+  if(!("anim" in known))old.anim="Aus";
   const xmlName=disk.readdirSync(dir).find(n=>/^SHORT_.*\.xml$/i.test(n))||"Timeline.xml";
   const xml=new DOMParser().parseFromString(disk.readFileSync(path.join(dir,xmlName),"utf8"),"application/xml");
   if(!localStorage.getItem(sequenceKey(p))){
@@ -46,27 +50,42 @@ async function context(expected){
       start:Number(l.querySelector("in").textContent)/fps,end:Number(l.querySelector("out").textContent)/fps,
       channels:Number(val("channelcount"))||0};
   }
-  if(!clip("v2"))throw Error("Die gespeicherte Vorlage enthält keine Gameplay-Spur.");
+  // 0.1.25: Shorts bis 0.1.24 haben das Gameplay auf V2 und die Facecam auf V3.
+  const itemName=id=>xml.querySelector('clipitem[id="'+id+'"] > name')?.textContent||"";
+  const legacyCam=itemName("v2")==="Gameplay";
+  if(!clip(legacyCam?"v2":"v3"))throw Error("Die gespeicherte Vorlage enthält keine Gameplay-Spur.");
   const idsFile=path.join(dir,"Textebenen.json");
   const textItems=disk.existsSync(idsFile)?JSON.parse(disk.readFileSync(idsFile,"utf8")):{};
   // 0.1.24: Shorts bis 0.1.23 haben den Titel auf V4 und das Branding auf V5.
   const named=(id,re)=>{const v=clip(id);return !!v&&re.test(String(v.name||"")+" "+path.basename(String(v.path||"")));};
   const legacy=clip("v5")?!named("v5",/hook/i):named("v4",/hook/i);
-  return {p,dir,old,clip,hook,textItems,legacy,T:titleTracks(legacy)};
+  const opts={legacyTitles:legacy,legacyCam};
+  return {p,dir,old,clip,hook,textItems,legacy,legacyCam,opts,T:videoTracks(opts)};
 }
 const bitmap = artworkCache();
 function activePlan(settings,c){
-  const source=c.clip("v2"),cam=settings.camSource==="Separater Clip"?c.clip("v3"):null;
+  const source=c.clip("v"+(c.T.game+1)),cam=settings.camSource==="Separater Clip"?c.clip("v"+(c.T.face+1)):null;
   const {nativeTextBitmap}=require("./native-text");
   return plan(settings,source,cam,c.clip("a2"),(layer,render,...args)=>{
     const id=layer==="hook"?"v"+(c.T.hook+1):layer==="brand"?"v"+(c.T.brand+1):null;
     if(id && /\.mogrt$/i.test(c.clip(id)?.path||""))return nativeTextBitmap(layer,render,...args);
     return bitmap(layer,render,...args);
-  },{legacyTitles:c.legacy});
+  },c.opts);
 }
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// 0.1.25: Mit Einblend-Effekt setzt das Hostskript Position, Skalierung und Deckkraft samt Keyframes neu.
+function animEdit(edit,a,b){
+  if(!a.anim&&!b.anim)return;
+  delete edit.position;delete edit.scale;delete edit.scaleY;delete edit.heightScale;delete edit.widthScale;delete edit.opacity;
+  const base=l=>({anim:l.anim||null,pos:l.motion.position,scale:l.motion.scale,opacity:l.opacity});
+  if(!equal(base(a),base(b))){edit.animBase=base(b);edit.animOld=base(a);}
+}
 async function apply(settings, target){
   const c=await context(target),old=c.old;
+  // 0.1.25: Das Outro gehört zum Spuraufbau. Ein- oder Ausschalten wirkt erst beim nächsten Erstellen,
+  // blockiert aber nicht die übrigen Live-Änderungen (z. B. an Shorts ohne Outro aus älteren Versionen).
+  let outroNote="";
+  if(old.outro!==settings.outro){settings={...settings,outro:old.outro};outroNote=" Outro an/aus gilt erst beim nächsten Erstellen.";}
   const structural=["itemOn","width","aspect","fps","audio","shortForm","cam","camSource","title","brand","brandType","logo"];
   const blocked=structural.filter(k=>old[k]!==settings[k]);
   if(old.bg!==settings.bg)blocked.push("bg");
@@ -93,6 +112,7 @@ async function apply(settings, target){
       if(a.motion.scale!==b.motion.scale)edit.scale=edit.heightScale=b.motion.scale;
       if(a.frames!==b.frames)edit.duration=b.frames/after.fps;
       if(a.opacity!==b.opacity)edit.opacity=b.opacity;
+      animEdit(edit,a,b);
       if(Object.keys(change).length)edit.nativeStyle=change;
       if(Object.keys(edit).length>3){
         if(!edit.nativeId)throw Error("Kennung der Premiere-Textebene fehlt. Text direkt in Premiere bearbeiten.");
@@ -114,6 +134,7 @@ async function apply(settings, target){
     if(i===0 && settings.bg==="Gameplay Blur" && (settings.bgTintAmount || old.bgTintAmount))
       edit.tint={color:settings.bgTint, amount:settings.bgTintAmount};
     if(a.frames!==b.frames)edit.duration=b.frames/after.fps;
+    animEdit(edit,a,b);
     const left=before.assets.find(x=>x.c===a.c),right=after.assets.find(x=>x.c===b.c);
     if(right&&left&&left.bytes!==right.bytes&&(left.bytes.length!==right.bytes.length||!left.bytes.every((v,n)=>v===right.bytes[n]))){
       const filename=path.join(c.dir,Date.now().toString(36)+"_"+right.c.name);
@@ -136,6 +157,6 @@ async function apply(settings, target){
     const file=path.join(c.dir,"Einstellungen.json"),tmp=file+"."+Date.now()+".tmp";
     disk.writeFileSync(tmp,pack(settings));disk.renameSync(tmp,file);
   }
-  return "Einstellungen in "+c.p.seqName+" übernommen."+(hostResult?.note?" "+hostResult.note:"");
+  return "Einstellungen in "+c.p.seqName+" übernommen."+(hostResult?.note?" "+hostResult.note:"")+outroNote;
 }
 module.exports={apply,context,remember};

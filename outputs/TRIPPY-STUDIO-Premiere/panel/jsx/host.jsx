@@ -264,10 +264,11 @@ var TrippyStudioCEP=(function(){
    if(!l.still&&!inner)item=excerpt(item,name+" "+l.label,l.start,l.frames/fps,true,false);
    var track=seq.videoTracks[i];
    if(!track)throw Error("Bildspur V"+(i+1)+" fehlt.");
-   track.overwriteClip(item,"0");
+   // 0.1.25: Clips mit Startversatz (Outro am Ende des Shorts).
+   track.overwriteClip(item,String((l.at||0)/fps));
    if(track.clips.numItems!==1)throw Error(inner?"Timeline auf V"+(i+1)+" wurde nicht als Verschachtelung eingefügt. In der Premiere-Timeline „Sequenzen als Verschachtelung einfügen“ aktivieren.":"Einfügen auf V"+(i+1)+" fehlgeschlagen.");
    if(inner){deep=true;trimNested(track.clips[0],l.start,l.frames/fps,fps,"V"+(i+1));}
-   if(l.still){var end=new Time();end.seconds=l.frames/fps;track.clips[0].end=end;}
+   if(l.still){var end=new Time();end.seconds=((l.at||0)+l.frames)/fps;track.clips[0].end=end;}
   }
   // Jede eingesetzte Timeline bringt ihren Ton mit. Behalten wird genau ein Tonclip, falls gewünscht.
   if(deep){
@@ -293,7 +294,31 @@ var TrippyStudioCEP=(function(){
   }
   return seq;
  }
- // 0.1.21: Position, Skalierung, Crop und Farbe einer Spur; Fehler betreffen nur diese Spur.
+ var MOTION=/ADBE Motion|\bMotion\b|\bBewegung\b/i,OPACITY=/ADBE Opacity|Deckkraft/i,SCALE=/^(Scale|Scale Height|Skalierung|Skalieren|Skalierungshöhe|Höhe skalieren)$/i;
+// 0.1.25: Einblend-Effekt als Keyframes am Clipanfang. v={anim:{type,seconds}|null,pos,scale,opacity}.
+// Vorhandene Keyframes auf Position, Skalierung und Deckkraft werden ersetzt.
+function animate(clip,v){
+ var motion=component(clip,MOTION),op=component(clip,OPACITY);
+ var sc=prop(motion,SCALE),ps=prop(motion,/^Position$/i),oc=prop(op,/^(Opacity|Deckkraft)$/i);
+ var base=[[sc,v.scale*100,"Skalierung"],[ps,v.pos,"Position"],[oc,v.opacity,"Deckkraft"]],i;
+ for(i=0;i<base.length;i++){
+  var pr=base[i][0];if(!pr)continue;
+  if(pr.isTimeVarying&&pr.isTimeVarying())pr.setTimeVarying(false);
+  setValue(pr,base[i][1],base[i][2]);
+ }
+ if(!v.anim)return;
+ var t0=seconds(clip.inPoint),d=Math.min(v.anim.seconds,seconds(clip.duration)*0.9),s=v.scale*100,o=v.opacity,p=v.pos,type=v.anim.type;
+ function keys(pr,list){
+  if(!pr)throw Error("Parameter für den Einblend-Effekt fehlt.");
+  pr.setTimeVarying(true);
+  for(var k=0;k<list.length;k++){var t=t0+list[k][0]*d;pr.addKey(t);pr.setValueAtKey(t,list[k][1],1);}
+ }
+ if(type==="Plop"){keys(sc,[[0,0],[0.6,s*1.18],[0.82,s*0.95],[1,s]]);keys(oc,[[0,0],[0.25,o]]);}
+ else if(type==="Einblenden")keys(oc,[[0,0],[1,o]]);
+ else if(type==="Von unten"){keys(ps,[[0,[p[0],p[1]+0.08]],[0.75,[p[0],p[1]-0.008]],[1,p]]);keys(oc,[[0,0],[0.5,o]]);}
+ else if(type==="Zoom"){keys(sc,[[0,s*1.6],[1,s]]);keys(oc,[[0,0],[0.6,o]]);}
+}
+// 0.1.21: Position, Skalierung, Crop und Farbe einer Spur; Fehler betreffen nur diese Spur.
  function styleLayer(i,l,clip,blur,notes){
   var j;
   var motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),op=component(clip,/ADBE Opacity|Deckkraft/i);
@@ -319,6 +344,10 @@ var TrippyStudioCEP=(function(){
   if(i===0&&blur){
    var amount=prop(blurComponent(clip,true),BLUR_AMOUNT);
    if(amount)setValue(amount,blur,"Unschärfe");else notes.push("Gaußschen Weichzeichner auf V1 prüfen, Zielwert "+blur+".");
+  }
+  if(l.anim){
+   try{animate(clip,{anim:l.anim,pos:l.pos,scale:l.scale,opacity:l.opacity});}
+   catch(ae){notes.push("V"+(i+1)+": Einblend-Effekt nicht gesetzt ("+errorText(ae)+").");}
   }
  }
  function finish(pid,name,file,layers,audio,W,H,fps,blur,partner,timing,fromTimeline){
@@ -511,6 +540,11 @@ var TrippyStudioCEP=(function(){
    if(!clip||(e.nativeId?String(clip.nodeId)!==e.nativeId:(!clip.projectItem||key(clip.projectItem)!==norm(e.path))))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
    var opt=e.optional||{},motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
    if(e.nativeStyle){try{queueText(clip,e.nativeStyle,ops);}catch(textError){notes.push("V"+(e.index+1)+": Text und Stil der Premiere-Textebene direkt in Premiere ändern (Eigenschaften oder Textwerkzeug).");}}
+   // 0.1.25: Bei Einblend-Effekt werden Position, Skalierung und Deckkraft samt Keyframes neu gesetzt.
+   if(e.animBase){
+    (function(c,lab){ops.push({old:e.animOld,value:e.animBase,write:function(v){try{animate(c,v);}catch(ae){throw Error(lab+"Einblend-Effekt: "+errorText(ae));}}});})(clip,label);
+    delete e.position;delete e.scale;delete e.scaleY;delete e.opacity;
+   }
    if(e.position)param(motion,/^Position$/i,e.position,label+"Position",opt.position);
    if("scaleY" in e)param(motion,/uniform scale|einheitliche skalier|gleichm.*skalier|proportional skalier/i,!e.scaleY,label+"Proportionen",opt.scaleY);
    if(e.free&&("scale" in e||"scaleY" in e))param(motion,/scale width|skalierungsbreite|breite skalieren/i,e.widthScale*100,label+"Breite",opt.scale);

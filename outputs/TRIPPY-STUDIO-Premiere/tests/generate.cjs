@@ -105,7 +105,8 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      el("capture").click();await settle();
      const button=t=>Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent===t);
      const font=()=>w.document.querySelector('select[aria-label="Schriftart"]');
-     assert.equal(font().options.length,16);
+     const featured=font().querySelector('optgroup[label="Empfohlen"]')||font();
+     assert.equal(featured.querySelectorAll("option").length,16);
      button("Gaming kräftig").click();await settle();
      font().value="Impact";font().dispatchEvent(new w.Event("change"));
      w.document.querySelector('input[aria-label="Textstil-Presetname"]').value="Mein Stil";
@@ -119,7 +120,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      button("Gaming kräftig").click();await settle();
      el("generate").click();await settle();
      const args=imports[0];assert.ok(args,el("status").textContent);
-     assert.equal(args[3][1].lumetri.contrast,15);assert.equal(args[3][0].lumetri.saturation,110);assert.equal(args[3][3].lumetri,null);
+     assert.equal(args[3][2].lumetri.contrast,15);assert.equal(args[3][1].lumetri,null);assert.equal(args[3][0].lumetri.saturation,110);assert.equal(args[3][3].lumetri,null);
      assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(args[2]),"Einstellungen.json"))).settings.font,"Impact");
      return;
    }
@@ -143,7 +144,8 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
        const config=JSON.parse(w.localStorage.getItem("trippy.library.v1")).last;
        assert.deepEqual([config.cx,config.cy,config.cw,config.ch],[.6,.7,.2,.1]);
        el("generate").click();await settle();assert.ok(imports[0],el("status").textContent);
-       assert.equal(imports[0][3][2].path,selectedPath);
+       // 0.1.25: Facecam auf V2 unter dem Gameplay (V3).
+       assert.equal(imports[0][3][1].path,selectedPath);assert.equal(imports[0][3][2].label,"Gameplay");
        return;
      }
      el("hudName").value="Mein HUD";el("saveHud").click();await settle();

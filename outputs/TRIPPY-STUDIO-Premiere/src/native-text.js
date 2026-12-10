@@ -1,6 +1,6 @@
 const { unzipSync, zipSync, gunzipSync, gzipSync } = require("./vendor/fflate");
 const { nativeRequire, disk, path } = require("./bridge");
-const { textBox } = require("./core/artwork");
+const { textBox, weightOf } = require("./core/artwork");
 const Buffer = nativeRequire("buffer").Buffer;
 const crypto = nativeRequire("crypto");
 
@@ -16,12 +16,17 @@ function nativeTextBitmap(layer, render, ...args) {
 function color(hex) { return parseInt(hex.slice(1),16); }
 function nativeValues(style) {
   const fonts = {"TRIPPY Standard":"Roboto-Bold", "Arial Black":"Arial-Black", "The Bold Font":"THEBOLDFONT-FREEVERSION"};
-  const shadow=style.shadow;
+  const shadow=style.shadow, weight=weightOf(style);
+  // 0.1.25: Passenden Schriftschnitt über den PostScript-Namen wählen; nur ohne echten Schnitt künstlich fett/kursiv.
+  let face=null;
+  try { face=require("./fonts").closestFace(style.font, weight, style.italic); } catch (e) { face=null; }
+  const real=face && Math.abs(face.weight-weight)<=100 && face.ps;
   return {
     sheet:{
-      mText:style.upper ? style.text.toUpperCase() : style.text,
-      mFontName:fonts[style.font] || style.font, mFontSize:style.size,
-      mFauxBold:style.bold, mFauxItalic:style.italic,
+      // Premiere trennt Zeilen in Textebenen mit \r.
+      mText:(style.upper ? style.text.toUpperCase() : style.text).replace(/\r?\n/g,"\r"),
+      mFontName:real ? face.ps : fonts[style.font] || style.font, mFontSize:style.size,
+      mFauxBold:!real && weight>=700, mFauxItalic:!!style.italic && !(real && face.italic),
       mFillColor:color(style.ink), mStrokeVisible:style.stroke>0,
       mStrokeColor:color(style.outline), mStrokeWidth:style.stroke,
       mTracking:Math.round(1000*style.spacing/style.size)
