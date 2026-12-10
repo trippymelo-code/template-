@@ -98,7 +98,14 @@ function core(o, ctx = o.font === STANDARD ? null : canvas2d()) {
   return { kind: "canvas", ctx, px, widths, asc, w: Math.ceil(total) + 4, h: Math.ceil(asc + desc) + 4 };
 }
 function textBox(opts) {
-  const o = normalize(opts), c = core(o);
+  const o = normalize(opts);
+  let c;
+  try { c=core(o); }
+  catch(e) {
+    if (!String(e.message).startsWith("Zeichen im Titelfont fehlt")) throw e;
+    const ctx=canvas2d();
+    c=ctx ? core(o,ctx) : {w:Math.min(o.avail,o.text.length*o.size),h:o.size,px:o.size};
+  }
   return { w: c.w + 2 * (o.pad + o.sp), h: c.h + 2 * (o.pad + o.sp), px: c.px, canvas: c.kind === "canvas" };
 }
 // Kompatibel zu älteren Aufrufen (Branding, Vorschau).

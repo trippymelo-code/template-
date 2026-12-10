@@ -10,6 +10,7 @@ const color = require("./core/color");
 const { STANDARD, canvas2d } = require("./core/artwork");
 // 0.1.16: Felder, die nur bei aktivem Schalter erscheinen, und Zwischenüberschriften.
 const needs = {
+  stroke:"strokeOn", strokeColor:"strokeOn",
   plateColor: "plate", plateRadius: "plate",
   shadowColor: "shadow", shadowX: "shadow", shadowY: "shadow", shadowBlur: "shadow", shadowOpacity: "shadow",
   ...Object.fromEntries(model.groups.Farbkorrektur.map((f) => f[0]).filter((k) => k !== "lcOn").map((k) => [k, "lcOn"])),
@@ -94,6 +95,7 @@ function btn(parent, label, fn, cls) {
 }
 function save() {
   db.last = model.validate(s);
+  db.activePreset = chosen;
   store.persist(db);
 }
 function refresh(sync = true) {
@@ -460,7 +462,27 @@ async function pickLogo() {
   refresh();
   render();
 }
+function saveNamedPreset(value) {
+  const name = store.nameOf(value), entry = store.find(db.entries, name);
+  if (!entry) chosen = store.add(db.entries, name, s);
+  else {
+    if (entry.name !== chosen) throw Error("Zum Überschreiben zuerst dieses Preset laden.");
+    entry.settings = model.validate(s);
+    chosen = entry.name;
+  }
+}
 function library(body) {
+  const select = el("select", row(body,"Aktives Preset"));
+  select.setAttribute("aria-label","Aktives Preset");
+  el("option",select,"Kein gespeichertes Preset").value = "";
+  for (const entry of db.entries) el("option",select,entry.name).value = entry.name;
+  select.value = chosen;
+  select.onchange = () => run(() => {
+    const entry = store.find(db.entries,select.value);
+    chosen = entry?.name || "";
+    if (entry) s = model.validate(entry.settings);
+    done(entry ? "Preset geladen: " + chosen : "Preset-Auswahl aufgehoben.", !!entry);
+  });
   const r = row(body, "Presetname"),
     name = input(r, chosen, "Presetname");
   const actions = el("div", body);
@@ -476,13 +498,7 @@ function library(body) {
     status(msg);
   }
   btn(actions, "Speichern", () => {
-    const n = store.nameOf(name.value),
-      old = store.find(db.entries, n);
-    if (old && old.name !== chosen)
-      throw Error("Vorhandenes Preset zuerst laden oder anderen Namen wählen.");
-    if (old) old.settings = model.validate(s);
-    else store.add(db.entries, n, s);
-    chosen = n;
+    saveNamedPreset(name.value);
     done("Preset gespeichert.");
   });
   btn(actions, "Umbenennen", () => {
@@ -674,6 +690,8 @@ function render() {
   by("hookText").value=s.text;
   by("hookText").disabled=!s.title;
   lookOptions();
+  by("look").value = chosen ? "preset:" + chosen : "";
+  by("hudName").placeholder = chosen || "Neues Preset";
   by("hudPickers").innerHTML = "";
   sourcePicker(by("hudPickers"),true);
   sourcePicker(by("hudPickers"),false);
@@ -813,6 +831,11 @@ async function init() {
   try {
     db = store.read();
     s = db.last;
+    chosen = db.entries.find(e => e.name === db.activePreset)?.name || "";
+    if (!("activePreset" in db)) {
+      const matches = db.entries.filter(e => JSON.stringify(e.settings) === JSON.stringify(s));
+      if (matches.length === 1) chosen = matches[0].name;
+    }
     by("confirmLook").onclick = () => run(() => {
       const next = candidate();
       if (next.settings !== s) { s = next.settings; chosen = next.name; refresh(); }
@@ -820,7 +843,7 @@ async function init() {
       status("Vorlage geladen: " + (chosen || s.layout));
     });
     by("saveHud").onclick = () => run(() => {
-      chosen = store.add(db.entries, by("hudName").value, s);
+      saveNamedPreset(by("hudName").value || chosen);
       save(); render(); by("hudName").value = "";
       status("UI-Bereiche als Preset gespeichert: " + chosen);
     });

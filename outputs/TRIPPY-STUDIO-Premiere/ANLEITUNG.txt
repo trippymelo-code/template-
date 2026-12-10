@@ -1,8 +1,9 @@
-TRIPPY STUDIO 0.1.18 – Schnellstart
+TRIPPY STUDIO 0.1.19 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
 Im Feintuning unter Hintergrund den Modus Gameplay Blur wählen. Die RGB-Farbe und ihre Deckkraft tönen V1. Für ein leichtes Violett z. B. #8950DC und 15 % einstellen.
+Für neue Shorts legt das Panel Titel und Benutzernamen als Premiere-Textebenen an. Den Grafikclip auf V4 (Titel) oder V5 (Branding) auswählen und den Text mit dem Textwerkzeug im Programmmonitor bearbeiten. Unter Eigenschaften lassen sich Schrift und Kontur ändern. Ältere Shorts behalten ihre vorhandenen Bildclips. Die lokale Premiere-Vorlage Essential Graphics/Basic Title.mogrt muss vorhanden sein.
 Unter Branding / Benutzername sind Schrift, Fett, Kursiv, Farbe, Kontur, Hinterlegung und Schatten unabhängig vom Titel einstellbar.
 
 TRIPPY STUDIO · Premiere-Panel für Windows · CEP 12 / Premiere 26.x

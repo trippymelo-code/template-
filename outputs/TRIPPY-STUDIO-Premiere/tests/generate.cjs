@@ -2,14 +2,14 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {JSDOM}=require("jsdom"),fs=require("fs"),path=require("path"),vm=require("vm"),os=require("os");
 const root=path.resolve(__dirname,"../panel"),sourcePath="C:\\Videos\\fixture.mp4";
-for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl","Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel","Timeline","Textstil & Farbe"]){
+for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl","Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel","Timeline","Textstil & Farbe","Preset aktualisieren","Native Textebenen"]){
  test(variant,async()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-cep-"));
   const doc=new JSDOM(fs.readFileSync(path.join(root,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
   const w=doc.window,el=id=>w.document.getElementById(id);
   const calls=[],writes=[],imports=[];let selectedPath=sourcePath;
   const project={name:"Test",documentID:"A",path:variant==="Ungespeichert"?"":path.join(tmp,"film.prproj"),sequences:{numSequences:0},rootItem:{}};
-  const sandbox=vm.createContext({app:{project},Folder:{myDocuments:{fsName:tmp}}});
+  const sandbox=vm.createContext({app:{project},Folder:{startup:{fsName:process.env.TRIPPY_PREMIERE_DIR || "C:/Program Files/Adobe/Adobe Premiere Pro 2026"},myDocuments:{fsName:tmp}}});
   vm.runInContext(fs.readFileSync(path.join(root,"jsx/host.jsx"),"utf8"),sandbox);
   w.cep_node={require};
   w.cep={fs:{showOpenDialog(){calls.push("dialog");return {err:0,data:variant==="Videodatei"?[sourcePath]:[]};}}};
@@ -42,6 +42,40 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
    async function chooseGameplay(){
      el("look").value="layout:Gameplay Only";
      el("confirmLook").click();await settle();
+   }
+   if(variant==="Preset aktualisieren"){
+     el("hudName").value="Mein Preset";el("saveHud").click();await settle();
+     const active=()=>w.document.querySelector('select[aria-label="Aktives Preset"]');
+     assert.equal(active().value,"Mein Preset");assert.equal(el("look").value,"preset:Mein Preset");
+     el("hookText").value="Geänderte Fassung";el("hookText").dispatchEvent(new w.Event("input"));
+     el("saveHud").click();await settle();
+     const db=JSON.parse(w.localStorage.getItem("trippy.library.v1"));
+     assert.equal(db.entries.length,1);assert.equal(db.entries[0].settings.text,"Geänderte Fassung");
+     assert.equal(db.activePreset,"Mein Preset");
+     el("hudName").value="Zweites Preset";el("saveHud").click();await settle();
+     active().value="Mein Preset";active().dispatchEvent(new w.Event("change"));await settle();
+     assert.equal(active().value,"Mein Preset");assert.equal(el("look").value,"preset:Mein Preset");
+     w.eval(fs.readFileSync(path.join(root,"panel.js"),"utf8"));await settle();
+     assert.equal(active().value,"Mein Preset");return;
+   }
+   if(variant==="Native Textebenen"){
+     const {unzipSync,gunzipSync}=require("../src/vendor/fflate");
+     const toggle=w.document.querySelector('input[aria-label="Kontur aktivieren"]');
+     assert.equal(toggle.checked,true);toggle.click();
+     el("hookText").value="l · Grüße!";el("hookText").dispatchEvent(new w.Event("input"));
+     el("generate").click();await settle();
+     assert.ok(imports[0],el("status").textContent);
+     for(const index of [3,4]){
+       const layer=imports[0][3][index];assert.equal(layer.nativeText,true);assert.match(layer.path,/\.mogrt$/);
+       const outer=unzipSync(fs.readFileSync(layer.path)), inner=unzipSync(outer["project.prgraphic"]);
+       const xml=Buffer.from(gunzipSync(inner[Object.keys(inner).find(n=>n.endsWith(".prproj"))])).toString();
+       const encoded=xml.match(/<StartKeyframeValue Encoding="base64"[^>]*>([^<]+)/)[1];
+       const blob=Buffer.from(encoded,"base64");assert.equal(blob.readUInt32LE(0),blob.length-8);
+       const sheet=JSON.parse(blob.subarray(8).toString("utf16le")).mTextParam.mStyleSheet;
+       assert.equal(sheet.mStrokeVisible.mParamValues[0][1],index===4);
+       if(index===3)assert.equal(sheet.mText,"l · Grüße!");
+     }
+     return;
    }
    if(variant==="Timeline"){
      // 0.1.15: Ohne übernommene Quelle nimmt „Generate“ die aktive Timeline und schaltet den Short ein.

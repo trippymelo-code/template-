@@ -32,7 +32,7 @@ var TrippyStudioCEP=(function(){
  function metadata(p){
   var seq=p.activeSequence,names=[];
   for(var i=0;i<p.sequences.numSequences;i++)names.push(String(p.sequences[i].name).toLowerCase());
-  return {id:id(p),name:p.name,projectPath:String(p.path||""),documents:Folder.myDocuments.fsName,seqId:seq?String(seq.sequenceID):null,seqName:seq?seq.name:"",names:names};
+  return {id:id(p),appDir:Folder.startup.fsName,name:p.name,projectPath:String(p.path||""),documents:Folder.myDocuments.fsName,seqId:seq?String(seq.sequenceID):null,seqName:seq?seq.name:"",names:names};
  }
  function sourceItem(p,path){
   if(nested(path)){
@@ -200,6 +200,12 @@ var TrippyStudioCEP=(function(){
   var deep=false,t,j;
   for(var i=0;i<layers.length;i++){
    var l=layers[i];if(!l)continue;
+   if(l.nativeText){
+    var title=seq.importMGT(l.path,"0",i,0);
+    if(!title)throw Error("Premiere konnte die Textebene auf V"+(i+1)+" nicht einfügen.");
+    var titleEnd=new Time();titleEnd.seconds=l.frames/fps;title.end=titleEnd;
+    continue;
+   }
    var item=sourceItem(p,l.path),inner=nested(l.path);
    if(!l.still&&!inner)item=excerpt(item,name+" "+l.label,l.start,l.frames/fps,true,false);
    var track=seq.videoTracks[i];
@@ -254,7 +260,8 @@ var TrippyStudioCEP=(function(){
     // Check actual new sequence objects; the importer return value alone is insufficient.
     var needsEffects=!!blur;
     for(i=0;i<layers.length;i++)if(layers[i]&&layers[i].crop.join(",")!=="0,0,1,1")needsEffects=true;
-    if(needsEffects){try{p.importFiles([file],true,p.rootItem,false);}catch(importError){}}
+    var nativeTitles=false;for(i=0;i<layers.length;i++)if(layers[i]&&layers[i].nativeText)nativeTitles=true;
+    if(needsEffects&&!nativeTitles){try{p.importFiles([file],true,p.rootItem,false);}catch(importError){}}
     for(i=0;i<p.sequences.numSequences;i++){
      var candidate=p.sequences[i];if(candidate.name===name&&!before["id"+candidate.sequenceID]&&candidate.sequenceID!==replay.sequenceID)seq=candidate;
     }
@@ -289,7 +296,7 @@ var TrippyStudioCEP=(function(){
     var track=seq.videoTracks[i];
     if(!track||track.clips.numItems!==1)throw Error("Unerwartete Belegung auf V"+(i+1));
     var clip=track.clips[0];
-    if(!clip.projectItem||clip.projectItem.isOffline()||key(clip.projectItem)!==norm(l.path))throw Error("Falsches Medium auf V"+(i+1));
+    if(!clip.projectItem||(!l.nativeText&&(clip.projectItem.isOffline()||key(clip.projectItem)!==norm(l.path))))throw Error("Falsches Medium auf V"+(i+1));
     if(Math.abs(seconds(clip.duration)-l.frames/fps)>.55/fps)throw Error("Unerwartete Dauer auf V"+(i+1));
     var motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),op=component(clip,/ADBE Opacity|Deckkraft/i);
     setValue(prop(motion,/^Position$/i),l.pos,"Position");
@@ -348,8 +355,30 @@ var TrippyStudioCEP=(function(){
    p.openSequence(seq.sequenceID);
    if(!p.activeSequence||p.activeSequence.sequenceID!==seq.sequenceID)throw Error("Sequenz konnte nicht geöffnet werden.");
    notes.push("SDR/Rec.709 in den Sequenzeinstellungen prüfen.");
-   return {id:String(seq.sequenceID),note:notes.join(" ")};
+   var textItems={};
+   for(i=0;i<layers.length;i++)if(layers[i]&&layers[i].nativeText)textItems[i]=String(seq.videoTracks[i].clips[0].nodeId);
+   return {id:String(seq.sequenceID),textItems:textItems,note:notes.join(" ")};
   }catch(e){throw Error((seq?seq.name+" ist angelegt. ":replay?replay.name+" ist angelegt. ":"")+"Bearbeitung unvollständig: "+e.message);}
+ }
+ function queueText(clip,changes,ops){
+  var comps=clip.components;
+  for(var i=0;i<comps.numItems;i++){
+   var props=comps[i].properties;
+   for(var j=0;j<props.numItems;j++){
+    var pr=props[j],raw,doc;
+    try{raw=pr.getValue();if(typeof raw!=="string"||raw.indexOf("mTextParam")<0)continue;doc=JSON.parse(raw);}catch(ignore){continue;}
+    if(!doc.mTextParam||!doc.mTextParam.mStyleSheet)continue;
+    var sheet=doc.mTextParam.mStyleSheet,k;
+    for(k in changes.sheet)if(changes.sheet.hasOwnProperty(k)){
+     if(k==="mText")sheet.mText=changes.sheet[k];
+     else sheet[k]={mParamValues:[[0,changes.sheet[k]]]};
+    }
+    for(k in changes.paragraph)if(changes.paragraph.hasOwnProperty(k))doc.mTextParam[k]=changes.paragraph[k];
+    ops.push({old:raw,value:JSON.stringify(doc),write:function(v){pr.setValue(v,1);if(pr.getValue()!==v)throw Error("Premiere übernimmt den Textstil nicht. Textebene in Eigenschaften bearbeiten.");}});
+    return;
+   }
+  }
+  throw Error("Diese Premiere-Version gibt die Texteigenschaft nicht ans Panel frei. Textebene in der Timeline auswählen und in Eigenschaften bearbeiten.");
  }
  function applyEdits(pid,sid,W,H,edits){
   var p=project(),s=p.activeSequence,ops=[],notes=[],i,j;
@@ -385,8 +414,9 @@ var TrippyStudioCEP=(function(){
   }
   for(i=0;i<edits.length;i++){
    var e=edits[i],track=s.videoTracks[e.index],clip=track&&track.clips.numItems===1?track.clips[0]:null;
-   if(!clip||!clip.projectItem||key(clip.projectItem)!==norm(e.path))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
+   if(!clip||!clip.projectItem||(e.nativeId?String(clip.nodeId)!==e.nativeId:key(clip.projectItem)!==norm(e.path)))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
    var opt=e.optional||{},motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
+   if(e.nativeStyle)queueText(clip,e.nativeStyle,ops);
    if(e.position)param(motion,/^Position$/i,e.position,label+"Position",opt.position);
    if("scaleY" in e)param(motion,/uniform scale|einheitliche skalier|gleichm.*skalier|proportional skalier/i,!e.scaleY,label+"Proportionen",opt.scaleY);
    if(e.free&&("scale" in e||"scaleY" in e))param(motion,/scale width|skalierungsbreite|breite skalieren/i,e.widthScale*100,label+"Breite",opt.scale);

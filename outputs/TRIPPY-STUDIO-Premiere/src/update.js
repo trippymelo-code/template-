@@ -47,12 +47,19 @@ async function context(expected){
       channels:Number(val("channelcount"))||0};
   }
   if(!clip("v2"))throw Error("Die gespeicherte Vorlage enthält keine Gameplay-Spur.");
-  return {p,dir,old,clip,hook};
+  const idsFile=path.join(dir,"Textebenen.json");
+  const textItems=disk.existsSync(idsFile)?JSON.parse(disk.readFileSync(idsFile,"utf8")):{};
+  return {p,dir,old,clip,hook,textItems};
 }
 const bitmap = artworkCache();
 function activePlan(settings,c){
   const source=c.clip("v2"),cam=settings.camSource==="Separater Clip"?c.clip("v3"):null;
-  return plan(settings,source,cam,c.clip("a2"),bitmap);
+  const {nativeTextBitmap}=require("./native-text");
+  return plan(settings,source,cam,c.clip("a2"),(layer,render,...args)=>{
+    const id=layer==="hook"?"v4":layer==="brand"?"v5":null;
+    if(id && /\.mogrt$/i.test(c.clip(id)?.path||""))return nativeTextBitmap(layer,render,...args);
+    return bitmap(layer,render,...args);
+  });
 }
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 async function apply(settings, target){
@@ -69,6 +76,27 @@ async function apply(settings, target){
     const a=before.tracks[i],b=after.tracks[i];if(!b)continue;
     const source=c.clip("v"+(i+1));
     if(!source)throw Error("Vorlage für Spur V"+(i+1)+" fehlt.");
+    if(/\.mogrt$/i.test(source.path)){
+      const {nativeValues}=require("./native-text");
+      const oldText=nativeValues(before.assets.find(x=>x.c===a.c).textStyle);
+      const newText=nativeValues(after.assets.find(x=>x.c===b.c).textStyle);
+      const change={};
+      for(const group of ["sheet","paragraph"]){
+        const diff=Object.fromEntries(Object.entries(newText[group]).filter(([k,v])=>v!==oldText[group][k]));
+        if(Object.keys(diff).length)change[group]=diff;
+      }
+      const edit={index:i,nativeId:c.textItems[i],optional:{}};
+      if(!equal(a.motion.position,b.motion.position))edit.position=b.motion.position;
+      if(a.motion.scale!==b.motion.scale)edit.scale=edit.heightScale=b.motion.scale;
+      if(a.frames!==b.frames)edit.duration=b.frames/after.fps;
+      if(a.opacity!==b.opacity)edit.opacity=b.opacity;
+      if(Object.keys(change).length)edit.nativeStyle=change;
+      if(Object.keys(edit).length>3){
+        if(!edit.nativeId)throw Error("Kennung der Premiere-Textebene fehlt. Text direkt in Premiere bearbeiten.");
+        edits.push(edit);
+      }
+      continue;
+    }
     const expected=(i===3&&c.hook?c.hook.path:oldPaths[i])||source.path;
     const edit={index:i,path:expected,optional:{}};
     for(const k of ["position","scale","scaleY","rect"]){

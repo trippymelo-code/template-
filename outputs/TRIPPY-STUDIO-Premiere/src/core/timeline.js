@@ -21,7 +21,7 @@ const draw = (layer, render, ...args) => render(...args);
 function hookStyle(s, W) {
   const k = W / 1080;
   return {
-    text: s.text, size: s.size * k, ink: s.ink, outline: s.strokeColor, stroke: s.stroke * k,
+    text: s.text, size: s.size * k, ink: s.ink, outline: s.strokeColor, stroke: s.strokeOn === false ? 0 : s.stroke * k,
     plate: s.plate ? s.plateColor : null, maxWidth: W * 0.96,
     font: s.font, bold: s.bold, italic: s.italic, upper: s.upper, spacing: s.spacing * k,
     radius: s.plateRadius * k,
@@ -56,7 +56,8 @@ function plan(s, source, cam, extra, bitmap = draw) {
       still: true,
       channels: 0,
     };
-    assets.push({ c, bytes: bitmap.bytes });
+    if (bitmap.textStyle) c.name = key + ".mogrt";
+    assets.push({ c, bytes: bitmap.bytes, textStyle: bitmap.textStyle });
     return media(
       key,
       c,

@@ -90,6 +90,7 @@ const groups = {
     ["upper", "Großbuchstaben", false],
     ["spacing", "Zeichenabstand (px bei 1080)", 0, -10, 60],
     ["ink", "Schriftfarbe", "#FFFFFF"],
+    ["strokeOn", "Kontur aktivieren", true],
     ["strokeColor", "Konturfarbe", "#000000"],
     ["stroke", "Kontur (px bei 1080)", 4, 0, 20],
     ["plate", "Hinterlegung", true],

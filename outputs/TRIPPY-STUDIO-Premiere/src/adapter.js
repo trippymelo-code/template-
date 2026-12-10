@@ -1,6 +1,7 @@
 const { call, disk, path } = require("./bridge");
 const { plan, xml, hookSrt, hookStyle } = require("./core/timeline");
 const { pack } = require("./core/model");
+const {writeTitle,nativeTextBitmap}=require("./native-text");
 const { textArt } = require("./core/artwork");
 async function active() {
   const p = await call("project");
@@ -102,7 +103,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
   if(![0,1,2].includes(main.channels))throw Error("Für die Replay-Sequenz muss Premiere die Quelle als stumm, Mono oder Stereo erkennen. Audioinformationen im Projektfenster einblenden.");
   const original={key:main.name,c:main,frames,opacity:100,motion:{rect:[0,0,1,1],position:[0.5,0.5],scale:1}};
   const replay={g:{W:main.w,H:main.h},fps:main.fps,frames,tracks:[original],audio:main.channels?[original]:[],assets:[],blur:0};
-  const p = s.shortForm ? plan(s, main, aligned(main, camera), aligned(main, extra)) : replay;
+  const p = s.shortForm ? plan(s, main, aligned(main, camera), aligned(main, extra), nativeTextBitmap) : replay;
   const dir = path.join(
     folder.nativePath,
     name + "_" + Date.now().toString(36),
@@ -110,7 +111,8 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
   disk.mkdirSync(dir);
   for (const a of p.assets) {
     a.c.path = path.join(dir, a.c.name);
-    disk.writeFileSync(a.c.path, a.bytes);
+    if (a.textStyle) writeTitle(path.join(project.appDir,"Essential Graphics","Basic Title.mogrt"),a.c.path,a.textStyle,p.g.W,p.g.H);
+    else disk.writeFileSync(a.c.path, a.bytes);
   }
   disk.writeFileSync(path.join(dir, "Einstellungen.json"), pack(s));
   if (p.tracks[3])
@@ -191,7 +193,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
     p.tracks.map((l) =>
       l
         ? {
-            path: l.c.path,
+            path: l.c.path, nativeText: /\.mogrt$/i.test(l.c.path),
             pos: l.motion.position,
             scale: l.motion.scale,
             scaleY: l.motion.scaleY || 0,
@@ -213,6 +215,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
     p.audio.map(l=>l?{start:l.c.start,frames:l.frames}:null),
     !!main.sequence,
   );
+  if(summary.textItems)disk.writeFileSync(path.join(dir,"Textebenen.json"),JSON.stringify(summary.textItems));
   if(s.shortForm)require('./update').remember(project.id,summary.id,dir);
   if (p.tracks[3])
     localStorage.setItem(
@@ -230,7 +233,9 @@ async function updateHook(s) {
     old = JSON.parse(localStorage.getItem(key) || "null");
   if (!old) throw Error("Den erzeugten Short mit Hook aktivieren.");
   const W = old.width,
-    a = textArt(hookStyle(s, W));
+    native = /\.mogrt$/i.test(old.path);
+  if(native) return require("./update").apply(s,{id:p.id,seqId:p.seqId});
+  const a = textArt(hookStyle(s, W));
   const target = path.join(
     path.dirname(old.path),
     "Hook_" + Date.now().toString(36) + ".tga",

@@ -1,6 +1,12 @@
 (() => {
   var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __commonJS = (cb, mod) => function __require() {
+  var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
+    get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
+  }) : x)(function(x) {
+    if (typeof require !== "undefined") return require.apply(this, arguments);
+    throw Error('Dynamic require of "' + x + '" is not supported');
+  });
+  var __commonJS = (cb, mod) => function __require2() {
     try {
       return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
     } catch (e) {
@@ -73,7 +79,7 @@
         }
       };
       var mediaURL = (p) => nativeRequire("url").pathToFileURL(p).href;
-      module.exports = { call: call2, disk, path, storage: storage2, mediaURL };
+      module.exports = { nativeRequire, call: call2, disk, path, storage: storage2, mediaURL };
     }
   });
 
@@ -235,7 +241,15 @@
         return { kind: "canvas", ctx, px, widths, asc, w: Math.ceil(total) + 4, h: Math.ceil(asc + desc) + 4 };
       }
       function textBox(opts) {
-        const o = normalize(opts), c = core(o);
+        const o = normalize(opts);
+        let c;
+        try {
+          c = core(o);
+        } catch (e) {
+          if (!String(e.message).startsWith("Zeichen im Titelfont fehlt")) throw e;
+          const ctx = canvas2d2();
+          c = ctx ? core(o, ctx) : { w: Math.min(o.avail, o.text.length * o.size), h: o.size, px: o.size };
+        }
         return { w: c.w + 2 * (o.pad + o.sp), h: c.h + 2 * (o.pad + o.sp), px: c.px, canvas: c.kind === "canvas" };
       }
       function metrics(text, size, stroke, plate, maxWidth) {
@@ -477,6 +491,7 @@
           ["upper", "Gro\xDFbuchstaben", false],
           ["spacing", "Zeichenabstand (px bei 1080)", 0, -10, 60],
           ["ink", "Schriftfarbe", "#FFFFFF"],
+          ["strokeOn", "Kontur aktivieren", true],
           ["strokeColor", "Konturfarbe", "#000000"],
           ["stroke", "Kontur (px bei 1080)", 4, 0, 20],
           ["plate", "Hinterlegung", true],
@@ -703,7 +718,7 @@
           size: s2.size * k,
           ink: s2.ink,
           outline: s2.strokeColor,
-          stroke: s2.stroke * k,
+          stroke: s2.strokeOn === false ? 0 : s2.stroke * k,
           plate: s2.plate ? s2.plateColor : null,
           maxWidth: W * 0.96,
           font: s2.font,
@@ -740,7 +755,8 @@
             still: true,
             channels: 0
           };
-          assets.push({ c, bytes: bitmap2.bytes });
+          if (bitmap2.textStyle) c.name = key + ".mogrt";
+          assets.push({ c, bytes: bitmap2.bytes, textStyle: bitmap2.textStyle });
           return media(
             key,
             c,
@@ -932,6 +948,1262 @@
     }
   });
 
+  // src/vendor/fflate.js
+  var require_fflate = __commonJS({
+    "src/vendor/fflate.js"(exports, module) {
+      !(function(f) {
+        typeof module != "undefined" && typeof exports == "object" ? module.exports = f() : typeof define != "undefined" && define.amd ? define(f) : (typeof self != "undefined" ? self : this).fflate = f();
+      })(function() {
+        var _e = {};
+        "use strict";
+        var t = (typeof module != "undefined" && typeof exports == "object" ? function(_f) {
+          "use strict";
+          var e2, t2 = ";var __w=require('worker_threads');__w.parentPort.on('message',function(m){onmessage({data:m})}),postMessage=function(m,t){__w.parentPort.postMessage(m,t)},close=process.exit;self=global";
+          try {
+            e2 = __require("worker_threads").Worker;
+          } catch (e3) {
+          }
+          exports.default = e2 ? function(r2, n2, o2, a2, s3) {
+            var u2 = false, i2 = new e2(r2 + t2, { eval: true }).on("error", (function(e3) {
+              return s3(e3, null);
+            })).on("message", (function(e3) {
+              return s3(null, e3);
+            })).on("exit", (function(e3) {
+              e3 && !u2 && s3(Error("exited with code " + e3), null);
+            }));
+            return i2.postMessage(o2, a2), i2.terminate = function() {
+              return u2 = true, e2.prototype.terminate.call(i2);
+            }, i2;
+          } : function(e3, t3, r2, n2, o2) {
+            setImmediate((function() {
+              return o2(Error("async operations unsupported - update to Node 12+ (or Node 10-11 with the --experimental-worker CLI flag)"), null);
+            }));
+            var a2 = function() {
+            };
+            return { terminate: a2, postMessage: a2 };
+          };
+          return _f;
+        } : function(_f) {
+          "use strict";
+          var e2 = {};
+          _f.default = function(r2, t2, s3, a2, n2) {
+            var o2 = new Worker(e2[t2] || (e2[t2] = URL.createObjectURL(new Blob([r2 + ';addEventListener("error",function(e){e=e.error;postMessage({$e$:[e.message,e.code,e.stack]})})'], { type: "text/javascript" }))));
+            return o2.onmessage = function(e3) {
+              var r3 = e3.data, t3 = r3.$e$;
+              if (t3) {
+                var s4 = Error(t3[0]);
+                s4.code = t3[1], s4.stack = t3[2], n2(s4, null);
+              } else n2(null, r3);
+            }, o2.postMessage(s3, a2), o2;
+          };
+          return _f;
+        })({}), n = Uint8Array, r = Uint16Array, e = Int32Array, i = new n([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0, 0, 0, 0]), o = new n([0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 0, 0]), s2 = new n([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]), a = function(t2, n2) {
+          for (var i2 = new r(31), o2 = 0; o2 < 31; ++o2) i2[o2] = n2 += 1 << t2[o2 - 1];
+          var s3 = new e(i2[30]);
+          for (o2 = 1; o2 < 30; ++o2) for (var a2 = i2[o2]; a2 < i2[o2 + 1]; ++a2) s3[a2] = a2 - i2[o2] << 5 | o2;
+          return { b: i2, r: s3 };
+        }, u = a(i, 2), h = u.b, f = u.r;
+        h[28] = 258, f[258] = 28;
+        for (var l = a(o, 0), c = l.b, p = l.r, v = new r(32768), d = 0; d < 32768; ++d) {
+          var g = (43690 & d) >> 1 | (21845 & d) << 1;
+          v[d] = ((65280 & (g = (61680 & (g = (52428 & g) >> 2 | (13107 & g) << 2)) >> 4 | (3855 & g) << 4)) >> 8 | (255 & g) << 8) >> 1;
+        }
+        var y = function(t2, n2, e2) {
+          for (var i2 = t2.length, o2 = 0, s3 = new r(n2); o2 < i2; ++o2) t2[o2] && ++s3[t2[o2] - 1];
+          var a2, u2 = new r(n2);
+          for (o2 = 1; o2 < n2; ++o2) u2[o2] = u2[o2 - 1] + s3[o2 - 1] << 1;
+          if (e2) {
+            a2 = new r(1 << n2);
+            var h2 = 15 - n2;
+            for (o2 = 0; o2 < i2; ++o2) if (t2[o2]) for (var f2 = o2 << 4 | t2[o2], l2 = n2 - t2[o2], c2 = u2[t2[o2] - 1]++ << l2, p2 = c2 | (1 << l2) - 1; c2 <= p2; ++c2) a2[v[c2] >> h2] = f2;
+          } else for (a2 = new r(i2), o2 = 0; o2 < i2; ++o2) t2[o2] && (a2[o2] = v[u2[t2[o2] - 1]++] >> 15 - t2[o2]);
+          return a2;
+        }, m = new n(288);
+        for (d = 0; d < 144; ++d) m[d] = 8;
+        for (d = 144; d < 256; ++d) m[d] = 9;
+        for (d = 256; d < 280; ++d) m[d] = 7;
+        for (d = 280; d < 288; ++d) m[d] = 8;
+        var b = new n(32);
+        for (d = 0; d < 32; ++d) b[d] = 5;
+        var w = y(m, 9, 0), x = y(m, 9, 1), z = y(b, 5, 0), k = y(b, 5, 1), M = function(t2) {
+          for (var n2 = t2[0], r2 = 1; r2 < t2.length; ++r2) t2[r2] > n2 && (n2 = t2[r2]);
+          return n2;
+        }, S = function(t2, n2, r2) {
+          var e2 = n2 / 8 | 0;
+          return (t2[e2] | t2[e2 + 1] << 8) >> (7 & n2) & r2;
+        }, A = function(t2, n2) {
+          var r2 = n2 / 8 | 0;
+          return (t2[r2] | t2[r2 + 1] << 8 | t2[r2 + 2] << 16) >> (7 & n2);
+        }, T = function(t2) {
+          return (t2 + 7) / 8 | 0;
+        }, D = function(t2, r2, e2) {
+          return (null == r2 || r2 < 0) && (r2 = 0), (null == e2 || e2 > t2.length) && (e2 = t2.length), new n(t2.subarray(r2, e2));
+        };
+        _e.FlateErrorCode = { UnexpectedEOF: 0, InvalidBlockType: 1, InvalidLengthLiteral: 2, InvalidDistance: 3, StreamFinished: 4, NoStreamHandler: 5, InvalidHeader: 6, NoCallback: 7, InvalidUTF8: 8, ExtraFieldTooLong: 9, InvalidDate: 10, FilenameTooLong: 11, StreamFinishing: 12, InvalidZipData: 13, UnknownCompressionMethod: 14 };
+        var C = ["unexpected EOF", "invalid block type", "invalid length/literal", "invalid distance", "stream finished", "no stream handler", , "no callback", "invalid UTF-8 data", "extra field too long", "date not in range 1980-2099", "filename too long", "stream finishing", "invalid zip data"], I = function(t2, n2, r2) {
+          var e2 = Error(n2 || C[t2]);
+          if (e2.code = t2, Error.captureStackTrace && Error.captureStackTrace(e2, I), !r2) throw e2;
+          return e2;
+        }, U = function(t2, r2, e2, a2) {
+          var u2 = t2.length, f2 = a2 ? a2.length : 0;
+          if (!u2 || r2.f && !r2.l) return e2 || new n(0);
+          var l2 = !e2, p2 = l2 || 2 != r2.i, v2 = r2.i;
+          l2 && (e2 = new n(3 * u2));
+          var d2 = function(t3) {
+            var r3 = e2.length;
+            if (t3 > r3) {
+              var i2 = new n(Math.max(2 * r3, t3));
+              i2.set(e2), e2 = i2;
+            }
+          }, g2 = r2.f || 0, m2 = r2.p || 0, b2 = r2.b || 0, w2 = r2.l, z2 = r2.d, C2 = r2.m, U2 = r2.n, F2 = 8 * u2;
+          do {
+            if (!w2) {
+              g2 = S(t2, m2, 1);
+              var E2 = S(t2, m2 + 1, 3);
+              if (m2 += 3, !E2) {
+                var Z2 = t2[(J2 = T(m2) + 4) - 4] | t2[J2 - 3] << 8, q2 = J2 + Z2;
+                if (q2 > u2) {
+                  v2 && I(0);
+                  break;
+                }
+                p2 && d2(b2 + Z2), e2.set(t2.subarray(J2, q2), b2), r2.b = b2 += Z2, r2.p = m2 = 8 * q2, r2.f = g2;
+                continue;
+              }
+              if (1 == E2) w2 = x, z2 = k, C2 = 9, U2 = 5;
+              else if (2 == E2) {
+                var O2 = S(t2, m2, 31) + 257, G2 = S(t2, m2 + 10, 15) + 4, L2 = O2 + S(t2, m2 + 5, 31) + 1;
+                m2 += 14;
+                for (var H2 = new n(L2), j2 = new n(19), N2 = 0; N2 < G2; ++N2) j2[s2[N2]] = S(t2, m2 + 3 * N2, 7);
+                m2 += 3 * G2;
+                var P2 = M(j2), B2 = (1 << P2) - 1, Y2 = y(j2, P2, 1);
+                for (N2 = 0; N2 < L2; ) {
+                  var J2, K2 = Y2[S(t2, m2, B2)];
+                  if (m2 += 15 & K2, (J2 = K2 >> 4) < 16) H2[N2++] = J2;
+                  else {
+                    var Q2 = 0, R2 = 0;
+                    for (16 == J2 ? (R2 = 3 + S(t2, m2, 3), m2 += 2, Q2 = H2[N2 - 1]) : 17 == J2 ? (R2 = 3 + S(t2, m2, 7), m2 += 3) : 18 == J2 && (R2 = 11 + S(t2, m2, 127), m2 += 7); R2--; ) H2[N2++] = Q2;
+                  }
+                }
+                var V2 = H2.subarray(0, O2), W2 = H2.subarray(O2);
+                C2 = M(V2), U2 = M(W2), w2 = y(V2, C2, 1), z2 = y(W2, U2, 1);
+              } else I(1);
+              if (m2 > F2) {
+                v2 && I(0);
+                break;
+              }
+            }
+            p2 && d2(b2 + 131072);
+            for (var X2 = (1 << C2) - 1, $2 = (1 << U2) - 1, _2 = m2; ; _2 = m2) {
+              var tt2 = (Q2 = w2[A(t2, m2) & X2]) >> 4;
+              if ((m2 += 15 & Q2) > F2) {
+                v2 && I(0);
+                break;
+              }
+              if (Q2 || I(2), tt2 < 256) e2[b2++] = tt2;
+              else {
+                if (256 == tt2) {
+                  _2 = m2, w2 = null;
+                  break;
+                }
+                var nt2 = tt2 - 254;
+                tt2 > 264 && (nt2 = S(t2, m2, (1 << (it2 = i[N2 = tt2 - 257])) - 1) + h[N2], m2 += it2);
+                var rt2 = z2[A(t2, m2) & $2], et2 = rt2 >> 4;
+                if (rt2 || I(3), m2 += 15 & rt2, W2 = c[et2], et2 > 3) {
+                  var it2 = o[et2];
+                  W2 += A(t2, m2) & (1 << it2) - 1, m2 += it2;
+                }
+                if (m2 > F2) {
+                  v2 && I(0);
+                  break;
+                }
+                p2 && d2(b2 + 131072);
+                var ot2 = b2 + nt2;
+                if (b2 < W2) {
+                  var st2 = f2 - W2, at2 = Math.min(W2, ot2);
+                  for (st2 + b2 < 0 && I(3); b2 < at2; ++b2) e2[b2] = a2[st2 + b2];
+                }
+                for (; b2 < ot2; ++b2) e2[b2] = e2[b2 - W2];
+              }
+            }
+            r2.l = w2, r2.p = _2, r2.b = b2, r2.f = g2, w2 && (g2 = 1, r2.m = C2, r2.d = z2, r2.n = U2);
+          } while (!g2);
+          return b2 != e2.length && l2 ? D(e2, 0, b2) : e2.subarray(0, b2);
+        }, F = function(t2, n2, r2) {
+          var e2 = n2 / 8 | 0;
+          t2[e2] |= r2 <<= 7 & n2, t2[e2 + 1] |= r2 >> 8;
+        }, E = function(t2, n2, r2) {
+          var e2 = n2 / 8 | 0;
+          t2[e2] |= r2 <<= 7 & n2, t2[e2 + 1] |= r2 >> 8, t2[e2 + 2] |= r2 >> 16;
+        }, Z = function(t2, e2) {
+          for (var i2 = [], o2 = 0; o2 < t2.length; ++o2) t2[o2] && i2.push({ s: o2, f: t2[o2] });
+          var s3 = i2.length, a2 = i2.slice();
+          if (!s3) return { t: N, l: 0 };
+          if (1 == s3) {
+            var u2 = new n(i2[0].s + 1);
+            return u2[i2[0].s] = 1, { t: u2, l: 1 };
+          }
+          i2.sort((function(t3, n2) {
+            return t3.f - n2.f;
+          })), i2.push({ s: -1, f: 25001 });
+          var h2 = i2[0], f2 = i2[1], l2 = 0, c2 = 1, p2 = 2;
+          for (i2[0] = { s: -1, f: h2.f + f2.f, l: h2, r: f2 }; c2 != s3 - 1; ) h2 = i2[i2[l2].f < i2[p2].f ? l2++ : p2++], f2 = i2[l2 != c2 && i2[l2].f < i2[p2].f ? l2++ : p2++], i2[c2++] = { s: -1, f: h2.f + f2.f, l: h2, r: f2 };
+          var v2 = a2[0].s;
+          for (o2 = 1; o2 < s3; ++o2) a2[o2].s > v2 && (v2 = a2[o2].s);
+          var d2 = new r(v2 + 1), g2 = q(i2[c2 - 1], d2, 0);
+          if (g2 > e2) {
+            o2 = 0;
+            var y2 = 0, m2 = g2 - e2, b2 = 1 << m2;
+            for (a2.sort((function(t3, n2) {
+              return d2[n2.s] - d2[t3.s] || t3.f - n2.f;
+            })); o2 < s3; ++o2) {
+              var w2 = a2[o2].s;
+              if (!(d2[w2] > e2)) break;
+              y2 += b2 - (1 << g2 - d2[w2]), d2[w2] = e2;
+            }
+            for (y2 >>= m2; y2 > 0; ) {
+              var x2 = a2[o2].s;
+              d2[x2] < e2 ? y2 -= 1 << e2 - d2[x2]++ - 1 : ++o2;
+            }
+            for (; o2 >= 0 && y2; --o2) {
+              var z2 = a2[o2].s;
+              d2[z2] == e2 && (--d2[z2], ++y2);
+            }
+            g2 = e2;
+          }
+          return { t: new n(d2), l: g2 };
+        }, q = function(t2, n2, r2) {
+          return -1 == t2.s ? Math.max(q(t2.l, n2, r2 + 1), q(t2.r, n2, r2 + 1)) : n2[t2.s] = r2;
+        }, O = function(t2) {
+          for (var n2 = t2.length; n2 && !t2[--n2]; ) ;
+          for (var e2 = new r(++n2), i2 = 0, o2 = t2[0], s3 = 1, a2 = function(t3) {
+            e2[i2++] = t3;
+          }, u2 = 1; u2 <= n2; ++u2) if (t2[u2] == o2 && u2 != n2) ++s3;
+          else {
+            if (!o2 && s3 > 2) {
+              for (; s3 > 138; s3 -= 138) a2(32754);
+              s3 > 2 && (a2(s3 > 10 ? s3 - 11 << 5 | 28690 : s3 - 3 << 5 | 12305), s3 = 0);
+            } else if (s3 > 3) {
+              for (a2(o2), --s3; s3 > 6; s3 -= 6) a2(8304);
+              s3 > 2 && (a2(s3 - 3 << 5 | 8208), s3 = 0);
+            }
+            for (; s3--; ) a2(o2);
+            s3 = 1, o2 = t2[u2];
+          }
+          return { c: e2.subarray(0, i2), n: n2 };
+        }, G = function(t2, n2) {
+          for (var r2 = 0, e2 = 0; e2 < n2.length; ++e2) r2 += t2[e2] * n2[e2];
+          return r2;
+        }, L = function(t2, n2, r2) {
+          var e2 = r2.length, i2 = T(n2 + 2);
+          t2[i2] = 255 & e2, t2[i2 + 1] = e2 >> 8, t2[i2 + 2] = 255 ^ t2[i2], t2[i2 + 3] = 255 ^ t2[i2 + 1];
+          for (var o2 = 0; o2 < e2; ++o2) t2[i2 + o2 + 4] = r2[o2];
+          return 8 * (i2 + 4 + e2);
+        }, H = function(t2, n2, e2, a2, u2, h2, f2, l2, c2, p2, v2) {
+          F(n2, v2++, e2), ++u2[256];
+          for (var d2 = Z(u2, 15), g2 = d2.t, x2 = d2.l, k2 = Z(h2, 15), M2 = k2.t, S2 = k2.l, A2 = O(g2), T2 = A2.c, D2 = A2.n, C2 = O(M2), I2 = C2.c, U2 = C2.n, q2 = new r(19), H2 = 0; H2 < T2.length; ++H2) ++q2[31 & T2[H2]];
+          for (H2 = 0; H2 < I2.length; ++H2) ++q2[31 & I2[H2]];
+          for (var j2 = Z(q2, 7), N2 = j2.t, P2 = j2.l, B2 = 19; B2 > 4 && !N2[s2[B2 - 1]]; --B2) ;
+          var Y2, J2, K2, Q2, R2 = p2 + 5 << 3, V2 = G(u2, m) + G(h2, b) + f2, W2 = G(u2, g2) + G(h2, M2) + f2 + 14 + 3 * B2 + G(q2, N2) + 2 * q2[16] + 3 * q2[17] + 7 * q2[18];
+          if (c2 >= 0 && R2 <= V2 && R2 <= W2) return L(n2, v2, t2.subarray(c2, c2 + p2));
+          if (F(n2, v2, 1 + (W2 < V2)), v2 += 2, W2 < V2) {
+            Y2 = y(g2, x2, 0), J2 = g2, K2 = y(M2, S2, 0), Q2 = M2;
+            var X2 = y(N2, P2, 0);
+            for (F(n2, v2, D2 - 257), F(n2, v2 + 5, U2 - 1), F(n2, v2 + 10, B2 - 4), v2 += 14, H2 = 0; H2 < B2; ++H2) F(n2, v2 + 3 * H2, N2[s2[H2]]);
+            v2 += 3 * B2;
+            for (var $2 = [T2, I2], _2 = 0; _2 < 2; ++_2) {
+              var tt2 = $2[_2];
+              for (H2 = 0; H2 < tt2.length; ++H2) F(n2, v2, X2[rt2 = 31 & tt2[H2]]), v2 += N2[rt2], rt2 > 15 && (F(n2, v2, tt2[H2] >> 5 & 127), v2 += tt2[H2] >> 12);
+            }
+          } else Y2 = w, J2 = m, K2 = z, Q2 = b;
+          for (H2 = 0; H2 < l2; ++H2) {
+            var nt2 = a2[H2];
+            if (nt2 > 255) {
+              var rt2;
+              E(n2, v2, Y2[257 + (rt2 = nt2 >> 18 & 31)]), v2 += J2[rt2 + 257], rt2 > 7 && (F(n2, v2, nt2 >> 23 & 31), v2 += i[rt2]);
+              var et2 = 31 & nt2;
+              E(n2, v2, K2[et2]), v2 += Q2[et2], et2 > 3 && (E(n2, v2, nt2 >> 5 & 8191), v2 += o[et2]);
+            } else E(n2, v2, Y2[nt2]), v2 += J2[nt2];
+          }
+          return E(n2, v2, Y2[256]), v2 + J2[256];
+        }, j = new e([65540, 131080, 131088, 131104, 262176, 1048704, 1048832, 2114560, 2117632]), N = new n(0), P = function(t2, s3, a2, u2, h2, l2) {
+          var c2 = l2.z || t2.length, v2 = new n(u2 + c2 + 5 * (1 + Math.ceil(c2 / 7e3)) + h2), d2 = v2.subarray(u2, v2.length - h2), g2 = l2.l, y2 = 7 & (l2.r || 0);
+          if (s3) {
+            y2 && (d2[0] = l2.r >> 3);
+            for (var m2 = j[s3 - 1], b2 = m2 >> 13, w2 = 8191 & m2, x2 = (1 << a2) - 1, z2 = l2.p || new r(32768), k2 = l2.h || new r(x2 + 1), M2 = Math.ceil(a2 / 3), S2 = 2 * M2, A2 = function(n2) {
+              return (t2[n2] ^ t2[n2 + 1] << M2 ^ t2[n2 + 2] << S2) & x2;
+            }, C2 = new e(25e3), I2 = new r(288), U2 = new r(32), F2 = 0, E2 = 0, Z2 = l2.i || 0, q2 = 0, O2 = l2.w || 0, G2 = 0; Z2 + 2 < c2; ++Z2) {
+              var N2 = A2(Z2), P2 = 32767 & Z2, B2 = k2[N2];
+              if (z2[P2] = B2, k2[N2] = P2, O2 <= Z2) {
+                var Y2 = c2 - Z2;
+                if ((F2 > 7e3 || q2 > 24576) && (Y2 > 423 || !g2)) {
+                  y2 = H(t2, d2, 0, C2, I2, U2, E2, q2, G2, Z2 - G2, y2), q2 = F2 = E2 = 0, G2 = Z2;
+                  for (var J2 = 0; J2 < 286; ++J2) I2[J2] = 0;
+                  for (J2 = 0; J2 < 30; ++J2) U2[J2] = 0;
+                }
+                var K2 = 2, Q2 = 0, R2 = w2, V2 = P2 - B2 & 32767;
+                if (Y2 > 2 && N2 == A2(Z2 - V2)) for (var W2 = Math.min(b2, Y2) - 1, X2 = Math.min(32767, Z2), $2 = Math.min(258, Y2); V2 <= X2 && --R2 && P2 != B2; ) {
+                  if (t2[Z2 + K2] == t2[Z2 + K2 - V2]) {
+                    for (var _2 = 0; _2 < $2 && t2[Z2 + _2] == t2[Z2 + _2 - V2]; ++_2) ;
+                    if (_2 > K2) {
+                      if (K2 = _2, Q2 = V2, _2 > W2) break;
+                      var tt2 = Math.min(V2, _2 - 2), nt2 = 0;
+                      for (J2 = 0; J2 < tt2; ++J2) {
+                        var rt2 = Z2 - V2 + J2 & 32767, et2 = rt2 - z2[rt2] & 32767;
+                        et2 > nt2 && (nt2 = et2, B2 = rt2);
+                      }
+                    }
+                  }
+                  V2 += (P2 = B2) - (B2 = z2[P2]) & 32767;
+                }
+                if (Q2) {
+                  C2[q2++] = 268435456 | f[K2] << 18 | p[Q2];
+                  var it2 = 31 & f[K2], ot2 = 31 & p[Q2];
+                  E2 += i[it2] + o[ot2], ++I2[257 + it2], ++U2[ot2], O2 = Z2 + K2, ++F2;
+                } else C2[q2++] = t2[Z2], ++I2[t2[Z2]];
+              }
+            }
+            for (Z2 = Math.max(Z2, O2); Z2 < c2; ++Z2) C2[q2++] = t2[Z2], ++I2[t2[Z2]];
+            y2 = H(t2, d2, g2, C2, I2, U2, E2, q2, G2, Z2 - G2, y2), g2 || (l2.r = 7 & y2 | d2[y2 / 8 | 0] << 3, y2 -= 7, l2.h = k2, l2.p = z2, l2.i = Z2, l2.w = O2);
+          } else {
+            for (Z2 = l2.w || 0; Z2 < c2 + g2; Z2 += 65535) {
+              var st2 = Z2 + 65535;
+              st2 >= c2 && (d2[y2 / 8 | 0] = g2, st2 = c2), y2 = L(d2, y2 + 1, t2.subarray(Z2, st2));
+            }
+            l2.i = c2;
+          }
+          return D(v2, 0, u2 + T(y2) + h2);
+        }, B = (function() {
+          for (var t2 = new Int32Array(256), n2 = 0; n2 < 256; ++n2) {
+            for (var r2 = n2, e2 = 9; --e2; ) r2 = (1 & r2 && -306674912) ^ r2 >>> 1;
+            t2[n2] = r2;
+          }
+          return t2;
+        })(), Y = function() {
+          var t2 = -1;
+          return { p: function(n2) {
+            for (var r2 = t2, e2 = 0; e2 < n2.length; ++e2) r2 = B[255 & r2 ^ n2[e2]] ^ r2 >>> 8;
+            t2 = r2;
+          }, d: function() {
+            return ~t2;
+          } };
+        }, J = function() {
+          var t2 = 1, n2 = 0;
+          return { p: function(r2) {
+            for (var e2 = t2, i2 = n2, o2 = 0 | r2.length, s3 = 0; s3 != o2; ) {
+              for (var a2 = Math.min(s3 + 2655, o2); s3 < a2; ++s3) i2 += e2 += r2[s3];
+              e2 = (65535 & e2) + 15 * (e2 >> 16), i2 = (65535 & i2) + 15 * (i2 >> 16);
+            }
+            t2 = e2, n2 = i2;
+          }, d: function() {
+            return (255 & (t2 %= 65521)) << 24 | (65280 & t2) << 8 | (255 & (n2 %= 65521)) << 8 | n2 >> 8;
+          } };
+        }, K = function(t2, r2, e2, i2, o2) {
+          if (!o2 && (o2 = { l: 1 }, r2.dictionary)) {
+            var s3 = r2.dictionary.subarray(-32768), a2 = new n(s3.length + t2.length);
+            a2.set(s3), a2.set(t2, s3.length), t2 = a2, o2.w = s3.length;
+          }
+          return P(t2, null == r2.level ? 6 : r2.level, null == r2.mem ? o2.l ? Math.ceil(1.5 * Math.max(8, Math.min(13, Math.log(t2.length)))) : 20 : 12 + r2.mem, e2, i2, o2);
+        }, Q = function(t2, n2) {
+          var r2 = {};
+          for (var e2 in t2) r2[e2] = t2[e2];
+          for (var e2 in n2) r2[e2] = n2[e2];
+          return r2;
+        }, R = function(t2, n2, r2) {
+          for (var e2 = t2(), i2 = "" + t2, o2 = i2.slice(i2.indexOf("[") + 1, i2.lastIndexOf("]")).replace(/\s+/g, "").split(","), s3 = 0; s3 < e2.length; ++s3) {
+            var a2 = e2[s3], u2 = o2[s3];
+            if ("function" == typeof a2) {
+              n2 += ";" + u2 + "=";
+              var h2 = "" + a2;
+              if (a2.prototype) if (-1 != h2.indexOf("[native code]")) {
+                var f2 = h2.indexOf(" ", 8) + 1;
+                n2 += h2.slice(f2, h2.indexOf("(", f2));
+              } else for (var l2 in n2 += h2, a2.prototype) n2 += ";" + u2 + ".prototype." + l2 + "=" + a2.prototype[l2];
+              else n2 += h2;
+            } else r2[u2] = a2;
+          }
+          return n2;
+        }, V = [], W = function(t2) {
+          var n2 = [];
+          for (var r2 in t2) t2[r2].buffer && n2.push((t2[r2] = new t2[r2].constructor(t2[r2])).buffer);
+          return n2;
+        }, X = function(n2, r2, e2, i2) {
+          if (!V[e2]) {
+            for (var o2 = "", s3 = {}, a2 = n2.length - 1, u2 = 0; u2 < a2; ++u2) o2 = R(n2[u2], o2, s3);
+            V[e2] = { c: R(n2[a2], o2, s3), e: s3 };
+          }
+          var h2 = Q({}, V[e2].e);
+          return (0, t.default)(V[e2].c + ";onmessage=function(e){for(var k in e.data)self[k]=e.data[k];onmessage=" + r2 + "}", e2, h2, W(h2), i2);
+        }, $ = function() {
+          return [n, r, e, i, o, s2, h, c, x, k, v, C, y, M, S, A, T, D, I, U, Tt, it, ot];
+        }, _ = function() {
+          return [n, r, e, i, o, s2, f, p, w, m, z, b, v, j, N, y, F, E, Z, q, O, G, L, H, T, D, P, K, kt, it];
+        }, tt = function() {
+          return [pt, gt, ct, Y, B];
+        }, nt = function() {
+          return [vt, dt];
+        }, rt = function() {
+          return [yt, ct, J];
+        }, et = function() {
+          return [mt];
+        }, it = function(t2) {
+          return postMessage(t2, [t2.buffer]);
+        }, ot = function(t2) {
+          return t2 && { out: t2.size && new n(t2.size), dictionary: t2.dictionary };
+        }, st = function(t2, n2, r2, e2, i2, o2) {
+          var s3 = X(r2, e2, i2, (function(t3, n3) {
+            s3.terminate(), o2(t3, n3);
+          }));
+          return s3.postMessage([t2, n2], n2.consume ? [t2.buffer] : []), function() {
+            s3.terminate();
+          };
+        }, at = function(t2) {
+          return t2.ondata = function(t3, n2) {
+            return postMessage([t3, n2], [t3.buffer]);
+          }, function(n2) {
+            n2.data.length ? (t2.push(n2.data[0], n2.data[1]), postMessage([n2.data[0].length])) : t2.flush();
+          };
+        }, ut = function(t2, n2, r2, e2, i2, o2, s3) {
+          var a2, u2 = X(t2, e2, i2, (function(t3, r3) {
+            t3 ? (u2.terminate(), n2.ondata.call(n2, t3)) : Array.isArray(r3) ? 1 == r3.length ? (n2.queuedSize -= r3[0], n2.ondrain && n2.ondrain(r3[0])) : (r3[1] && u2.terminate(), n2.ondata.call(n2, t3, r3[0], r3[1])) : s3(r3);
+          }));
+          u2.postMessage(r2), n2.queuedSize = 0, n2.push = function(t3, r3) {
+            n2.ondata || I(5), a2 && n2.ondata(I(4, 0, 1), null, !!r3), n2.queuedSize += t3.length, u2.postMessage([t3, a2 = r3], [t3.buffer]);
+          }, n2.terminate = function() {
+            u2.terminate();
+          }, o2 && (n2.flush = function() {
+            u2.postMessage([]);
+          });
+        }, ht = function(t2, n2) {
+          return t2[n2] | t2[n2 + 1] << 8;
+        }, ft = function(t2, n2) {
+          return (t2[n2] | t2[n2 + 1] << 8 | t2[n2 + 2] << 16 | t2[n2 + 3] << 24) >>> 0;
+        }, lt = function(t2, n2) {
+          return ft(t2, n2) + 4294967296 * ft(t2, n2 + 4);
+        }, ct = function(t2, n2, r2) {
+          for (; r2; ++n2) t2[n2] = r2, r2 >>>= 8;
+        }, pt = function(t2, n2) {
+          var r2 = n2.filename;
+          if (t2[0] = 31, t2[1] = 139, t2[2] = 8, t2[8] = n2.level < 2 ? 4 : 9 == n2.level ? 2 : 0, t2[9] = 3, 0 != n2.mtime && ct(t2, 4, Math.floor(new Date(n2.mtime || Date.now()) / 1e3)), r2) {
+            t2[3] = 8;
+            for (var e2 = 0; e2 <= r2.length; ++e2) t2[e2 + 10] = r2.charCodeAt(e2);
+          }
+        }, vt = function(t2) {
+          31 == t2[0] && 139 == t2[1] && 8 == t2[2] || I(6, "invalid gzip data");
+          var n2 = t2[3], r2 = 10;
+          4 & n2 && (r2 += 2 + (t2[10] | t2[11] << 8));
+          for (var e2 = (n2 >> 3 & 1) + (n2 >> 4 & 1); e2 > 0; e2 -= !t2[r2++]) ;
+          return r2 + (2 & n2);
+        }, dt = function(t2) {
+          var n2 = t2.length;
+          return (t2[n2 - 4] | t2[n2 - 3] << 8 | t2[n2 - 2] << 16 | t2[n2 - 1] << 24) >>> 0;
+        }, gt = function(t2) {
+          return 10 + (t2.filename ? t2.filename.length + 1 : 0);
+        }, yt = function(t2, n2) {
+          var r2 = n2.level, e2 = 0 == r2 ? 0 : r2 < 6 ? 1 : 9 == r2 ? 3 : 2;
+          if (t2[0] = 120, t2[1] = e2 << 6 | (n2.dictionary && 32), t2[1] |= 31 - (t2[0] << 8 | t2[1]) % 31, n2.dictionary) {
+            var i2 = J();
+            i2.p(n2.dictionary), ct(t2, 2, i2.d());
+          }
+        }, mt = function(t2, n2) {
+          return (8 != (15 & t2[0]) || t2[0] >> 4 > 7 || (t2[0] << 8 | t2[1]) % 31) && I(6, "invalid zlib data"), (t2[1] >> 5 & 1) == +!n2 && I(6, "invalid zlib data: " + (32 & t2[1] ? "need" : "unexpected") + " dictionary"), 2 + (t2[1] >> 3 & 4);
+        };
+        function bt(t2, n2) {
+          return "function" == typeof t2 && (n2 = t2, t2 = {}), this.ondata = n2, t2;
+        }
+        var wt = (function() {
+          function t2(t3, r2) {
+            if ("function" == typeof t3 && (r2 = t3, t3 = {}), this.ondata = r2, this.o = t3 || {}, this.s = { l: 0, i: 32768, w: 32768, z: 32768 }, this.b = new n(98304), this.o.dictionary) {
+              var e2 = this.o.dictionary.subarray(-32768);
+              this.b.set(e2, 32768 - e2.length), this.s.i = 32768 - e2.length;
+            }
+          }
+          return t2.prototype.p = function(t3, n2) {
+            this.ondata(K(t3, this.o, 0, 0, this.s), n2);
+          }, t2.prototype.push = function(t3, r2) {
+            this.ondata || I(5), this.s.l && I(4);
+            var e2 = t3.length + this.s.z;
+            if (e2 > this.b.length) {
+              if (e2 > 2 * this.b.length - 32768) {
+                var i2 = new n(-32768 & e2);
+                i2.set(this.b.subarray(0, this.s.z)), this.b = i2;
+              }
+              var o2 = this.b.length - this.s.z;
+              this.b.set(t3.subarray(0, o2), this.s.z), this.s.z = this.b.length, this.p(this.b, false), this.b.set(this.b.subarray(-32768)), this.b.set(t3.subarray(o2), 32768), this.s.z = t3.length - o2 + 32768, this.s.i = 32766, this.s.w = 32768;
+            } else this.b.set(t3, this.s.z), this.s.z += t3.length;
+            this.s.l = 1 & r2, (this.s.z > this.s.w + 8191 || r2) && (this.p(this.b, r2 || false), this.s.w = this.s.i, this.s.i -= 2);
+          }, t2.prototype.flush = function() {
+            this.ondata || I(5), this.s.l && I(4), this.p(this.b, false), this.s.w = this.s.i, this.s.i -= 2;
+          }, t2;
+        })();
+        _e.Deflate = wt;
+        var xt = /* @__PURE__ */ (function() {
+          return function(t2, n2) {
+            ut([_, function() {
+              return [at, wt];
+            }], this, bt.call(this, t2, n2), (function(t3) {
+              var n3 = new wt(t3.data);
+              onmessage = at(n3);
+            }), 6, 1);
+          };
+        })();
+        function zt(t2, n2, r2) {
+          return r2 || (r2 = n2, n2 = {}), "function" != typeof r2 && I(7), st(t2, n2, [_], (function(t3) {
+            return it(kt(t3.data[0], t3.data[1]));
+          }), 0, r2);
+        }
+        function kt(t2, n2) {
+          return K(t2, n2 || {}, 0, 0);
+        }
+        _e.AsyncDeflate = xt, _e.deflate = zt, _e.deflateSync = kt;
+        var Mt = (function() {
+          function t2(t3, r2) {
+            "function" == typeof t3 && (r2 = t3, t3 = {}), this.ondata = r2;
+            var e2 = t3 && t3.dictionary && t3.dictionary.subarray(-32768);
+            this.s = { i: 0, b: e2 ? e2.length : 0 }, this.o = new n(32768), this.p = new n(0), e2 && this.o.set(e2);
+          }
+          return t2.prototype.e = function(t3) {
+            if (this.ondata || I(5), this.d && I(4), this.p.length) {
+              if (t3.length) {
+                var r2 = new n(this.p.length + t3.length);
+                r2.set(this.p), r2.set(t3, this.p.length), this.p = r2;
+              }
+            } else this.p = t3;
+          }, t2.prototype.c = function(t3) {
+            this.s.i = +(this.d = t3 || false);
+            var n2 = this.s.b, r2 = U(this.p, this.s, this.o);
+            this.ondata(D(r2, n2, this.s.b), this.d), this.o = D(r2, this.s.b - 32768), this.s.b = this.o.length, this.p = D(this.p, this.s.p / 8 | 0), this.s.p &= 7;
+          }, t2.prototype.push = function(t3, n2) {
+            this.e(t3), this.c(n2);
+          }, t2;
+        })();
+        _e.Inflate = Mt;
+        var St = /* @__PURE__ */ (function() {
+          return function(t2, n2) {
+            ut([$, function() {
+              return [at, Mt];
+            }], this, bt.call(this, t2, n2), (function(t3) {
+              var n3 = new Mt(t3.data);
+              onmessage = at(n3);
+            }), 7, 0);
+          };
+        })();
+        function At(t2, n2, r2) {
+          return r2 || (r2 = n2, n2 = {}), "function" != typeof r2 && I(7), st(t2, n2, [$], (function(t3) {
+            return it(Tt(t3.data[0], ot(t3.data[1])));
+          }), 1, r2);
+        }
+        function Tt(t2, n2) {
+          return U(t2, { i: 2 }, n2 && n2.out, n2 && n2.dictionary);
+        }
+        _e.AsyncInflate = St, _e.inflate = At, _e.inflateSync = Tt;
+        var Dt = (function() {
+          function t2(t3, n2) {
+            this.c = Y(), this.l = 0, this.v = 1, wt.call(this, t3, n2);
+          }
+          return t2.prototype.push = function(t3, n2) {
+            this.c.p(t3), this.l += t3.length, wt.prototype.push.call(this, t3, n2);
+          }, t2.prototype.p = function(t3, n2) {
+            var r2 = K(t3, this.o, this.v && gt(this.o), n2 && 8, this.s);
+            this.v && (pt(r2, this.o), this.v = 0), n2 && (ct(r2, r2.length - 8, this.c.d()), ct(r2, r2.length - 4, this.l)), this.ondata(r2, n2);
+          }, t2.prototype.flush = function() {
+            wt.prototype.flush.call(this);
+          }, t2;
+        })();
+        _e.Gzip = Dt, _e.Compress = Dt;
+        var Ct = /* @__PURE__ */ (function() {
+          return function(t2, n2) {
+            ut([_, tt, function() {
+              return [at, wt, Dt];
+            }], this, bt.call(this, t2, n2), (function(t3) {
+              var n3 = new Dt(t3.data);
+              onmessage = at(n3);
+            }), 8, 1);
+          };
+        })();
+        function It(t2, n2, r2) {
+          return r2 || (r2 = n2, n2 = {}), "function" != typeof r2 && I(7), st(t2, n2, [_, tt, function() {
+            return [Ut];
+          }], (function(t3) {
+            return it(Ut(t3.data[0], t3.data[1]));
+          }), 2, r2);
+        }
+        function Ut(t2, n2) {
+          n2 || (n2 = {});
+          var r2 = Y(), e2 = t2.length;
+          r2.p(t2);
+          var i2 = K(t2, n2, gt(n2), 8), o2 = i2.length;
+          return pt(i2, n2), ct(i2, o2 - 8, r2.d()), ct(i2, o2 - 4, e2), i2;
+        }
+        _e.AsyncGzip = Ct, _e.AsyncCompress = Ct, _e.gzip = It, _e.compress = It, _e.gzipSync = Ut, _e.compressSync = Ut;
+        var Ft = (function() {
+          function t2(t3, n2) {
+            this.v = 1, this.r = 0, Mt.call(this, t3, n2);
+          }
+          return t2.prototype.push = function(t3, r2) {
+            if (Mt.prototype.e.call(this, t3), this.r += t3.length, this.v) {
+              var e2 = this.p.subarray(this.v - 1), i2 = e2.length > 3 ? vt(e2) : 4;
+              if (i2 > e2.length) {
+                if (!r2) return;
+              } else this.v > 1 && this.onmember && this.onmember(this.r - e2.length);
+              this.p = e2.subarray(i2), this.v = 0;
+            }
+            Mt.prototype.c.call(this, r2), !this.s.f || this.s.l || r2 || (this.v = T(this.s.p) + 9, this.s = { i: 0 }, this.o = new n(0), this.push(new n(0), r2));
+          }, t2;
+        })();
+        _e.Gunzip = Ft;
+        var Et = /* @__PURE__ */ (function() {
+          return function(t2, n2) {
+            var r2 = this;
+            ut([$, nt, function() {
+              return [at, Mt, Ft];
+            }], this, bt.call(this, t2, n2), (function(t3) {
+              var n3 = new Ft(t3.data);
+              n3.onmember = function(t4) {
+                return postMessage(t4);
+              }, onmessage = at(n3);
+            }), 9, 0, (function(t3) {
+              return r2.onmember && r2.onmember(t3);
+            }));
+          };
+        })();
+        function Zt(t2, n2, r2) {
+          return r2 || (r2 = n2, n2 = {}), "function" != typeof r2 && I(7), st(t2, n2, [$, nt, function() {
+            return [qt];
+          }], (function(t3) {
+            return it(qt(t3.data[0], t3.data[1]));
+          }), 3, r2);
+        }
+        function qt(t2, r2) {
+          var e2 = vt(t2);
+          return e2 + 8 > t2.length && I(6, "invalid gzip data"), U(t2.subarray(e2, -8), { i: 2 }, r2 && r2.out || new n(dt(t2)), r2 && r2.dictionary);
+        }
+        _e.AsyncGunzip = Et, _e.gunzip = Zt, _e.gunzipSync = qt;
+        var Ot = (function() {
+          function t2(t3, n2) {
+            this.c = J(), this.v = 1, wt.call(this, t3, n2);
+          }
+          return t2.prototype.push = function(t3, n2) {
+            this.c.p(t3), wt.prototype.push.call(this, t3, n2);
+          }, t2.prototype.p = function(t3, n2) {
+            var r2 = K(t3, this.o, this.v && (this.o.dictionary ? 6 : 2), n2 && 4, this.s);
+            this.v && (yt(r2, this.o), this.v = 0), n2 && ct(r2, r2.length - 4, this.c.d()), this.ondata(r2, n2);
+          }, t2.prototype.flush = function() {
+            wt.prototype.flush.call(this);
+          }, t2;
+        })();
+        _e.Zlib = Ot;
+        var Gt = /* @__PURE__ */ (function() {
+          return function(t2, n2) {
+            ut([_, rt, function() {
+              return [at, wt, Ot];
+            }], this, bt.call(this, t2, n2), (function(t3) {
+              var n3 = new Ot(t3.data);
+              onmessage = at(n3);
+            }), 10, 1);
+          };
+        })();
+        function Lt(t2, n2, r2) {
+          return r2 || (r2 = n2, n2 = {}), "function" != typeof r2 && I(7), st(t2, n2, [_, rt, function() {
+            return [Ht];
+          }], (function(t3) {
+            return it(Ht(t3.data[0], t3.data[1]));
+          }), 4, r2);
+        }
+        function Ht(t2, n2) {
+          n2 || (n2 = {});
+          var r2 = J();
+          r2.p(t2);
+          var e2 = K(t2, n2, n2.dictionary ? 6 : 2, 4);
+          return yt(e2, n2), ct(e2, e2.length - 4, r2.d()), e2;
+        }
+        _e.AsyncZlib = Gt, _e.zlib = Lt, _e.zlibSync = Ht;
+        var jt = (function() {
+          function t2(t3, n2) {
+            Mt.call(this, t3, n2), this.v = t3 && t3.dictionary ? 2 : 1;
+          }
+          return t2.prototype.push = function(t3, n2) {
+            if (Mt.prototype.e.call(this, t3), this.v) {
+              if (this.p.length < 6 && !n2) return;
+              this.p = this.p.subarray(mt(this.p, this.v - 1)), this.v = 0;
+            }
+            n2 && (this.p.length < 4 && I(6, "invalid zlib data"), this.p = this.p.subarray(0, -4)), Mt.prototype.c.call(this, n2);
+          }, t2;
+        })();
+        _e.Unzlib = jt;
+        var Nt = /* @__PURE__ */ (function() {
+          return function(t2, n2) {
+            ut([$, et, function() {
+              return [at, Mt, jt];
+            }], this, bt.call(this, t2, n2), (function(t3) {
+              var n3 = new jt(t3.data);
+              onmessage = at(n3);
+            }), 11, 0);
+          };
+        })();
+        function Pt(t2, n2, r2) {
+          return r2 || (r2 = n2, n2 = {}), "function" != typeof r2 && I(7), st(t2, n2, [$, et, function() {
+            return [Bt];
+          }], (function(t3) {
+            return it(Bt(t3.data[0], ot(t3.data[1])));
+          }), 5, r2);
+        }
+        function Bt(t2, n2) {
+          return U(t2.subarray(mt(t2, n2 && n2.dictionary), -4), { i: 2 }, n2 && n2.out, n2 && n2.dictionary);
+        }
+        _e.AsyncUnzlib = Nt, _e.unzlib = Pt, _e.unzlibSync = Bt;
+        var Yt = (function() {
+          function t2(t3, n2) {
+            this.o = bt.call(this, t3, n2) || {}, this.G = Ft, this.I = Mt, this.Z = jt;
+          }
+          return t2.prototype.i = function() {
+            var t3 = this;
+            this.s.ondata = function(n2, r2) {
+              t3.ondata(n2, r2);
+            };
+          }, t2.prototype.push = function(t3, r2) {
+            if (this.ondata || I(5), this.s) this.s.push(t3, r2);
+            else {
+              if (this.p && this.p.length) {
+                var e2 = new n(this.p.length + t3.length);
+                e2.set(this.p), e2.set(t3, this.p.length);
+              } else this.p = t3;
+              this.p.length > 2 && (this.s = 31 == this.p[0] && 139 == this.p[1] && 8 == this.p[2] ? new this.G(this.o) : 8 != (15 & this.p[0]) || this.p[0] >> 4 > 7 || (this.p[0] << 8 | this.p[1]) % 31 ? new this.I(this.o) : new this.Z(this.o), this.i(), this.s.push(this.p, r2), this.p = null);
+            }
+          }, t2;
+        })();
+        _e.Decompress = Yt;
+        var Jt = (function() {
+          function t2(t3, n2) {
+            Yt.call(this, t3, n2), this.queuedSize = 0, this.G = Et, this.I = St, this.Z = Nt;
+          }
+          return t2.prototype.i = function() {
+            var t3 = this;
+            this.s.ondata = function(n2, r2, e2) {
+              t3.ondata(n2, r2, e2);
+            }, this.s.ondrain = function(n2) {
+              t3.queuedSize -= n2, t3.ondrain && t3.ondrain(n2);
+            };
+          }, t2.prototype.push = function(t3, n2) {
+            this.queuedSize += t3.length, Yt.prototype.push.call(this, t3, n2);
+          }, t2;
+        })();
+        function Kt(t2, n2, r2) {
+          return r2 || (r2 = n2, n2 = {}), "function" != typeof r2 && I(7), 31 == t2[0] && 139 == t2[1] && 8 == t2[2] ? Zt(t2, n2, r2) : 8 != (15 & t2[0]) || t2[0] >> 4 > 7 || (t2[0] << 8 | t2[1]) % 31 ? At(t2, n2, r2) : Pt(t2, n2, r2);
+        }
+        function Qt(t2, n2) {
+          return 31 == t2[0] && 139 == t2[1] && 8 == t2[2] ? qt(t2, n2) : 8 != (15 & t2[0]) || t2[0] >> 4 > 7 || (t2[0] << 8 | t2[1]) % 31 ? Tt(t2, n2) : Bt(t2, n2);
+        }
+        _e.AsyncDecompress = Jt, _e.decompress = Kt, _e.decompressSync = Qt;
+        var Rt = function(t2, r2, e2, i2) {
+          for (var o2 in t2) {
+            var s3 = t2[o2], a2 = r2 + o2, u2 = i2;
+            Array.isArray(s3) && (u2 = Q(i2, s3[1]), s3 = s3[0]), s3 instanceof n ? e2[a2] = [s3, u2] : (e2[a2 += "/"] = [new n(0), u2], Rt(s3, a2, e2, i2));
+          }
+        }, Vt = "undefined" != typeof TextEncoder && new TextEncoder(), Wt = "undefined" != typeof TextDecoder && new TextDecoder(), Xt = 0;
+        try {
+          Wt.decode(N, { stream: true }), Xt = 1;
+        } catch (t2) {
+        }
+        var $t = function(t2) {
+          for (var n2 = "", r2 = 0; ; ) {
+            var e2 = t2[r2++], i2 = (e2 > 127) + (e2 > 223) + (e2 > 239);
+            if (r2 + i2 > t2.length) return { s: n2, r: D(t2, r2 - 1) };
+            i2 ? 3 == i2 ? (e2 = ((15 & e2) << 18 | (63 & t2[r2++]) << 12 | (63 & t2[r2++]) << 6 | 63 & t2[r2++]) - 65536, n2 += String.fromCharCode(55296 | e2 >> 10, 56320 | 1023 & e2)) : n2 += String.fromCharCode(1 & i2 ? (31 & e2) << 6 | 63 & t2[r2++] : (15 & e2) << 12 | (63 & t2[r2++]) << 6 | 63 & t2[r2++]) : n2 += String.fromCharCode(e2);
+          }
+        }, _t = (function() {
+          function t2(t3) {
+            this.ondata = t3, Xt ? this.t = new TextDecoder() : this.p = N;
+          }
+          return t2.prototype.push = function(t3, r2) {
+            if (this.ondata || I(5), r2 = !!r2, this.t) return this.ondata(this.t.decode(t3, { stream: true }), r2), void (r2 && (this.t.decode().length && I(8), this.t = null));
+            this.p || I(4);
+            var e2 = new n(this.p.length + t3.length);
+            e2.set(this.p), e2.set(t3, this.p.length);
+            var i2 = $t(e2), o2 = i2.s, s3 = i2.r;
+            r2 ? (s3.length && I(8), this.p = null) : this.p = s3, this.ondata(o2, r2);
+          }, t2;
+        })();
+        _e.DecodeUTF8 = _t;
+        var tn = (function() {
+          function t2(t3) {
+            this.ondata = t3;
+          }
+          return t2.prototype.push = function(t3, n2) {
+            this.ondata || I(5), this.d && I(4), this.ondata(nn(t3), this.d = n2 || false);
+          }, t2;
+        })();
+        function nn(t2, r2) {
+          if (r2) {
+            for (var e2 = new n(t2.length), i2 = 0; i2 < t2.length; ++i2) e2[i2] = t2.charCodeAt(i2);
+            return e2;
+          }
+          if (Vt) return Vt.encode(t2);
+          var o2 = t2.length, s3 = new n(t2.length + (t2.length >> 1)), a2 = 0, u2 = function(t3) {
+            s3[a2++] = t3;
+          };
+          for (i2 = 0; i2 < o2; ++i2) {
+            if (a2 + 5 > s3.length) {
+              var h2 = new n(a2 + 8 + (o2 - i2 << 1));
+              h2.set(s3), s3 = h2;
+            }
+            var f2 = t2.charCodeAt(i2);
+            f2 < 128 || r2 ? u2(f2) : f2 < 2048 ? (u2(192 | f2 >> 6), u2(128 | 63 & f2)) : f2 > 55295 && f2 < 57344 ? (u2(240 | (f2 = 65536 + (1047552 & f2) | 1023 & t2.charCodeAt(++i2)) >> 18), u2(128 | f2 >> 12 & 63), u2(128 | f2 >> 6 & 63), u2(128 | 63 & f2)) : (u2(224 | f2 >> 12), u2(128 | f2 >> 6 & 63), u2(128 | 63 & f2));
+          }
+          return D(s3, 0, a2);
+        }
+        function rn(t2, n2) {
+          if (n2) {
+            for (var r2 = "", e2 = 0; e2 < t2.length; e2 += 16384) r2 += String.fromCharCode.apply(null, t2.subarray(e2, e2 + 16384));
+            return r2;
+          }
+          if (Wt) return Wt.decode(t2);
+          var i2 = $t(t2), o2 = i2.s;
+          return (r2 = i2.r).length && I(8), o2;
+        }
+        _e.EncodeUTF8 = tn, _e.strToU8 = nn, _e.strFromU8 = rn;
+        var en = function(t2) {
+          return 1 == t2 ? 3 : t2 < 6 ? 2 : 9 == t2 ? 1 : 0;
+        }, on = function(t2, n2) {
+          return n2 + 30 + ht(t2, n2 + 26) + ht(t2, n2 + 28);
+        }, sn = function(t2, n2, r2) {
+          var e2 = ht(t2, n2 + 28), i2 = rn(t2.subarray(n2 + 46, n2 + 46 + e2), !(2048 & ht(t2, n2 + 8))), o2 = n2 + 46 + e2, s3 = ft(t2, n2 + 20), a2 = r2 && 4294967295 == s3 ? an(t2, o2) : [s3, ft(t2, n2 + 24), ft(t2, n2 + 42)], u2 = a2[0], h2 = a2[1], f2 = a2[2];
+          return [ht(t2, n2 + 10), u2, h2, i2, o2 + ht(t2, n2 + 30) + ht(t2, n2 + 32), f2];
+        }, an = function(t2, n2) {
+          for (; 1 != ht(t2, n2); n2 += 4 + ht(t2, n2 + 2)) ;
+          return [lt(t2, n2 + 12), lt(t2, n2 + 4), lt(t2, n2 + 20)];
+        }, un = function(t2) {
+          var n2 = 0;
+          if (t2) for (var r2 in t2) {
+            var e2 = t2[r2].length;
+            e2 > 65535 && I(9), n2 += e2 + 4;
+          }
+          return n2;
+        }, hn = function(t2, n2, r2, e2, i2, o2, s3, a2) {
+          var u2 = e2.length, h2 = r2.extra, f2 = a2 && a2.length, l2 = un(h2);
+          ct(t2, n2, null != s3 ? 33639248 : 67324752), n2 += 4, null != s3 && (t2[n2++] = 20, t2[n2++] = r2.os), t2[n2] = 20, n2 += 2, t2[n2++] = r2.flag << 1 | (o2 < 0 && 8), t2[n2++] = i2 && 8, t2[n2++] = 255 & r2.compression, t2[n2++] = r2.compression >> 8;
+          var c2 = new Date(null == r2.mtime ? Date.now() : r2.mtime), p2 = c2.getFullYear() - 1980;
+          if ((p2 < 0 || p2 > 119) && I(10), ct(t2, n2, p2 << 25 | c2.getMonth() + 1 << 21 | c2.getDate() << 16 | c2.getHours() << 11 | c2.getMinutes() << 5 | c2.getSeconds() >> 1), n2 += 4, -1 != o2 && (ct(t2, n2, r2.crc), ct(t2, n2 + 4, o2 < 0 ? -o2 - 2 : o2), ct(t2, n2 + 8, r2.size)), ct(t2, n2 + 12, u2), ct(t2, n2 + 14, l2), n2 += 16, null != s3 && (ct(t2, n2, f2), ct(t2, n2 + 6, r2.attrs), ct(t2, n2 + 10, s3), n2 += 14), t2.set(e2, n2), n2 += u2, l2) for (var v2 in h2) {
+            var d2 = h2[v2], g2 = d2.length;
+            ct(t2, n2, +v2), ct(t2, n2 + 2, g2), t2.set(d2, n2 + 4), n2 += 4 + g2;
+          }
+          return f2 && (t2.set(a2, n2), n2 += f2), n2;
+        }, fn = function(t2, n2, r2, e2, i2) {
+          ct(t2, n2, 101010256), ct(t2, n2 + 8, r2), ct(t2, n2 + 10, r2), ct(t2, n2 + 12, e2), ct(t2, n2 + 16, i2);
+        }, ln = (function() {
+          function t2(t3) {
+            this.filename = t3, this.c = Y(), this.size = 0, this.compression = 0;
+          }
+          return t2.prototype.process = function(t3, n2) {
+            this.ondata(null, t3, n2);
+          }, t2.prototype.push = function(t3, n2) {
+            this.ondata || I(5), this.c.p(t3), this.size += t3.length, n2 && (this.crc = this.c.d()), this.process(t3, n2 || false);
+          }, t2;
+        })();
+        _e.ZipPassThrough = ln;
+        var cn = (function() {
+          function t2(t3, n2) {
+            var r2 = this;
+            n2 || (n2 = {}), ln.call(this, t3), this.d = new wt(n2, (function(t4, n3) {
+              r2.ondata(null, t4, n3);
+            })), this.compression = 8, this.flag = en(n2.level);
+          }
+          return t2.prototype.process = function(t3, n2) {
+            try {
+              this.d.push(t3, n2);
+            } catch (t4) {
+              this.ondata(t4, null, n2);
+            }
+          }, t2.prototype.push = function(t3, n2) {
+            ln.prototype.push.call(this, t3, n2);
+          }, t2;
+        })();
+        _e.ZipDeflate = cn;
+        var pn = (function() {
+          function t2(t3, n2) {
+            var r2 = this;
+            n2 || (n2 = {}), ln.call(this, t3), this.d = new xt(n2, (function(t4, n3, e2) {
+              r2.ondata(t4, n3, e2);
+            })), this.compression = 8, this.flag = en(n2.level), this.terminate = this.d.terminate;
+          }
+          return t2.prototype.process = function(t3, n2) {
+            this.d.push(t3, n2);
+          }, t2.prototype.push = function(t3, n2) {
+            ln.prototype.push.call(this, t3, n2);
+          }, t2;
+        })();
+        _e.AsyncZipDeflate = pn;
+        var vn = (function() {
+          function t2(t3) {
+            this.ondata = t3, this.u = [], this.d = 1;
+          }
+          return t2.prototype.add = function(t3) {
+            var r2 = this;
+            if (this.ondata || I(5), 2 & this.d) this.ondata(I(4 + 8 * (1 & this.d), 0, 1), null, false);
+            else {
+              var e2 = nn(t3.filename), i2 = e2.length, o2 = t3.comment, s3 = o2 && nn(o2), a2 = i2 != t3.filename.length || s3 && o2.length != s3.length, u2 = i2 + un(t3.extra) + 30;
+              i2 > 65535 && this.ondata(I(11, 0, 1), null, false);
+              var h2 = new n(u2);
+              hn(h2, 0, t3, e2, a2, -1);
+              var f2 = [h2], l2 = function() {
+                for (var t4 = 0, n2 = f2; t4 < n2.length; t4++) r2.ondata(null, n2[t4], false);
+                f2 = [];
+              }, c2 = this.d;
+              this.d = 0;
+              var p2 = this.u.length, v2 = Q(t3, { f: e2, u: a2, o: s3, t: function() {
+                t3.terminate && t3.terminate();
+              }, r: function() {
+                if (l2(), c2) {
+                  var t4 = r2.u[p2 + 1];
+                  t4 ? t4.r() : r2.d = 1;
+                }
+                c2 = 1;
+              } }), d2 = 0;
+              t3.ondata = function(e3, i3, o3) {
+                if (e3) r2.ondata(e3, i3, o3), r2.terminate();
+                else if (d2 += i3.length, f2.push(i3), o3) {
+                  var s4 = new n(16);
+                  ct(s4, 0, 134695760), ct(s4, 4, t3.crc), ct(s4, 8, d2), ct(s4, 12, t3.size), f2.push(s4), v2.c = d2, v2.b = u2 + d2 + 16, v2.crc = t3.crc, v2.size = t3.size, c2 && v2.r(), c2 = 1;
+                } else c2 && l2();
+              }, this.u.push(v2);
+            }
+          }, t2.prototype.end = function() {
+            var t3 = this;
+            2 & this.d ? this.ondata(I(4 + 8 * (1 & this.d), 0, 1), null, true) : (this.d ? this.e() : this.u.push({ r: function() {
+              1 & t3.d && (t3.u.splice(-1, 1), t3.e());
+            }, t: function() {
+            } }), this.d = 3);
+          }, t2.prototype.e = function() {
+            for (var t3 = 0, r2 = 0, e2 = 0, i2 = 0, o2 = this.u; i2 < o2.length; i2++) e2 += 46 + (h2 = o2[i2]).f.length + un(h2.extra) + (h2.o ? h2.o.length : 0);
+            for (var s3 = new n(e2 + 22), a2 = 0, u2 = this.u; a2 < u2.length; a2++) {
+              var h2;
+              hn(s3, t3, h2 = u2[a2], h2.f, h2.u, -h2.c - 2, r2, h2.o), t3 += 46 + h2.f.length + un(h2.extra) + (h2.o ? h2.o.length : 0), r2 += h2.b;
+            }
+            fn(s3, t3, this.u.length, e2, r2), this.ondata(null, s3, true), this.d = 2;
+          }, t2.prototype.terminate = function() {
+            for (var t3 = 0, n2 = this.u; t3 < n2.length; t3++) n2[t3].t();
+            this.d = 2;
+          }, t2;
+        })();
+        function dn(t2, r2, e2) {
+          e2 || (e2 = r2, r2 = {}), "function" != typeof e2 && I(7);
+          var i2 = {};
+          Rt(t2, "", i2, r2);
+          var o2 = Object.keys(i2), s3 = o2.length, a2 = 0, u2 = 0, h2 = s3, f2 = Array(s3), l2 = [], c2 = function() {
+            for (var t3 = 0; t3 < l2.length; ++t3) l2[t3]();
+          }, p2 = function(t3, n2) {
+            xn((function() {
+              e2(t3, n2);
+            }));
+          };
+          xn((function() {
+            p2 = e2;
+          }));
+          var v2 = function() {
+            var t3 = new n(u2 + 22), r3 = a2, e3 = u2 - a2;
+            u2 = 0;
+            for (var i3 = 0; i3 < h2; ++i3) {
+              var o3 = f2[i3];
+              try {
+                var s4 = o3.c.length;
+                hn(t3, u2, o3, o3.f, o3.u, s4);
+                var l3 = 30 + o3.f.length + un(o3.extra), c3 = u2 + l3;
+                t3.set(o3.c, c3), hn(t3, a2, o3, o3.f, o3.u, s4, u2, o3.m), a2 += 16 + l3 + (o3.m ? o3.m.length : 0), u2 = c3 + s4;
+              } catch (t4) {
+                return p2(t4, null);
+              }
+            }
+            fn(t3, a2, f2.length, e3, r3), p2(null, t3);
+          };
+          s3 || v2();
+          for (var d2 = function(t3) {
+            var n2 = o2[t3], r3 = i2[n2], e3 = r3[0], h3 = r3[1], d3 = Y(), g3 = e3.length;
+            d3.p(e3);
+            var y2 = nn(n2), m2 = y2.length, b2 = h3.comment, w2 = b2 && nn(b2), x2 = w2 && w2.length, z2 = un(h3.extra), k2 = 0 == h3.level ? 0 : 8, M2 = function(r4, e4) {
+              if (r4) c2(), p2(r4, null);
+              else {
+                var i3 = e4.length;
+                f2[t3] = Q(h3, { size: g3, crc: d3.d(), c: e4, f: y2, m: w2, u: m2 != n2.length || w2 && b2.length != x2, compression: k2 }), a2 += 30 + m2 + z2 + i3, u2 += 76 + 2 * (m2 + z2) + (x2 || 0) + i3, --s3 || v2();
+              }
+            };
+            if (m2 > 65535 && M2(I(11, 0, 1), null), k2) if (g3 < 16e4) try {
+              M2(null, kt(e3, h3));
+            } catch (t4) {
+              M2(t4, null);
+            }
+            else l2.push(zt(e3, h3, M2));
+            else M2(null, e3);
+          }, g2 = 0; g2 < h2; ++g2) d2(g2);
+          return c2;
+        }
+        function gn(t2, r2) {
+          r2 || (r2 = {});
+          var e2 = {}, i2 = [];
+          Rt(t2, "", e2, r2);
+          var o2 = 0, s3 = 0;
+          for (var a2 in e2) {
+            var u2 = e2[a2], h2 = u2[0], f2 = u2[1], l2 = 0 == f2.level ? 0 : 8, c2 = (M2 = nn(a2)).length, p2 = f2.comment, v2 = p2 && nn(p2), d2 = v2 && v2.length, g2 = un(f2.extra);
+            c2 > 65535 && I(11);
+            var y2 = l2 ? kt(h2, f2) : h2, m2 = y2.length, b2 = Y();
+            b2.p(h2), i2.push(Q(f2, { size: h2.length, crc: b2.d(), c: y2, f: M2, m: v2, u: c2 != a2.length || v2 && p2.length != d2, o: o2, compression: l2 })), o2 += 30 + c2 + g2 + m2, s3 += 76 + 2 * (c2 + g2) + (d2 || 0) + m2;
+          }
+          for (var w2 = new n(s3 + 22), x2 = o2, z2 = s3 - o2, k2 = 0; k2 < i2.length; ++k2) {
+            var M2;
+            hn(w2, (M2 = i2[k2]).o, M2, M2.f, M2.u, M2.c.length);
+            var S2 = 30 + M2.f.length + un(M2.extra);
+            w2.set(M2.c, M2.o + S2), hn(w2, o2, M2, M2.f, M2.u, M2.c.length, M2.o, M2.m), o2 += 16 + S2 + (M2.m ? M2.m.length : 0);
+          }
+          return fn(w2, o2, i2.length, z2, x2), w2;
+        }
+        _e.Zip = vn, _e.zip = dn, _e.zipSync = gn;
+        var yn = (function() {
+          function t2() {
+          }
+          return t2.prototype.push = function(t3, n2) {
+            this.ondata(null, t3, n2);
+          }, t2.compression = 0, t2;
+        })();
+        _e.UnzipPassThrough = yn;
+        var mn = (function() {
+          function t2() {
+            var t3 = this;
+            this.i = new Mt((function(n2, r2) {
+              t3.ondata(null, n2, r2);
+            }));
+          }
+          return t2.prototype.push = function(t3, n2) {
+            try {
+              this.i.push(t3, n2);
+            } catch (t4) {
+              this.ondata(t4, null, n2);
+            }
+          }, t2.compression = 8, t2;
+        })();
+        _e.UnzipInflate = mn;
+        var bn = (function() {
+          function t2(t3, n2) {
+            var r2 = this;
+            n2 < 32e4 ? this.i = new Mt((function(t4, n3) {
+              r2.ondata(null, t4, n3);
+            })) : (this.i = new St((function(t4, n3, e2) {
+              r2.ondata(t4, n3, e2);
+            })), this.terminate = this.i.terminate);
+          }
+          return t2.prototype.push = function(t3, n2) {
+            this.i.terminate && (t3 = D(t3, 0)), this.i.push(t3, n2);
+          }, t2.compression = 8, t2;
+        })();
+        _e.AsyncUnzipInflate = bn;
+        var wn = (function() {
+          function t2(t3) {
+            this.onfile = t3, this.k = [], this.o = { 0: yn }, this.p = N;
+          }
+          return t2.prototype.push = function(t3, r2) {
+            var e2 = this;
+            if (this.onfile || I(5), this.p || I(4), this.c > 0) {
+              var i2 = Math.min(this.c, t3.length), o2 = t3.subarray(0, i2);
+              if (this.c -= i2, this.d ? this.d.push(o2, !this.c) : this.k[0].push(o2), (t3 = t3.subarray(i2)).length) return this.push(t3, r2);
+            } else {
+              var s3 = 0, a2 = 0, u2 = void 0, h2 = void 0;
+              this.p.length ? t3.length ? ((h2 = new n(this.p.length + t3.length)).set(this.p), h2.set(t3, this.p.length)) : h2 = this.p : h2 = t3;
+              for (var f2 = h2.length, l2 = this.c, c2 = l2 && this.d, p2 = function() {
+                var t4, n2 = ft(h2, a2);
+                if (67324752 == n2) {
+                  s3 = 1, u2 = a2, v2.d = null, v2.c = 0;
+                  var r3 = ht(h2, a2 + 6), i3 = ht(h2, a2 + 8), o3 = 2048 & r3, c3 = 8 & r3, p3 = ht(h2, a2 + 26), d3 = ht(h2, a2 + 28);
+                  if (f2 > a2 + 30 + p3 + d3) {
+                    var g2 = [];
+                    v2.k.unshift(g2), s3 = 2;
+                    var y2, m2 = ft(h2, a2 + 18), b2 = ft(h2, a2 + 22), w2 = rn(h2.subarray(a2 + 30, a2 += 30 + p3), !o3);
+                    4294967295 == m2 ? (t4 = c3 ? [-2] : an(h2, a2), m2 = t4[0], b2 = t4[1]) : c3 && (m2 = -1), a2 += d3, v2.c = m2;
+                    var x2 = { name: w2, compression: i3, start: function() {
+                      if (x2.ondata || I(5), m2) {
+                        var t5 = e2.o[i3];
+                        t5 || x2.ondata(I(14, "unknown compression type " + i3, 1), null, false), (y2 = m2 < 0 ? new t5(w2) : new t5(w2, m2, b2)).ondata = function(t6, n4, r5) {
+                          x2.ondata(t6, n4, r5);
+                        };
+                        for (var n3 = 0, r4 = g2; n3 < r4.length; n3++) y2.push(r4[n3], false);
+                        e2.k[0] == g2 && e2.c ? e2.d = y2 : y2.push(N, true);
+                      } else x2.ondata(null, N, true);
+                    }, terminate: function() {
+                      y2 && y2.terminate && y2.terminate();
+                    } };
+                    m2 >= 0 && (x2.size = m2, x2.originalSize = b2), v2.onfile(x2);
+                  }
+                  return "break";
+                }
+                if (l2) {
+                  if (134695760 == n2) return u2 = a2 += 12 + (-2 == l2 && 8), s3 = 3, v2.c = 0, "break";
+                  if (33639248 == n2) return u2 = a2 -= 4, s3 = 3, v2.c = 0, "break";
+                }
+              }, v2 = this; a2 < f2 - 4 && "break" !== p2(); ++a2) ;
+              if (this.p = N, l2 < 0) {
+                var d2 = h2.subarray(0, s3 ? u2 - 12 - (-2 == l2 && 8) - (134695760 == ft(h2, u2 - 16) && 4) : a2);
+                c2 ? c2.push(d2, !!s3) : this.k[+(2 == s3)].push(d2);
+              }
+              if (2 & s3) return this.push(h2.subarray(a2), r2);
+              this.p = h2.subarray(a2);
+            }
+            r2 && (this.c && I(13), this.p = null);
+          }, t2.prototype.register = function(t3) {
+            this.o[t3.compression] = t3;
+          }, t2;
+        })();
+        _e.Unzip = wn;
+        var xn = "function" == typeof queueMicrotask ? queueMicrotask : "function" == typeof setTimeout ? setTimeout : function(t2) {
+          t2();
+        };
+        function zn(t2, r2, e2) {
+          e2 || (e2 = r2, r2 = {}), "function" != typeof e2 && I(7);
+          var i2 = [], o2 = function() {
+            for (var t3 = 0; t3 < i2.length; ++t3) i2[t3]();
+          }, s3 = {}, a2 = function(t3, n2) {
+            xn((function() {
+              e2(t3, n2);
+            }));
+          };
+          xn((function() {
+            a2 = e2;
+          }));
+          for (var u2 = t2.length - 22; 101010256 != ft(t2, u2); --u2) if (!u2 || t2.length - u2 > 65558) return a2(I(13, 0, 1), null), o2;
+          var h2 = ht(t2, u2 + 8);
+          if (h2) {
+            var f2 = h2, l2 = ft(t2, u2 + 16), c2 = 4294967295 == l2 || 65535 == f2;
+            if (c2) {
+              var p2 = ft(t2, u2 - 12);
+              (c2 = 101075792 == ft(t2, p2)) && (f2 = h2 = ft(t2, p2 + 32), l2 = ft(t2, p2 + 48));
+            }
+            for (var v2 = r2 && r2.filter, d2 = function(r3) {
+              var e3 = sn(t2, l2, c2), u3 = e3[0], f3 = e3[1], p3 = e3[2], d3 = e3[3], g3 = e3[4], y2 = on(t2, e3[5]);
+              l2 = g3;
+              var m2 = function(t3, n2) {
+                t3 ? (o2(), a2(t3, null)) : (n2 && (s3[d3] = n2), --h2 || a2(null, s3));
+              };
+              if (!v2 || v2({ name: d3, size: f3, originalSize: p3, compression: u3 })) if (u3) if (8 == u3) {
+                var b2 = t2.subarray(y2, y2 + f3);
+                if (p3 < 524288 || f3 > 0.8 * p3) try {
+                  m2(null, Tt(b2, { out: new n(p3) }));
+                } catch (t3) {
+                  m2(t3, null);
+                }
+                else i2.push(At(b2, { size: p3 }, m2));
+              } else m2(I(14, "unknown compression type " + u3, 1), null);
+              else m2(null, D(t2, y2, y2 + f3));
+              else m2(null, null);
+            }, g2 = 0; g2 < f2; ++g2) d2();
+          } else a2(null, {});
+          return o2;
+        }
+        function kn(t2, r2) {
+          for (var e2 = {}, i2 = t2.length - 22; 101010256 != ft(t2, i2); --i2) (!i2 || t2.length - i2 > 65558) && I(13);
+          var o2 = ht(t2, i2 + 8);
+          if (!o2) return {};
+          var s3 = ft(t2, i2 + 16), a2 = 4294967295 == s3 || 65535 == o2;
+          if (a2) {
+            var u2 = ft(t2, i2 - 12);
+            (a2 = 101075792 == ft(t2, u2)) && (o2 = ft(t2, u2 + 32), s3 = ft(t2, u2 + 48));
+          }
+          for (var h2 = r2 && r2.filter, f2 = 0; f2 < o2; ++f2) {
+            var l2 = sn(t2, s3, a2), c2 = l2[0], p2 = l2[1], v2 = l2[2], d2 = l2[3], g2 = l2[4], y2 = on(t2, l2[5]);
+            s3 = g2, h2 && !h2({ name: d2, size: p2, originalSize: v2, compression: c2 }) || (c2 ? 8 == c2 ? e2[d2] = Tt(t2.subarray(y2, y2 + p2), { out: new n(v2) }) : I(14, "unknown compression type " + c2) : e2[d2] = D(t2, y2, y2 + p2));
+          }
+          return e2;
+        }
+        _e.unzip = zn, _e.unzipSync = kn;
+        return _e;
+      });
+    }
+  });
+
+  // src/native-text.js
+  var require_native_text = __commonJS({
+    "src/native-text.js"(exports, module) {
+      var { unzipSync, zipSync, gunzipSync, gzipSync } = require_fflate();
+      var { nativeRequire, disk, path } = require_bridge();
+      var { textBox } = require_artwork();
+      var Buffer2 = nativeRequire("buffer").Buffer;
+      var crypto = nativeRequire("crypto");
+      function nativeTextBitmap(layer, render2, ...args) {
+        if (layer !== "hook" && layer !== "brand") return render2(...args);
+        const style = args[0];
+        const box = textBox(style);
+        return { ...box, textStyle: { ...style, size: box.px } };
+      }
+      function color2(hex) {
+        return parseInt(hex.slice(1), 16);
+      }
+      function nativeValues(style) {
+        const fonts = { "TRIPPY Standard": "Roboto-Bold", "Arial Black": "Arial-Black", "The Bold Font": "THEBOLDFONT-FREEVERSION" };
+        const shadow = style.shadow;
+        return {
+          sheet: {
+            mText: style.upper ? style.text.toUpperCase() : style.text,
+            mFontName: fonts[style.font] || style.font,
+            mFontSize: style.size,
+            mFauxBold: style.bold,
+            mFauxItalic: style.italic,
+            mFillColor: color2(style.ink),
+            mStrokeVisible: style.stroke > 0,
+            mStrokeColor: color2(style.outline),
+            mStrokeWidth: style.stroke,
+            mTracking: Math.round(1e3 * style.spacing / style.size)
+          },
+          paragraph: {
+            mShadowVisible: !!shadow,
+            mShadowColor: shadow ? color2(shadow.color) : 0,
+            mShadowOpacity: shadow ? 100 * shadow.opacity : 0,
+            mShadowBlur: shadow?.blur || 0,
+            mShadowOffset: shadow ? Math.hypot(shadow.x, shadow.y) : 0,
+            mShadowAngle: shadow ? (180 * Math.atan2(shadow.y, shadow.x) / Math.PI + 90) % 360 : 135,
+            mBackFillVisible: !!style.plate,
+            mBackFillColor: style.plate ? color2(style.plate) : 0,
+            mBackFillOpacity: 100,
+            mBackFillSize: style.size * 0.18,
+            mBackFillRoundness: style.radius
+          }
+        };
+      }
+      function uuid() {
+        return crypto.randomUUID ? crypto.randomUUID() : [4, 2, 2, 2, 6].map((n) => crypto.randomBytes(n).toString("hex")).join("-");
+      }
+      function writeTitle(template, filename, style, W, H) {
+        const files = unzipSync(new Uint8Array(disk.readFileSync(template)));
+        const definition = JSON.parse(Buffer2.from(files["definition.json"]).toString());
+        if (definition.authorApp !== "ppro") throw Error("Basic Title ist keine Premiere-Textvorlage.");
+        const text = nativeValues(style), name = path.basename(filename, ".mogrt");
+        definition.capsuleID = uuid();
+        definition.capsuleName = name;
+        for (const entry of definition.capsuleNameLocalized.strDB) entry.str = name;
+        for (const control of definition.clientControls.filter((c) => c.type === 6))
+          for (const entry of control.value.strDB) entry.str = text.sheet.mText;
+        for (const locale of Object.keys(definition.usedFontsLocalized)) definition.usedFontsLocalized[locale] = [text.sheet.mFontName];
+        files["definition.json"] = Buffer2.from(JSON.stringify(definition));
+        const archive = unzipSync(files["project.prgraphic"]);
+        const project = Object.keys(archive).find((n) => n.endsWith(".prproj"));
+        let xml = Buffer2.from(gunzipSync(archive[project])).toString();
+        const pattern = /(<StartKeyframeValue Encoding="base64" BinaryHash=")([^"]+)(">)([^<]+)(<\/StartKeyframeValue>)/;
+        if (!pattern.test(xml)) throw Error("Format der Premiere-Textvorlage wird nicht unterst\xFCtzt.");
+        xml = xml.replace(pattern, (_, start, hash, end, b64, close) => {
+          const original = Buffer2.from(b64, "base64"), doc = JSON.parse(original.subarray(8).toString("utf16le"));
+          const paragraph = doc.mTextParam, sheet = paragraph.mStyleSheet;
+          for (const [key, value] of Object.entries(text.sheet)) {
+            if (key === "mText") sheet.mText = value;
+            else sheet[key] = { mParamValues: [[0, value]] };
+          }
+          Object.assign(paragraph, text.paragraph);
+          const data = Buffer2.from(JSON.stringify(doc), "utf16le"), header = Buffer2.alloc(8);
+          header.writeUInt32LE(data.length);
+          const bytes = Buffer2.concat([header, data]);
+          return start + uuid().slice(0, -8) + (bytes.length + 12).toString(16).padStart(8, "0") + end + bytes.toString("base64") + close;
+        }).replace(/<FrameRect>0,0,1920,1080<\/FrameRect>/g, "<FrameRect>0,0," + W + "," + H + "</FrameRect>").replace("0.5,0.52731481194496155", "0.5," + (0.5 + 0.3 * style.size / H));
+        archive[project] = gzipSync(Buffer2.from(xml));
+        const personalized = zipSync(archive);
+        for (const file of Object.keys(files)) if (file.endsWith(".prgraphic")) files[file] = personalized;
+        disk.writeFileSync(filename, zipSync(files, { level: 0 }));
+      }
+      module.exports = { writeTitle, nativeTextBitmap, nativeValues };
+    }
+  });
+
   // src/update.js
   var require_update = __commonJS({
     "src/update.js"(exports, module) {
@@ -984,12 +2256,19 @@
           };
         }
         if (!clip("v2")) throw Error("Die gespeicherte Vorlage enth\xE4lt keine Gameplay-Spur.");
-        return { p, dir, old, clip, hook };
+        const idsFile = path.join(dir, "Textebenen.json");
+        const textItems = disk.existsSync(idsFile) ? JSON.parse(disk.readFileSync(idsFile, "utf8")) : {};
+        return { p, dir, old, clip, hook, textItems };
       }
       var bitmap = artworkCache();
       function activePlan(settings, c) {
         const source = c.clip("v2"), cam2 = settings.camSource === "Separater Clip" ? c.clip("v3") : null;
-        return plan(settings, source, cam2, c.clip("a2"), bitmap);
+        const { nativeTextBitmap } = require_native_text();
+        return plan(settings, source, cam2, c.clip("a2"), (layer, render2, ...args) => {
+          const id = layer === "hook" ? "v4" : layer === "brand" ? "v5" : null;
+          if (id && /\.mogrt$/i.test(c.clip(id)?.path || "")) return nativeTextBitmap(layer, render2, ...args);
+          return bitmap(layer, render2, ...args);
+        });
       }
       var equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       async function apply(settings, target) {
@@ -1007,6 +2286,27 @@
           if (!b) continue;
           const source = c.clip("v" + (i + 1));
           if (!source) throw Error("Vorlage f\xFCr Spur V" + (i + 1) + " fehlt.");
+          if (/\.mogrt$/i.test(source.path)) {
+            const { nativeValues } = require_native_text();
+            const oldText = nativeValues(before.assets.find((x) => x.c === a.c).textStyle);
+            const newText = nativeValues(after.assets.find((x) => x.c === b.c).textStyle);
+            const change = {};
+            for (const group of ["sheet", "paragraph"]) {
+              const diff = Object.fromEntries(Object.entries(newText[group]).filter(([k, v]) => v !== oldText[group][k]));
+              if (Object.keys(diff).length) change[group] = diff;
+            }
+            const edit2 = { index: i, nativeId: c.textItems[i], optional: {} };
+            if (!equal(a.motion.position, b.motion.position)) edit2.position = b.motion.position;
+            if (a.motion.scale !== b.motion.scale) edit2.scale = edit2.heightScale = b.motion.scale;
+            if (a.frames !== b.frames) edit2.duration = b.frames / after.fps;
+            if (a.opacity !== b.opacity) edit2.opacity = b.opacity;
+            if (Object.keys(change).length) edit2.nativeStyle = change;
+            if (Object.keys(edit2).length > 3) {
+              if (!edit2.nativeId) throw Error("Kennung der Premiere-Textebene fehlt. Text direkt in Premiere bearbeiten.");
+              edits.push(edit2);
+            }
+            continue;
+          }
           const expected = (i === 3 && c.hook ? c.hook.path : oldPaths[i]) || source.path;
           const edit = { index: i, path: expected, optional: {} };
           for (const k of ["position", "scale", "scaleY", "rect"]) {
@@ -1066,6 +2366,7 @@
       var { call: call2, disk, path } = require_bridge();
       var { plan, xml, hookSrt, hookStyle } = require_timeline();
       var { pack } = require_model();
+      var { writeTitle, nativeTextBitmap } = require_native_text();
       var { textArt } = require_artwork();
       async function active() {
         const p = await call2("project");
@@ -1144,7 +2445,7 @@
         if (![0, 1, 2].includes(main2.channels)) throw Error("F\xFCr die Replay-Sequenz muss Premiere die Quelle als stumm, Mono oder Stereo erkennen. Audioinformationen im Projektfenster einblenden.");
         const original = { key: main2.name, c: main2, frames, opacity: 100, motion: { rect: [0, 0, 1, 1], position: [0.5, 0.5], scale: 1 } };
         const replay = { g: { W: main2.w, H: main2.h }, fps: main2.fps, frames, tracks: [original], audio: main2.channels ? [original] : [], assets: [], blur: 0 };
-        const p = s2.shortForm ? plan(s2, main2, aligned(main2, camera), aligned(main2, extra)) : replay;
+        const p = s2.shortForm ? plan(s2, main2, aligned(main2, camera), aligned(main2, extra), nativeTextBitmap) : replay;
         const dir = path.join(
           folder2.nativePath,
           name + "_" + Date.now().toString(36)
@@ -1152,7 +2453,8 @@
         disk.mkdirSync(dir);
         for (const a of p.assets) {
           a.c.path = path.join(dir, a.c.name);
-          disk.writeFileSync(a.c.path, a.bytes);
+          if (a.textStyle) writeTitle(path.join(project.appDir, "Essential Graphics", "Basic Title.mogrt"), a.c.path, a.textStyle, p.g.W, p.g.H);
+          else disk.writeFileSync(a.c.path, a.bytes);
         }
         disk.writeFileSync(path.join(dir, "Einstellungen.json"), pack(s2));
         if (p.tracks[3])
@@ -1229,6 +2531,7 @@
           p.tracks.map(
             (l) => l ? {
               path: l.c.path,
+              nativeText: /\.mogrt$/i.test(l.c.path),
               pos: l.motion.position,
               scale: l.motion.scale,
               scaleY: l.motion.scaleY || 0,
@@ -1251,6 +2554,7 @@
           p.audio.map((l) => l ? { start: l.c.start, frames: l.frames } : null),
           !!main2.sequence
         );
+        if (summary.textItems) disk.writeFileSync(path.join(dir, "Textebenen.json"), JSON.stringify(summary.textItems));
         if (s2.shortForm) require_update().remember(project.id, summary.id, dir);
         if (p.tracks[3])
           localStorage.setItem(
@@ -1265,7 +2569,9 @@
       async function updateHook(s2) {
         const p = await call2("project"), key = "trippy.cep.hook." + p.id + "." + p.seqId, old = JSON.parse(localStorage.getItem(key) || "null");
         if (!old) throw Error("Den erzeugten Short mit Hook aktivieren.");
-        const W = old.width, a = textArt(hookStyle(s2, W));
+        const W = old.width, native = /\.mogrt$/i.test(old.path);
+        if (native) return require_update().apply(s2, { id: p.id, seqId: p.seqId });
+        const a = textArt(hookStyle(s2, W));
         const target = path.join(
           path.dirname(old.path),
           "Hook_" + Date.now().toString(36) + ".tga"
@@ -1552,7 +2858,7 @@
               fontStyle: s2.italic ? "italic" : "normal",
               letterSpacing: style.spacing * k + "px",
               borderRadius: s2.plate ? style.radius * k + "px" : "0",
-              WebkitTextStroke: s2.stroke ? Math.max(0.3, style.stroke * k) + "px " + s2.strokeColor : "0",
+              WebkitTextStroke: style.stroke ? Math.max(0.3, style.stroke * k) + "px " + s2.strokeColor : "0",
               textShadow: style.shadow ? style.shadow.x * k + "px " + style.shadow.y * k + "px " + style.shadow.blur * k + "px " + s2.shadowColor : "none",
               fontSize: Math.max(4, m.px * k) + "px"
             }
@@ -1712,6 +3018,8 @@
   var color = require_color();
   var { STANDARD, canvas2d } = require_artwork();
   var needs = {
+    stroke: "strokeOn",
+    strokeColor: "strokeOn",
     plateColor: "plate",
     plateRadius: "plate",
     shadowColor: "shadow",
@@ -1797,6 +3105,7 @@
   }
   function save() {
     db.last = model.validate(s);
+    db.activePreset = chosen;
     store.persist(db);
   }
   function refresh(sync = true) {
@@ -2173,7 +3482,27 @@
     refresh();
     render();
   }
+  function saveNamedPreset(value) {
+    const name = store.nameOf(value), entry = store.find(db.entries, name);
+    if (!entry) chosen = store.add(db.entries, name, s);
+    else {
+      if (entry.name !== chosen) throw Error("Zum \xDCberschreiben zuerst dieses Preset laden.");
+      entry.settings = model.validate(s);
+      chosen = entry.name;
+    }
+  }
   function library(body) {
+    const select = el("select", row(body, "Aktives Preset"));
+    select.setAttribute("aria-label", "Aktives Preset");
+    el("option", select, "Kein gespeichertes Preset").value = "";
+    for (const entry of db.entries) el("option", select, entry.name).value = entry.name;
+    select.value = chosen;
+    select.onchange = () => run(() => {
+      const entry = store.find(db.entries, select.value);
+      chosen = entry?.name || "";
+      if (entry) s = model.validate(entry.settings);
+      done(entry ? "Preset geladen: " + chosen : "Preset-Auswahl aufgehoben.", !!entry);
+    });
     const r = row(body, "Presetname"), name = input(r, chosen, "Presetname");
     const actions = el("div", body);
     actions.className = "tools";
@@ -2188,12 +3517,7 @@
       status(msg);
     }
     btn(actions, "Speichern", () => {
-      const n = store.nameOf(name.value), old = store.find(db.entries, n);
-      if (old && old.name !== chosen)
-        throw Error("Vorhandenes Preset zuerst laden oder anderen Namen w\xE4hlen.");
-      if (old) old.settings = model.validate(s);
-      else store.add(db.entries, n, s);
-      chosen = n;
+      saveNamedPreset(name.value);
       done("Preset gespeichert.");
     });
     btn(actions, "Umbenennen", () => {
@@ -2395,6 +3719,8 @@
     by("hookText").value = s.text;
     by("hookText").disabled = !s.title;
     lookOptions();
+    by("look").value = chosen ? "preset:" + chosen : "";
+    by("hudName").placeholder = chosen || "Neues Preset";
     by("hudPickers").innerHTML = "";
     sourcePicker(by("hudPickers"), true);
     sourcePicker(by("hudPickers"), false);
@@ -2549,6 +3875,11 @@
     try {
       db = store.read();
       s = db.last;
+      chosen = db.entries.find((e) => e.name === db.activePreset)?.name || "";
+      if (!("activePreset" in db)) {
+        const matches = db.entries.filter((e) => JSON.stringify(e.settings) === JSON.stringify(s));
+        if (matches.length === 1) chosen = matches[0].name;
+      }
       by("confirmLook").onclick = () => run(() => {
         const next = candidate();
         if (next.settings !== s) {
@@ -2560,7 +3891,7 @@
         status("Vorlage geladen: " + (chosen || s.layout));
       });
       by("saveHud").onclick = () => run(() => {
-        chosen = store.add(db.entries, by("hudName").value, s);
+        saveNamedPreset(by("hudName").value || chosen);
         save();
         render();
         by("hudName").value = "";

@@ -80,7 +80,7 @@ function preview(s, src, cam) {
         fontStyle: s.italic ? "italic" : "normal",
         letterSpacing: style.spacing * k + "px",
         borderRadius: s.plate ? style.radius * k + "px" : "0",
-        WebkitTextStroke: s.stroke ? Math.max(0.3, style.stroke * k) + "px " + s.strokeColor : "0",
+        WebkitTextStroke: style.stroke ? Math.max(0.3, style.stroke * k) + "px " + s.strokeColor : "0",
         textShadow: style.shadow ? style.shadow.x * k + "px " + style.shadow.y * k + "px " + style.shadow.blur * k + "px " + s.shadowColor : "none",
         fontSize: Math.max(4, m.px * k) + "px",
       },
