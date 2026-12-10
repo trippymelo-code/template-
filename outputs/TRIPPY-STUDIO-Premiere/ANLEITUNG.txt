@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.1.21 – Schnellstart
+TRIPPY STUDIO 0.1.22 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -62,3 +62,6 @@ Fehlen im neuen Short die Spuren V7–V9, legt das Panel sie selbst an; die Item
 
 Korrekturen 0.1.21
 Ein Fehler beim Einrichten einer Spur bricht die übrigen Spuren nicht mehr ab. Titel und Branding werden zuletzt eingerichtet, damit Item-Box, Gameplay und Facecam immer Position und Zuschnitt erhalten. Lässt sich die Item-Box nicht einrichten, wird sie ausgeschaltet statt Gameplay und Branding zu verdecken. Der Hinweis nach dem Erstellen nennt jede betroffene Spur mit Grund.
+
+Korrekturen 0.1.22
+Titel und Branding werden als Textebenen an ihre Position gesetzt. Premiere 26 meldet für Textebenen kein Projektelement; das wurde bisher als „Falsches Medium“ gewertet und die Ebenen blieben übereinander in der Bildmitte. Lässt sich eine Textebene nicht positionieren, setzt das Panel den Titel als Bild an die richtige Stelle.

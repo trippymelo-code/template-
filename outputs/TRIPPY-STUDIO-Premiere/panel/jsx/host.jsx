@@ -239,7 +239,6 @@ var TrippyStudioCEP=(function(){
      t=textParam(track.clips[0]);
      if(t&&t.doc.mTextParam.mStyleSheet.mText!==l.text)reason="Premiere zeigt den Vorlagentext statt des Titels";
     }
-    if(!t)notes.push("Text auf V"+(i+1)+" in Premiere kontrollieren.");
    }
   }catch(e){reason=String(e.message||e);}
   if(!reason){var te=new Time();te.seconds=l.frames/fps;seq.videoTracks[i].clips[0].end=te;return;}
@@ -386,10 +385,26 @@ var TrippyStudioCEP=(function(){
     if(!track||track.clips.numItems!==1)bad="Unerwartete Belegung auf V"+(i+1);
     else{
      clip=track.clips[0];
-     if(!clip.projectItem||(!l.nativeText&&(clip.projectItem.isOffline()||key(clip.projectItem)!==norm(l.path))))bad="Falsches Medium auf V"+(i+1);
+     // 0.1.22: Premiere 26 liefert für MOGRT-Textebenen kein projectItem; sie werden über die Spur geprüft.
+     if(!l.nativeText&&(!clip.projectItem||clip.projectItem.isOffline()||key(clip.projectItem)!==norm(l.path)))bad="Falsches Medium auf V"+(i+1);
      else if(Math.abs(seconds(clip.duration)-l.frames/fps)>.55/fps)bad="Unerwartete Dauer auf V"+(i+1);
     }
-    if(bad){if(l.nativeText){notes.push(bad+" (Textebene) prüfen.");continue;}throw Error(bad);}
+    if(bad&&!l.nativeText)throw Error(bad);
+    if(l.nativeText){
+     // 0.1.22: Lässt sich die Textebene nicht prüfen oder positionieren, wird der Titel als Bild eingesetzt.
+     var textError=bad;
+     if(!textError)try{styleLayer(i,l,clip,blur,notes);}catch(te){textError=errorText(te);}
+     if(!textError)continue;
+     if(!l.fallback){notes.push("V"+(i+1)+" ("+l.label+") prüfen: "+textError);continue;}
+     try{
+      if(track)for(var k=track.clips.numItems-1;k>=0;k--)track.clips[k].remove(false,false);
+      stillOnTrack(p,seq,i,l.fallback,l.frames,fps);
+      l.nativeText=false;l.path=l.fallback;l.still=true;l.fellBack=true;
+      styleLayer(i,l,track.clips[0],blur,notes);
+      notes.push("V"+(i+1)+" ("+l.label+") als Bild eingesetzt: "+textError+".");
+     }catch(fe){notes.push("V"+(i+1)+" ("+l.label+") prüfen: "+textError+" / "+errorText(fe));}
+     continue;
+    }
     try{styleLayer(i,l,clip,blur,notes);}
     catch(layerError){
      var why=errorText(layerError);

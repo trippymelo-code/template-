@@ -204,8 +204,38 @@ test("0.1.21: Fehler auf einer Textebene lässt die Item-Box nicht unbeschnitten
   assert.equal(JSON.stringify(items.components[0].properties[0].getValue()),"[0.5,0.83]","Item-Box positioniert");
   const crop=items.components.find(c=>c.matchName==="ADBE Crop").properties;
   assert.equal(Math.round(crop[1].getValue()),87,"Item-Box zugeschnitten");
-  assert.equal(short.videoTracks[3].clips[0].nodeId,"mgt3","Titel bleibt Textebene");
-  assert.match(r.value.note,/V4 \(Hook\) prüfen: Effektparameter fehlt: Position/);
-  assert.match(r.value.note,/V5 \(Branding\) prüfen/);
-  assert.deepEqual(r.value.textItems,{3:"mgt3",4:"mgt4"});
+  // 0.1.22: Ohne Bewegung-Effekt lässt sich die Textebene nicht positionieren -> Titel als Bild.
+  assert.equal(short.videoTracks[3].clips[0].projectItem.getMediaPath(),"C:/out/Hook.tga");
+  assert.equal(short.videoTracks[4].clips[0].projectItem.getMediaPath(),"C:/out/Branding.tga");
+  assert.match(r.value.note,/V4 \(Hook\) als Bild eingesetzt: Effektparameter fehlt: Position/);
+  assert.equal(JSON.stringify(r.value.fallbacks),JSON.stringify({3:"C:/out/Hook.tga",4:"C:/out/Branding.tga"}));
+});
+test("0.1.22: Textebene ohne projectItem (Premiere 26) wird positioniert und bleibt Text",()=>{
+  const {call,p}=setup(),seq="sequence:7";
+  const still=path=>({name:path,isSequence:()=>false,isOffline:()=>false,getMediaPath:()=>path});
+  p.rootItem.findItemsMatchingMediaPath=path=>[still(path)];p.importFiles=()=>{};
+  const create=p.newSequence;
+  p.newSequence=function(name,preset){
+    const s=create.call(this,name,preset);
+    s.importMGT=(file,at,v)=>{
+      const clips=s.videoTracks[v].clips,c={projectItem:null,nodeId:"mgt"+v,start:{seconds:0},_end:10,
+        set end(t){this._end=t.seconds},get end(){return {seconds:this._end}},get duration(){return {seconds:this._end}},
+        remove(){clips.splice(clips.indexOf(c),1)},
+        components:list("numItems",[{matchName:"ADBE Motion",properties:list("numItems",[param("Position"),param("Scale")])}])};
+      clips.push(c);return c;
+    };
+    return s;
+  };
+  const base={start:1,frames:120,pos:[.5,.5],scale:1,opacity:100,crop:[0,0,1,1]};
+  const layers=Array(9).fill(null);
+  layers[1]={...base,path:seq,label:"Gameplay"};
+  layers[3]={...base,frames:90,pos:[.5,.2],path:"C:/out/Hook.mogrt",nativeText:true,fallback:"C:/out/Hook.tga",text:"TEST",label:"Hook"};
+  layers[4]={...base,pos:[.5,.7],path:"C:/out/Branding.mogrt",nativeText:true,fallback:"C:/out/Branding.tga",text:"@TRIPPYMELO",label:"Branding"};
+  const r=call("finish","A","SHORT_Text2","S.xml",layers,[seq],1080,1920,30,0,null,[{start:1,frames:120}],true);
+  assert.equal(r.ok,true,r.error);
+  const short=p.activeSequence;
+  assert.equal(JSON.stringify(short.videoTracks[3].clips[0].components[0].properties[0].getValue()),"[0.5,0.2]");
+  assert.equal(JSON.stringify(short.videoTracks[4].clips[0].components[0].properties[0].getValue()),"[0.5,0.7]");
+  assert.doesNotMatch(r.value.note,/Falsches Medium|als Bild/);
+  assert.equal(JSON.stringify(r.value.textItems),JSON.stringify({3:"mgt3",4:"mgt4"}));
 });
