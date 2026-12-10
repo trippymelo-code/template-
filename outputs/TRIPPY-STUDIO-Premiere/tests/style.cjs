@@ -60,3 +60,21 @@ test("Stil-Presets: Standard wird beim Zurücksetzen angewendet",()=>{
   again.styles.Textstil.length=0;store.persist(again);assert.equal(store.read().defaults.Textstil,undefined);
   delete global.localStorage;
 });
+test("0.1.24: Schatten liegt auf dem Text, auch mit Hinterlegung",()=>{
+  const {textArt}=require("../src/core/artwork");
+  const base={text:"HI",size:80,ink:"#FFFFFF",outline:"#000000",stroke:4,plate:"#FF0000",maxWidth:800};
+  const plain=textArt(base),shaded=textArt({...base,shadow:{color:"#000000",x:10,y:10,blur:4,opacity:1}});
+  // Mit Schatten wird die Grafik größer; Pixel auf der roten Fläche müssen teils abgedunkelt sein.
+  let darker=0;
+  for(let i=18;i<shaded.bytes.length;i+=4){const r=shaded.bytes[i+2],g=shaded.bytes[i+1],a=shaded.bytes[i+3];if(a===255&&r>20&&r<200&&g<20)darker++;}
+  assert.ok(darker>50,"Schatten auf der Hinterlegung sichtbar ("+darker+")");
+  assert.ok(plain.w<shaded.w);
+});
+test("0.1.24: Kontur ist rund statt eckig",()=>{
+  const {strokeMask}=require("../src/core/artwork");
+  const w=41,h=41,mask=new Uint8Array(w*h);mask[20*w+20]=255;
+  const e=strokeMask(mask,w,h,10);
+  assert.equal(e[20*w+30],1,"Abstand 10 gerade noch Kontur");
+  assert.equal(e[28*w+28],0,"Diagonale 11,3 außerhalb");
+  assert.ok(e[27*w+27]>0,"Diagonale 9,9 innerhalb");
+});

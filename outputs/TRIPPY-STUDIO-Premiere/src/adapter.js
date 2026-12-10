@@ -1,5 +1,6 @@
 const { call, disk, path } = require("./bridge");
-const { plan, xml, url, hookSrt, hookStyle } = require("./core/timeline");
+const { plan, xml, url, hookSrt, hookStyle, titleTracks } = require("./core/timeline");
+const HOOK = titleTracks(false).hook;
 const { pack } = require("./core/model");
 const {writeTitle,nativeTextBitmap}=require("./native-text");
 const { textArt } = require("./core/artwork");
@@ -103,7 +104,9 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
   if(![0,1,2].includes(main.channels))throw Error("Für die Replay-Sequenz muss Premiere die Quelle als stumm, Mono oder Stereo erkennen. Audioinformationen im Projektfenster einblenden.");
   const original={key:main.name,c:main,frames,opacity:100,motion:{rect:[0,0,1,1],position:[0.5,0.5],scale:1}};
   const replay={g:{W:main.w,H:main.h},fps:main.fps,frames,tracks:[original],audio:main.channels?[original]:[],assets:[],blur:0};
-  const p = s.shortForm ? plan(s, main, aligned(main, camera), aligned(main, extra), s.textLayers ? nativeTextBitmap : undefined) : replay;
+  const p = s.shortForm ? plan(s, main, aligned(main, camera), aligned(main, extra), (layer, render, ...args) =>
+    // 0.1.24: Titel und Branding schalten die Premiere-Textebene getrennt.
+    (layer === "hook" && s.textLayers) || (layer === "brand" && s.brandTextTextLayers) ? nativeTextBitmap(layer, render, ...args) : render(...args)) : replay;
   const dir = path.join(
     folder.nativePath,
     name + "_" + Date.now().toString(36),
@@ -122,10 +125,10 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
     else disk.writeFileSync(a.c.path, a.bytes);
   }
   disk.writeFileSync(path.join(dir, "Einstellungen.json"), pack(s));
-  if (p.tracks[3])
+  if (p.tracks[HOOK])
     disk.writeFileSync(
       path.join(dir, "Hook.srt"),
-      hookSrt(s.text, p.tracks[3].frames, p.fps),
+      hookSrt(s.text, p.tracks[HOOK].frames, p.fps),
     );
   const document = new DOMParser().parseFromString(
     xml(name, p),
@@ -234,10 +237,10 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
     layer.c.path = fallback;
   }
   if(s.shortForm)require('./update').remember(project.id,summary.id,dir);
-  if (p.tracks[3])
+  if (p.tracks[HOOK])
     localStorage.setItem(
       "trippy.cep.hook." + project.id + "." + summary.id,
-      JSON.stringify({ path: p.tracks[3].c.path, width: p.g.W }),
+      JSON.stringify({ path: p.tracks[HOOK].c.path, width: p.g.W }),
     );
   return {
     target: s.shortForm ? { id: project.id, seqId: summary.id } : null,

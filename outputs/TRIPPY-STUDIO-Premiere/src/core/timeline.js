@@ -32,7 +32,11 @@ function brandStyle(s) {
   const values = Object.fromEntries(groups.Textstil.map(([key]) => [key, s[brandKey(key)]]));
   return {...hookStyle({...values, text:s.handle}, 1080), maxWidth:1600};
 }
-function plan(s, source, cam, extra, bitmap = draw) {
+// 0.1.24: Branding liegt unter dem Titel (V4), der Titel obenauf (V5). Shorts bis 0.1.23 hatten
+// Titel V4 und Branding V5; update.js erkennt sie und plant mit legacyTitles in der alten Reihenfolge.
+function titleTracks(legacy) { return legacy ? { hook: 3, brand: 4 } : { hook: 4, brand: 3 }; }
+function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
+  const T = titleTracks(opts.legacyTitles);
   const g = layout(s, source, cam),
     fps = s.fps === "Auto" ? source.fps : Number(s.fps);
   if (s.cam && !g.face) throw Error("Separaten Facecam-Clip übernehmen.");
@@ -120,7 +124,7 @@ function plan(s, source, cam, extra, bitmap = draw) {
   }
   if (s.title) {
     const a = bitmap("hook", textArt, hookStyle(s, g.W));
-    tracks[3] = art(
+    tracks[T.hook] = art(
       "Hook",
       a,
       s.titleX / 100,
@@ -147,7 +151,7 @@ function plan(s, source, cam, extra, bitmap = draw) {
         still: true,
         channels: 0,
       };
-      tracks[4] = media(
+      tracks[T.brand] = media(
         "Branding",
         c,
         {
@@ -160,7 +164,7 @@ function plan(s, source, cam, extra, bitmap = draw) {
       );
     } else {
       const a = bitmap("brand", textArt, brandStyle(s));
-      tracks[4] = art(
+      tracks[T.brand] = art(
         "Branding",
         a,
         s.brandX / 100,
@@ -358,4 +362,4 @@ function hookSrt(text, frames, fps) {
     String(ms % 1000).padStart(3, "0");
   return "1\r\n00:00:00,000 --> " + stamp + "\r\n" + text + "\r\n";
 }
-module.exports = { brandStyle, artworkCache, plan, xml, url, rate, hookSrt, hookStyle };
+module.exports = { titleTracks, brandStyle, artworkCache, plan, xml, url, rate, hookSrt, hookStyle };

@@ -238,7 +238,39 @@
         }
         if (!(px > 0) || total > o.avail + 1) throw Error("Textfl\xE4che ist zu klein.");
         const m = ctx.measureText(o.text), asc = Math.max(m.actualBoundingBoxAscent || 0, px * 0.8), desc = Math.max(m.actualBoundingBoxDescent || 0, px * 0.22);
-        return { kind: "canvas", ctx, px, widths, asc, w: Math.ceil(total) + 4, h: Math.ceil(asc + desc) + 4 };
+        const margin = Math.ceil(px * 0.5), cw = Math.ceil(total) + 4 + 2 * margin, ch = Math.ceil(asc + desc) + 4 + 2 * margin;
+        const cv = ctx.canvas;
+        cv.width = cw;
+        cv.height = ch;
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.font = cssFont(o, px);
+        ctx.fillStyle = "#ffffff";
+        ctx.textBaseline = "alphabetic";
+        let x = 2 + margin;
+        chars.forEach((c, i) => {
+          ctx.fillText(c, x, 2 + margin + asc);
+          x += widths[i] + o.spacing;
+        });
+        const data = ctx.getImageData(0, 0, cw, ch).data;
+        let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
+        for (let y = 0; y < ch; y++) for (let x2 = 0; x2 < cw; x2++) if (data[(y * cw + x2) * 4 + 3]) {
+          if (x2 < x0) x0 = x2;
+          if (x2 > x1) x1 = x2;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+        if (x1 < 0) {
+          x0 = margin;
+          y0 = margin;
+          x1 = cw - margin - 1;
+          y1 = ch - margin - 1;
+        }
+        y0 = Math.min(y0, 2 + margin);
+        y1 = Math.max(y1, Math.min(ch - 1, Math.ceil(2 + margin + asc + desc)));
+        const w = x1 - x0 + 3, h = y1 - y0 + 3, alpha = new Uint8Array(w * h);
+        for (let y = y0; y <= y1; y++) for (let x2 = x0; x2 <= x1; x2++)
+          alpha[(y - y0 + 1) * w + (x2 - x0 + 1)] = data[(y * cw + x2) * 4 + 3];
+        return { kind: "canvas", px, alpha, w, h };
       }
       function textBox(opts) {
         const o = normalize(opts);
@@ -294,6 +326,45 @@
         }
         return a;
       }
+      function edt1(f, n, d, v, z) {
+        let k = 0;
+        v[0] = 0;
+        z[0] = -Infinity;
+        z[1] = Infinity;
+        for (let q = 1; q < n; q++) {
+          let s2 = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+          while (s2 <= z[k]) {
+            k--;
+            s2 = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+          }
+          k++;
+          v[k] = q;
+          z[k] = s2;
+          z[k + 1] = Infinity;
+        }
+        k = 0;
+        for (let q = 0; q < n; q++) {
+          while (z[k + 1] < q) k++;
+          d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+        }
+      }
+      function strokeMask(mask, w, h, stroke) {
+        const out = new Float32Array(w * h);
+        if (!(stroke > 0)) return out;
+        const INF = 1e20, n = Math.max(w, h), grid = new Float64Array(w * h), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+        for (let i = 0; i < w * h; i++) grid[i] = mask[i] > 127 ? 0 : INF;
+        for (let x = 0; x < w; x++) {
+          for (let y = 0; y < h; y++) f[y] = grid[y * w + x];
+          edt1(f, h, d, v, z);
+          for (let y = 0; y < h; y++) grid[y * w + x] = d[y];
+        }
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) f[x] = grid[y * w + x];
+          edt1(f, w, d, v, z);
+          for (let x = 0; x < w; x++) out[y * w + x] = Math.min(1, Math.max(0, stroke + 1 - Math.sqrt(d[x])));
+        }
+        return out;
+      }
       function textArt(text, size, ink, outline, stroke, plate, maxWidth) {
         const o = normalize(typeof text === "object" ? text : { text, size, ink, outline, stroke, plate, maxWidth });
         const c = core(o), off = o.pad + o.sp, w = c.w + 2 * off, h = c.h + 2 * off;
@@ -314,40 +385,10 @@
           });
           mask = dilate(mask, w, h, c.b);
         } else {
-          const cv = c.ctx.canvas;
-          cv.width = c.w;
-          cv.height = c.h;
-          c.ctx.font = cssFont(o, c.px);
-          c.ctx.fillStyle = "#ffffff";
-          c.ctx.textBaseline = "alphabetic";
-          let x = 2;
-          Array.from(o.text).forEach((ch, i) => {
-            c.ctx.fillText(ch, x, 2 + c.asc);
-            x += c.widths[i] + o.spacing;
-          });
-          const data = c.ctx.getImageData(0, 0, c.w, c.h).data;
           for (let y = 0; y < c.h; y++) for (let x2 = 0; x2 < c.w; x2++)
-            mask[(y + off) * w + x2 + off] = data[(y * c.w + x2) * 4 + 3];
+            mask[(y + off) * w + x2 + off] = c.alpha[y * c.w + x2];
         }
-        const radius = Math.round(o.stroke), tmp = new Uint8Array(w * h), edge = new Uint8Array(w * h);
-        if (radius) {
-          for (let y = 0; y < h; y++)
-            for (let x = 0; x < w; x++)
-              if (mask[y * w + x] > 127)
-                tmp.fill(255, y * w + Math.max(0, x - radius), y * w + Math.min(w, x + radius + 1));
-          for (let x = 0; x < w; x++) {
-            let last = -radius * 2 - 1;
-            for (let y = 0; y < h; y++) {
-              if (tmp[y * w + x]) last = y;
-              if (y - last <= radius) edge[y * w + x] = 255;
-            }
-            last = h + radius * 2 + 1;
-            for (let y = h - 1; y >= 0; y--) {
-              if (tmp[y * w + x]) last = y;
-              if (last - y <= radius) edge[y * w + x] = 255;
-            }
-          }
-        }
+        const edge = strokeMask(mask, w, h, o.stroke);
         let platemask = null;
         if (o.plate) {
           platemask = new Float32Array(w * h);
@@ -364,7 +405,7 @@
             const fx = x - sx, fy = y - sy;
             if (fx < 0 || fy < 0 || fx >= w || fy >= h) continue;
             const i = fy * w + fx;
-            raw[y * w + x] = platemask ? platemask[i] : Math.max(mask[i], edge[i]) / 255;
+            raw[y * w + x] = Math.max(mask[i] / 255, edge[i]);
           }
           shadow = boxBlur(raw, w, h, Math.round(o.shadow.blur / 2));
         }
@@ -378,9 +419,9 @@
             cc = cc.map((v, k) => (color2[k] * alpha + v * ca * (1 - alpha)) / out);
             ca = out;
           };
-          if (shadow) over(dark, Math.min(1, shadow[i]) * o.shadow.opacity);
           if (platemask) over(base, platemask[i]);
-          if (edge[i]) over(line, 1);
+          if (shadow) over(dark, Math.min(1, shadow[i]) * o.shadow.opacity);
+          if (edge[i]) over(line, edge[i]);
           over(fill, mask[i] / 255);
           if (!ca) return [...fill, 0];
           return [...cc.map(Math.round), Math.round(ca * 255)];
@@ -394,7 +435,7 @@
           (x, y) => Math.min(x, y, w - 1 - x, h - 1 - y) < thickness ? c : clear
         );
       }
-      module.exports = { metrics, textBox, textArt, frameArt, tga, rgb, fonts, STANDARD: STANDARD2, canvas2d: canvas2d2 };
+      module.exports = { metrics, textBox, textArt, frameArt, tga, rgb, fonts, STANDARD: STANDARD2, canvas2d: canvas2d2, strokeMask };
     }
   });
 
@@ -737,7 +778,11 @@
         const values = Object.fromEntries(groups.Textstil.map(([key]) => [key, s2[brandKey(key)]]));
         return { ...hookStyle({ ...values, text: s2.handle }, 1080), maxWidth: 1600 };
       }
-      function plan(s2, source, cam2, extra, bitmap = draw) {
+      function titleTracks(legacy) {
+        return legacy ? { hook: 3, brand: 4 } : { hook: 4, brand: 3 };
+      }
+      function plan(s2, source, cam2, extra, bitmap = draw, opts = {}) {
+        const T = titleTracks(opts.legacyTitles);
         const g = layout(s2, source, cam2), fps = s2.fps === "Auto" ? source.fps : Number(s2.fps);
         if (s2.cam && !g.face) throw Error("Separaten Facecam-Clip \xFCbernehmen.");
         const frames = Math.round((source.end - source.start) * fps);
@@ -818,7 +863,7 @@
         }
         if (s2.title) {
           const a = bitmap("hook", textArt, hookStyle(s2, g.W));
-          tracks[3] = art(
+          tracks[T.hook] = art(
             "Hook",
             a,
             s2.titleX / 100,
@@ -843,7 +888,7 @@
               still: true,
               channels: 0
             };
-            tracks[4] = media(
+            tracks[T.brand] = media(
               "Branding",
               c,
               {
@@ -856,7 +901,7 @@
             );
           } else {
             const a = bitmap("brand", textArt, brandStyle(s2));
-            tracks[4] = art(
+            tracks[T.brand] = art(
               "Branding",
               a,
               s2.brandX / 100,
@@ -947,7 +992,7 @@
         const stamp = two(Math.floor(ms / 36e5)) + ":" + two(Math.floor(ms / 6e4) % 60) + ":" + two(Math.floor(ms / 1e3) % 60) + "," + String(ms % 1e3).padStart(3, "0");
         return "1\r\n00:00:00,000 --> " + stamp + "\r\n" + text + "\r\n";
       }
-      module.exports = { brandStyle, artworkCache, plan, xml, url, rate, hookSrt, hookStyle };
+      module.exports = { titleTracks, brandStyle, artworkCache, plan, xml, url, rate, hookSrt, hookStyle };
     }
   });
 
@@ -2218,7 +2263,7 @@
     "src/update.js"(exports, module) {
       var { call: call2, disk, path } = require_bridge();
       var { pack, unpack, fields, neutralLumetri } = require_model();
-      var { artworkCache, plan, hookSrt } = require_timeline();
+      var { artworkCache, plan, hookSrt, titleTracks } = require_timeline();
       var sequenceKey = (p) => "trippy.short." + p.id + "." + p.seqId;
       function remember(projectId, seqId, dir) {
         localStorage.setItem(sequenceKey({ id: projectId, seqId }), dir);
@@ -2267,17 +2312,22 @@
         if (!clip("v2")) throw Error("Die gespeicherte Vorlage enth\xE4lt keine Gameplay-Spur.");
         const idsFile = path.join(dir, "Textebenen.json");
         const textItems = disk.existsSync(idsFile) ? JSON.parse(disk.readFileSync(idsFile, "utf8")) : {};
-        return { p, dir, old, clip, hook, textItems };
+        const named = (id, re) => {
+          const v = clip(id);
+          return !!v && re.test(String(v.name || "") + " " + path.basename(String(v.path || "")));
+        };
+        const legacy = clip("v5") ? !named("v5", /hook/i) : named("v4", /hook/i);
+        return { p, dir, old, clip, hook, textItems, legacy, T: titleTracks(legacy) };
       }
       var bitmap = artworkCache();
       function activePlan(settings, c) {
         const source = c.clip("v2"), cam2 = settings.camSource === "Separater Clip" ? c.clip("v3") : null;
         const { nativeTextBitmap } = require_native_text();
         return plan(settings, source, cam2, c.clip("a2"), (layer, render2, ...args) => {
-          const id = layer === "hook" ? "v4" : layer === "brand" ? "v5" : null;
+          const id = layer === "hook" ? "v" + (c.T.hook + 1) : layer === "brand" ? "v" + (c.T.brand + 1) : null;
           if (id && /\.mogrt$/i.test(c.clip(id)?.path || "")) return nativeTextBitmap(layer, render2, ...args);
           return bitmap(layer, render2, ...args);
-        });
+        }, { legacyTitles: c.legacy });
       }
       var equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       async function apply(settings, target) {
@@ -2316,7 +2366,7 @@
             }
             continue;
           }
-          const expected = (i === 3 && c.hook ? c.hook.path : oldPaths[i]) || source.path;
+          const expected = (i === c.T.hook && c.hook ? c.hook.path : oldPaths[i]) || source.path;
           const edit = { index: i, path: expected, optional: {} };
           for (const k of ["position", "scale", "scaleY", "rect"]) {
             edit[k] = b.motion[k] ?? null;
@@ -2353,10 +2403,11 @@
           hostResult = await call2("apply", c.p.id, c.p.seqId, after.g.W, after.g.H, edits);
           for (const e of edits) if (e.replace) {
             oldPaths[e.index] = e.replace;
-            if (e.index === 3) localStorage.setItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId, JSON.stringify({ path: e.replace, width: after.g.W }));
+            if (e.index === c.T.hook) localStorage.setItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId, JSON.stringify({ path: e.replace, width: after.g.W }));
           }
           localStorage.setItem(sequenceKey(c.p) + ".graphics", JSON.stringify(oldPaths));
-          if (after.tracks[3] && (old.text !== settings.text || before.tracks[3].frames !== after.tracks[3].frames)) disk.writeFileSync(path.join(c.dir, "Hook.srt"), hookSrt(settings.text, after.tracks[3].frames, after.fps));
+          const H = c.T.hook;
+          if (after.tracks[H] && (old.text !== settings.text || before.tracks[H]?.frames !== after.tracks[H].frames)) disk.writeFileSync(path.join(c.dir, "Hook.srt"), hookSrt(settings.text, after.tracks[H].frames, after.fps));
         }
         if (!equal(old, settings)) {
           const file = path.join(c.dir, "Einstellungen.json"), tmp = file + "." + Date.now() + ".tmp";
@@ -2373,7 +2424,8 @@
   var require_adapter = __commonJS({
     "src/adapter.js"(exports, module) {
       var { call: call2, disk, path } = require_bridge();
-      var { plan, xml, url, hookSrt, hookStyle } = require_timeline();
+      var { plan, xml, url, hookSrt, hookStyle, titleTracks } = require_timeline();
+      var HOOK = titleTracks(false).hook;
       var { pack } = require_model();
       var { writeTitle, nativeTextBitmap } = require_native_text();
       var { textArt } = require_artwork();
@@ -2454,7 +2506,10 @@
         if (![0, 1, 2].includes(main2.channels)) throw Error("F\xFCr die Replay-Sequenz muss Premiere die Quelle als stumm, Mono oder Stereo erkennen. Audioinformationen im Projektfenster einblenden.");
         const original = { key: main2.name, c: main2, frames, opacity: 100, motion: { rect: [0, 0, 1, 1], position: [0.5, 0.5], scale: 1 } };
         const replay = { g: { W: main2.w, H: main2.h }, fps: main2.fps, frames, tracks: [original], audio: main2.channels ? [original] : [], assets: [], blur: 0 };
-        const p = s2.shortForm ? plan(s2, main2, aligned(main2, camera), aligned(main2, extra), s2.textLayers ? nativeTextBitmap : void 0) : replay;
+        const p = s2.shortForm ? plan(s2, main2, aligned(main2, camera), aligned(main2, extra), (layer, render2, ...args) => (
+          // 0.1.24: Titel und Branding schalten die Premiere-Textebene getrennt.
+          layer === "hook" && s2.textLayers || layer === "brand" && s2.brandTextTextLayers ? nativeTextBitmap(layer, render2, ...args) : render2(...args)
+        )) : replay;
         const dir = path.join(
           folder2.nativePath,
           name + "_" + Date.now().toString(36)
@@ -2472,10 +2527,10 @@
           } else disk.writeFileSync(a.c.path, a.bytes);
         }
         disk.writeFileSync(path.join(dir, "Einstellungen.json"), pack(s2));
-        if (p.tracks[3])
+        if (p.tracks[HOOK])
           disk.writeFileSync(
             path.join(dir, "Hook.srt"),
-            hookSrt(s2.text, p.tracks[3].frames, p.fps)
+            hookSrt(s2.text, p.tracks[HOOK].frames, p.fps)
           );
         const document2 = new DOMParser().parseFromString(
           xml(name, p),
@@ -2580,10 +2635,10 @@
           layer.c.path = fallback;
         }
         if (s2.shortForm) require_update().remember(project.id, summary.id, dir);
-        if (p.tracks[3])
+        if (p.tracks[HOOK])
           localStorage.setItem(
             "trippy.cep.hook." + project.id + "." + summary.id,
-            JSON.stringify({ path: p.tracks[3].c.path, width: p.g.W })
+            JSON.stringify({ path: p.tracks[HOOK].c.path, width: p.g.W })
           );
         return {
           target: s2.shortForm ? { id: project.id, seqId: summary.id } : null,

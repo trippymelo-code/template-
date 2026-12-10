@@ -1,6 +1,6 @@
 const {call,disk,path}=require("./bridge");
 const {pack,unpack,fields,neutralLumetri}=require("./core/model");
-const {artworkCache,plan,hookSrt}=require("./core/timeline");
+const {artworkCache,plan,hookSrt,titleTracks}=require("./core/timeline");
 
 const sequenceKey=p=>"trippy.short."+p.id+"."+p.seqId;
 function remember(projectId,seqId,dir){
@@ -49,17 +49,20 @@ async function context(expected){
   if(!clip("v2"))throw Error("Die gespeicherte Vorlage enthält keine Gameplay-Spur.");
   const idsFile=path.join(dir,"Textebenen.json");
   const textItems=disk.existsSync(idsFile)?JSON.parse(disk.readFileSync(idsFile,"utf8")):{};
-  return {p,dir,old,clip,hook,textItems};
+  // 0.1.24: Shorts bis 0.1.23 haben den Titel auf V4 und das Branding auf V5.
+  const named=(id,re)=>{const v=clip(id);return !!v&&re.test(String(v.name||"")+" "+path.basename(String(v.path||"")));};
+  const legacy=clip("v5")?!named("v5",/hook/i):named("v4",/hook/i);
+  return {p,dir,old,clip,hook,textItems,legacy,T:titleTracks(legacy)};
 }
 const bitmap = artworkCache();
 function activePlan(settings,c){
   const source=c.clip("v2"),cam=settings.camSource==="Separater Clip"?c.clip("v3"):null;
   const {nativeTextBitmap}=require("./native-text");
   return plan(settings,source,cam,c.clip("a2"),(layer,render,...args)=>{
-    const id=layer==="hook"?"v4":layer==="brand"?"v5":null;
+    const id=layer==="hook"?"v"+(c.T.hook+1):layer==="brand"?"v"+(c.T.brand+1):null;
     if(id && /\.mogrt$/i.test(c.clip(id)?.path||""))return nativeTextBitmap(layer,render,...args);
     return bitmap(layer,render,...args);
-  });
+  },{legacyTitles:c.legacy});
 }
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 async function apply(settings, target){
@@ -97,7 +100,7 @@ async function apply(settings, target){
       }
       continue;
     }
-    const expected=(i===3&&c.hook?c.hook.path:oldPaths[i])||source.path;
+    const expected=(i===c.T.hook&&c.hook?c.hook.path:oldPaths[i])||source.path;
     const edit={index:i,path:expected,optional:{}};
     for(const k of ["position","scale","scaleY","rect"]){
       edit[k]=b.motion[k]??null;
@@ -123,10 +126,11 @@ async function apply(settings, target){
     hostResult=await call("apply",c.p.id,c.p.seqId,after.g.W,after.g.H,edits);
     for(const e of edits)if(e.replace){
       oldPaths[e.index]=e.replace;
-      if(e.index===3)localStorage.setItem("trippy.cep.hook."+c.p.id+"."+c.p.seqId,JSON.stringify({path:e.replace,width:after.g.W}));
+      if(e.index===c.T.hook)localStorage.setItem("trippy.cep.hook."+c.p.id+"."+c.p.seqId,JSON.stringify({path:e.replace,width:after.g.W}));
     }
     localStorage.setItem(sequenceKey(c.p)+".graphics",JSON.stringify(oldPaths));
-    if(after.tracks[3]&&(old.text!==settings.text||before.tracks[3].frames!==after.tracks[3].frames))disk.writeFileSync(path.join(c.dir,"Hook.srt"),hookSrt(settings.text,after.tracks[3].frames,after.fps));
+    const H=c.T.hook;
+    if(after.tracks[H]&&(old.text!==settings.text||before.tracks[H]?.frames!==after.tracks[H].frames))disk.writeFileSync(path.join(c.dir,"Hook.srt"),hookSrt(settings.text,after.tracks[H].frames,after.fps));
   }
   if(!equal(old,settings)){
     const file=path.join(c.dir,"Einstellungen.json"),tmp=file+"."+Date.now()+".tmp";

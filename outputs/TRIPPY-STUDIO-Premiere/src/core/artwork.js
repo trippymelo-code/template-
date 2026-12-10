@@ -95,7 +95,29 @@ function core(o, ctx = o.font === STANDARD ? null : canvas2d()) {
   const m = ctx.measureText(o.text),
     asc = Math.max(m.actualBoundingBoxAscent || 0, px * 0.8),
     desc = Math.max(m.actualBoundingBoxDescent || 0, px * 0.22);
-  return { kind: "canvas", ctx, px, widths, asc, w: Math.ceil(total) + 4, h: Math.ceil(asc + desc) + 4 };
+  // 0.1.24: Großzügig zeichnen und auf das tatsächliche Schriftbild zuschneiden. Bisher ragten
+  // kursive und fette Buchstaben über die knappe Zeichenfläche hinaus und wurden abgeschnitten.
+  const margin = Math.ceil(px * 0.5), cw = Math.ceil(total) + 4 + 2 * margin, ch = Math.ceil(asc + desc) + 4 + 2 * margin;
+  const cv = ctx.canvas;
+  cv.width = cw; cv.height = ch;
+  ctx.clearRect(0, 0, cw, ch);
+  ctx.font = cssFont(o, px);
+  ctx.fillStyle = "#ffffff";
+  ctx.textBaseline = "alphabetic";
+  let x = 2 + margin;
+  chars.forEach((c, i) => { ctx.fillText(c, x, 2 + margin + asc); x += widths[i] + o.spacing; });
+  const data = ctx.getImageData(0, 0, cw, ch).data;
+  let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
+  for (let y = 0; y < ch; y++) for (let x2 = 0; x2 < cw; x2++) if (data[(y * cw + x2) * 4 + 3]) {
+    if (x2 < x0) x0 = x2; if (x2 > x1) x1 = x2; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < 0) { x0 = margin; y0 = margin; x1 = cw - margin - 1; y1 = ch - margin - 1; }
+  // Senkrecht die volle Schrifthöhe behalten, damit Titel mit und ohne Unterlängen gleich hoch sitzen.
+  y0 = Math.min(y0, 2 + margin); y1 = Math.max(y1, Math.min(ch - 1, Math.ceil(2 + margin + asc + desc)));
+  const w = x1 - x0 + 3, h = y1 - y0 + 3, alpha = new Uint8Array(w * h);
+  for (let y = y0; y <= y1; y++) for (let x2 = x0; x2 <= x1; x2++)
+    alpha[(y - y0 + 1) * w + (x2 - x0 + 1)] = data[(y * cw + x2) * 4 + 3];
+  return { kind: "canvas", px, alpha, w, h };
 }
 function textBox(opts) {
   const o = normalize(opts);
@@ -151,6 +173,35 @@ function boxBlur(src, w, h, r) {
   }
   return a;
 }
+// Quadrierte Distanz zum nächsten Pixel aus „inside“ (Felzenszwalb/Huttenlocher, 1D je Zeile/Spalte).
+function edt1(f, n, d, v, z) {
+  let k = 0; v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
+  for (let q = 1; q < n; q++) {
+    let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) { k--; s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+    k++; v[k] = q; z[k] = s; z[k + 1] = Infinity;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
+}
+function strokeMask(mask, w, h, stroke) {
+  const out = new Float32Array(w * h);
+  if (!(stroke > 0)) return out;
+  const INF = 1e20, n = Math.max(w, h), grid = new Float64Array(w * h),
+    f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  for (let i = 0; i < w * h; i++) grid[i] = mask[i] > 127 ? 0 : INF;
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) f[y] = grid[y * w + x];
+    edt1(f, h, d, v, z);
+    for (let y = 0; y < h; y++) grid[y * w + x] = d[y];
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) f[x] = grid[y * w + x];
+    edt1(f, w, d, v, z);
+    for (let x = 0; x < w; x++) out[y * w + x] = Math.min(1, Math.max(0, stroke + 1 - Math.sqrt(d[x])));
+  }
+  return out;
+}
 function textArt(text, size, ink, outline, stroke, plate, maxWidth) {
   const o = normalize(typeof text === "object" ? text : { text, size, ink, outline, stroke, plate, maxWidth });
   const c = core(o), off = o.pad + o.sp,
@@ -175,38 +226,12 @@ function textArt(text, size, ink, outline, stroke, plate, maxWidth) {
     });
     mask = dilate(mask, w, h, c.b);
   } else {
-    const cv = c.ctx.canvas;
-    cv.width = c.w; cv.height = c.h;
-    c.ctx.font = cssFont(o, c.px);
-    c.ctx.fillStyle = "#ffffff";
-    c.ctx.textBaseline = "alphabetic";
-    let x = 2;
-    Array.from(o.text).forEach((ch, i) => { c.ctx.fillText(ch, x, 2 + c.asc); x += c.widths[i] + o.spacing; });
-    const data = c.ctx.getImageData(0, 0, c.w, c.h).data;
     for (let y = 0; y < c.h; y++) for (let x2 = 0; x2 < c.w; x2++)
-      mask[(y + off) * w + x2 + off] = data[(y * c.w + x2) * 4 + 3];
+      mask[(y + off) * w + x2 + off] = c.alpha[y * c.w + x2];
   }
-  const radius = Math.round(o.stroke),
-    tmp = new Uint8Array(w * h),
-    edge = new Uint8Array(w * h);
-  if (radius) {
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++)
-        if (mask[y * w + x] > 127)
-          tmp.fill(255, y * w + Math.max(0, x - radius), y * w + Math.min(w, x + radius + 1));
-    for (let x = 0; x < w; x++) {
-      let last = -radius * 2 - 1;
-      for (let y = 0; y < h; y++) {
-        if (tmp[y * w + x]) last = y;
-        if (y - last <= radius) edge[y * w + x] = 255;
-      }
-      last = h + radius * 2 + 1;
-      for (let y = h - 1; y >= 0; y--) {
-        if (tmp[y * w + x]) last = y;
-        if (last - y <= radius) edge[y * w + x] = 255;
-      }
-    }
-  }
+  // 0.1.24: Runde, geglättete Kontur über eine euklidische Distanztransformation statt
+  // eines quadratischen Rasters (bisher eckige, klobige Kanten).
+  const edge = strokeMask(mask, w, h, o.stroke);
   // Hinterlegung als (optional abgerundetes) Rechteck innerhalb des Schattenrands.
   let platemask = null;
   if (o.plate) {
@@ -226,7 +251,8 @@ function textArt(text, size, ink, outline, stroke, plate, maxWidth) {
       const fx = x - sx, fy = y - sy;
       if (fx < 0 || fy < 0 || fx >= w || fy >= h) continue;
       const i = fy * w + fx;
-      raw[y * w + x] = platemask ? platemask[i] : Math.max(mask[i], edge[i]) / 255;
+      // 0.1.24: Schatten immer vom Schriftzug (mit Kontur), nicht von der Hinterlegung.
+      raw[y * w + x] = Math.max(mask[i] / 255, edge[i]);
     }
     shadow = boxBlur(raw, w, h, Math.round(o.shadow.blur / 2));
   }
@@ -241,9 +267,9 @@ function textArt(text, size, ink, outline, stroke, plate, maxWidth) {
       cc = cc.map((v, k) => (color[k] * alpha + v * ca * (1 - alpha)) / out);
       ca = out;
     };
-    if (shadow) over(dark, Math.min(1, shadow[i]) * o.shadow.opacity);
     if (platemask) over(base, platemask[i]);
-    if (edge[i]) over(line, 1);
+    if (shadow) over(dark, Math.min(1, shadow[i]) * o.shadow.opacity);
+    if (edge[i]) over(line, edge[i]);
     over(fill, mask[i] / 255);
     if (!ca) return [...fill, 0];
     return [...cc.map(Math.round), Math.round(ca * 255)];
@@ -256,4 +282,4 @@ function frameArt(w, h, thickness, color) {
     Math.min(x, y, w - 1 - x, h - 1 - y) < thickness ? c : clear,
   );
 }
-module.exports = { metrics, textBox, textArt, frameArt, tga, rgb, fonts, STANDARD, canvas2d };
+module.exports = { metrics, textBox, textArt, frameArt, tga, rgb, fonts, STANDARD, canvas2d, strokeMask };

@@ -65,8 +65,9 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      assert.ok(imports[0],el("status").textContent);
      for(const index of [3,4]){const layer=imports[0][3][index];assert.equal(layer.nativeText,false);assert.match(layer.path,/\.tga$/);}
      imports.length=0;
-     const native=w.document.querySelector('input[aria-label="Als Premiere-Textebene einfügen"]');
-     assert.equal(native.checked,false);native.click();
+     // Titel und Branding haben je einen eigenen Schalter.
+     const natives=[...w.document.querySelectorAll('input[aria-label="Als Premiere-Textebene einfügen"]')];
+     assert.equal(natives.length,2);for(const n of natives){assert.equal(n.checked,false);n.click();}
      const toggle=w.document.querySelector('input[aria-label="Kontur aktivieren"]');
      assert.equal(toggle.checked,true);toggle.click();
      el("hookText").value="l · Grüße!";el("hookText").dispatchEvent(new w.Event("input"));
@@ -79,8 +80,9 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
        const encoded=xml.match(/<StartKeyframeValue Encoding="base64"[^>]*>([^<]+)/)[1];
        const blob=Buffer.from(encoded,"base64");assert.equal(blob.readUInt32LE(0),blob.length-8);
        const sheet=JSON.parse(blob.subarray(8).toString("utf16le")).mTextParam.mStyleSheet;
-       assert.equal(sheet.mStrokeVisible.mParamValues[0][1],index===4);
-       if(index===3)assert.equal(sheet.mText,"l · Grüße!");
+       // 0.1.24: Branding V4 (Kontur an), Titel V5 obenauf (Kontur aus).
+       assert.equal(sheet.mStrokeVisible.mParamValues[0][1],index===3);
+       if(index===4)assert.equal(sheet.mText,"l · Grüße!");
      }
      return;
    }
@@ -247,7 +249,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      const [a,b]=variant.split(" ")[0].split(":").map(Number);
      assert.equal(imports[0][5]*b,imports[0][6]*a);
      assert.equal(el("aspect").value,variant.split(" ")[0]);
-     assert.equal(!!imports[0][3][3],!variant.includes("ohne"));
+     assert.equal(!!imports[0][3][4],!variant.includes("ohne"),"Titel auf V5 über dem Branding");
      if(!variant.includes("ohne"))assert.match(fs.readFileSync(path.join(path.dirname(writes[0]),"Hook.srt"),"utf8"),/Mein Hook/);
    }
    assert.equal(xml.querySelectorAll("sequence > media > audio clipitem").length,1);
