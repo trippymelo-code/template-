@@ -11,7 +11,9 @@ var TrippyStudioCEP=(function(){
   for(k in v)if(v.hasOwnProperty(k))parts.push(quote(k)+":"+encode(v[k]));
   return "{"+parts.join(",")+"}";
  }
- function wrap(fn){return function(){try{return encode({ok:true,value:fn.apply(null,arguments)});}catch(e){return encode({ok:false,error:String(e.message||e)});}};}
+ // 0.1.21: Premiere-Fehler können ohne message oder als null ankommen; Zeile mit ausgeben.
+ function errorText(e){if(e===null||typeof e==="undefined")return "Unbekannter Premiere-Fehler";var m=e.message?String(e.message):String(e);if(e.line)m+=" (Hostskript Zeile "+e.line+")";return m;}
+ function wrap(fn){return function(){try{return encode({ok:true,value:fn.apply(null,arguments)});}catch(e){return encode({ok:false,error:errorText(e)});}};}
  function project(){var p=app.project;if(!p||!p.rootItem)throw Error("Zuerst ein Premiere-Projekt öffnen.");return p;}
  function id(p){return String(p.documentID||p.path||p.name);}
  function seconds(time){return Number(time.seconds);}
@@ -292,6 +294,34 @@ var TrippyStudioCEP=(function(){
   }
   return seq;
  }
+ // 0.1.21: Position, Skalierung, Crop und Farbe einer Spur; Fehler betreffen nur diese Spur.
+ function styleLayer(i,l,clip,blur,notes){
+  var j;
+  var motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),op=component(clip,/ADBE Opacity|Deckkraft/i);
+  setValue(prop(motion,/^Position$/i),l.pos,"Position");
+  if(l.scaleY){setValue(prop(motion,/uniform scale|einheitliche skalier|gleichm.*skalier|proportional skalier/i),false,"Proportionen");setValue(prop(motion,/scale width|skalierungsbreite|breite skalieren/i),l.scale*100,"Breite");}
+  setValue(prop(motion,/^(Scale|Scale Height|Skalierung|Skalieren|Skalierungshöhe|Höhe skalieren)$/i),(l.scaleY||l.scale)*100,"Skalierung");
+  if(l.opacity!==100)setValue(prop(op,/^(Opacity|Deckkraft)$/i),l.opacity,"Deckkraft");
+  var rect=l.crop,vals=[rect[0],rect[1],1-rect[0]-rect[2],1-rect[1]-rect[3]];
+  if(vals[0]>.00001||vals[1]>.00001||vals[2]>.00001||vals[3]>.00001){
+   var crop=component(clip,CROP)||(addEffect(i,["Crop","Zuschneiden","Beschneiden"])?component(clip,CROP):null)||motion;
+   var side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i];
+   var available=true;for(j=0;j<4;j++)if(!prop(crop,side[j]))available=false;
+   if(available){for(j=0;j<4;j++)setValue(prop(crop,side[j]),Math.max(0,vals[j]*100),"Crop");}
+   else if(l.label==="Items"){
+    // 0.1.20: Kein Abbruch mehr; der Short entsteht, die ungeschnittene Item-Spur bleibt aus.
+    clip.disabled=true;
+    notes.push("Item-Box auf V"+(i+1)+" deaktiviert: Premiere konnte nicht zuschneiden. Effekt „Zuschneiden“ auf V"+(i+1)+" hinzufügen und die Spur aktivieren.");
+   }
+   else notes.push("Crop auf V"+(i+1)+" kontrollieren (links/oben/rechts/unten in %: "+[Math.round(vals[0]*100),Math.round(vals[1]*100),Math.round(vals[2]*100),Math.round(vals[3]*100)].join("/") +").");
+  }
+  if(i===0&&l.tint){var colors=[];tintEdits(clip,l.tint,colors);for(var ci=0;ci<colors.length;ci++)colors[ci].write(colors[ci].value);}
+  if(l.lumetri)setLumetri(i,clip,l.lumetri,notes);
+  if(i===0&&blur){
+   var amount=prop(blurComponent(clip,true),BLUR_AMOUNT);
+   if(amount)setValue(amount,blur,"Unschärfe");else notes.push("Gaußschen Weichzeichner auf V1 prüfen, Zielwert "+blur+".");
+  }
+ }
  function finish(pid,name,file,layers,audio,W,H,fps,blur,partner,timing,fromTimeline){
   var p=project(),i,j,before={},seq=null,notes=[];
   if(id(p)!==pid)throw Error("Projekt hat gewechselt.");
@@ -344,36 +374,27 @@ var TrippyStudioCEP=(function(){
    }
    var settings=seq.getSettings();
    if(Number(settings.videoFrameWidth)!==W||Number(settings.videoFrameHeight)!==H||Math.abs(254016000000/Number(seq.timebase)-fps)>.02)throw Error("Importiertes Sequenzformat stimmt nicht.");
-   for(i=0;i<layers.length;i++){
-    var l=layers[i];if(!l)continue;
-    var track=seq.videoTracks[i];
-    if(!track||track.clips.numItems!==1)throw Error("Unerwartete Belegung auf V"+(i+1));
-    var clip=track.clips[0];
-    if(!clip.projectItem||(!l.nativeText&&(clip.projectItem.isOffline()||key(clip.projectItem)!==norm(l.path))))throw Error("Falsches Medium auf V"+(i+1));
-    if(Math.abs(seconds(clip.duration)-l.frames/fps)>.55/fps)throw Error("Unerwartete Dauer auf V"+(i+1));
-    var motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),op=component(clip,/ADBE Opacity|Deckkraft/i);
-    setValue(prop(motion,/^Position$/i),l.pos,"Position");
-    if(l.scaleY){setValue(prop(motion,/uniform scale|einheitliche skalier|gleichm.*skalier|proportional skalier/i),false,"Proportionen");setValue(prop(motion,/scale width|skalierungsbreite|breite skalieren/i),l.scale*100,"Breite");}
-    setValue(prop(motion,/^(Scale|Scale Height|Skalierung|Skalieren|Skalierungshöhe|Höhe skalieren)$/i),(l.scaleY||l.scale)*100,"Skalierung");
-    if(l.opacity!==100)setValue(prop(op,/^(Opacity|Deckkraft)$/i),l.opacity,"Deckkraft");
-    var rect=l.crop,vals=[rect[0],rect[1],1-rect[0]-rect[2],1-rect[1]-rect[3]];
-    if(vals[0]>.00001||vals[1]>.00001||vals[2]>.00001||vals[3]>.00001){
-     var crop=component(clip,CROP)||(addEffect(i,["Crop","Zuschneiden","Beschneiden"])?component(clip,CROP):null)||motion;
-     var side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i];
-     var available=true;for(j=0;j<4;j++)if(!prop(crop,side[j]))available=false;
-     if(available){for(j=0;j<4;j++)setValue(prop(crop,side[j]),Math.max(0,vals[j]*100),"Crop");}
-     else if(l.label==="Items"){
-      // 0.1.20: Kein Abbruch mehr; der Short entsteht, die ungeschnittene Item-Spur bleibt aus.
-      clip.disabled=true;
-      notes.push("Item-Box auf V"+(i+1)+" deaktiviert: Premiere konnte nicht zuschneiden. Effekt „Zuschneiden“ auf V"+(i+1)+" hinzufügen und die Spur aktivieren.");
-     }
-     else notes.push("Crop auf V"+(i+1)+" kontrollieren (links/oben/rechts/unten in %: "+[Math.round(vals[0]*100),Math.round(vals[1]*100),Math.round(vals[2]*100),Math.round(vals[3]*100)].join("/") +").");
+   // 0.1.21: Textebenen zuletzt einrichten. Live brach die Schleife bei V4/V5 ab, die Item-Spur V8
+   // blieb dadurch unbeschnitten in voller Größe über Gameplay und Branding liegen.
+   var order=[];
+   for(i=0;i<layers.length;i++)if(layers[i]&&!layers[i].nativeText)order.push(i);
+   for(i=0;i<layers.length;i++)if(layers[i]&&layers[i].nativeText)order.push(i);
+   for(var oi=0;oi<order.length;oi++){
+    i=order[oi];
+    var l=layers[i];
+    var track=seq.videoTracks[i],clip=null,bad="";
+    if(!track||track.clips.numItems!==1)bad="Unerwartete Belegung auf V"+(i+1);
+    else{
+     clip=track.clips[0];
+     if(!clip.projectItem||(!l.nativeText&&(clip.projectItem.isOffline()||key(clip.projectItem)!==norm(l.path))))bad="Falsches Medium auf V"+(i+1);
+     else if(Math.abs(seconds(clip.duration)-l.frames/fps)>.55/fps)bad="Unerwartete Dauer auf V"+(i+1);
     }
-    if(i===0&&l.tint){var colors=[];tintEdits(clip,l.tint,colors);for(var ci=0;ci<colors.length;ci++)colors[ci].write(colors[ci].value);}
-    if(l.lumetri)setLumetri(i,clip,l.lumetri,notes);
-    if(i===0&&blur){
-     var amount=prop(blurComponent(clip,true),BLUR_AMOUNT);
-     if(amount)setValue(amount,blur,"Unschärfe");else notes.push("Gaußschen Weichzeichner auf V1 prüfen, Zielwert "+blur+".");
+    if(bad){if(l.nativeText){notes.push(bad+" (Textebene) prüfen.");continue;}throw Error(bad);}
+    try{styleLayer(i,l,clip,blur,notes);}
+    catch(layerError){
+     var why=errorText(layerError);
+     if(l.label==="Items"||l.label==="Item-Rahmen"){try{clip.disabled=true;}catch(ignore){}notes.push("V"+(i+1)+" ("+l.label+") deaktiviert: "+why);}
+     else notes.push("V"+(i+1)+" ("+(l.label||"Ebene")+") prüfen: "+why);
     }
    }
    // 0.1.14: Der XML-Import von Premiere übernimmt den Ton nicht in jedem Fall. Live beobachtet bei
@@ -411,11 +432,11 @@ var TrippyStudioCEP=(function(){
    notes.push("SDR/Rec.709 in den Sequenzeinstellungen prüfen.");
    var textItems={},fallbacks={};
    for(i=0;i<layers.length;i++)if(layers[i]){
-    if(layers[i].nativeText)textItems[i]=String(seq.videoTracks[i].clips[0].nodeId);
+    if(layers[i].nativeText){var tt=seq.videoTracks[i];if(tt&&tt.clips.numItems===1)textItems[i]=String(tt.clips[0].nodeId);}
     if(layers[i].fellBack)fallbacks[i]=layers[i].fallback;
    }
    return {id:String(seq.sequenceID),textItems:textItems,fallbacks:fallbacks,note:notes.join(" ")};
-  }catch(e){throw Error((seq?seq.name+" ist angelegt. ":replay?replay.name+" ist angelegt. ":"")+"Bearbeitung unvollständig: "+e.message);}
+  }catch(e){throw Error((seq?seq.name+" ist angelegt. ":replay?replay.name+" ist angelegt. ":"")+"Bearbeitung unvollständig: "+errorText(e));}
  }
  function queueText(clip,changes,ops){
   var comps=clip.components;
