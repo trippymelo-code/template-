@@ -364,10 +364,10 @@ function animate(clip,v){
  }
  function finish(pid,name,file,layers,audio,W,H,fps,blur,partner,timing,fromTimeline){
   var p=project(),i,j,before={},seq=null,notes=[];
-  if(id(p)!==pid)throw Error("Projekt hat gewechselt.");
+  if(id(p)!==pid)throw Error("Projekt hat gewechselt. Das Projekt mit dem Quellclip öffnen und erneut erstellen.");
   for(i=0;i<p.sequences.numSequences;i++){
    before["id"+p.sequences[i].sequenceID]=true;
-   if(p.sequences[i].name===name||(partner&&p.sequences[i].name===partner.name))throw Error("Sequenzname ist bereits belegt.");
+   if(p.sequences[i].name===name||(partner&&p.sequences[i].name===partner.name))throw Error("Sequenzname "+p.sequences[i].name+" ist bereits belegt. Die vorhandene Sequenz umbenennen oder einen anderen Titel wählen.");
   }
   var replay=null;
   try{
@@ -413,7 +413,7 @@ function animate(clip,v){
     if(count>1)notes.push("Replay enthält "+count+" Tonspuren der Quelle.");
    }
    var settings=seq.getSettings();
-   if(Number(settings.videoFrameWidth)!==W||Number(settings.videoFrameHeight)!==H||Math.abs(254016000000/Number(seq.timebase)-fps)>.02)throw Error("Importiertes Sequenzformat stimmt nicht.");
+   if(Number(settings.videoFrameWidth)!==W||Number(settings.videoFrameHeight)!==H||Math.abs(254016000000/Number(seq.timebase)-fps)>.02)throw Error("Format der Short-Sequenz stimmt nicht ("+settings.videoFrameWidth+"×"+settings.videoFrameHeight+" statt "+W+"×"+H+"). Erneut erstellen.");
    // 0.1.21: Textebenen zuletzt einrichten. Live brach die Schleife bei V4/V5 ab, die Item-Spur V8
    // blieb dadurch unbeschnitten in voller Größe über Gameplay und Branding liegen.
    var order=[];
@@ -481,12 +481,12 @@ function animate(clip,v){
    for(i=0;i<audio.length;i++)if(audio[i])wanted[norm(audio[i])]=true;
    for(i=0;i<seq.audioTracks.numTracks;i++)for(j=0;j<seq.audioTracks[i].clips.numItems;j++){
     var ac=seq.audioTracks[i].clips[j],ap=key(ac.projectItem);
-    if(!wanted[ap])throw Error("Unerwartete Audiobelegung auf A"+(i+1));
+    if(!wanted[ap])throw Error("Fremder Ton auf A"+(i+1)+". Der Short darf nur den Ton der Quelle enthalten.");
     found[ap]=true;
    }
    for(var w in wanted)if(wanted.hasOwnProperty(w)&&!found[w])throw Error("Audio fehlt im Short: "+w);
    p.openSequence(seq.sequenceID);
-   if(!p.activeSequence||p.activeSequence.sequenceID!==seq.sequenceID)throw Error("Sequenz konnte nicht geöffnet werden.");
+   if(!p.activeSequence||p.activeSequence.sequenceID!==seq.sequenceID)throw Error("Der Short wurde angelegt, ließ sich aber nicht öffnen. Im Projektfenster doppelklicken.");
    notes.push("SDR/Rec.709 in den Sequenzeinstellungen prüfen.");
    var textItems={},fallbacks={};
    for(i=0;i<layers.length;i++)if(layers[i]){
@@ -536,7 +536,7 @@ function animate(clip,v){
    ops.push({old:clip.end,value:t,write:function(v){clip.end=v;if(Math.abs(seconds(clip.end)-seconds(v))>.001)throw Error("Titeldauer nicht übernommen.");}});
   }
   function graphic(item,target){
-   if(!item.canChangeMediaPath()||!(new File(target)).exists)throw Error("Grafik kann nicht ersetzt werden.");
+   if(!item.canChangeMediaPath()||!(new File(target)).exists)throw Error("Grafik kann nicht ersetzt werden: Datei fehlt oder Premiere erlaubt keinen Medienwechsel. Den Medienordner des Shorts prüfen.");
    var uses=0;
    for(var q=0;q<p.sequences.numSequences;q++){
     var tracks=p.sequences[q].videoTracks;
@@ -598,9 +598,15 @@ function animate(clip,v){
  }
  function relink(pid,sid,oldPath,newPath){
   var p=project(),seq=p.activeSequence;
-  if(id(p)!==pid||!seq||String(seq.sequenceID)!==sid||seq.videoTracks.numTracks<4)throw Error("Zielsequenz ist nicht aktiv.");
-  var clips=seq.videoTracks[3].clips;if(clips.numItems!==1)throw Error("V4 muss genau die ursprüngliche Titelgrafik enthalten.");
-  var item=clips[0].projectItem;if(norm(item.getMediaPath())!==norm(oldPath)||!item.canChangeMediaPath())throw Error("Titelgrafik kann nicht erneut verknüpft werden.");
+  if(id(p)!==pid||!seq||String(seq.sequenceID)!==sid)throw Error("Der Short ist nicht aktiv. Den Short öffnen, der aktualisiert werden soll.");
+  // 0.1.30: Der Titel liegt seit 0.1.24 auf V5 (davor V4). Gesucht wird die Spur mit der ursprünglichen
+  // Titelgrafik; bisher war V4 fest vorgegeben, dort liegt inzwischen das Branding.
+  var item=null;
+  for(var i=0;i<seq.videoTracks.numTracks&&!item;i++){
+   var clips=seq.videoTracks[i].clips;
+   if(clips.numItems===1&&clips[0].projectItem&&norm(clips[0].projectItem.getMediaPath())===norm(oldPath))item=clips[0].projectItem;
+  }
+  if(!item||!item.canChangeMediaPath())throw Error("Titelgrafik nicht gefunden oder nicht neu verknüpfbar. Den Titel über die Live-Bearbeitung ändern.");
   item.changeMediaPath(newPath,true);if(norm(item.getMediaPath())!==norm(newPath))throw Error("Titeländerung fehlgeschlagen.");
   return true;
  }
