@@ -1,5 +1,5 @@
 const layouts = require("../presets/layouts.json");
-const animations = ["Aus", "Plop", "Einblenden", "Von unten", "Zoom"];
+const animations = ["Aus", "Mini-Pop", "Plop", "Einblenden", "Von unten", "Zoom"];
 const weights = { "Dünn": 100, "Leicht": 300, "Normal": 400, "Mittel": 500, "Halbfett": 600, "Fett": 700, "Extrafett": 800, "Black": 900 };
 // [key, label, default, minimum/options, maximum]. All positions are canvas percentages.
 // 0.1.10: Standardwerte = Preset „Test“ (Classic, 9:16), mit dem der erste funktionierende Short entstand.
@@ -144,9 +144,11 @@ const groups = {
     ["outroSeconds", "Outro-Dauer (s)", 1, 0.5, 5],
     ["outroLine", "Spruch", "LIVE ALMOST EVERY DAY"],
     ["outroName", "Kanalname", "TRIPPYMELO"],
-    ["outroBg", "Hintergrundfarbe", "#0E0B16"],
+    // 0.1.26: Schwarzer Hintergrund, graue Kontur statt lila Akzent, optionaler Pop-Effekt.
+    ["outroBg", "Hintergrundfarbe", "#000000"],
     ["outroInk", "Schriftfarbe", "#FFFFFF"],
-    ["outroAccent", "Akzentfarbe", "#8B5CF6"],
+    ["outroStroke", "Konturfarbe", "#8C8C8C"],
+    ["outroAnim", "Pop-Effekt", "Mini-Pop", animations],
     ["outroYouTube", "YouTube-Logo", true],
     ["outroTikTok", "TikTok-Logo", true],
     ["outroTwitch", "Twitch-Logo", true],

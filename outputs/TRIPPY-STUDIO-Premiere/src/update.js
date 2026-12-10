@@ -31,6 +31,8 @@ async function context(expected){
   const known=JSON.parse(saved).settings||{};
   if(!("outro" in known))old.outro=false;
   if(!("anim" in known))old.anim="Aus";
+  // 0.1.26: Shorts aus 0.1.25 haben ein Outro ohne Pop-Effekt.
+  if(!("outroAnim" in known))old.outroAnim="Aus";
   const xmlName=disk.readdirSync(dir).find(n=>/^SHORT_.*\.xml$/i.test(n))||"Timeline.xml";
   const xml=new DOMParser().parseFromString(disk.readFileSync(path.join(dir,xmlName),"utf8"),"application/xml");
   if(!localStorage.getItem(sequenceKey(p))){
@@ -134,6 +136,9 @@ async function apply(settings, target){
     if(i===0 && settings.bg==="Gameplay Blur" && (settings.bgTintAmount || old.bgTintAmount))
       edit.tint={color:settings.bgTint, amount:settings.bgTintAmount};
     if(a.frames!==b.frames)edit.duration=b.frames/after.fps;
+    // 0.1.26: Standbilder mit Startversatz (Outro) werden bei jeder Live-Änderung an ihre Stelle gerückt.
+    // Shorts aus 0.1.25 hatten das Outro über die ganze Länge; das wird so repariert.
+    if(b.at){edit.at=b.at;edit.frames=b.frames;edit.fps=after.fps;delete edit.duration;}
     animEdit(edit,a,b);
     const left=before.assets.find(x=>x.c===a.c),right=after.assets.find(x=>x.c===b.c);
     if(right&&left&&left.bytes!==right.bytes&&(left.bytes.length!==right.bytes.length||!left.bytes.every((v,n)=>v===right.bytes[n]))){

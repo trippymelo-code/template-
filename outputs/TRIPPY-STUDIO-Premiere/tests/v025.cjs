@@ -40,14 +40,23 @@ test("Spuren: Facecam V2 unter Gameplay V3, Outro auf V10 hinter dem Gameplay",(
   assert.deepEqual(videoTracks({legacyCam:true,legacyTitles:true}),{hook:3,brand:4,game:1,face:2,outro:9});
 });
 test("Outro-Grafik: Spruch, Kanalname und drei Logos in ihren Farben",()=>{
-  const a=outroArt(540,960,{line:"LIVE ALMOST EVERY DAY",name:"TRIPPYMELO",bg:"#0E0B16",ink:"#FFFFFF",accent:"#8B5CF6",font:"TRIPPY Standard",weight:900,
+  const a=outroArt(540,960,{line:"LIVE ALMOST EVERY DAY",name:"TRIPPYMELO",bg:"#000000",ink:"#FFFFFF",stroke:"#8C8C8C",font:"TRIPPY Standard",weight:900,
     logos:["YouTube","TikTok","Twitch"]});
   assert.equal(a.w,540);assert.equal(a.h,960);
   const colors=new Set();
   for(let y=0;y<a.h;y+=2)for(let x=0;x<a.w;x+=2){const [r,g,b]=pixel(a,x,y);colors.add(r+","+g+","+b);}
   assert.ok(colors.has("255,0,51"),"YouTube-Rot");assert.ok(colors.has("145,70,255"),"Twitch-Lila");
   assert.ok(colors.has("37,244,238")&&colors.has("254,44,85"),"TikTok-Türkis und -Rot");
-  assert.equal(pixel(a,2,2)[3],255,"deckend");
-  const none=outroArt(540,960,{line:"",name:"TRIPPYMELO",bg:"#000000",ink:"#FFFFFF",accent:"#8B5CF6",font:"TRIPPY Standard",weight:400,logos:[]});
+  assert.equal(pixel(a,2,2).join(),"0,0,0,255","schwarz und deckend");
+  assert.ok(colors.has("140,140,140"),"graue Kontur");
+  const none=outroArt(540,960,{line:"",name:"TRIPPYMELO",bg:"#000000",ink:"#FFFFFF",stroke:"#8C8C8C",font:"TRIPPY Standard",weight:400,logos:[]});
   for(let y=0;y<none.h;y+=3)for(let x=0;x<none.w;x+=3)assert.notEqual(pixel(none,x,y).join(),"255,0,51,255");
+});
+test("0.1.26: Outro-Standard schwarz mit grauer Kontur und Mini-Pop",()=>{
+  const s=model.preset();
+  assert.equal(s.outroBg,"#000000");assert.equal(s.outroStroke,"#8C8C8C");assert.equal(s.outroAnim,"Mini-Pop");
+  const p=plan({...s,fps:"30"},source,null,null);
+  assert.deepEqual(p.tracks[9].anim,{type:"Mini-Pop",seconds:.3});
+  assert.equal(plan({...s,fps:"30",outroAnim:"Aus"},source,null,null).tracks[9].anim,null);
+  assert.ok(model.animations.includes("Mini-Pop"));
 });

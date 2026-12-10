@@ -20,7 +20,9 @@ function setup(opts={}){
   function track(audioOf){
     const clips=list("numItems");
     return {clips,overwriteClip(item,time){
-      const at=Number(time);assert.ok(Number.isFinite(at)&&at>=0,"Startzeit "+time);clips.length=0;
+      // 0.1.26: Wie Premiere: Text gilt als Ticks, Zahl und Time-Objekt als Sekunden.
+      let at=typeof time==="string"?Number(time)/ticks:typeof time==="number"?time:Number(time&&time.seconds);
+      assert.ok(Number.isFinite(at)&&at>=0,"Startzeit "+time);if(opts.ignoreTime)at=0;clips.length=0;
       // Wie Premiere: Eine verschachtelte Sequenz bringt ihren Ton auf A1 mit und beginnt an ihrer In-Marke.
       const nested=item.isSequence(),src=nested?seqs.find(s=>s.projectItem===item):null;
       const inSec=nested?src.inMark:0,dur=nested?src.endSec-inSec:2;
@@ -266,4 +268,39 @@ test("0.1.25: Facecam unter dem Gameplay, Outro am Ende, Plop-Effekt per Keyfram
   assert.ok(Math.abs(scale.keys[3][0]-.4)<1e-9,"Effekt endet nach 0,4 s");
   assert.deepEqual(opacity.keys.map(k=>k[1]),[0,100]);
   assert.doesNotMatch(r.value.note,/Einblend-Effekt/);
+});
+// 0.1.26: Live lag das Outro über dem ganzen Short (Startzeit als Text = Ticks). Prüft Time-Objekt,
+// Ersatzweg per Trimmen, Mini-Pop und die Reparatur bestehender Shorts über die Live-Bearbeitung.
+function outroShort(opts){
+  const env=setup({opacity:true,...opts}),seq="sequence:7";
+  const still=path=>({name:path,isSequence:()=>false,isOffline:()=>false,getMediaPath:()=>path,nodeId:"n-"+path});
+  env.p.rootItem.findItemsMatchingMediaPath=path=>[still(path)];env.p.importFiles=()=>{};
+  const base={start:1,frames:120,pos:[.5,.5],scale:1,opacity:100,crop:[0,0,1,1]};
+  const layers=Array(10).fill(null);
+  layers[2]={...base,path:seq,label:"Gameplay"};
+  layers[9]={...base,frames:30,at:120,path:"C:/out/Outro.tga",still:true,label:"Outro",anim:{type:"Mini-Pop",seconds:.3}};
+  const r=env.call("finish","A","SHORT_Outro","S.xml",layers,[seq],1080,1920,30,0,null,[{start:1,frames:120}],true);
+  return {...env,r,outro:()=>env.p.activeSequence.videoTracks[9].clips[0]};
+}
+test("0.1.26: Outro liegt nur in der letzten Sekunde, mit Mini-Pop",()=>{
+  const {r,outro}=outroShort();
+  assert.equal(r.ok,true,r.error);
+  assert.equal(outro().start.seconds,4);assert.equal(outro().end.seconds,5);
+  const scale=outro().components[0].properties[1],opacity=outro().components[1].properties[0];
+  assert.deepEqual(scale.keys.map(k=>Math.round(k[1])),[92,104,100]);
+  assert.deepEqual(opacity.keys.map(k=>k[1]),[0,100]);
+});
+test("0.1.26: Ignoriert Premiere die Startzeit, wird das Outro ans Ende getrimmt",()=>{
+  const {r,outro}=outroShort({ignoreTime:true});
+  assert.equal(r.ok,true,r.error);
+  assert.equal(outro().start.seconds,4);assert.equal(outro().end.seconds,5);
+});
+test("0.1.26: Live-Bearbeitung rückt ein Outro über die ganze Länge ans Ende",()=>{
+  const {r,outro,p,call}=outroShort();
+  assert.equal(r.ok,true,r.error);
+  outro().start={seconds:0};outro().end={seconds:5};  // Zustand eines Shorts aus 0.1.25
+  const live=call("apply","A",p.activeSequence.sequenceID,1080,1920,[{index:9,path:"C:/out/Outro.tga",optional:{position:true,scale:true,opacity:true},
+    position:[.5,.5],scale:1,opacity:100,at:120,frames:30,fps:30}]);
+  assert.equal(live.ok,true,live.error);
+  assert.equal(outro().start.seconds,4);assert.equal(outro().end.seconds,5);
 });

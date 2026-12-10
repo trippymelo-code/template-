@@ -216,6 +216,14 @@ var TrippyStudioCEP=(function(){
   }
   return null;
  }
+ // 0.1.26: Standbild genau auf [at, at+frames] setzen. Liegt der Clip falsch (z. B. bei 0), wird
+ // zuerst das Ende und dann der Anfang gezogen; ein Standbild verliert dabei keinen Inhalt.
+ function placeStill(clip,at,frames,fps,label){
+  var end=new Time();end.seconds=(at+frames)/fps;clip.end=end;
+  if(Math.abs(seconds(clip.start)-at/fps)>.55/fps){var st=new Time();st.seconds=at/fps;clip.start=st;clip.end=end;}
+  if(Math.abs(seconds(clip.start)-at/fps)>.55/fps||Math.abs(seconds(clip.end)-(at+frames)/fps)>.55/fps)
+   throw Error(label+" liegt nicht an der vorgesehenen Stelle ("+seconds(clip.start).toFixed(2)+" s statt "+(at/fps).toFixed(2)+" s).");
+ }
  function stillOnTrack(p,seq,i,path,frames,fps){
   var track=seq.videoTracks[i];
   track.overwriteClip(sourceItem(p,path),"0");
@@ -264,11 +272,13 @@ var TrippyStudioCEP=(function(){
    if(!l.still&&!inner)item=excerpt(item,name+" "+l.label,l.start,l.frames/fps,true,false);
    var track=seq.videoTracks[i];
    if(!track)throw Error("Bildspur V"+(i+1)+" fehlt.");
-   // 0.1.25: Clips mit Startversatz (Outro am Ende des Shorts).
-   track.overwriteClip(item,String((l.at||0)/fps));
+   // 0.1.26: Startzeit als Time-Objekt. 0.1.25 übergab die Sekunden als Text; Premiere liest Text
+   // dort als Ticks, das Outro landete bei 0 und lag über dem ganzen Short.
+   var at=new Time();at.seconds=(l.at||0)/fps;
+   track.overwriteClip(item,at);
    if(track.clips.numItems!==1)throw Error(inner?"Timeline auf V"+(i+1)+" wurde nicht als Verschachtelung eingefügt. In der Premiere-Timeline „Sequenzen als Verschachtelung einfügen“ aktivieren.":"Einfügen auf V"+(i+1)+" fehlgeschlagen.");
    if(inner){deep=true;trimNested(track.clips[0],l.start,l.frames/fps,fps,"V"+(i+1));}
-   if(l.still){var end=new Time();end.seconds=((l.at||0)+l.frames)/fps;track.clips[0].end=end;}
+   if(l.still)placeStill(track.clips[0],l.at||0,l.frames,fps,"V"+(i+1));
   }
   // Jede eingesetzte Timeline bringt ihren Ton mit. Behalten wird genau ein Tonclip, falls gewünscht.
   if(deep){
@@ -313,7 +323,9 @@ function animate(clip,v){
   pr.setTimeVarying(true);
   for(var k=0;k<list.length;k++){var t=t0+list[k][0]*d;pr.addKey(t);pr.setValueAtKey(t,list[k][1],1);}
  }
- if(type==="Plop"){keys(sc,[[0,0],[0.6,s*1.18],[0.82,s*0.95],[1,s]]);keys(oc,[[0,0],[0.25,o]]);}
+ // 0.1.26: Mini-Pop: dezentes Aufploppen (92 % -> 104 % -> 100 %), kurz eingeblendet.
+ if(type==="Mini-Pop"){keys(sc,[[0,s*0.92],[0.6,s*1.04],[1,s]]);keys(oc,[[0,0],[0.3,o]]);}
+ else if(type==="Plop"){keys(sc,[[0,0],[0.6,s*1.18],[0.82,s*0.95],[1,s]]);keys(oc,[[0,0],[0.25,o]]);}
  else if(type==="Einblenden")keys(oc,[[0,0],[1,o]]);
  else if(type==="Von unten"){keys(ps,[[0,[p[0],p[1]+0.08]],[0.75,[p[0],p[1]-0.008]],[1,p]]);keys(oc,[[0,0],[0.5,o]]);}
  else if(type==="Zoom"){keys(sc,[[0,s*1.6],[1,s]]);keys(oc,[[0,0],[0.6,o]]);}
@@ -416,6 +428,8 @@ function animate(clip,v){
      clip=track.clips[0];
      // 0.1.22: Premiere 26 liefert für MOGRT-Textebenen kein projectItem; sie werden über die Spur geprüft.
      if(!l.nativeText&&(!clip.projectItem||clip.projectItem.isOffline()||key(clip.projectItem)!==norm(l.path)))bad="Falsches Medium auf V"+(i+1);
+     // 0.1.26: Standbilder mit Startversatz (Outro) auch nach dem XML-Import auf ihre Stelle prüfen.
+     else if(l.still&&l.at&&!l.nativeText&&(function(){try{placeStill(clip,l.at,l.frames,fps,"V"+(i+1));return false;}catch(pe){bad=errorText(pe);return true;}})()){}
      else if(Math.abs(seconds(clip.duration)-l.frames/fps)>.55/fps)bad="Unerwartete Dauer auf V"+(i+1);
     }
     if(bad&&!l.nativeText)throw Error(bad);
@@ -541,6 +555,8 @@ function animate(clip,v){
    var opt=e.optional||{},motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
    if(e.nativeStyle){try{queueText(clip,e.nativeStyle,ops);}catch(textError){notes.push("V"+(e.index+1)+": Text und Stil der Premiere-Textebene direkt in Premiere ändern (Eigenschaften oder Textwerkzeug).");}}
    // 0.1.25: Bei Einblend-Effekt werden Position, Skalierung und Deckkraft samt Keyframes neu gesetzt.
+   // 0.1.26: Outro an seine Stelle am Ende rücken (repariert Shorts aus 0.1.25).
+   if(e.at){try{placeStill(clip,e.at,e.frames,e.fps,label.replace(/ $/,""));}catch(pe){notes.push(errorText(pe));}delete e.duration;}
    if(e.animBase){
     (function(c,lab){ops.push({old:e.animOld,value:e.animBase,write:function(v){try{animate(c,v);}catch(ae){throw Error(lab+"Einblend-Effekt: "+errorText(ae));}}});})(clip,label);
     delete e.position;delete e.scale;delete e.scaleY;delete e.opacity;

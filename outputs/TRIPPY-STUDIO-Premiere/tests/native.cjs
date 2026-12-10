@@ -17,7 +17,7 @@ test("Datei importieren, vorhandenen Clip wiederverwenden und nach leerem XML-Im
   function track(){
     const clips=list("numItems");
     return {clips,overwriteClip(item,at){
-      assert.equal(at,"0");
+      assert.ok(at==="0"||(at&&at.seconds===0),"Startzeit 0");
       clips.push({projectItem:item,duration:{seconds:2},components:list("numItems",[{matchName:"ADBE Motion",properties:list("numItems",[param("Position"),param("Scale")])}])});
     }};
   }

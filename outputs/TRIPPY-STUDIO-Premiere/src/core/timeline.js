@@ -191,8 +191,10 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
     while (tracks.length < T.outro) tracks.push(null);
     const logos = [["YouTube", s.outroYouTube], ["TikTok", s.outroTikTok], ["Twitch", s.outroTwitch]].filter((l) => l[1]).map((l) => l[0]);
     const a = bitmap("outro", outroArt, g.W, g.H, { line: s.outroLine, name: s.outroName, bg: s.outroBg, ink: s.outroInk,
-      accent: s.outroAccent, font: s.font, weight: weights[s.weight] || 400, logos });
+      stroke: s.outroStroke, font: s.font, weight: weights[s.weight] || 400, logos });
     tracks[T.outro] = art("Outro", a, 0.5, 0.5, g.W, outroFrames, 100, frames);
+    // 0.1.26: Kurzer Pop beim Erscheinen des Outros (0,3 s).
+    tracks[T.outro].anim = animation(s.outroAnim, 0.3);
   }
   // 0.1.16: Lumetri-Werte für die Spuren aus dem Gameplay-Bild (Items immer wie Gameplay).
   const look = lumetri(s);

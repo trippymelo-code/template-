@@ -116,7 +116,7 @@
   var require_model = __commonJS({
     "src/core/model.js"(exports, module) {
       var layouts = require_layouts();
-      var animations = ["Aus", "Plop", "Einblenden", "Von unten", "Zoom"];
+      var animations = ["Aus", "Mini-Pop", "Plop", "Einblenden", "Von unten", "Zoom"];
       var weights = { "D\xFCnn": 100, "Leicht": 300, "Normal": 400, "Mittel": 500, "Halbfett": 600, "Fett": 700, "Extrafett": 800, "Black": 900 };
       var groups = {
         Ausgabe: [
@@ -259,9 +259,11 @@
           ["outroSeconds", "Outro-Dauer (s)", 1, 0.5, 5],
           ["outroLine", "Spruch", "LIVE ALMOST EVERY DAY"],
           ["outroName", "Kanalname", "TRIPPYMELO"],
-          ["outroBg", "Hintergrundfarbe", "#0E0B16"],
+          // 0.1.26: Schwarzer Hintergrund, graue Kontur statt lila Akzent, optionaler Pop-Effekt.
+          ["outroBg", "Hintergrundfarbe", "#000000"],
           ["outroInk", "Schriftfarbe", "#FFFFFF"],
-          ["outroAccent", "Akzentfarbe", "#8B5CF6"],
+          ["outroStroke", "Konturfarbe", "#8C8C8C"],
+          ["outroAnim", "Pop-Effekt", "Mini-Pop", animations],
           ["outroYouTube", "YouTube-Logo", true],
           ["outroTikTok", "TikTok-Logo", true],
           ["outroTwitch", "Twitch-Logo", true]
@@ -823,23 +825,25 @@
       var minus = (a, b) => (u, v) => a(u, v) && !b(u, v);
       var shift = (f, dx, dy) => (u, v) => f(u - dx, v - dy);
       var note = union(
-        polygon([[0.5, 0.18], [0.6, 0.18], [0.6, 0.66], [0.5, 0.66]]),
-        polygon([[0.6, 0.18], [0.63, 0.25], [0.69, 0.3], [0.78, 0.32], [0.78, 0.42], [0.69, 0.4], [0.6, 0.35]]),
-        minus(circle(0.41, 0.65, 0.145), circle(0.41, 0.65, 0.055))
+        polygon([[0.51, 0.2], [0.61, 0.2], [0.61, 0.64], [0.51, 0.64]]),
+        polygon([[0.61, 0.2], [0.66, 0.27], [0.74, 0.32], [0.8, 0.33], [0.8, 0.43], [0.71, 0.42], [0.61, 0.36]]),
+        minus(circle(0.42, 0.64, 0.15), circle(0.42, 0.64, 0.06))
       );
+      var tile = roundRect(0, 0, 1, 1, 0.22);
       var logos = {
         YouTube: [
-          ["#FF0033", roundRect(0, 0.16, 1, 0.84, 0.2)],
-          ["#FFFFFF", polygon([[0.4, 0.33], [0.4, 0.67], [0.69, 0.5]])]
+          ["#FF0033", tile],
+          ["#FFFFFF", roundRect(0.17, 0.27, 0.83, 0.73, 0.13)],
+          ["#FF0033", polygon([[0.42, 0.36], [0.42, 0.64], [0.65, 0.5]])]
         ],
         TikTok: [
-          ["#000000", roundRect(0, 0, 1, 1, 0.22)],
-          ["#25F4EE", shift(note, -0.03, -0.025)],
-          ["#FE2C55", shift(note, 0.03, 0.025)],
+          ["#000000", tile],
+          ["#25F4EE", shift(note, -0.025, -0.02)],
+          ["#FE2C55", shift(note, 0.025, 0.02)],
           ["#FFFFFF", note]
         ],
         Twitch: [
-          ["#9146FF", roundRect(0, 0, 1, 1, 0.22)],
+          ["#9146FF", tile],
           ["#FFFFFF", polygon([[0.24, 0.16], [0.8, 0.16], [0.8, 0.57], [0.63, 0.74], [0.5, 0.74], [0.38, 0.86], [0.38, 0.74], [0.24, 0.74]])],
           ["#9146FF", polygon([[0.31, 0.23], [0.73, 0.23], [0.73, 0.54], [0.6, 0.67], [0.31, 0.67]])],
           ["#FFFFFF", roundRect(0.44, 0.33, 0.5, 0.51, 0)],
@@ -850,10 +854,12 @@
         if (a <= 0) return;
         for (let k = 0; k < 3; k++) px[i + k] = px[i + k] * (1 - a) + color2[k] * a;
       }
-      function paintLogo(px, W, H, name, x, y, size) {
-        const S = 4, layers = logos[name].map(([c, f]) => [rgb(c), f]);
-        for (let py = Math.max(0, Math.floor(y)); py < Math.min(H, Math.ceil(y + size)); py++)
-          for (let qx = Math.max(0, Math.floor(x)); qx < Math.min(W, Math.ceil(x + size)); qx++) {
+      function paintLogo(px, W, H, name, x, y, size, border = 0, borderColor = "#8C8C8C") {
+        const S = 4, b = border, layers = logos[name].map(([c, f]) => [rgb(c), f]);
+        if (b > 0) layers.unshift([rgb(borderColor), roundRect(-b, -b, 1 + b, 1 + b, 0.22 + b)]);
+        const pad = b * size;
+        for (let py = Math.max(0, Math.floor(y - pad)); py < Math.min(H, Math.ceil(y + size + pad)); py++)
+          for (let qx = Math.max(0, Math.floor(x - pad)); qx < Math.min(W, Math.ceil(x + size + pad)); qx++) {
             const i = (py * W + qx) * 3;
             for (const [color2, inside] of layers) {
               let hits = 0;
@@ -873,24 +879,12 @@
         }
       }
       function outroArt(W, H, o) {
-        const k = W / 1080, px = new Float32Array(W * H * 3), bg = rgb(o.bg), accent = rgb(o.accent);
-        for (let i = 0; i < W * H; i++) {
-          const y2 = Math.floor(i / W) / H, glow = 0.22 * Math.max(0, 1 - Math.abs(y2 - 0.5) * 2.2);
-          for (let c = 0; c < 3; c++) px[i * 3 + c] = bg[c] * (1 - glow) + accent[c] * glow;
-        }
+        const k = W / 1080, px = new Float32Array(W * H * 3), bg = rgb(o.bg), stroke = o.stroke || "#8C8C8C";
+        for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) px[i * 3 + c] = bg[c];
         const font = { font: o.font, weight: o.weight, italic: false, upper: false, spacing: 0, radius: 0, shadow: null, maxWidth: W * 0.9 };
         const parts = [];
-        if (o.line.trim()) parts.push(textArt({ ...font, text: o.line, size: 54 * k, ink: o.ink, outline: o.accent, stroke: 0, plate: o.accent, radius: 18 * k, spacing: 3 * k }));
-        if (o.name.trim()) parts.push(textArt({
-          ...font,
-          text: o.name,
-          size: 128 * k,
-          ink: o.ink,
-          outline: o.accent,
-          stroke: 6 * k,
-          plate: null,
-          shadow: { color: "#000000", x: 0, y: 6 * k, blur: 14 * k, opacity: 0.6 }
-        }));
+        if (o.line.trim()) parts.push(textArt({ ...font, text: o.line, size: 54 * k, ink: o.ink, outline: stroke, stroke: 3 * k, plate: null, spacing: 3 * k }));
+        if (o.name.trim()) parts.push(textArt({ ...font, text: o.name, size: 128 * k, ink: o.ink, outline: stroke, stroke: 6 * k, plate: null }));
         const names = o.logos.filter((n) => logos[n]), size = Math.round(170 * k), gap = Math.round(56 * k);
         const gapText = 44 * k, gapLogos = 90 * k;
         let total = parts.reduce((a, p) => a + p.h, 0) + gapText * Math.max(0, parts.length - 1) + (names.length ? gapLogos + size : 0);
@@ -902,7 +896,7 @@
         if (names.length) {
           y += gapLogos;
           const row2 = names.length * size + (names.length - 1) * gap;
-          names.forEach((n, i) => paintLogo(px, W, H, n, (W - row2) / 2 + i * (size + gap), y, size));
+          names.forEach((n, i) => paintLogo(px, W, H, n, (W - row2) / 2 + i * (size + gap), y, size, 0.035, stroke));
         }
         return tga(W, H, (x, yy) => {
           const i = (yy * W + x) * 3;
@@ -1109,12 +1103,13 @@
             name: s2.outroName,
             bg: s2.outroBg,
             ink: s2.outroInk,
-            accent: s2.outroAccent,
+            stroke: s2.outroStroke,
             font: s2.font,
             weight: weights[s2.weight] || 400,
             logos
           });
           tracks[T.outro] = art("Outro", a, 0.5, 0.5, g.W, outroFrames, 100, frames);
+          tracks[T.outro].anim = animation(s2.outroAnim, 0.3);
         }
         const look = lumetri(s2);
         if (look) {
@@ -2615,6 +2610,7 @@
         const known = JSON.parse(saved).settings || {};
         if (!("outro" in known)) old.outro = false;
         if (!("anim" in known)) old.anim = "Aus";
+        if (!("outroAnim" in known)) old.outroAnim = "Aus";
         const xmlName = disk.readdirSync(dir).find((n) => /^SHORT_.*\.xml$/i.test(n)) || "Timeline.xml";
         const xml = new DOMParser().parseFromString(disk.readFileSync(path.join(dir, xmlName), "utf8"), "application/xml");
         if (!localStorage.getItem(sequenceKey(p))) {
@@ -2745,6 +2741,12 @@
           if (i === 0 && settings.bg === "Gameplay Blur" && (settings.bgTintAmount || old.bgTintAmount))
             edit.tint = { color: settings.bgTint, amount: settings.bgTintAmount };
           if (a.frames !== b.frames) edit.duration = b.frames / after.fps;
+          if (b.at) {
+            edit.at = b.at;
+            edit.frames = b.frames;
+            edit.fps = after.fps;
+            delete edit.duration;
+          }
           animEdit(edit, a, b);
           const left = before.assets.find((x) => x.c === a.c), right = after.assets.find((x) => x.c === b.c);
           if (right && left && left.bytes !== right.bytes && (left.bytes.length !== right.bytes.length || !left.bytes.every((v, n) => v === right.bytes[n]))) {

@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.1.25 – Schnellstart
+TRIPPY STUDIO 0.1.26 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -68,6 +68,11 @@ Titel und Branding werden als Textebenen an ihre Position gesetzt. Premiere 26 m
 
 Titel als Bild oder als Premiere-Textebene (ab 0.1.23)
 Standard ist wieder der Bild-Titel: Text, Schrift, Kontur, Schatten und Hinterlegung lassen sich jederzeit im Tool ändern und werden live in den Short übernommen. Unter Textstil kann „Als Premiere-Textebene einfügen“ eingeschaltet werden. Dann sind Titel und Benutzername in Premiere mit dem Textwerkzeug bearbeitbar. Premiere 26 gibt solche Textebenen aber nicht ans Panel frei: Im Tool lassen sich dann nur noch Position und Größe ändern, und die Kontur übernimmt Premiere nicht.
+
+Neu in 0.1.26
+Outro nur noch am Ende: In 0.1.25 lag das Outro-Bild über dem ganzen Short und verdeckte Titel und Branding. Dadurch schienen Branding-Einstellungen wie die Breite wirkungslos. Neue Shorts legen das Outro genau in die letzte Sekunde. Bei bestehenden Shorts aus 0.1.25 rückt die nächste Live-Änderung (z. B. ein Regler unter Branding) das Outro ans Ende.
+Outro-Design: schwarzer Hintergrund, graue Kontur um Spruch, Kanalname und Logos (Farbe unter „Konturfarbe“). YouTube, TikTok und Twitch sind gleich große abgerundete Kacheln, die TikTok-Kachel hat einen grauen Rand und ist auf Schwarz sichtbar.
+Pop-Effekt: Unter Outro „Pop-Effekt“ wählen (Standard Mini-Pop: kurzes Aufploppen von 92 % über 104 % auf 100 %). Mini-Pop steht auch für Titel und Branding zur Wahl.
 
 Neu in 0.1.25
 Titeltext mehrzeilig: Im Feld „Titeltext“ erzeugt Enter eine neue Zeile (höchstens 6 Zeilen). Jede Zeile wird mittig gesetzt.
