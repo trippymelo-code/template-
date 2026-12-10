@@ -14,7 +14,14 @@ async function call(method, ...args) {
   return new Promise((ok, fail) =>
     window.__adobe_cep__.evalScript(code, (result) => {
       try {
-        const r = JSON.parse(result);
+        // 0.1.29: Leere oder fremde Antworten (Hostskript nicht geladen) verständlich melden
+        // statt mit einer JSON-Fehlermeldung.
+        let r;
+        try { r = JSON.parse(result); } catch (e) { r = null; }
+        if (!r || typeof r !== "object")
+          throw Error(result === "EvalScript error."
+            ? "Premiere konnte das Hostskript nicht ausführen."
+            : "Keine gültige Antwort vom Premiere-Hostskript (" + method + "). Premiere komplett neu starten und erneut versuchen.");
         if (!r.ok) throw Error(r.error);
         ok(r.value);
       } catch (e) {

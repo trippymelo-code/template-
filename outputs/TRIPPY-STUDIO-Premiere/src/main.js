@@ -897,6 +897,13 @@ async function init() {
     });
     by("fineButton").onclick = () => setFine(by("fine").hidden);
     render();
+    // 0.1.29: Reparierte Preset-Bibliothek melden und gleich in der bereinigten Fassung speichern.
+    if (db.notice) {
+      const notice = db.notice;
+      delete db.notice;
+      store.persist(db);
+      status(notice);
+    }
   } catch (e) {
     status("Startfehler: " + e.message, true);
     return;

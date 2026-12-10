@@ -28,7 +28,14 @@
         return new Promise(
           (ok, fail) => window.__adobe_cep__.evalScript(code, (result) => {
             try {
-              const r = JSON.parse(result);
+              let r;
+              try {
+                r = JSON.parse(result);
+              } catch (e) {
+                r = null;
+              }
+              if (!r || typeof r !== "object")
+                throw Error(result === "EvalScript error." ? "Premiere konnte das Hostskript nicht ausf\xFChren." : "Keine g\xFCltige Antwort vom Premiere-Hostskript (" + method + "). Premiere komplett neu starten und erneut versuchen.");
               if (!r.ok) throw Error(r.error);
               ok(r.value);
             } catch (e) {
@@ -3194,26 +3201,85 @@
     "src/core/store.js"(exports, module) {
       var { validate, pack, unpack, preset, styleKeys, migrate } = require_model();
       var key = "trippy.library.v1";
+      var empty = () => ({ version: 1, last: preset(), entries: [], profiles: [] });
+      function repair(s2, changed) {
+        try {
+          return validate(s2);
+        } catch (e) {
+        }
+        if (!s2 || typeof s2 !== "object") return null;
+        changed.n++;
+        try {
+          s2 = migrate(s2);
+        } catch (e) {
+        }
+        let clean;
+        try {
+          clean = preset(s2.layout);
+        } catch (e) {
+          clean = preset();
+        }
+        for (const k of Object.keys(s2)) {
+          if (!(k in clean) || k === "layout") continue;
+          try {
+            clean = validate({ ...clean, [k]: s2[k] });
+          } catch (e) {
+          }
+        }
+        try {
+          return validate(clean);
+        } catch (e) {
+          return validate(preset());
+        }
+      }
       function read() {
         const raw = localStorage.getItem(key);
-        if (!raw) return styles({ version: 1, last: preset(), entries: [], profiles: [] });
-        const data = JSON.parse(raw);
-        if (data.version !== 1 || !Array.isArray(data.entries) || !Array.isArray(data.profiles))
-          throw Error("Lokale Preset-Bibliothek ist besch\xE4digt.");
-        data.last = validate(data.last);
-        for (const entry of data.entries) entry.settings = validate(entry.settings);
-        return styles(data);
+        if (!raw) return styles(empty());
+        let data;
+        try {
+          data = JSON.parse(raw);
+        } catch (e) {
+          data = null;
+        }
+        if (!data || typeof data !== "object" || data.version !== 1 || !Array.isArray(data.entries) || !Array.isArray(data.profiles)) {
+          try {
+            localStorage.setItem(key + ".defekt", raw);
+          } catch (e) {
+          }
+          const fresh = styles(empty());
+          fresh.notice = "Preset-Bibliothek war besch\xE4digt und wurde neu angelegt. Die alte Fassung ist unter \u201E" + key + ".defekt\u201C gesichert.";
+          return fresh;
+        }
+        const changed = { n: 0 };
+        data.last = repair(data.last, changed) || preset();
+        data.entries = data.entries.filter((entry) => {
+          const settings = entry && typeof entry.name === "string" && repair(entry.settings, changed);
+          if (!settings) {
+            changed.n++;
+            return false;
+          }
+          entry.settings = settings;
+          return true;
+        });
+        styles(data, changed);
+        if (changed.n) data.notice = "Gespeicherte Presets enthielten ung\xFCltige Werte und wurden angepasst (" + changed.n + ").";
+        return data;
       }
-      function pickStyle(kind, settings) {
-        const clean = validate({ ...preset(), ...migrate(settings) });
+      function pickStyle(kind, settings, changed) {
+        const clean = changed ? repair({ ...preset(), ...migrate(settings) }, changed) : validate({ ...preset(), ...migrate(settings) });
         return Object.fromEntries(styleKeys[kind].map((k) => [k, clean[k]]));
       }
-      function styles(data) {
+      function styles(data, changed) {
         if (!data.styles || typeof data.styles !== "object") data.styles = {};
         if (!data.defaults || typeof data.defaults !== "object") data.defaults = {};
         for (const kind of Object.keys(styleKeys)) {
           if (!Array.isArray(data.styles[kind])) data.styles[kind] = [];
-          for (const entry of data.styles[kind]) entry.values = pickStyle(kind, entry.values);
+          if (changed) {
+            const before = data.styles[kind].length;
+            data.styles[kind] = data.styles[kind].filter((e) => e && typeof e.name === "string" && e.values && typeof e.values === "object");
+            changed.n += before - data.styles[kind].length;
+          }
+          for (const entry of data.styles[kind]) entry.values = pickStyle(kind, entry.values, changed);
           if (data.defaults[kind] && !find(data.styles[kind], data.defaults[kind])) delete data.defaults[kind];
         }
         return data;
@@ -4568,6 +4634,12 @@
       });
       by("fineButton").onclick = () => setFine(by("fine").hidden);
       render();
+      if (db.notice) {
+        const notice = db.notice;
+        delete db.notice;
+        store.persist(db);
+        status(notice);
+      }
     } catch (e) {
       status("Startfehler: " + e.message, true);
       return;
