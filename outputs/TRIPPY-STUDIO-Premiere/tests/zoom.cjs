@@ -658,11 +658,12 @@ test("Tab Effekte (jsdom): Short ist Standard, Tab-Wechsel funktioniert, gespeic
   assert.equal(w.document.getElementById("effects").hidden, true);
   assert.equal(w.document.getElementById("tabShort").classList.contains("active"), true);
 
-  // Gespeicherte Werte wurden in die Karten geladen
+  // Gespeicherte Werte wurden in die Karten (Regler + Zahlenfelder) geladen
   const punchCard = w.document.querySelector('[data-effect="punch-in"]');
-  const punchInputs = punchCard.querySelectorAll("input");
-  assert.equal(punchInputs[0].value, "30");
-  assert.equal(punchInputs[1].value, "0.75");
+  assert.equal(punchCard.querySelector('input[type="number"][data-param="strength"]').value, "30");
+  assert.equal(punchCard.querySelector('input[type="range"][data-param="strength"]').value, "30");
+  assert.equal(punchCard.querySelector('input[type="number"][data-param="duration"]').value, "0.75");
+  assert.equal(punchCard.querySelector('input[type="range"][data-param="duration"]').value, "0.75");
 
   // Wechsel zu Tab „Effekte“
   w.document.getElementById("tabEffects").click();
@@ -937,3 +938,74 @@ test("Tab Effekte 0.2.2 (jsdom): Abschnitt „Effekte“ mit Shake/Pop/Flash, Sh
   assert.match(w.document.getElementById("status").textContent, /Medienordner/);
   assert.equal(calls.some((c) => c.startsWith("TrippyStudioCEP.flash(")), false);
 });
+
+test("Tab Effekte 0.2.3 (jsdom): Regler für Stärke & Zeit (s), eigenes SVG-Element je Effekt, Anwenden rechts mit Bestätigung", async () => {
+  const { JSDOM } = require("jsdom");
+  const root = path.resolve(__dirname, "../panel");
+  const dom = new JSDOM(fs.readFileSync(path.join(root, "index.html"), "utf8"), { url: "https://test.invalid", runScripts: "outside-only" });
+  const w = dom.window;
+  w.cep_node = { require };
+  w.__adobe_cep__ = {
+    evalScript(code, cb) {
+      const ok = (value) => cb(JSON.stringify({ ok: true, value }));
+      if (code.startsWith("TrippyStudioCEP.playhead("))
+        return ok({ projectId: "P1", projectName: "T", seqId: "S1", seqName: "SHORT_012", isShort: true, playhead: 4.2, fps: 60, frameWidth: 1080, frameHeight: 1920,
+          tracks: { 1: { exists: true, locked: false, clipCount: 1, clip: { nodeId: "f1", start: 0, end: 15, inPoint: 0, duration: 15 } },
+                    2: { exists: true, locked: false, clipCount: 1, clip: { nodeId: "g1", start: 0, end: 15, inPoint: 0, duration: 15 } },
+                    11: { exists: false } } });
+      if (code.startsWith("TrippyStudioCEP.zoom(")) return ok({ clipNodeId: "g1", base: null, note: "" });
+      cb(JSON.stringify({ ok: false, error: "Unerwarteter Aufruf: " + code }));
+    },
+  };
+  w.eval(fs.readFileSync(path.join(root, "panel.js"), "utf8"));
+  w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
+
+  // Jeder der 6 Effekte hat sein eigenes visuelles SVG-Element (distinct path)
+  const paths = new Set();
+  for (const eff of zoom.EFFECTS) {
+    const card = w.document.querySelector(`[data-effect="${eff.id}"]`);
+    assert.ok(card, `Karte für ${eff.id}`);
+    const glyph = card.querySelector(`.effect-glyph[data-glyph="${eff.id}"] svg path`);
+    assert.ok(glyph, `Eigenes SVG-Element für ${eff.id}`);
+    paths.add(glyph.getAttribute("d"));
+    assert.ok(card.querySelector(".zoom-actions button.zoom-apply"), `Anwenden-Knopf rechts für ${eff.id}`);
+    assert.ok(card.querySelector(".zoom-actions .zoom-confirm"), `Bestätigungs-Element für ${eff.id}`);
+  }
+  assert.equal(paths.size, zoom.EFFECTS.length, "Alle 6 Effekte haben unterschiedliche Kurven-Grafiken");
+
+  // Regler <-> Zahlenfeld Synchronisation & Persistenz für Stärke (%) und Zeit (s)
+  const popCard = w.document.querySelector('[data-effect="pop"]');
+  const sRange = popCard.querySelector('input[type="range"][data-param="strength"]');
+  const sNum = popCard.querySelector('input[type="number"][data-param="strength"]');
+  const dRange = popCard.querySelector('input[type="range"][data-param="duration"]');
+  const dNum = popCard.querySelector('input[type="number"][data-param="duration"]');
+
+  sRange.value = "24";
+  sRange.dispatchEvent(new w.Event("input", { bubbles: true }));
+  assert.equal(sNum.value, "24");
+
+  dRange.value = "0.6";
+  dRange.dispatchEvent(new w.Event("input", { bubbles: true }));
+  assert.equal(dNum.value, "0.6");
+
+  const savedPrefs = zoom.readPrefs(w.localStorage);
+  assert.deepEqual(savedPrefs.pop, { strength: 24, duration: 0.6 });
+
+  // Zahlenfeld -> Regler Rückrichtung
+  sNum.value = "18";
+  sNum.dispatchEvent(new w.Event("input", { bubbles: true }));
+  assert.equal(sRange.value, "18");
+
+  // Anwenden zeigt kleine Bestätigung direkt an der Karte
+  w.document.getElementById("tabEffects").click();
+  await new Promise((r) => setTimeout(r, 20));
+  const applyBtn = popCard.querySelector("button.zoom-apply");
+  const confirmEl = popCard.querySelector(".zoom-confirm");
+  applyBtn.click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(applyBtn.classList.contains("is-confirmed"), true);
+  assert.match(applyBtn.textContent, /Gesetzt/);
+  assert.equal(confirmEl.classList.contains("visible"), true);
+  assert.match(confirmEl.textContent, /00:00:04:12/);
+});
+

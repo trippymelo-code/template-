@@ -275,18 +275,35 @@ summary {cursor:pointer}
 .effects-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #19191f; border: 1px solid #30303a; border-radius: 6px; padding: 6px 8px; margin: 8px 0; }
 .effects-context { font-size: 12px; color: #e4e3ee; font-family: Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zoom-cards { display: flex; flex-direction: column; gap: 8px; }
-.zoom-card { background: #101014; border: 1px solid #30303a; border-radius: 6px; padding: 8px; }
-.zoom-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.zoom-card { background: #101014; border: 1px solid #30303a; border-left: 3px solid var(--eff-accent, #8b5cf6); border-radius: 6px; padding: 8px; }
+.zoom-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 7px; }
+.zoom-card-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.zoom-card-title strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.effect-glyph { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 24px; border-radius: 5px; background: #181822; border: 1px solid #30303a; color: var(--eff-accent, #a855f7); flex-shrink: 0; }
+.effect-glyph svg { display: block; }
 .track-badge { font-size: 11px; color: #c4b5fd; background: #261b42; border: 1px solid #4c2d85; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
-.zoom-fields { display: flex; gap: 6px; margin-bottom: 6px; }
-.zoom-field { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #b4b3c0; min-width: 0; }
-.zoom-field input { width: 100%; min-width: 0; text-align: right; }
-.zoom-apply { width: 100%; margin: 0; background: #553496; border-color: #8b5cf6; font-weight: 600; }
+.zoom-card[data-role="face"] .track-badge { color: #a7f3d0; background: #133126; border-color: #1f6b50; }
+.zoom-card[data-role="flash"] .track-badge { color: #fef08a; background: #362e12; border-color: #715d19; }
+.zoom-card-body { display: flex; align-items: center; gap: 10px; }
+.zoom-controls { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.zoom-param-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.zoom-param-label { width: 60px; flex: 0 0 60px; font-size: 11px; color: #b4b3c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zoom-slider { flex: 1 1 auto; width: auto; min-width: 44px; padding: 0; border: 0; background: transparent; accent-color: var(--eff-accent, #8b5cf6); cursor: pointer; }
+.zoom-num-wrap { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.zoom-num { width: 48px; min-width: 48px; text-align: right; padding: 2px 4px; font-size: 11px; font-family: Consolas, monospace; }
+.zoom-unit { font-size: 11px; color: #8c8b99; width: 12px; text-align: left; }
+.zoom-actions { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; min-width: 82px; }
+.zoom-apply { width: 100%; margin: 0; padding: 6px 10px; min-height: 32px; background: #553496; border-color: #8b5cf6; font-weight: 600; white-space: nowrap; transition: background 0.15s ease, border-color 0.15s ease; }
 .zoom-apply:hover { background: #6b41ba; }
+.zoom-apply.is-confirmed { background: #166534; border-color: #4ade80; color: #ecfdf5; }
+.zoom-apply.is-confirmed:hover { background: #15803d; }
+.zoom-confirm { font-size: 10px; font-family: Consolas, monospace; color: #4ade80; text-align: center; min-height: 13px; line-height: 13px; opacity: 0; transition: opacity 0.18s ease; white-space: nowrap; }
+.zoom-confirm.visible { opacity: 1; }
 .zoom-history-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
 .zoom-history-head h2 { margin: 0; }
 .zoom-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.zoom-item { display: flex; flex-direction: column; gap: 1px; background: #101014; border: 1px solid #2b2b34; border-radius: 5px; padding: 5px 7px; font-size: 11px; color: #c6c5d0; }
+.zoom-item { display: flex; flex-direction: column; gap: 1px; background: #101014; border: 1px solid #2b2b34; border-left: 3px solid var(--eff-accent, #553496); border-radius: 5px; padding: 5px 7px; font-size: 11px; color: #c6c5d0; }
 .zoom-item strong { color: #f5f5f5; font-size: 12px; }
 .zoom-empty { font-size: 11px; color: #8c8b99; padding: 4px 2px; }
+
 

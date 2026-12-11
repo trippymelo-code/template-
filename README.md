@@ -4,9 +4,11 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.2.2 (Tab „Effekte“: Zoom- und Effekt-Bibliothek)
+## Aktuelles Premiere-Panel · 0.2.3 (Tab „Effekte“: UI-Feinschliff)
 
 **Status (11. Dezember 2026):** V0.1 (`0.1.30`) ist live abgenommen (erster Short/TikTok produziert, Preset gespeichert). V0.2 ist aufgeteilt gestartet mit `0.2.0` (Tab „Effekte“ mit Zoom-Bibliothek, Branch `v0.2-zoom-test`). Automatisierte Tests, Bundle-Build und Paketierung laufen über `outputs/TRIPPY-STUDIO-Premiere/package.json` (`npm test`, `npm run build`, `npm run pack`).
+
+Version 0.2.3: UI-Feinschliff im Tab „Effekte“: Schieberegler plus Zahlenfeld für Stärke (%) und Zeit (s), „Anwenden“-Knopf kompakt auf der rechten Seite mit kurzer Bestätigung direkt auf der Karte (`✓ Gesetzt` + Timecode), sowie ein eigenes visuelles Kurven-/Symbol-Element und Farbakzent je Effekt zur schnelleren Zuordnung.
 
 Version 0.2.2: Zoom- und Effekt-Bibliothek in einem Modul (`src/core/zoom.js`) und einem Tab. Neu im Abschnitt „Effekte“: Shake (V3, Keyframes auf „Transform → Position“), Pop (V3, kurzes Aufploppen über „Scale Height“) und Flash (weißes Vollbild auf eigener Spur V12, Deckkraft 0 → Stärke → 0). Jeder Effekt hat eigene Grenzen, Überschneidungen werden je Spur und animiertem Wert geprüft, alles steht in „Gesetzte Effekte“ und lässt sich einzeln zurücknehmen.
 

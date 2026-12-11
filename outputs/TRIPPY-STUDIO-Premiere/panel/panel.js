@@ -4077,6 +4077,100 @@
         if (parent) parent.appendChild(node);
         return node;
       }
+      var SVG_NS = "http://www.w3.org/2000/svg";
+      var EFFECT_VISUALS = {
+        "punch-in": {
+          color: "#a855f7",
+          paths: [
+            { d: "M2 18 H9 V5 H25 V18 H32", stroke: true, width: 2 }
+          ],
+          dots: [[9, 5], [25, 5]]
+        },
+        "smooth-zoom": {
+          color: "#60a5fa",
+          paths: [
+            { d: "M2 18 C7 18 8 5 13 5 H21 C26 5 27 18 32 18", stroke: true, width: 2 }
+          ],
+          dots: [[13, 5], [21, 5]]
+        },
+        "reaction-zoom": {
+          color: "#34d399",
+          paths: [
+            { d: "M2 18 C5 18 6 5 9 5 H25 C28 5 29 18 32 18", stroke: true, width: 2 },
+            { d: "M17 9.5 A2.5 2.5 0 1 0 17 14.5 A2.5 2.5 0 1 0 17 9.5", stroke: true, width: 1.4 }
+          ],
+          dots: [[17, 12]]
+        },
+        shake: {
+          color: "#f59e0b",
+          paths: [
+            { d: "M2 12 L6 4 L10 19 L14 6 L18 17 L22 9 L26 14 L30 11 L32 12", stroke: true, width: 1.8 }
+          ],
+          dots: []
+        },
+        pop: {
+          color: "#f472b6",
+          paths: [
+            { d: "M2 15 C6 15 8 4 13 4 C18 4 19 19 24 19 C27 19 29 15 32 15", stroke: true, width: 2 }
+          ],
+          dots: [[13, 4], [24, 19]]
+        },
+        flash: {
+          color: "#fde047",
+          paths: [
+            { d: "M2 18 L8 4 L32 18 Z", fill: true, opacity: 0.25 },
+            { d: "M2 18 L8 4 L32 18", stroke: true, width: 2 }
+          ],
+          dots: [[8, 4]]
+        }
+      };
+      function createEffectGlyph(parent, eff) {
+        const spec = EFFECT_VISUALS[eff.id] || EFFECT_VISUALS["punch-in"];
+        const wrap = createEl("span", parent, null, "effect-glyph");
+        wrap.dataset.glyph = eff.id;
+        wrap.title = eff.description || eff.name;
+        wrap.setAttribute("aria-hidden", "true");
+        const svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("viewBox", "0 0 34 22");
+        svg.setAttribute("width", "34");
+        svg.setAttribute("height", "22");
+        svg.setAttribute("focusable", "false");
+        const baseLine = document.createElementNS(SVG_NS, "line");
+        baseLine.setAttribute("x1", "2");
+        baseLine.setAttribute("y1", "18");
+        baseLine.setAttribute("x2", "32");
+        baseLine.setAttribute("y2", "18");
+        baseLine.setAttribute("stroke", "currentColor");
+        baseLine.setAttribute("stroke-opacity", "0.22");
+        baseLine.setAttribute("stroke-width", "1");
+        svg.appendChild(baseLine);
+        for (const p of spec.paths) {
+          const pathEl = document.createElementNS(SVG_NS, "path");
+          pathEl.setAttribute("d", p.d);
+          if (p.fill) {
+            pathEl.setAttribute("fill", "currentColor");
+            pathEl.setAttribute("fill-opacity", String(p.opacity || 0.25));
+            pathEl.setAttribute("stroke", "none");
+          } else {
+            pathEl.setAttribute("fill", "none");
+            pathEl.setAttribute("stroke", "currentColor");
+            pathEl.setAttribute("stroke-width", String(p.width || 2));
+            pathEl.setAttribute("stroke-linecap", "round");
+            pathEl.setAttribute("stroke-linejoin", "round");
+          }
+          svg.appendChild(pathEl);
+        }
+        for (const [cx, cy] of spec.dots) {
+          const dot = document.createElementNS(SVG_NS, "circle");
+          dot.setAttribute("cx", String(cx));
+          dot.setAttribute("cy", String(cy));
+          dot.setAttribute("r", "1.8");
+          dot.setAttribute("fill", "currentColor");
+          svg.appendChild(dot);
+        }
+        wrap.appendChild(svg);
+        return wrap;
+      }
       var FLASH_TRACK = 11;
       function flashImage(dir, w, h) {
         const file = path.join(dir, `Flash_${w}x${h}.tga`);
@@ -4097,6 +4191,7 @@
         refreshBtn.type = "button";
         const sectionsHost = createEl("div", root, null, "effects-sections");
         const inputs = /* @__PURE__ */ new Map();
+        const confirmTimers = /* @__PURE__ */ new Map();
         const groups = [
           { id: "zoom", title: "Zoom" },
           { id: "effect", title: "Effekte" }
@@ -4110,33 +4205,66 @@
         }
         for (const eff of zoom.EFFECTS) {
           const L = zoom.limitsOf(eff);
+          const vis = EFFECT_VISUALS[eff.id] || EFFECT_VISUALS["punch-in"];
           const card = createEl("div", cardHosts[eff.group] || cardHosts.zoom, null, "zoom-card");
           card.dataset.effect = eff.id;
+          card.dataset.role = eff.role;
+          card.style.setProperty("--eff-accent", vis.color);
           const head = createEl("div", card, null, "zoom-card-head");
-          createEl("strong", head, eff.name);
+          const titleWrap = createEl("div", head, null, "zoom-card-title");
+          createEffectGlyph(titleWrap, eff);
+          createEl("strong", titleWrap, eff.name);
           createEl("span", head, eff.trackLabel, "track-badge");
-          const fields = createEl("div", card, null, "zoom-fields");
-          const sWrap = createEl("label", fields, null, "zoom-field");
-          createEl("span", sWrap, eff.strengthLabel || "St\xE4rke (%)");
-          const sInput = createEl("input", sWrap);
+          const body = createEl("div", card, null, "zoom-card-body");
+          const controls = createEl("div", body, null, "zoom-controls");
+          const sStep = L.minStrength < 1 ? "0.5" : "1";
+          const sLabelText = (eff.strengthLabel || "St\xE4rke (%)").replace(/\s*\(%\)\s*$/, "");
+          const sRow = createEl("div", controls, null, "zoom-param-row");
+          createEl("span", sRow, sLabelText, "zoom-param-label");
+          const sRange = createEl("input", sRow, null, "zoom-slider");
+          sRange.type = "range";
+          sRange.min = String(L.minStrength);
+          sRange.max = String(L.maxStrength);
+          sRange.step = sStep;
+          sRange.value = String(prefs[eff.id].strength);
+          sRange.dataset.param = "strength";
+          sRange.setAttribute("aria-label", eff.name + " " + sLabelText + " Regler");
+          const sValWrap = createEl("span", sRow, null, "zoom-num-wrap");
+          const sInput = createEl("input", sValWrap, null, "zoom-num");
           sInput.type = "number";
           sInput.min = String(L.minStrength);
           sInput.max = String(L.maxStrength);
-          sInput.step = L.minStrength < 1 ? "0.5" : "1";
+          sInput.step = sStep;
           sInput.value = String(prefs[eff.id].strength);
+          sInput.dataset.param = "strength";
           sInput.setAttribute("aria-label", eff.name + " " + (eff.strengthLabel || "St\xE4rke (%)"));
-          const dWrap = createEl("label", fields, null, "zoom-field");
-          createEl("span", dWrap, "Dauer (s)");
-          const dInput = createEl("input", dWrap);
+          createEl("span", sValWrap, "%", "zoom-unit");
+          const dRow = createEl("div", controls, null, "zoom-param-row");
+          createEl("span", dRow, "Zeit", "zoom-param-label");
+          const dRange = createEl("input", dRow, null, "zoom-slider");
+          dRange.type = "range";
+          dRange.min = String(L.minDuration);
+          dRange.max = String(L.maxDuration);
+          dRange.step = "0.05";
+          dRange.value = String(prefs[eff.id].duration);
+          dRange.dataset.param = "duration";
+          dRange.setAttribute("aria-label", eff.name + " Zeit (s) Regler");
+          const dValWrap = createEl("span", dRow, null, "zoom-num-wrap");
+          const dInput = createEl("input", dValWrap, null, "zoom-num");
           dInput.type = "number";
           dInput.min = String(L.minDuration);
           dInput.max = String(L.maxDuration);
           dInput.step = "0.05";
           dInput.value = String(prefs[eff.id].duration);
-          dInput.setAttribute("aria-label", eff.name + " Dauer (s)");
-          const applyBtn = createEl("button", card, "Anwenden", "zoom-apply");
+          dInput.dataset.param = "duration";
+          dInput.setAttribute("aria-label", eff.name + " Zeit (s)");
+          createEl("span", dValWrap, "s", "zoom-unit");
+          const actions = createEl("div", body, null, "zoom-actions");
+          const applyBtn = createEl("button", actions, "Anwenden", "zoom-apply");
           applyBtn.type = "button";
           applyBtn.dataset.applyEffect = eff.id;
+          const confirmEl = createEl("span", actions, "", "zoom-confirm");
+          confirmEl.setAttribute("aria-live", "polite");
           const persistInput = () => {
             const sv = Number(String(sInput.value).replace(",", "."));
             const dv = Number(String(dInput.value).replace(",", "."));
@@ -4147,10 +4275,30 @@
             } catch (ignore) {
             }
           };
-          sInput.addEventListener("input", persistInput);
-          dInput.addEventListener("input", persistInput);
+          sRange.addEventListener("input", () => {
+            sInput.value = sRange.value;
+            persistInput();
+          });
+          sInput.addEventListener("input", () => {
+            const sv = Number(String(sInput.value).replace(",", "."));
+            if (Number.isFinite(sv) && sv >= L.minStrength && sv <= L.maxStrength) {
+              sRange.value = String(sv);
+            }
+            persistInput();
+          });
+          dRange.addEventListener("input", () => {
+            dInput.value = dRange.value;
+            persistInput();
+          });
+          dInput.addEventListener("input", () => {
+            const dv = Number(String(dInput.value).replace(",", "."));
+            if (Number.isFinite(dv) && dv >= L.minDuration && dv <= L.maxDuration) {
+              dRange.value = String(dv);
+            }
+            persistInput();
+          });
           applyBtn.addEventListener("click", () => run2(() => applyEffect(eff.id)));
-          inputs.set(eff.id, { sInput, dInput, applyBtn });
+          inputs.set(eff.id, { sInput, sRange, dInput, dRange, applyBtn, confirmEl });
         }
         const historySection = createEl("section", sectionsHost, null, "effects-section");
         historySection.dataset.section = "zoom-history";
@@ -4189,6 +4337,8 @@
           for (let i = items.length - 1; i >= 0; i--) {
             const z = items[i];
             const li = createEl("li", listEl, null, "zoom-item");
+            const vis = EFFECT_VISUALS[z.type];
+            if (vis) li.style.setProperty("--eff-accent", vis.color);
             const durText = Number(z.duration).toFixed(2).replace(".", ",");
             createEl("strong", li, z.label);
             createEl(
@@ -4197,6 +4347,25 @@
               `${z.trackName} \xB7 ${zoom.formatTimecode(z.timelineStart, fps)} \xB7 ${zoom.paramOf(z) === "scale" ? "+" : ""}${String(z.strength).replace(".", ",")} % (${durText} s)`
             );
           }
+        }
+        function showConfirmation(effectId, timecode) {
+          const pair = inputs.get(effectId);
+          if (!pair) return;
+          if (confirmTimers.has(effectId)) {
+            clearTimeout(confirmTimers.get(effectId));
+          }
+          pair.applyBtn.classList.add("is-confirmed");
+          pair.applyBtn.textContent = "\u2713 Gesetzt";
+          pair.confirmEl.textContent = `\u2713 ${timecode}`;
+          pair.confirmEl.classList.add("visible");
+          const timer = setTimeout(() => {
+            pair.applyBtn.classList.remove("is-confirmed");
+            pair.applyBtn.textContent = "Anwenden";
+            pair.confirmEl.classList.remove("visible");
+            confirmTimers.delete(effectId);
+          }, 2200);
+          if (timer && typeof timer.unref === "function") timer.unref();
+          confirmTimers.set(effectId, timer);
         }
         async function resolveShortLayout(info, role) {
           try {
@@ -4310,8 +4479,10 @@
           };
           zoom.addZoomRecord(record);
           renderList();
+          const tc = zoom.formatTimecode(plan.timelineStart, info.fps);
+          showConfirmation(effectId, tc);
           const parts = [
-            `${plan.label} auf ${plan.trackName} bei ${zoom.formatTimecode(plan.timelineStart, info.fps)} gesetzt.`
+            `${plan.label} auf ${plan.trackName} bei ${tc} gesetzt.`
           ];
           if (plan.shortened) {
             parts.push(
@@ -4360,7 +4531,9 @@
               const pair = inputs.get(eff.id);
               if (!pair) continue;
               pair.sInput.value = String(prefs[eff.id].strength);
+              pair.sRange.value = String(prefs[eff.id].strength);
               pair.dInput.value = String(prefs[eff.id].duration);
+              pair.dRange.value = String(prefs[eff.id].duration);
             }
             renderList();
             run2(() => refresh2(true));
