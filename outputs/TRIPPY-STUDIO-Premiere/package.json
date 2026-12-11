@@ -1,0 +1,15 @@
+{
+  "name": "trippy-studio-premiere",
+  "version": "0.1.30",
+  "private": true,
+  "description": "TRIPPY STUDIO CEP-Panel für Adobe Premiere Pro 26 (Windows)",
+  "scripts": {
+    "test": "node --test tests/*.cjs",
+    "build": "esbuild src/main.js --bundle --platform=browser --target=es2019 --outfile=panel/panel.js",
+    "pack": "node -e \"const fs=require('fs'),cp=require('child_process');const out='../TRIPPY-STUDIO-Premiere.zip';if(fs.existsSync(out))fs.unlinkSync(out);if(process.platform==='win32'){cp.execFileSync('powershell',['-NoProfile','-Command','Compress-Archive -Path panel,src,tests,ANLEITUNG.txt,Install.bat,Install-Fonts.ps1,EINSTELLUNGEN-0.1.6.md,EINSTELLUNGEN-0.1.7.md -DestinationPath ../TRIPPY-STUDIO-Premiere.zip -Force'],{stdio:'inherit'});}else{cp.execFileSync('zip',['-r','-q',out,'panel','src','tests','ANLEITUNG.txt','Install.bat','Install-Fonts.ps1','EINSTELLUNGEN-0.1.6.md','EINSTELLUNGEN-0.1.7.md'],{stdio:'inherit'});}\""
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "jsdom": "31.0.1"
+  }
+}

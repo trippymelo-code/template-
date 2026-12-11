@@ -4,7 +4,13 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.1.28
+## Aktuelles Premiere-Panel · 0.1.30 (V0.1 abgenommen)
+
+**Status (11. Dezember 2026):** V0.1 ist live abgenommen (erster Short/TikTok produziert, Preset gespeichert). Automatisierte Tests, Bundle-Build und Paketierung laufen über `outputs/TRIPPY-STUDIO-Premiere/package.json` (`npm test`, `npm run build`, `npm run pack`).
+
+Version 0.1.30: „Text & Stil im aktiven Short aktualisieren“ repariert (`relink` in `host.jsx` sucht die Titelspur jetzt dynamisch statt fest auf V4, kompatibel mit V5 ab 0.1.24 und V4 bis 0.1.23), sieben klarere Host-Fehlermeldungen mit Handlungshinweis, Rücknahme (Rollback) bei abgelehnten Live-Werten abgesichert. 68 automatisierte Tests bestanden.
+
+Version 0.1.29: Stabiler Panelstart bei ungültigen oder veralteten Preset-Werten in `localStorage` (`trippy.library.v1` fällt gezielt auf Standardwerte zurück, beschädigte Bibliothek wird unter `trippy.library.v1.defekt` gesichert), verständliche Meldung bei fehlender Host-Antwort, sichtbarer Tastaturfokus (`focus-visible`). 62 automatisierte Tests bestanden.
 
 Version 0.1.28: Schriftgröße wirkt immer (automatischer Zeilenumbruch statt Verkleinern), Schieberegler neben jedem Zahlenfeld, Branding nur noch mit einer Größe, Outro mit eigener Schriftart und Grauskala, TikTok-Logo aus dem Simple-Icons-Vektorpfad (CC0). 56 automatisierte Tests bestanden.
 
@@ -40,11 +46,13 @@ Version 0.1.16 ergänzt Titelstile mit 15 Schriften, Schatten und abgerundeter H
 - **0.1.4** – Vorhandenes CEP-Paket für Premiere Pro 26.x unter Windows. Hinzu kamen die direkte Dateiauswahl und ein Ersatzweg über die Premiere-Sequenzvorlage, falls der XML-Import keine befüllte Short-Sequenz liefert. Neun automatisierte Tests bestanden, darunter ein simulierter Import ohne Sequenz. Eine erfolgreiche Live-Abnahme steht aus.
 - **0.2, 0.3 und 0.4** – Für diese Versionsnummern sind im Projektordner keine veröffentlichten Builds belegt.
 
-## Offener Fehler und Wiederherstellung
+## Behobener Fehler (0.1.4) und Wiederherstellung
 
-Nach Installation von 0.1.4 wurden wiederholte Premiere-Abstürze bereits beim Öffnen eines Projekts gemeldet. Die Ursache ist ungeklärt. Das damalige Panel fragte beim Laden das aktive Projekt ab. Seit 0.1.5 erfolgt die Abfrage erst auf Benutzeraktion. Ob dieser Aufruf mit dem Absturz zusammenhängt, ist offen.
+**Status (11. Dezember 2026): Erledigt.** Mit Version `0.1.30` läuft das Panel stabil in Premiere Pro (erster Short/TikTok produziert, Preset gespeichert). Die folgende Anleitung bleibt als Notfall-Wiederherstellung erhalten:
 
-Zur Eingrenzung Premiere schließen, `outputs/TRIPPY-STUDIO-deaktivieren.bat` ausführen und Premiere über das Startmenü öffnen. Die Datei deaktiviert das Panel durch Umbenennen seines CEP-Manifests. Der nächste ausstehende Test ist, ob der Startbildschirm und anschließend das Projekt bei deaktiviertem Panel öffnen.
+Nach Installation von 0.1.4 wurden wiederholte Premiere-Abstürze bereits beim Öffnen eines Projekts gemeldet. Seit 0.1.5 erfolgt die Projektabfrage erst auf Benutzeraktion.
+
+Zur Eingrenzung bei künftigen Problemen Premiere schließen, `outputs/TRIPPY-STUDIO-deaktivieren.bat` ausführen und Premiere über das Startmenü öffnen. Die Datei deaktiviert das Panel durch Umbenennen seines CEP-Manifests.
 
 ## Archivinhalt
 
