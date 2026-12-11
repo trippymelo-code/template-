@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash"]);
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -3717,6 +3717,8 @@
           trackLabel: "V3 (Gameplay)",
           strength: 20,
           duration: 0.5,
+          group: "zoom",
+          param: "scale",
           mode: "punch",
           description: "Harter Sprung auf +St\xE4rke, halten, hart zur\xFCck."
         },
@@ -3728,6 +3730,8 @@
           trackLabel: "V3 (Gameplay)",
           strength: 15,
           duration: 1,
+          group: "zoom",
+          param: "scale",
           mode: "smooth",
           rampInRatio: 0.3,
           rampOutRatio: 0.3,
@@ -3741,37 +3745,88 @@
           trackLabel: "V2 (Facecam)",
           strength: 25,
           duration: 1,
+          group: "zoom",
+          param: "scale",
           mode: "smooth",
           rampInRatio: 0.15,
           rampOutRatio: 0.15,
           description: "Schnell rein, halten, schnell zur\xFCck auf Facecam."
+        },
+        {
+          id: "shake",
+          name: "Shake",
+          role: "game",
+          defaultTrack: 2,
+          trackLabel: "V3 (Gameplay)",
+          group: "effect",
+          param: "position",
+          mode: "shake",
+          strength: 3,
+          duration: 0.4,
+          strengthLabel: "Ausschlag (%)",
+          limits: { minStrength: 0.5, maxStrength: 20, minDuration: 0.1, maxDuration: 2 },
+          description: "Bild wackelt um die Ausgangsposition und kommt zur Ruhe."
+        },
+        {
+          id: "pop",
+          name: "Pop",
+          role: "game",
+          defaultTrack: 2,
+          trackLabel: "V3 (Gameplay)",
+          group: "effect",
+          param: "scale",
+          mode: "pop",
+          strength: 12,
+          duration: 0.35,
+          limits: { minStrength: 2, maxStrength: 50, minDuration: 0.15, maxDuration: 1.5 },
+          description: "Kurz aufploppen, leicht zur\xFCckfedern, wieder 100 %."
+        },
+        {
+          id: "flash",
+          name: "Flash",
+          role: "flash",
+          defaultTrack: 11,
+          trackLabel: "V12 (Flash)",
+          group: "effect",
+          param: "opacity",
+          mode: "flash",
+          strength: 80,
+          duration: 0.3,
+          strengthLabel: "Helligkeit (%)",
+          limits: { minStrength: 10, maxStrength: 100, minDuration: 0.1, maxDuration: 2 },
+          description: "Wei\xDFer Blitz \xFCber dem ganzen Bild, blendet aus."
         }
       ];
+      var limitsOf = (effect) => Object.assign({}, LIMITS, effect && effect.limits || {});
+      var paramOf = (record) => record && record.param || "scale";
       var round6 = (v) => Math.round(v * 1e6) / 1e6;
       function getEffect(id) {
         return EFFECTS.find((e) => e.id === id) || null;
       }
       function validateParams(effectId, strength, duration) {
         const effect = getEffect(effectId);
-        if (!effect) throw Error("Unbekannter Zoom-Effekt: " + effectId);
+        if (!effect) throw Error("Unbekannter Effekt: " + effectId);
+        const L = limitsOf(effect);
+        const num = (v) => String(v).replace(".", ",");
         const s2 = Number(strength);
         const d = Number(duration);
-        if (!Number.isFinite(s2) || s2 < LIMITS.minStrength || s2 > LIMITS.maxStrength) {
+        if (!Number.isFinite(s2) || s2 < L.minStrength || s2 > L.maxStrength) {
           throw Error(
-            `St\xE4rke muss zwischen ${LIMITS.minStrength} % und ${LIMITS.maxStrength} % liegen.`
+            `${effect.name}: St\xE4rke muss zwischen ${num(L.minStrength)} % und ${num(L.maxStrength)} % liegen.`
           );
         }
-        if (!Number.isFinite(d) || d < LIMITS.minDuration || d > LIMITS.maxDuration) {
+        if (!Number.isFinite(d) || d < L.minDuration || d > L.maxDuration) {
           throw Error(
-            `Dauer muss zwischen ${LIMITS.minDuration.toFixed(1).replace(".", ",")} s und ${LIMITS.maxDuration.toFixed(1).replace(".", ",")} s liegen.`
+            `${effect.name}: Dauer muss zwischen ${L.minDuration.toFixed(1).replace(".", ",")} s und ${L.maxDuration.toFixed(1).replace(".", ",")} s liegen.`
           );
         }
         return { effect, strength: round6(s2), duration: round6(d) };
       }
-      function checkOverlap(existing, start, end, trackIndex) {
+      function checkOverlap(existing, start, end, trackIndex, param) {
         const eps = 1e-3;
         for (const z of existing || []) {
           if (trackIndex !== void 0 && z.trackIndex !== trackIndex) continue;
+          if (param !== void 0 && paramOf(z) !== param) continue;
           if (start < z.timelineEnd + eps && z.timelineStart < end + eps) {
             return z;
           }
@@ -3794,6 +3849,19 @@
         const hh = Math.floor(totalSec / 3600);
         const pad = (n) => String(n).padStart(2, "0");
         return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
+      }
+      var SHAKE_PATTERN = [[1, 0.35], [-0.8, -0.6], [0.55, 0.9], [-1, 0.15], [0.3, -0.95], [-0.45, 0.7], [0.9, -0.3], [-0.6, -0.8]];
+      function shakeKeys(start, duration, strength) {
+        const steps = Math.max(3, Math.round(duration * 24));
+        const amp = strength / 100;
+        const keys = [{ time: start, value: [0, 0], interp: "linear" }];
+        for (let i = 1; i < steps; i++) {
+          const decay = 1 - i / steps;
+          const [px, py] = SHAKE_PATTERN[(i - 1) % SHAKE_PATTERN.length];
+          keys.push({ time: round6(start + duration * i / steps), value: [round6(px * amp * decay), round6(py * amp * decay * 0.6)], interp: "linear" });
+        }
+        keys.push({ time: round6(start + duration), value: [0, 0], interp: "linear" });
+        return keys;
       }
       function planZoom(opts) {
         const { effect, strength, duration } = validateParams(
@@ -3835,18 +3903,35 @@
           opts.existing,
           timelineStart,
           timelineEnd,
-          trackIndex
+          trackIndex,
+          effect.param
         );
         if (conflict) {
           throw Error(
-            `\xDCberschneidung auf ${trackName} mit vorhandenem ${conflict.label || "Zoom"} (${formatTimecode(conflict.timelineStart, fps)}). Playhead versetzen oder vorherigen Zoom r\xFCckg\xE4ngig machen.`
+            `\xDCberschneidung auf ${trackName} mit vorhandenem ${conflict.label || "Effekt"} (${formatTimecode(conflict.timelineStart, fps)}). Playhead versetzen oder den vorherigen Effekt r\xFCckg\xE4ngig machen.`
           );
         }
-        const clipStart = round6(playhead - clip.start + clip.inPoint);
+        const clipStart = effect.mode === "flash" ? 0 : round6(playhead - clip.start + clip.inPoint);
         const clipEnd = round6(clipStart + actualDuration);
         const peak = round6(100 + strength);
         let keys;
-        if (effect.mode === "punch") {
+        if (effect.mode === "shake") {
+          keys = shakeKeys(clipStart, actualDuration, strength);
+        } else if (effect.mode === "pop") {
+          const under = round6(100 - strength * 0.25);
+          keys = [
+            { time: clipStart, value: 100, interp: "bezier" },
+            { time: round6(clipStart + actualDuration * 0.35), value: peak, interp: "bezier" },
+            { time: round6(clipStart + actualDuration * 0.7), value: under, interp: "bezier" },
+            { time: clipEnd, value: 100, interp: "bezier" }
+          ];
+        } else if (effect.mode === "flash") {
+          keys = [
+            { time: clipStart, value: 0, interp: "linear" },
+            { time: round6(clipStart + Math.min(actualDuration * 0.15, 0.05)), value: strength, interp: "linear" },
+            { time: clipEnd, value: 0, interp: "linear" }
+          ];
+        } else if (effect.mode === "punch") {
           const eps = round6(Math.min(1e-3, actualDuration / 10));
           keys = [
             { time: clipStart, value: 100, interp: "hold" },
@@ -3868,6 +3953,8 @@
           effectId: effect.id,
           label: effect.name,
           role: effect.role,
+          group: effect.group,
+          param: effect.param,
           trackIndex,
           trackName,
           strength,
@@ -3951,6 +4038,9 @@
         storage2.setItem(PREFS_KEY, JSON.stringify({ version: 1, values: prefs }));
       }
       module.exports = {
+        limitsOf,
+        paramOf,
+        shakeKeys,
         ZOOMS_KEY,
         PREFS_KEY,
         LIMITS,
@@ -3975,7 +4065,8 @@
   // src/effects-tab.js
   var require_effects_tab = __commonJS({
     "src/effects-tab.js"(exports, module) {
-      var { call: call2 } = require_bridge();
+      var { call: call2, disk, path } = require_bridge();
+      var { tga } = require_artwork();
       var update2 = require_update();
       var model2 = require_model();
       var zoom = require_zoom();
@@ -3985,6 +4076,12 @@
         if (cls) node.className = cls;
         if (parent) parent.appendChild(node);
         return node;
+      }
+      var FLASH_TRACK = 11;
+      function flashImage(dir, w, h) {
+        const file = path.join(dir, `Flash_${w}x${h}.tga`);
+        if (!disk.existsSync(file)) disk.writeFileSync(file, tga(w, h, () => [255, 255, 255, 255]).bytes);
+        return file;
       }
       function initEffectsTab({ root, status: status2, run: run2 }) {
         if (!root) return { onShow() {
@@ -3999,33 +4096,41 @@
         refreshBtn.id = "effectsRefresh";
         refreshBtn.type = "button";
         const sectionsHost = createEl("div", root, null, "effects-sections");
-        const zoomSection = createEl("section", sectionsHost, null, "effects-section");
-        zoomSection.dataset.section = "zoom";
-        createEl("h2", zoomSection, "Zoom");
-        const cardsHost = createEl("div", zoomSection, null, "zoom-cards");
         const inputs = /* @__PURE__ */ new Map();
+        const groups = [
+          { id: "zoom", title: "Zoom" },
+          { id: "effect", title: "Effekte" }
+        ];
+        const cardHosts = {};
+        for (const grp of groups) {
+          const section = createEl("section", sectionsHost, null, "effects-section");
+          section.dataset.section = grp.id;
+          createEl("h2", section, grp.title);
+          cardHosts[grp.id] = createEl("div", section, null, "zoom-cards");
+        }
         for (const eff of zoom.EFFECTS) {
-          const card = createEl("div", cardsHost, null, "zoom-card");
+          const L = zoom.limitsOf(eff);
+          const card = createEl("div", cardHosts[eff.group] || cardHosts.zoom, null, "zoom-card");
           card.dataset.effect = eff.id;
           const head = createEl("div", card, null, "zoom-card-head");
           createEl("strong", head, eff.name);
           createEl("span", head, eff.trackLabel, "track-badge");
           const fields = createEl("div", card, null, "zoom-fields");
           const sWrap = createEl("label", fields, null, "zoom-field");
-          createEl("span", sWrap, "St\xE4rke (%)");
+          createEl("span", sWrap, eff.strengthLabel || "St\xE4rke (%)");
           const sInput = createEl("input", sWrap);
           sInput.type = "number";
-          sInput.min = String(zoom.LIMITS.minStrength);
-          sInput.max = String(zoom.LIMITS.maxStrength);
-          sInput.step = "1";
+          sInput.min = String(L.minStrength);
+          sInput.max = String(L.maxStrength);
+          sInput.step = L.minStrength < 1 ? "0.5" : "1";
           sInput.value = String(prefs[eff.id].strength);
-          sInput.setAttribute("aria-label", eff.name + " St\xE4rke (%)");
+          sInput.setAttribute("aria-label", eff.name + " " + (eff.strengthLabel || "St\xE4rke (%)"));
           const dWrap = createEl("label", fields, null, "zoom-field");
           createEl("span", dWrap, "Dauer (s)");
           const dInput = createEl("input", dWrap);
           dInput.type = "number";
-          dInput.min = String(zoom.LIMITS.minDuration);
-          dInput.max = String(zoom.LIMITS.maxDuration);
+          dInput.min = String(L.minDuration);
+          dInput.max = String(L.maxDuration);
           dInput.step = "0.05";
           dInput.value = String(prefs[eff.id].duration);
           dInput.setAttribute("aria-label", eff.name + " Dauer (s)");
@@ -4050,8 +4155,8 @@
         const historySection = createEl("section", sectionsHost, null, "effects-section");
         historySection.dataset.section = "zoom-history";
         const histHead = createEl("div", historySection, null, "zoom-history-head");
-        createEl("h2", histHead, "Gesetzte Zooms");
-        const undoBtn = createEl("button", histHead, "Letzten Zoom r\xFCckg\xE4ngig", "small");
+        createEl("h2", histHead, "Gesetzte Effekte");
+        const undoBtn = createEl("button", histHead, "Letzten Effekt r\xFCckg\xE4ngig", "small");
         undoBtn.id = "undoLastZoom";
         undoBtn.type = "button";
         undoBtn.disabled = true;
@@ -4074,7 +4179,7 @@
             const empty = createEl(
               "li",
               listEl,
-              current && current.seqId ? "Noch keine Zooms in diesem Short." : "SHORT_-Timeline \xF6ffnen und \u201EAktualisieren\u201C w\xE4hlen.",
+              current && current.seqId ? "Noch keine Effekte in diesem Short." : "SHORT_-Timeline \xF6ffnen und \u201EAktualisieren\u201C w\xE4hlen.",
               "zoom-empty"
             );
             empty.dataset.empty = "true";
@@ -4089,14 +4194,14 @@
             createEl(
               "span",
               li,
-              `${z.trackName} \xB7 ${zoom.formatTimecode(z.timelineStart, fps)} \xB7 +${z.strength} % (${durText} s)`
+              `${z.trackName} \xB7 ${zoom.formatTimecode(z.timelineStart, fps)} \xB7 ${zoom.paramOf(z) === "scale" ? "+" : ""}${String(z.strength).replace(".", ",")} % (${durText} s)`
             );
           }
         }
         async function resolveShortLayout(info, role) {
           try {
             const c = await update2.context({ id: info.projectId, seqId: info.seqId });
-            const trackIndex = role === "face" ? c.T.face : c.T.game;
+            const trackIndex = role === "face" ? c.T.face : role === "flash" ? FLASH_TRACK : c.T.game;
             let anchor = null;
             if (role === "face") {
               const gameClip = c.clip("v" + (c.T.game + 1));
@@ -4106,9 +4211,9 @@
                 if (g && g.face && g.face.rect) anchor = zoom.cropAnchor(g.face.rect);
               }
             }
-            return { trackIndex, anchor };
+            return { trackIndex, anchor, gameIndex: c.T.game, dir: c.dir };
           } catch (ignore) {
-            return { trackIndex: null, anchor: null };
+            return { trackIndex: null, anchor: null, gameIndex: null, dir: null };
           }
         }
         async function refresh2(silent = false) {
@@ -4143,15 +4248,21 @@
           const resolved = await resolveShortLayout(info, eff.role);
           const trackIndex = resolved.trackIndex !== null ? resolved.trackIndex : eff.defaultTrack;
           const trackName = "V" + (trackIndex + 1);
-          const trackInfo = info.tracks && info.tracks[trackIndex];
+          const isFlash = eff.role === "flash";
+          const refIndex = isFlash ? resolved.gameIndex !== null ? resolved.gameIndex : 2 : trackIndex;
+          const refName = "V" + (refIndex + 1);
+          const trackInfo = info.tracks && info.tracks[refIndex];
           if (!trackInfo || !trackInfo.exists)
-            throw Error(`Bildspur ${trackName} fehlt im aktiven Short.`);
-          if (trackInfo.locked)
-            throw Error(`Bildspur ${trackName} ist gesperrt. Spur zuerst entsperren.`);
+            throw Error(`Bildspur ${refName} fehlt im aktiven Short.`);
+          if (!isFlash && trackInfo.locked)
+            throw Error(`Bildspur ${refName} ist gesperrt. Spur zuerst entsperren.`);
           if (trackInfo.clipCount !== 1 || !trackInfo.clip)
             throw Error(
-              `Auf ${trackName} muss genau ein Clip liegen (gefunden: ${trackInfo.clipCount || 0}).`
+              `Auf ${refName} muss genau ein Clip liegen (gefunden: ${trackInfo.clipCount || 0}).`
             );
+          const flashInfo = isFlash && info.tracks && info.tracks[trackIndex];
+          if (flashInfo && flashInfo.exists && flashInfo.locked)
+            throw Error(`Bildspur ${trackName} ist gesperrt. Spur zuerst entsperren.`);
           const existing = zoom.zoomsForSequence(
             zoom.readZooms(),
             info.projectId,
@@ -4168,7 +4279,15 @@
             trackIndex,
             anchor: resolved.anchor
           });
-          const hostResult = await call2("zoom", info.projectId, info.seqId, plan);
+          let hostResult;
+          if (isFlash) {
+            if (!resolved.dir)
+              throw Error("Flash braucht einen mit TRIPPY STUDIO erstellten Short (Medienordner nicht gefunden).");
+            const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
+            hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
+          } else {
+            hostResult = await call2("zoom", info.projectId, info.seqId, plan);
+          }
           const record = {
             id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
             projectId: info.projectId,
@@ -4177,6 +4296,8 @@
             trackName: plan.trackName,
             clipNodeId: hostResult && hostResult.clipNodeId || plan.clipNodeId,
             type: plan.effectId,
+            param: plan.param,
+            base: hostResult && hostResult.base || null,
             label: plan.label,
             strength: plan.strength,
             duration: plan.duration,
@@ -4210,21 +4331,23 @@
             info.projectId,
             info.seqId
           );
-          if (!items.length) throw Error("Kein eigener Zoom im aktiven Short vorhanden.");
+          if (!items.length) throw Error("Kein eigener Effekt im aktiven Short vorhanden.");
           const last = items[items.length - 1];
           const remainingOnTrack = items.filter(
-            (z) => z.id !== last.id && z.trackIndex === last.trackIndex
+            (z) => z.id !== last.id && z.trackIndex === last.trackIndex && zoom.paramOf(z) === zoom.paramOf(last)
           ).length;
-          const hostResult = await call2("unzoom", info.projectId, info.seqId, {
+          const hostResult = zoom.paramOf(last) === "opacity" ? await call2("unflash", info.projectId, info.seqId, { trackIndex: last.trackIndex, clipNodeId: last.clipNodeId }) : await call2("unzoom", info.projectId, info.seqId, {
             trackIndex: last.trackIndex,
             clipNodeId: last.clipNodeId,
             keys: last.keys,
-            remainingCount: remainingOnTrack
+            remainingCount: remainingOnTrack,
+            param: zoom.paramOf(last),
+            base: last.base || null
           });
           zoom.removeZoomRecord(last.id);
           renderList();
           status2(
-            `Zoom r\xFCckg\xE4ngig gemacht: ${last.label} auf ${last.trackName}.` + (hostResult && hostResult.note ? " " + hostResult.note : "")
+            `Effekt r\xFCckg\xE4ngig gemacht: ${last.label} auf ${last.trackName}.` + (hostResult && hostResult.note ? " " + hostResult.note : "")
           );
         }
         refreshBtn.addEventListener("click", () => run2(() => refresh2(false)));

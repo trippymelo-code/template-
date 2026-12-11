@@ -698,7 +698,12 @@ function animate(clip,v){
     clip:c?{nodeId:String(c.nodeId||""),start:seconds(c.start),end:seconds(c.end),inPoint:seconds(c.inPoint),duration:seconds(c.duration)}:null
    };
   }
-  return {projectId:id(p),projectName:p.name,seqId:String(s.sequenceID),seqName:String(s.name),isShort:/^SHORT_/i.test(String(s.name)),playhead:pos,fps:fps,tracks:tracks};
+  // 0.2.2: Bildgröße für das Flash-Standbild und Zustand der Flash-Spur V12 (darf noch fehlen).
+  var fw=1080,fh=1920;
+  try{var st=s.getSettings();if(st&&st.videoFrameWidth){fw=Number(st.videoFrameWidth);fh=Number(st.videoFrameHeight);}}catch(ignore){}
+  tr=s.videoTracks[11];
+  tracks[11]=tr?{exists:true,locked:isTrackLocked(tr),clipCount:tr.clips.numItems,clip:null}:{exists:false};
+  return {projectId:id(p),projectName:p.name,seqId:String(s.sequenceID),seqName:String(s.name),isShort:/^SHORT_/i.test(String(s.name)),playhead:pos,fps:fps,frameWidth:fw,frameHeight:fh,tracks:tracks};
  }
  function zoom(pid,sid,auftrag){
   var p=project(),s=p.activeSequence,i,j;
@@ -711,6 +716,7 @@ function animate(clip,v){
   if(auftrag.clipNodeId&&String(clip.nodeId)!==String(auftrag.clipNodeId))throw Error("Clip auf "+label+" hat sich geändert. Ansicht aktualisieren.");
   var tf=transformComponent(ti,clip,true);
   if(!tf)throw Error("Effekt „Transformieren“ konnte auf "+label+" nicht hinzugefügt werden. Effekt „Transformieren“ manuell auf den Clip legen und erneut versuchen (kein Fallback auf Bewegung).");
+  if(auftrag.param==="position")return shakeOn(tf,clip,label,auftrag);
   var sc=prop(tf,TF_SCALE);
   if(!sc)throw Error("Parameter „Scale Height“ im Effekt „Transform“ auf "+label+" fehlt.");
   var notes=[],anchorOps=[],added=[],wasVarying=!!(sc.isTimeVarying&&sc.isTimeVarying()),oldScale=sc.getValue();
@@ -788,6 +794,7 @@ function animate(clip,v){
   if(auftrag.clipNodeId&&String(clip.nodeId)!==String(auftrag.clipNodeId))throw Error("Clip auf "+label+" hat sich geändert.");
   var tf=transformComponent(ti,clip,false);
   if(!tf)throw Error("Effekt „Transformieren“ auf "+label+" nicht gefunden.");
+  if(auftrag.param==="position")return unshake(tf,label,auftrag);
   var sc=prop(tf,TF_SCALE);
   if(!sc)throw Error("Parameter „Scale Height“ in „Transform“ auf "+label+" fehlt.");
   if(typeof sc.removeKey!=="function"){
@@ -812,5 +819,114 @@ function animate(clip,v){
   }
   return {cleared:leftCount===0,remaining:leftCount,note:""};
  }
- return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom)};
+ // 0.2.2: Shake = Keyframes auf „Transform → Position“. Der Plan liefert Versätze in Anteilen der Bildgröße;
+ // ausgehend von der aktuellen Position. Liefert Premiere Pixel (Ankerpunkt 960/540), wird mit der Bildgröße
+ // (2 × Ankerpunkt eines unveränderten Transform) umgerechnet.
+ function positionBase(po){
+  if(!(po.isTimeVarying&&po.isTimeVarying()))return po.getValue();
+  try{var ks=po.getKeys();if(ks&&ks.length)return po.getValueAtKey(ks[0]);}catch(ignore){}
+  return po.getValue();
+ }
+ function shakeOn(tf,clip,label,auftrag){
+  var po=prop(tf,/^Position$/i),ap=prop(tf,/^(Anchor Point|Ankerpunkt)$/i),i,j;
+  if(!po)throw Error("Parameter „Position“ im Effekt „Transform“ auf "+label+" fehlt.");
+  var wasVarying=!!(po.isTimeVarying&&po.isTimeVarying()),base=positionBase(po),added=[];
+  base=[Number(base[0]),Number(base[1])];
+  var fx=1,fy=1;
+  if(base[0]>1.5||base[1]>1.5){
+   var av=ap?ap.getValue():null;
+   fx=av&&Number(av[0])>1.5?Number(av[0])*2:1920;fy=av&&Number(av[1])>1.5?Number(av[1])*2:1080;
+  }
+  try{
+   if(!wasVarying&&typeof po.setTimeVarying==="function")po.setTimeVarying(true);
+   for(i=0;i<auftrag.keys.length;i++){
+    var k=auftrag.keys[i],v=[base[0]+k.value[0]*fx,base[1]+k.value[1]*fy];
+    po.addKey(k.time);added.push(k.time);
+    po.setValueAtKey(k.time,v,1);
+    if(typeof po.getValueAtKey==="function"){
+     var a=po.getValueAtKey(k.time),tol=fx>1?0.6:0.0011;
+     if(!a||Math.abs(Number(a[0])-v[0])>tol||Math.abs(Number(a[1])-v[1])>tol)throw Error("Premiere übernimmt Shake-Keyframe bei "+k.time.toFixed(2)+" s nicht.");
+    }
+    if(k.interp)trySetInterpolation(po,k.time,k.interp);
+   }
+  }catch(err){
+   var failed=false;
+   try{
+    if(!wasVarying){if(typeof po.setTimeVarying==="function")po.setTimeVarying(false);po.setValue(base,1);}
+    else if(typeof po.removeKey==="function"){for(j=added.length-1;j>=0;j--)try{po.removeKey(findKeyNear(po,added[j]));}catch(rk){failed=true;}}
+    else failed=true;
+   }catch(rb){failed=true;}
+   throw Error(errorText(err)+(failed?" Rücknahme unvollständig; Timeline prüfen.":""));
+  }
+  return {clipNodeId:String(clip.nodeId||""),base:base,note:""};
+ }
+ function unshake(tf,label,auftrag){
+  var po=prop(tf,/^Position$/i),i;
+  if(!po)throw Error("Parameter „Position“ in „Transform“ auf "+label+" fehlt.");
+  var base=auftrag.base||positionBase(po),keys=auftrag.keys||[];
+  if(typeof po.removeKey!=="function"){
+   if((auftrag.remainingCount||0)===0){if(po.isTimeVarying&&po.isTimeVarying())po.setTimeVarying(false);po.setValue(base,1);return {cleared:true,remaining:0,note:"Premiere unterstützt removeKey nicht; Position wurde zurückgesetzt."};}
+   throw Error("Premiere unterstützt removeKey nicht. Shake-Keyframes direkt in „Transform → Position“ entfernen.");
+  }
+  for(i=keys.length-1;i>=0;i--)try{po.removeKey(findKeyNear(po,keys[i]));}catch(ignore){}
+  var left=auftrag.remainingCount||0;
+  if(typeof po.getKeys==="function")try{var rem=po.getKeys();left=rem?rem.length:0;}catch(ignore){}
+  if(left===0){if(po.isTimeVarying&&po.isTimeVarying())po.setTimeVarying(false);po.setValue(base,1);}
+  return {cleared:left===0,remaining:left,note:""};
+ }
+ // 0.2.2: Flash = weißes Vollbild (vom Panel als TGA im Medienordner abgelegt) auf eigener Spur über allem,
+ // Deckkraft per Keyframes 0 → Stärke → 0. Die Spur wird bei Bedarf angelegt.
+ function flash(pid,sid,auftrag){
+  var p=project(),s=p.activeSequence,i,j;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt. Ansicht aktualisieren und erneut versuchen.");
+  var fps=254016000000/Number(s.timebase);if(!isFinite(fps)||fps<=0)fps=60;
+  var ti=auftrag.trackIndex,label="V"+(ti+1),at=Number(auftrag.timelineStart),dur=Number(auftrag.duration);
+  ensureTracks(s,ti+1);
+  var track=s.videoTracks[ti];
+  if(isTrackLocked(track))throw Error("Bildspur "+label+" ist gesperrt. Spur zuerst entsperren.");
+  var before=[];
+  for(i=0;i<track.clips.numItems;i++){
+   var c=track.clips[i],cs=seconds(c.start),ce=seconds(c.end);
+   if(at<ce-0.001&&cs<at+dur-0.001)throw Error("Auf "+label+" liegt an dieser Stelle schon ein Flash. Playhead versetzen.");
+   before.push(String(c.nodeId));
+  }
+  var item=sourceItem(p,auftrag.file);
+  // Standbilder kommen mit der Premiere-Standarddauer; vorher auf die Flash-Dauer kürzen, damit nichts
+  // Späteres auf der Spur überschrieben wird.
+  try{if(typeof item.setOutPoint==="function")item.setOutPoint(dur,4);}catch(ignore){}
+  var t=new Time();t.seconds=at;
+  track.overwriteClip(item,t);
+  var clip=null;
+  for(i=0;i<track.clips.numItems;i++)if(Math.abs(seconds(track.clips[i].start)-at)<0.6/fps){clip=track.clips[i];break;}
+  if(!clip)throw Error("Flash konnte auf "+label+" nicht eingefügt werden.");
+  try{
+   var lost=0;
+   for(j=0;j<before.length;j++){var found=false;for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===before[j])found=true;if(!found)lost++;}
+   if(lost)throw Error("Der Flash hat "+lost+" späteren Flash auf "+label+" überschrieben. In Premiere mit Strg+Z zurücknehmen.");
+   placeStill(clip,Math.round(at*fps),Math.max(1,Math.round(dur*fps)),fps,"Flash auf "+label);
+   var oc=component(clip,/ADBE Opacity|Deckkraft|Opacity/i),op=prop(oc,/^(Opacity|Deckkraft)$/i);
+   if(!op)throw Error("Deckkraft des Flash-Bildes nicht gefunden.");
+   var t0=seconds(clip.inPoint)||0;
+   if(typeof op.setTimeVarying==="function")op.setTimeVarying(true);
+   for(i=0;i<auftrag.keys.length;i++){
+    var k=auftrag.keys[i],kt=t0+k.time;
+    op.addKey(kt);op.setValueAtKey(kt,k.value,1);
+    if(typeof op.getValueAtKey==="function"&&Math.abs(Number(op.getValueAtKey(kt))-k.value)>=0.055)throw Error("Premiere übernimmt Flash-Deckkraft bei "+k.time.toFixed(2)+" s nicht.");
+   }
+  }catch(err){
+   try{clip.remove(false,false);}catch(ignore){}
+   throw err;
+  }
+  return {clipNodeId:String(clip.nodeId||""),note:""};
+ }
+ function unflash(pid,sid,auftrag){
+  var p=project(),s=p.activeSequence,i;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt. Den passenden Short öffnen.");
+  var ti=auftrag.trackIndex,label="V"+(ti+1),track=s.videoTracks[ti];
+  if(!track)return {cleared:true,remaining:0,note:"Spur "+label+" gibt es nicht mehr; Flash war schon entfernt."};
+  if(isTrackLocked(track))throw Error("Bildspur "+label+" ist gesperrt. Spur zuerst entsperren.");
+  for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===String(auftrag.clipNodeId)){track.clips[i].remove(false,false);return {cleared:true,remaining:0,note:""};}
+  return {cleared:true,remaining:0,note:"Flash auf "+label+" war schon entfernt."};
+ }
+ return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash)};
 })();

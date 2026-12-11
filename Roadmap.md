@@ -3,7 +3,7 @@
 | Version | Geplanter Funktionsumfang | Stand |
 | --- | --- | --- |
 | V0.1 | Template Engine für vertikale Gaming-Shorts | **Abgeschlossen & live abgenommen (11.12.2026).** Paketstand `0.1.30` (68/68 Tests), erster Short/TikTok produziert und Preset gespeichert. |
-| V0.2 | Smart Editing, HUD Extractor & Effekt-/Meme-Bibliothek | **In Arbeit (aufgeteilt).** `0.2.0`: Tab „Effekte“ mit Zoom-Bibliothek (Punch-In, Smooth Zoom, Reaction Zoom auf V2/V3 via Transformieren) umgesetzt; `0.2.1` repariert den Zoom-Abbruch (Scale Height statt Scale). Offen: weitere Effekte & SFX (`A3`) sowie Online-Bibliothek für Deadlock-Meme-PNGs/GIFs (`V11`). |
+| V0.2 | Smart Editing, HUD Extractor & Effekt-/Meme-Bibliothek | **In Arbeit (aufgeteilt).** `0.2.0`: Tab „Effekte“ mit Zoom-Bibliothek (Punch-In, Smooth Zoom, Reaction Zoom auf V2/V3 via Transformieren) umgesetzt; `0.2.1` repariert den Zoom-Abbruch (Scale Height statt Scale); `0.2.2` ergänzt Shake, Pop und Flash in derselben Bibliothek. Offen: SFX (`A3`) sowie Online-Bibliothek für Deadlock-Meme-PNGs/GIFs (`V11`). |
 | V0.3 | KI-Untertitel & Audiooptimierung | Geplant (Spur `V6` reserviert) |
 | V0.4 | Kill- und Highlight-Erkennung | Geplant |
 | V0.5 | Automatische Gaming-Edits | Ausblick |

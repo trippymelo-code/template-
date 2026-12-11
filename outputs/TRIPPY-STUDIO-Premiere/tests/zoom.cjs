@@ -233,7 +233,7 @@ const tfParam = (tf, key, german = false) =>
   tf.properties.find((p) => p.displayName === (german ? TF_NAMES.de : TF_NAMES.en)[key]);
 
 function createHostEnv(options = {}) {
-  const ctx = vm.createContext({ Folder: {}, File: function () {}, Time: function () {} });
+  const ctx = vm.createContext({ Folder: {}, File: function () { this.exists = true; }, Time: function () {} });
   function makeClip(nodeId, mediaPath, cropVals = [0, 0, 0, 0]) {
     const motionPos = makeParam(ctx, "Position", [0.5, 0.5]);
     const motionScale = makeParam(ctx, "Scale", 170);
@@ -266,11 +266,43 @@ function createHostEnv(options = {}) {
   const v1 = makeClip("c1", "C:\\Medien\\Spiel.mp4");
   const v2 = makeClip("c2", "C:\\Medien\\Spiel.mp4", [0, 33, 85, 52.5]); // OBS Facecam-Crop
   const v3 = makeClip("c3", "C:\\Medien\\Spiel.mp4");
+  // 0.2.2: Spuren können Standbilder aufnehmen (Flash). overwriteClip überschreibt wie Premiere alles,
+  // was im Bereich [Start, Start + Standbilddauer) beginnt; ohne setOutPoint gilt die Standarddauer 5 s.
+  let stillCount = 0;
+  function makeTrack(clipsArr, locked = () => false) {
+    const track = { clips: list("numItems", clipsArr), isLocked: locked };
+    track.overwriteClip = (item, t) => {
+      const start = Number(t.seconds);
+      const len = item.out || 5;
+      for (let i = track.clips.length - 1; i >= 0; i--) {
+        const cs = Number(track.clips[i].start.seconds);
+        if (cs >= start - 1e-6 && cs < start + len) track.clips.splice(i, 1);
+      }
+      const op = makeParam(ctx, "Opacity", 100, options.flashOpacityOpts || {});
+      const clip = {
+        nodeId: "fl" + ++stillCount,
+        start: { seconds: start },
+        end: { seconds: start + len },
+        inPoint: { seconds: 0 },
+        projectItem: item,
+        components: list("numItems", [{ matchName: "ADBE Opacity", displayName: "Opacity", properties: list("numItems", [op]) }]),
+        _opacity: op,
+        remove() {
+          const i = track.clips.indexOf(clip);
+          if (i >= 0) track.clips.splice(i, 1);
+        },
+      };
+      track.clips.push(clip);
+      track.clips.sort((a, b) => a.start.seconds - b.start.seconds);
+    };
+    return track;
+  }
   const tracks = list("numTracks", [
-    { clips: list("numItems", [v1]), isLocked: () => false },
-    { clips: list("numItems", [v2]), isLocked: () => !!options.lockV2 },
-    { clips: list("numItems", [v3]), isLocked: () => !!options.lockV3 },
+    makeTrack([v1]),
+    makeTrack([v2], () => !!options.lockV2),
+    makeTrack([v3], () => !!options.lockV3),
   ]);
+  const imported = new Map();
 
   let playerPos = options.playhead ?? 4.0;
   const seq = {
@@ -286,7 +318,18 @@ function createHostEnv(options = {}) {
     project: {
       documentID: "P1",
       name: "Test.prproj",
-      rootItem: {},
+      rootItem: {
+        findItemsMatchingMediaPath: (p) => (imported.has(p) ? [imported.get(p)] : []),
+      },
+      importFiles(paths) {
+        for (const p of paths)
+          imported.set(p, {
+            getMediaPath: () => p,
+            setOutPoint(sec) {
+              if (!options.ignoreOutPoint) this.out = Number(sec);
+            },
+          });
+      },
       activeSequence: seq,
       sequences: list("numSequences", [seq]),
     },
@@ -296,6 +339,9 @@ function createHostEnv(options = {}) {
   ctx.qe = {
     project: {
       getActiveSequence: () => ({
+        addTracks(n) {
+          for (let i = 0; i < n; i++) tracks.push(makeTrack([]));
+        },
         getVideoTrackAt: (ti) => ({
           getItemAt: () => ({
             addVideoEffect(fx) {
@@ -341,6 +387,7 @@ function createHostEnv(options = {}) {
   return {
     callHost,
     tracks,
+    imported,
     v2,
     v3,
     setPlayhead(sec) {
@@ -700,4 +747,193 @@ test("Host 0.2.1: Facecam-Ankerpunkt wird in Pixel umgerechnet, wenn Premiere Pi
   const plan2 = zoom.planZoom({ effectId: "reaction-zoom", strength: 25, duration: 1.0, playhead: 6.0, clip: ph.tracks[1].clip, fps: ph.fps, anchor });
   assert.equal(env.callHost("zoom", "P1", "S1", plan2).ok, true);
   assert.deepEqual(JSON.parse(JSON.stringify(tfParam(tf, "anchor").getValue())), ap);
+});
+
+// --- 0.2.2: Effekt-Bibliothek (Shake, Pop, Flash) ---
+
+const gameClip = { start: 0, end: 10, inPoint: 5, duration: 10, nodeId: "c3" };
+
+test("Effekte 0.2.2: Shake, Pop und Flash stehen im Modul mit eigenen Grenzen", () => {
+  const ids = zoom.EFFECTS.map((e) => e.id);
+  for (const id of ["punch-in", "smooth-zoom", "reaction-zoom", "shake", "pop", "flash"]) assert.ok(ids.includes(id), id);
+  assert.deepEqual(zoom.EFFECTS.filter((e) => e.group === "effect").map((e) => e.id), ["shake", "pop", "flash"]);
+  assert.equal(zoom.validateParams("shake", 0.5, 0.4).strength, 0.5, "Shake erlaubt kleine Ausschläge");
+  assert.throws(() => zoom.validateParams("punch-in", 0.5, 0.5), /Punch-In: Stärke/);
+  assert.throws(() => zoom.validateParams("flash", 120, 0.3), /Flash: Stärke/);
+  const prefs = zoom.readPrefs(null);
+  assert.deepEqual(prefs.flash, { strength: 80, duration: 0.3 });
+});
+
+test("Effekte 0.2.2: Shake-Plan klingt ab und endet exakt auf der Ausgangsposition", () => {
+  const p = zoom.planZoom({ effectId: "shake", strength: 4, duration: 0.5, playhead: 2, clip: gameClip, fps: 60 });
+  assert.equal(p.param, "position");
+  assert.equal(p.keys.length, Math.round(0.5 * 24) + 1);
+  assert.deepEqual(p.keys[0].value, [0, 0]);
+  assert.deepEqual(p.keys[p.keys.length - 1].value, [0, 0]);
+  assert.equal(p.keys[0].time, 7);
+  assert.equal(p.keys[p.keys.length - 1].time, 7.5);
+  const mag = (k) => Math.hypot(k.value[0], k.value[1]);
+  assert.ok(mag(p.keys[1]) <= 0.04 + 1e-9 && mag(p.keys[1]) > 0.02);
+  assert.ok(mag(p.keys[p.keys.length - 2]) < mag(p.keys[1]), "abklingend");
+});
+
+test("Effekte 0.2.2: Pop federt über 100 % hinaus und leicht darunter zurück", () => {
+  const p = zoom.planZoom({ effectId: "pop", strength: 12, duration: 0.4, playhead: 2, clip: gameClip, fps: 60 });
+  assert.equal(p.param, "scale");
+  assert.deepEqual(p.keys.map((k) => k.value), [100, 112, 97, 100]);
+});
+
+test("Effekte 0.2.2: Flash-Plan: Keyframes ab Standbildbeginn, 0 → Stärke → 0", () => {
+  const p = zoom.planZoom({ effectId: "flash", strength: 80, duration: 0.3, playhead: 2, clip: gameClip, fps: 60, trackIndex: 11 });
+  assert.equal(p.trackName, "V12");
+  assert.equal(p.timelineStart, 2);
+  assert.deepEqual(p.keys.map((k) => [k.time, k.value]), [[0, 0], [0.045, 80], [0.3, 0]]);
+});
+
+test("Effekte 0.2.2: Überschneidung gilt je Spur und Wert (Pop vs. Zoom ja, Shake vs. Zoom nein)", () => {
+  const existing = [{ trackIndex: 2, timelineStart: 2, timelineEnd: 2.5, label: "Punch-In" }];
+  assert.throws(() => zoom.planZoom({ effectId: "pop", strength: 12, duration: 0.3, playhead: 2.2, clip: gameClip, fps: 60, existing }), /Überschneidung/);
+  const sh = zoom.planZoom({ effectId: "shake", strength: 3, duration: 0.3, playhead: 2.2, clip: gameClip, fps: 60, existing });
+  assert.equal(sh.param, "position");
+});
+
+test("Host 0.2.2: Shake setzt Position-Keyframes um die Ausgangsposition und Rückgängig stellt sie wieder her", () => {
+  const env = createHostEnv({ playhead: 2.0 });
+  const p = zoom.planZoom({ effectId: "shake", strength: 4, duration: 0.5, playhead: 2, clip: gameClip, fps: 60 });
+  const res = env.callHost("zoom", "P1", "S1", p);
+  assert.equal(res.ok, true, res.error);
+  assert.deepEqual(JSON.parse(JSON.stringify(res.value.base)), [0.5, 0.5]);
+  const tf = env.v3.components.find((c) => c.matchName === "ADBE Geometry2");
+  const po = tfParam(tf, "position");
+  assert.equal(po.isTimeVarying(), true);
+  assert.equal(po.getKeys().length, p.keys.length);
+  const k1 = JSON.parse(JSON.stringify(po.getValueAtKey(p.keys[1].time)));
+  assert.ok(Math.abs(k1[0] - (0.5 + p.keys[1].value[0])) < 1e-9);
+  assert.equal(tfParam(tf, "height").isTimeVarying(), false, "Größe bleibt unberührt");
+  assert.equal(env.v3._motionPos.isTimeVarying(), false, "Bewegung bleibt unberührt");
+  const u = env.callHost("unzoom", "P1", "S1", { trackIndex: 2, clipNodeId: "c3", keys: p.keys.map((k) => k.time), remainingCount: 0, param: "position", base: [0.5, 0.5] });
+  assert.equal(u.ok, true, u.error);
+  assert.equal(po.isTimeVarying(), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(po.getValue())), [0.5, 0.5]);
+});
+
+test("Host 0.2.2: Shake rechnet in Pixel um, wenn Premiere Pixel liefert", () => {
+  const env = createHostEnv({ playhead: 2.0, pixelAnchor: true });
+  const p = zoom.planZoom({ effectId: "shake", strength: 4, duration: 0.5, playhead: 2, clip: gameClip, fps: 60 });
+  assert.equal(env.callHost("zoom", "P1", "S1", p).ok, true);
+  const tf = env.v3.components.find((c) => c.matchName === "ADBE Geometry2");
+  const k1 = JSON.parse(JSON.stringify(tfParam(tf, "position").getValueAtKey(p.keys[1].time)));
+  assert.ok(Math.abs(k1[0] - (960 + p.keys[1].value[0] * 1920)) < 1e-6, String(k1));
+  assert.ok(Math.abs(k1[1] - (540 + p.keys[1].value[1] * 1080)) < 1e-6, String(k1));
+});
+
+test("Host 0.2.2: Pop läuft über Scale Height mit Uniform Scale", () => {
+  const env = createHostEnv({ playhead: 2.0 });
+  const p = zoom.planZoom({ effectId: "pop", strength: 12, duration: 0.4, playhead: 2, clip: gameClip, fps: 60 });
+  assert.equal(env.callHost("zoom", "P1", "S1", p).ok, true);
+  const tf = env.v3.components.find((c) => c.matchName === "ADBE Geometry2");
+  const h = tfParam(tf, "height");
+  assert.deepEqual(p.keys.map((k) => h.getValueAtKey(k.time)), [100, 112, 97, 100]);
+  assert.equal(tfParam(tf, "uniform").getValue(), true);
+});
+
+function flashPlan(at, dur = 0.3) {
+  return Object.assign(zoom.planZoom({ effectId: "flash", strength: 80, duration: dur, playhead: at, clip: gameClip, fps: 60, trackIndex: 11 }), { file: "C:\\Medien\\Flash_1080x1920.tga" });
+}
+
+test("Host 0.2.2: Flash legt V12 an, setzt das Standbild an die Abspielposition und blendet die Deckkraft", () => {
+  const env = createHostEnv({ playhead: 2.0 });
+  const res = env.callHost("flash", "P1", "S1", flashPlan(2));
+  assert.equal(res.ok, true, res.error);
+  assert.equal(env.tracks.length, 12, "Spuren bis V12 angelegt");
+  const clips = env.tracks[11].clips;
+  assert.equal(clips.length, 1);
+  assert.equal(clips[0].start.seconds, 2);
+  assert.ok(Math.abs(clips[0].end.seconds - 2.3) < 0.01);
+  const op = clips[0]._opacity;
+  assert.deepEqual([0, 0.045, 0.3].map((t) => op.getValueAtKey(t)), [0, 80, 0]);
+  assert.equal(res.value.clipNodeId, clips[0].nodeId);
+  const ph = env.callHost("playhead").value;
+  assert.equal(ph.tracks[11].exists, true);
+  assert.equal(ph.frameWidth, 1080);
+});
+
+test("Host 0.2.2: Zweiter Flash überschreibt keinen späteren, Überschneidung wird abgelehnt, Rückgängig entfernt nur den eigenen", () => {
+  const env = createHostEnv({ playhead: 2.0 });
+  assert.equal(env.callHost("flash", "P1", "S1", flashPlan(4)).ok, true);
+  const second = env.callHost("flash", "P1", "S1", flashPlan(2));
+  assert.equal(second.ok, true, second.error);
+  assert.deepEqual(env.tracks[11].clips.map((c) => c.start.seconds), [2, 4]);
+  const clash = env.callHost("flash", "P1", "S1", flashPlan(2.1));
+  assert.equal(clash.ok, false);
+  assert.match(clash.error, /schon ein Flash/);
+  const u = env.callHost("unflash", "P1", "S1", { trackIndex: 11, clipNodeId: second.value.clipNodeId });
+  assert.equal(u.ok, true, u.error);
+  assert.deepEqual(env.tracks[11].clips.map((c) => c.start.seconds), [4]);
+});
+
+test("Host 0.2.2: Ignoriert Premiere die Flash-Dauer und überschreibt einen späteren Flash, kommt eine klare Meldung", () => {
+  const env = createHostEnv({ playhead: 2.0, ignoreOutPoint: true });
+  assert.equal(env.callHost("flash", "P1", "S1", flashPlan(4)).ok, true);
+  const res = env.callHost("flash", "P1", "S1", flashPlan(2));
+  assert.equal(res.ok, false);
+  assert.match(res.error, /überschrieben.*Strg\+Z/);
+});
+
+test("Host 0.2.2: Abgelehnte Flash-Deckkraft entfernt das eingefügte Standbild wieder", () => {
+  const env = createHostEnv({ playhead: 2.0, flashOpacityOpts: { rejectKeyValue: (_t, v) => v === 80 } });
+  const res = env.callHost("flash", "P1", "S1", flashPlan(2));
+  assert.equal(res.ok, false);
+  assert.equal(env.tracks[11].clips.length, 0);
+});
+
+test("Tab Effekte 0.2.2 (jsdom): Abschnitt „Effekte“ mit Shake/Pop/Flash, Shake anwenden und zurücknehmen, Flash ohne Medienordner meldet klar", async () => {
+  const { JSDOM } = require("jsdom");
+  const root = path.resolve(__dirname, "../panel");
+  const dom = new JSDOM(fs.readFileSync(path.join(root, "index.html"), "utf8"), { url: "https://test.invalid", runScripts: "outside-only" });
+  const w = dom.window;
+  w.cep_node = { require };
+  const calls = [];
+  w.__adobe_cep__ = {
+    evalScript(code, cb) {
+      calls.push(code);
+      const ok = (value) => cb(JSON.stringify({ ok: true, value }));
+      if (code.startsWith("TrippyStudioCEP.playhead("))
+        return ok({ projectId: "P1", projectName: "T", seqId: "S1", seqName: "SHORT_012", isShort: true, playhead: 4.2, fps: 60, frameWidth: 1080, frameHeight: 1920,
+          tracks: { 1: { exists: true, locked: false, clipCount: 1, clip: { nodeId: "f1", start: 0, end: 15, inPoint: 0, duration: 15 } },
+                    2: { exists: true, locked: false, clipCount: 1, clip: { nodeId: "g1", start: 0, end: 15, inPoint: 0, duration: 15 } },
+                    11: { exists: false } } });
+      if (code.startsWith("TrippyStudioCEP.zoom(")) return ok({ clipNodeId: "g1", base: [0.5, 0.5], note: "" });
+      if (code.startsWith("TrippyStudioCEP.unzoom(")) return ok({ cleared: true, remaining: 0, note: "" });
+      cb(JSON.stringify({ ok: false, error: "Unerwarteter Aufruf: " + code }));
+    },
+  };
+  w.eval(fs.readFileSync(path.join(root, "panel.js"), "utf8"));
+  w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
+  const section = w.document.querySelector('[data-section="effect"]');
+  assert.ok(section, "Abschnitt Effekte vorhanden");
+  assert.deepEqual([...section.querySelectorAll("[data-effect]")].map((c) => c.dataset.effect), ["shake", "pop", "flash"]);
+  assert.match(section.querySelector('[data-effect="flash"] .track-badge').textContent, /V12/);
+  assert.match(section.querySelector('[data-effect="shake"]').textContent, /Ausschlag/);
+  w.document.getElementById("tabEffects").click();
+  await new Promise((r) => setTimeout(r, 20));
+  section.querySelector('[data-effect="shake"] button.zoom-apply').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(w.document.getElementById("status").textContent, /Shake auf V3/);
+  const rec = zoom.readZooms(w.localStorage);
+  assert.equal(rec.length, 1);
+  assert.equal(rec[0].param, "position");
+  assert.deepEqual(rec[0].base, [0.5, 0.5]);
+  const zoomCall = calls.find((c) => c.startsWith("TrippyStudioCEP.zoom("));
+  assert.match(zoomCall, /"param":"position"/);
+  w.document.getElementById("undoLastZoom").click();
+  await new Promise((r) => setTimeout(r, 30));
+  const unzoomCall = calls.find((c) => c.startsWith("TrippyStudioCEP.unzoom("));
+  assert.match(unzoomCall, /"param":"position"/);
+  assert.match(unzoomCall, /"base":\[0.5,0.5\]/);
+  assert.equal(zoom.readZooms(w.localStorage).length, 0);
+  section.querySelector('[data-effect="flash"] button.zoom-apply').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(w.document.getElementById("status").textContent, /Medienordner/);
+  assert.equal(calls.some((c) => c.startsWith("TrippyStudioCEP.flash(")), false);
 });

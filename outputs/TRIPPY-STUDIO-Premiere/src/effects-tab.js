@@ -1,5 +1,7 @@
 // 0.2.0: Eigenständiges UI-Modul für den Tab „Effekte“ (Zoom-Bibliothek).
-const { call } = require("./bridge");
+// 0.2.2: Gemeinsame Effekt-Bibliothek: Abschnitt „Zoom“ und Abschnitt „Effekte“ (Shake, Pop, Flash), eine Liste.
+const { call, disk, path } = require("./bridge");
+const { tga } = require("./core/artwork");
 const update = require("./update");
 const model = require("./core/model");
 const zoom = require("./core/zoom");
@@ -10,6 +12,14 @@ function createEl(tag, parent, text, cls) {
   if (cls) node.className = cls;
   if (parent) parent.appendChild(node);
   return node;
+}
+
+const FLASH_TRACK = 11;
+// Weißes Vollbild in Sequenzgröße, einmal je Größe im Medienordner des Shorts.
+function flashImage(dir, w, h) {
+  const file = path.join(dir, `Flash_${w}x${h}.tga`);
+  if (!disk.existsSync(file)) disk.writeFileSync(file, tga(w, h, () => [255, 255, 255, 255]).bytes);
+  return file;
 }
 
 function initEffectsTab({ root, status, run }) {
@@ -28,15 +38,22 @@ function initEffectsTab({ root, status, run }) {
   // Modulare Abschnittsstruktur: später kommen hier weitere Abschnitte (SFX, Memes) hinzu.
   const sectionsHost = createEl("div", root, null, "effects-sections");
 
-  const zoomSection = createEl("section", sectionsHost, null, "effects-section");
-  zoomSection.dataset.section = "zoom";
-  createEl("h2", zoomSection, "Zoom");
-
-  const cardsHost = createEl("div", zoomSection, null, "zoom-cards");
   const inputs = new Map();
+  const groups = [
+    { id: "zoom", title: "Zoom" },
+    { id: "effect", title: "Effekte" },
+  ];
+  const cardHosts = {};
+  for (const grp of groups) {
+    const section = createEl("section", sectionsHost, null, "effects-section");
+    section.dataset.section = grp.id;
+    createEl("h2", section, grp.title);
+    cardHosts[grp.id] = createEl("div", section, null, "zoom-cards");
+  }
 
   for (const eff of zoom.EFFECTS) {
-    const card = createEl("div", cardsHost, null, "zoom-card");
+    const L = zoom.limitsOf(eff);
+    const card = createEl("div", cardHosts[eff.group] || cardHosts.zoom, null, "zoom-card");
     card.dataset.effect = eff.id;
 
     const head = createEl("div", card, null, "zoom-card-head");
@@ -46,21 +63,21 @@ function initEffectsTab({ root, status, run }) {
     const fields = createEl("div", card, null, "zoom-fields");
 
     const sWrap = createEl("label", fields, null, "zoom-field");
-    createEl("span", sWrap, "Stärke (%)");
+    createEl("span", sWrap, eff.strengthLabel || "Stärke (%)");
     const sInput = createEl("input", sWrap);
     sInput.type = "number";
-    sInput.min = String(zoom.LIMITS.minStrength);
-    sInput.max = String(zoom.LIMITS.maxStrength);
-    sInput.step = "1";
+    sInput.min = String(L.minStrength);
+    sInput.max = String(L.maxStrength);
+    sInput.step = L.minStrength < 1 ? "0.5" : "1";
     sInput.value = String(prefs[eff.id].strength);
-    sInput.setAttribute("aria-label", eff.name + " Stärke (%)");
+    sInput.setAttribute("aria-label", eff.name + " " + (eff.strengthLabel || "Stärke (%)"));
 
     const dWrap = createEl("label", fields, null, "zoom-field");
     createEl("span", dWrap, "Dauer (s)");
     const dInput = createEl("input", dWrap);
     dInput.type = "number";
-    dInput.min = String(zoom.LIMITS.minDuration);
-    dInput.max = String(zoom.LIMITS.maxDuration);
+    dInput.min = String(L.minDuration);
+    dInput.max = String(L.maxDuration);
     dInput.step = "0.05";
     dInput.value = String(prefs[eff.id].duration);
     dInput.setAttribute("aria-label", eff.name + " Dauer (s)");
@@ -88,8 +105,8 @@ function initEffectsTab({ root, status, run }) {
   const historySection = createEl("section", sectionsHost, null, "effects-section");
   historySection.dataset.section = "zoom-history";
   const histHead = createEl("div", historySection, null, "zoom-history-head");
-  createEl("h2", histHead, "Gesetzte Zooms");
-  const undoBtn = createEl("button", histHead, "Letzten Zoom rückgängig", "small");
+  createEl("h2", histHead, "Gesetzte Effekte");
+  const undoBtn = createEl("button", histHead, "Letzten Effekt rückgängig", "small");
   undoBtn.id = "undoLastZoom";
   undoBtn.type = "button";
   undoBtn.disabled = true;
@@ -120,7 +137,7 @@ function initEffectsTab({ root, status, run }) {
         "li",
         listEl,
         current && current.seqId
-          ? "Noch keine Zooms in diesem Short."
+          ? "Noch keine Effekte in diesem Short."
           : "SHORT_-Timeline öffnen und „Aktualisieren“ wählen.",
         "zoom-empty",
       );
@@ -136,7 +153,7 @@ function initEffectsTab({ root, status, run }) {
       createEl(
         "span",
         li,
-        `${z.trackName} · ${zoom.formatTimecode(z.timelineStart, fps)} · +${z.strength} % (${durText} s)`,
+        `${z.trackName} · ${zoom.formatTimecode(z.timelineStart, fps)} · ${zoom.paramOf(z) === "scale" ? "+" : ""}${String(z.strength).replace(".", ",")} % (${durText} s)`,
       );
     }
   }
@@ -144,7 +161,7 @@ function initEffectsTab({ root, status, run }) {
   async function resolveShortLayout(info, role) {
     try {
       const c = await update.context({ id: info.projectId, seqId: info.seqId });
-      const trackIndex = role === "face" ? c.T.face : c.T.game;
+      const trackIndex = role === "face" ? c.T.face : role === "flash" ? FLASH_TRACK : c.T.game;
       let anchor = null;
       if (role === "face") {
         const gameClip = c.clip("v" + (c.T.game + 1));
@@ -155,9 +172,9 @@ function initEffectsTab({ root, status, run }) {
           if (g && g.face && g.face.rect) anchor = zoom.cropAnchor(g.face.rect);
         }
       }
-      return { trackIndex, anchor };
+      return { trackIndex, anchor, gameIndex: c.T.game, dir: c.dir };
     } catch (ignore) {
-      return { trackIndex: null, anchor: null };
+      return { trackIndex: null, anchor: null, gameIndex: null, dir: null };
     }
   }
 
@@ -197,15 +214,22 @@ function initEffectsTab({ root, status, run }) {
     const trackIndex =
       resolved.trackIndex !== null ? resolved.trackIndex : eff.defaultTrack;
     const trackName = "V" + (trackIndex + 1);
-    const trackInfo = info.tracks && info.tracks[trackIndex];
+    const isFlash = eff.role === "flash";
+    // Flash: Bezug für Abspielposition und Länge ist der Gameplay-Clip; die Flash-Spur darf noch fehlen.
+    const refIndex = isFlash ? (resolved.gameIndex !== null ? resolved.gameIndex : 2) : trackIndex;
+    const refName = "V" + (refIndex + 1);
+    const trackInfo = info.tracks && info.tracks[refIndex];
     if (!trackInfo || !trackInfo.exists)
-      throw Error(`Bildspur ${trackName} fehlt im aktiven Short.`);
-    if (trackInfo.locked)
-      throw Error(`Bildspur ${trackName} ist gesperrt. Spur zuerst entsperren.`);
+      throw Error(`Bildspur ${refName} fehlt im aktiven Short.`);
+    if (!isFlash && trackInfo.locked)
+      throw Error(`Bildspur ${refName} ist gesperrt. Spur zuerst entsperren.`);
     if (trackInfo.clipCount !== 1 || !trackInfo.clip)
       throw Error(
-        `Auf ${trackName} muss genau ein Clip liegen (gefunden: ${trackInfo.clipCount || 0}).`,
+        `Auf ${refName} muss genau ein Clip liegen (gefunden: ${trackInfo.clipCount || 0}).`,
       );
+    const flashInfo = isFlash && info.tracks && info.tracks[trackIndex];
+    if (flashInfo && flashInfo.exists && flashInfo.locked)
+      throw Error(`Bildspur ${trackName} ist gesperrt. Spur zuerst entsperren.`);
 
     const existing = zoom.zoomsForSequence(
       zoom.readZooms(),
@@ -224,7 +248,15 @@ function initEffectsTab({ root, status, run }) {
       anchor: resolved.anchor,
     });
 
-    const hostResult = await call("zoom", info.projectId, info.seqId, plan);
+    let hostResult;
+    if (isFlash) {
+      if (!resolved.dir)
+        throw Error("Flash braucht einen mit TRIPPY STUDIO erstellten Short (Medienordner nicht gefunden).");
+      const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
+      hostResult = await call("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
+    } else {
+      hostResult = await call("zoom", info.projectId, info.seqId, plan);
+    }
     const record = {
       id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
       projectId: info.projectId,
@@ -233,6 +265,8 @@ function initEffectsTab({ root, status, run }) {
       trackName: plan.trackName,
       clipNodeId: (hostResult && hostResult.clipNodeId) || plan.clipNodeId,
       type: plan.effectId,
+      param: plan.param,
+      base: (hostResult && hostResult.base) || null,
       label: plan.label,
       strength: plan.strength,
       duration: plan.duration,
@@ -268,21 +302,26 @@ function initEffectsTab({ root, status, run }) {
       info.projectId,
       info.seqId,
     );
-    if (!items.length) throw Error("Kein eigener Zoom im aktiven Short vorhanden.");
+    if (!items.length) throw Error("Kein eigener Effekt im aktiven Short vorhanden.");
     const last = items[items.length - 1];
     const remainingOnTrack = items.filter(
-      (z) => z.id !== last.id && z.trackIndex === last.trackIndex,
+      (z) => z.id !== last.id && z.trackIndex === last.trackIndex && zoom.paramOf(z) === zoom.paramOf(last),
     ).length;
-    const hostResult = await call("unzoom", info.projectId, info.seqId, {
-      trackIndex: last.trackIndex,
-      clipNodeId: last.clipNodeId,
-      keys: last.keys,
-      remainingCount: remainingOnTrack,
-    });
+    const hostResult =
+      zoom.paramOf(last) === "opacity"
+        ? await call("unflash", info.projectId, info.seqId, { trackIndex: last.trackIndex, clipNodeId: last.clipNodeId })
+        : await call("unzoom", info.projectId, info.seqId, {
+            trackIndex: last.trackIndex,
+            clipNodeId: last.clipNodeId,
+            keys: last.keys,
+            remainingCount: remainingOnTrack,
+            param: zoom.paramOf(last),
+            base: last.base || null,
+          });
     zoom.removeZoomRecord(last.id);
     renderList();
     status(
-      `Zoom rückgängig gemacht: ${last.label} auf ${last.trackName}.` +
+      `Effekt rückgängig gemacht: ${last.label} auf ${last.trackName}.` +
         (hostResult && hostResult.note ? " " + hostResult.note : ""),
     );
   }

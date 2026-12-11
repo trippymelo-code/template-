@@ -1,4 +1,7 @@
 // 0.2.0: Reine Zoom-Logik ohne Premiere-Abhängigkeit (Effekte, Keyframe-Pläne, Validierung, Persistenz).
+// 0.2.2: Gemeinsame Effekt-Bibliothek: Zooms (group "zoom") und Effekte Shake, Pop, Flash (group "effect").
+// param: welcher Wert animiert wird ("scale" = Transform-Skalierung, "position" = Transform-Position,
+// "opacity" = Deckkraft des Flash-Standbilds auf eigener Spur). Überschneidungen gelten je Spur und param.
 const ZOOMS_KEY = "trippy.zooms.v1";
 const PREFS_KEY = "trippy.effects.prefs.v1";
 
@@ -19,6 +22,8 @@ const EFFECTS = [
     trackLabel: "V3 (Gameplay)",
     strength: 20,
     duration: 0.5,
+    group: "zoom",
+    param: "scale",
     mode: "punch",
     description: "Harter Sprung auf +Stärke, halten, hart zurück.",
   },
@@ -30,6 +35,8 @@ const EFFECTS = [
     trackLabel: "V3 (Gameplay)",
     strength: 15,
     duration: 1.0,
+    group: "zoom",
+    param: "scale",
     mode: "smooth",
     rampInRatio: 0.3,
     rampOutRatio: 0.3,
@@ -43,12 +50,61 @@ const EFFECTS = [
     trackLabel: "V2 (Facecam)",
     strength: 25,
     duration: 1.0,
+    group: "zoom",
+    param: "scale",
     mode: "smooth",
     rampInRatio: 0.15,
     rampOutRatio: 0.15,
     description: "Schnell rein, halten, schnell zurück auf Facecam.",
   },
+  {
+    id: "shake",
+    name: "Shake",
+    role: "game",
+    defaultTrack: 2,
+    trackLabel: "V3 (Gameplay)",
+    group: "effect",
+    param: "position",
+    mode: "shake",
+    strength: 3,
+    duration: 0.4,
+    strengthLabel: "Ausschlag (%)",
+    limits: { minStrength: 0.5, maxStrength: 20, minDuration: 0.1, maxDuration: 2.0 },
+    description: "Bild wackelt um die Ausgangsposition und kommt zur Ruhe.",
+  },
+  {
+    id: "pop",
+    name: "Pop",
+    role: "game",
+    defaultTrack: 2,
+    trackLabel: "V3 (Gameplay)",
+    group: "effect",
+    param: "scale",
+    mode: "pop",
+    strength: 12,
+    duration: 0.35,
+    limits: { minStrength: 2, maxStrength: 50, minDuration: 0.15, maxDuration: 1.5 },
+    description: "Kurz aufploppen, leicht zurückfedern, wieder 100 %.",
+  },
+  {
+    id: "flash",
+    name: "Flash",
+    role: "flash",
+    defaultTrack: 11,
+    trackLabel: "V12 (Flash)",
+    group: "effect",
+    param: "opacity",
+    mode: "flash",
+    strength: 80,
+    duration: 0.3,
+    strengthLabel: "Helligkeit (%)",
+    limits: { minStrength: 10, maxStrength: 100, minDuration: 0.1, maxDuration: 2.0 },
+    description: "Weißer Blitz über dem ganzen Bild, blendet aus.",
+  },
 ];
+
+const limitsOf = (effect) => Object.assign({}, LIMITS, (effect && effect.limits) || {});
+const paramOf = (record) => (record && record.param) || "scale";
 
 const round6 = (v) => Math.round(v * 1e6) / 1e6;
 
@@ -58,26 +114,29 @@ function getEffect(id) {
 
 function validateParams(effectId, strength, duration) {
   const effect = getEffect(effectId);
-  if (!effect) throw Error("Unbekannter Zoom-Effekt: " + effectId);
+  if (!effect) throw Error("Unbekannter Effekt: " + effectId);
+  const L = limitsOf(effect);
+  const num = (v) => String(v).replace(".", ",");
   const s = Number(strength);
   const d = Number(duration);
-  if (!Number.isFinite(s) || s < LIMITS.minStrength || s > LIMITS.maxStrength) {
+  if (!Number.isFinite(s) || s < L.minStrength || s > L.maxStrength) {
     throw Error(
-      `Stärke muss zwischen ${LIMITS.minStrength} % und ${LIMITS.maxStrength} % liegen.`,
+      `${effect.name}: Stärke muss zwischen ${num(L.minStrength)} % und ${num(L.maxStrength)} % liegen.`,
     );
   }
-  if (!Number.isFinite(d) || d < LIMITS.minDuration || d > LIMITS.maxDuration) {
+  if (!Number.isFinite(d) || d < L.minDuration || d > L.maxDuration) {
     throw Error(
-      `Dauer muss zwischen ${LIMITS.minDuration.toFixed(1).replace(".", ",")} s und ${LIMITS.maxDuration.toFixed(1).replace(".", ",")} s liegen.`,
+      `${effect.name}: Dauer muss zwischen ${L.minDuration.toFixed(1).replace(".", ",")} s und ${L.maxDuration.toFixed(1).replace(".", ",")} s liegen.`,
     );
   }
   return { effect, strength: round6(s), duration: round6(d) };
 }
 
-function checkOverlap(existing, start, end, trackIndex) {
+function checkOverlap(existing, start, end, trackIndex, param) {
   const eps = 0.001;
   for (const z of existing || []) {
     if (trackIndex !== undefined && z.trackIndex !== trackIndex) continue;
+    if (param !== undefined && paramOf(z) !== param) continue;
     if (start < z.timelineEnd + eps && z.timelineStart < end + eps) {
       return z;
     }
@@ -104,6 +163,23 @@ function formatTimecode(sec, fps = 60) {
   return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
 }
 
+// Shake: Versätze in Anteilen der Bildbreite/-höhe um die Ausgangsposition, etwa 24 Ausschläge pro Sekunde,
+// abklingend, letzter Keyframe wieder exakt auf der Ausgangsposition. Feste Folge statt Zufall (gleiches Ergebnis
+// bei gleichem Aufruf, testbar).
+const SHAKE_PATTERN = [[1, 0.35], [-0.8, -0.6], [0.55, 0.9], [-1, 0.15], [0.3, -0.95], [-0.45, 0.7], [0.9, -0.3], [-0.6, -0.8]];
+function shakeKeys(start, duration, strength) {
+  const steps = Math.max(3, Math.round(duration * 24));
+  const amp = strength / 100;
+  const keys = [{ time: start, value: [0, 0], interp: "linear" }];
+  for (let i = 1; i < steps; i++) {
+    const decay = 1 - i / steps;
+    const [px, py] = SHAKE_PATTERN[(i - 1) % SHAKE_PATTERN.length];
+    keys.push({ time: round6(start + (duration * i) / steps), value: [round6(px * amp * decay), round6(py * amp * decay * 0.6)], interp: "linear" });
+  }
+  keys.push({ time: round6(start + duration), value: [0, 0], interp: "linear" });
+  return keys;
+}
+
 function planZoom(opts) {
   const { effect, strength, duration } = validateParams(
     opts.effectId,
@@ -113,6 +189,8 @@ function planZoom(opts) {
   const trackIndex =
     opts.trackIndex !== undefined ? opts.trackIndex : effect.defaultTrack;
   const trackName = "V" + (trackIndex + 1);
+  // Flash liegt auf einer eigenen Spur: Bezug ist der Gameplay-Clip (Abspielposition muss im Short liegen),
+  // die Keyframes sind relativ zum neuen Standbild (Start 0).
   const clip = opts.clip;
   if (
     !clip ||
@@ -152,20 +230,37 @@ function planZoom(opts) {
     timelineStart,
     timelineEnd,
     trackIndex,
+    effect.param,
   );
   if (conflict) {
     throw Error(
-      `Überschneidung auf ${trackName} mit vorhandenem ${conflict.label || "Zoom"} (${formatTimecode(conflict.timelineStart, fps)}). Playhead versetzen oder vorherigen Zoom rückgängig machen.`,
+      `Überschneidung auf ${trackName} mit vorhandenem ${conflict.label || "Effekt"} (${formatTimecode(conflict.timelineStart, fps)}). Playhead versetzen oder den vorherigen Effekt rückgängig machen.`,
     );
   }
 
   // Keyframe-Zeiten sind clipbezogen (wie animate() in host.jsx: t0 = clip.inPoint).
-  const clipStart = round6(playhead - clip.start + clip.inPoint);
+  const clipStart = effect.mode === "flash" ? 0 : round6(playhead - clip.start + clip.inPoint);
   const clipEnd = round6(clipStart + actualDuration);
   const peak = round6(100 + strength);
   let keys;
 
-  if (effect.mode === "punch") {
+  if (effect.mode === "shake") {
+    keys = shakeKeys(clipStart, actualDuration, strength);
+  } else if (effect.mode === "pop") {
+    const under = round6(100 - strength * 0.25);
+    keys = [
+      { time: clipStart, value: 100, interp: "bezier" },
+      { time: round6(clipStart + actualDuration * 0.35), value: peak, interp: "bezier" },
+      { time: round6(clipStart + actualDuration * 0.7), value: under, interp: "bezier" },
+      { time: clipEnd, value: 100, interp: "bezier" },
+    ];
+  } else if (effect.mode === "flash") {
+    keys = [
+      { time: clipStart, value: 0, interp: "linear" },
+      { time: round6(clipStart + Math.min(actualDuration * 0.15, 0.05)), value: strength, interp: "linear" },
+      { time: clipEnd, value: 0, interp: "linear" },
+    ];
+  } else if (effect.mode === "punch") {
     const eps = round6(Math.min(0.001, actualDuration / 10));
     keys = [
       { time: clipStart, value: 100, interp: "hold" },
@@ -188,6 +283,8 @@ function planZoom(opts) {
     effectId: effect.id,
     label: effect.name,
     role: effect.role,
+    group: effect.group,
+    param: effect.param,
     trackIndex,
     trackName,
     strength,
@@ -277,6 +374,9 @@ function savePrefs(prefs, storage = globalThis.localStorage) {
 }
 
 module.exports = {
+  limitsOf,
+  paramOf,
+  shakeKeys,
   ZOOMS_KEY,
   PREFS_KEY,
   LIMITS,
