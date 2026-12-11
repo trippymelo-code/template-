@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.2.0 – Schnellstart
+TRIPPY STUDIO 0.2.1 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -76,7 +76,7 @@ Unter „Zoom“ stehen drei Effekte bereit, die immer am Playhead starten und d
 - Punch-In (V3 Gameplay): harter Sprung auf +20 %, 0,5 s halten, hart zurück auf 100 %.
 - Smooth Zoom (V3 Gameplay): weich auf +15 % (0,3 s rein, 0,4 s halten, 0,3 s raus).
 - Reaction Zoom (V2 Facecam): +25 % in 1,0 s (0,15 s rein, 0,7 s halten, 0,15 s raus); Ankerpunkt und Position werden auf die Mitte des Facecam-Ausschnitts gesetzt.
-Alle Zooms liegen auf einem eigenen Effekt „Transformieren“ (nicht auf „Bewegung“), sodass die Live-Bearbeitung und „Einstellungen übernehmen“ weiter funktionieren. „Letzten Zoom rückgängig“ entfernt gezielt nur den letzten eigenen Zoom.
+Alle Zooms liegen auf einem eigenen Effekt „Transform“/„Transformieren“ (nicht auf „Bewegung“; ab 0.2.1 über „Scale Height“ mit eingeschaltetem „Uniform Scale“), sodass die Live-Bearbeitung und „Einstellungen übernehmen“ weiter funktionieren. „Letzten Zoom rückgängig“ entfernt gezielt nur den letzten eigenen Zoom.
 
 Neu in 0.1.30
 Titel-Knopf repariert: „Text & Stil im aktiven Short aktualisieren“ suchte den Bild-Titel noch auf V4. Seit 0.1.24 liegt dort das Branding, der Knopf brach deshalb ab. Jetzt wird die Spur mit dem Titel gesucht, ältere Shorts mit Titel auf V4 funktionieren weiter.

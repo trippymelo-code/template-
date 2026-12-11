@@ -225,6 +225,13 @@ function makeParam(ctx, displayName, initialValue, opts = {}) {
   };
 }
 
+const TF_NAMES = {
+  en: { anchor: "Anchor Point", position: "Position", uniform: "Uniform Scale", height: "Scale Height", width: "Scale Width", skew: "Skew" },
+  de: { anchor: "Ankerpunkt", position: "Position", uniform: "Gleichmäßige Skalierung", height: "Skalierungshöhe", width: "Skalierungsbreite", skew: "Neigung" },
+};
+const tfParam = (tf, key, german = false) =>
+  tf.properties.find((p) => p.displayName === (german ? TF_NAMES.de : TF_NAMES.en)[key]);
+
 function createHostEnv(options = {}) {
   const ctx = vm.createContext({ Folder: {}, File: function () {}, Time: function () {} });
   function makeClip(nodeId, mediaPath, cropVals = [0, 0, 0, 0]) {
@@ -294,13 +301,20 @@ function createHostEnv(options = {}) {
             addVideoEffect(fx) {
               if (!fx || options.failAddTransform) return;
               const clip = tracks[ti].clips[0];
-              const tfScale = makeParam(ctx, "Scale", 100, options.scaleOpts || {});
-              const tfAnchor = makeParam(ctx, "Anchor Point", [0.5, 0.5]);
-              const tfPos = makeParam(ctx, "Position", [0.5, 0.5]);
+              // 0.2.1: Parameter wie im echten Premiere 26 (live geprüft): Transform hat kein „Scale“,
+              // sondern „Uniform Scale“ (Häkchen, standardmäßig aus), „Scale Height“ und „Scale Width“.
+              const n = options.german ? TF_NAMES.de : TF_NAMES.en;
+              const c0 = options.pixelAnchor ? [960, 540] : [0.5, 0.5];
+              const tfAnchor = makeParam(ctx, n.anchor, c0);
+              const tfPos = makeParam(ctx, n.position, c0);
+              const tfUniform = makeParam(ctx, n.uniform, false);
+              const tfScale = makeParam(ctx, n.height, 100, options.scaleOpts || {});
+              const tfWidth = makeParam(ctx, n.width, 100);
+              const tfSkew = makeParam(ctx, n.skew, 0);
               clip.components.push({
                 matchName: "ADBE Geometry2",
-                displayName: "Transformieren",
-                properties: list("numItems", [tfAnchor, tfPos, tfScale]),
+                displayName: options.german ? "Transformieren" : "Transform",
+                properties: list("numItems", [tfAnchor, tfPos, tfUniform, tfScale, tfWidth, tfSkew]),
               });
             },
           }),
@@ -355,7 +369,7 @@ test("Host: Transformieren wird ergänzt, Keyframes landen zur Clipzeit, Bewegun
 
   const tf = env.v3.components.find((c) => c.matchName === "ADBE Geometry2");
   assert.ok(tf, "Transformieren-Effekt wurde hinzugefügt");
-  const tfScale = tf.properties.find((p) => p.displayName === "Scale");
+  const tfScale = tfParam(tf, "height");
   assert.equal(tfScale.isTimeVarying(), true);
   // Clipzeit = 4.0 - 0 + 5.0 = 9.0 bis 9.5
   assert.equal(tfScale.getValueAtKey(9.0), 100);
@@ -381,8 +395,8 @@ test("Host: Facecam-Zoom setzt Ankerpunkt und Position in Transformieren auf Cro
   assert.equal(res.ok, true, res.error);
   const tf = env.v2.components.find((c) => c.matchName === "ADBE Geometry2");
   assert.ok(tf);
-  const ap = tf.properties.find((p) => p.displayName === "Anchor Point");
-  const po = tf.properties.find((p) => p.displayName === "Position");
+  const ap = tfParam(tf, "anchor");
+  const po = tfParam(tf, "position");
   assert.deepEqual(JSON.parse(JSON.stringify(ap.getValue())), anchor);
   assert.deepEqual(JSON.parse(JSON.stringify(po.getValue())), anchor);
 });
@@ -405,7 +419,7 @@ test("Host: Fehler mitten im Zoom setzt alle Keyframes zurück (Rollback)", () =
   assert.equal(res.ok, false);
   assert.doesNotMatch(res.error, /Rücknahme unvollständig/);
   const tf = env.v3.components.find((c) => c.matchName === "ADBE Geometry2");
-  const tfScale = tf.properties.find((p) => p.displayName === "Scale");
+  const tfScale = tfParam(tf, "height");
   assert.equal(tfScale.isTimeVarying(), false);
   assert.equal(tfScale.getKeys().length, 0);
   assert.equal(tfScale.getValue(), 100);
@@ -469,7 +483,7 @@ test("Host: Rückgängig entfernt nur den eigenen Zoom; danach ohne Keyframes zu
   assert.equal(env.callHost("zoom", "P1", "S1", z2).ok, true);
 
   const tf = env.v3.components.find((c) => c.matchName === "ADBE Geometry2");
-  const tfScale = tf.properties.find((p) => p.displayName === "Scale");
+  const tfScale = tfParam(tf, "height");
   assert.equal(tfScale.getKeys().length, 8);
 
   // Nur z2 entfernen: z1 bleibt vollständig erhalten
@@ -630,4 +644,60 @@ test("Tab Effekte (jsdom): Short ist Standard, Tab-Wechsel funktioniert, gespeic
   w.document.getElementById("tabShort").click();
   assert.equal(w.document.getElementById("editor").hidden, false);
   assert.equal(w.document.getElementById("effects").hidden, true);
+});
+
+// 0.2.1: Live-Fehler aus 0.2.0 („Parameter Skalierung im Effekt Transformieren fehlt“, Hostskript Zeile 712).
+function punchPlan(env) {
+  const ph = env.callHost("playhead").value;
+  return zoom.planZoom({ effectId: "punch-in", strength: 20, duration: 0.5, playhead: ph.playhead, clip: ph.tracks[2].clip, fps: ph.fps });
+}
+
+test("Host 0.2.1: Zoom nutzt „Scale Height“ und schaltet „Uniform Scale“ ein (englisches Premiere)", () => {
+  const env = createHostEnv({ playhead: 4.0 });
+  const res = env.callHost("zoom", "P1", "S1", punchPlan(env));
+  assert.equal(res.ok, true, res.error);
+  const tf = env.v3.components.find((c) => c.matchName === "ADBE Geometry2");
+  assert.equal(tfParam(tf, "uniform").getValue(), true, "Uniform Scale muss an sein, sonst wird nur die Höhe gestreckt");
+  const h = tfParam(tf, "height");
+  assert.equal(h.isTimeVarying(), true);
+  assert.equal(h.getKeys().length, 4);
+  assert.equal(tfParam(tf, "width").isTimeVarying(), false, "Scale Width bleibt unberührt");
+});
+
+test("Host 0.2.1: Zoom funktioniert mit deutschen Parameternamen", () => {
+  const env = createHostEnv({ playhead: 4.0, german: true });
+  const res = env.callHost("zoom", "P1", "S1", punchPlan(env));
+  assert.equal(res.ok, true, res.error);
+  const tf = env.v3.components.find((c) => c.matchName === "ADBE Geometry2");
+  assert.equal(tfParam(tf, "uniform", true).getValue(), true);
+  assert.equal(tfParam(tf, "height", true).isTimeVarying(), true);
+  const u = env.callHost("unzoom", "P1", "S1", { trackIndex: 2, clipNodeId: "c3", keys: punchPlan(env).keys.map((k) => k.time), remainingCount: 0 });
+  assert.equal(u.ok, true, u.error);
+  assert.equal(tfParam(tf, "height", true).getValue(), 100);
+});
+
+test("Host 0.2.1: Rollback stellt auch „Uniform Scale“ wieder her", () => {
+  const env = createHostEnv({ playhead: 4.0, scaleOpts: { rejectKeyValue: (_t, val) => val === 120 } });
+  const res = env.callHost("zoom", "P1", "S1", punchPlan(env));
+  assert.equal(res.ok, false);
+  const tf = env.v3.components.find((c) => c.matchName === "ADBE Geometry2");
+  assert.equal(tfParam(tf, "uniform").getValue(), false);
+  assert.equal(tfParam(tf, "height").getKeys().length, 0);
+});
+
+test("Host 0.2.1: Facecam-Ankerpunkt wird in Pixel umgerechnet, wenn Premiere Pixel liefert", () => {
+  const env = createHostEnv({ playhead: 2.0, pixelAnchor: true });
+  const ph = env.callHost("playhead").value;
+  const anchor = zoom.cropAnchor([0, 0.33, 0.15, 0.145]);
+  const plan = zoom.planZoom({ effectId: "reaction-zoom", strength: 25, duration: 1.0, playhead: ph.playhead, clip: ph.tracks[1].clip, fps: ph.fps, anchor });
+  const res = env.callHost("zoom", "P1", "S1", plan);
+  assert.equal(res.ok, true, res.error);
+  const tf = env.v2.components.find((c) => c.matchName === "ADBE Geometry2");
+  const ap = JSON.parse(JSON.stringify(tfParam(tf, "anchor").getValue()));
+  assert.ok(Math.abs(ap[0] - anchor[0] * 1920) < 0.02 && Math.abs(ap[1] - anchor[1] * 1080) < 0.02, String(ap));
+  assert.deepEqual(JSON.parse(JSON.stringify(tfParam(tf, "position").getValue())), ap);
+  // Zweiter Facecam-Zoom lässt den bereits gesetzten Ankerpunkt stehen
+  const plan2 = zoom.planZoom({ effectId: "reaction-zoom", strength: 25, duration: 1.0, playhead: 6.0, clip: ph.tracks[1].clip, fps: ph.fps, anchor });
+  assert.equal(env.callHost("zoom", "P1", "S1", plan2).ok, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(tfParam(tf, "anchor").getValue())), ap);
 });

@@ -635,6 +635,9 @@ function animate(clip,v){
  // 0.2.0: Zoom-Bibliothek über eigenen Effekt „Transformieren“ (ADBE Geometry2) statt „Bewegung“,
  // damit applyEdits() (Live-Bearbeitung) und animate() unberührt bleiben.
  var TRANSFORM=/ADBE Geometry2|\bTransform\b|\bTransformieren\b/i,TRANSFORM_NAMES=["Transform","Transformieren"];
+ // 0.2.1: Der Effekt „Transform“ hat kein „Scale“ wie „Motion“, sondern „Uniform Scale“ (Häkchen, standardmäßig aus),
+ // „Scale Height“ und „Scale Width“ (live in Premiere 26 geprüft). Gezoomt wird über die Höhe bei eingeschaltetem Uniform Scale.
+ var TF_SCALE=/^(Scale Height|Skalierungshöhe|Höhe skalieren|Scale|Skalierung|Skalieren)$/i,TF_UNIFORM=/^(Uniform Scale|Einheitliche Skalierung|Gleichmäßige Skalierung|Proportional skalieren)$/i;
  function isTrackLocked(track){
   try{
    if(typeof track.isLocked==="function")return !!track.isLocked();
@@ -708,15 +711,30 @@ function animate(clip,v){
   if(auftrag.clipNodeId&&String(clip.nodeId)!==String(auftrag.clipNodeId))throw Error("Clip auf "+label+" hat sich geändert. Ansicht aktualisieren.");
   var tf=transformComponent(ti,clip,true);
   if(!tf)throw Error("Effekt „Transformieren“ konnte auf "+label+" nicht hinzugefügt werden. Effekt „Transformieren“ manuell auf den Clip legen und erneut versuchen (kein Fallback auf Bewegung).");
-  var sc=prop(tf,/^(Scale|Skalierung|Skalieren)$/i);
-  if(!sc)throw Error("Parameter „Skalierung“ im Effekt „Transformieren“ auf "+label+" fehlt.");
+  var sc=prop(tf,TF_SCALE);
+  if(!sc)throw Error("Parameter „Scale Height“ im Effekt „Transform“ auf "+label+" fehlt.");
   var notes=[],anchorOps=[],added=[],wasVarying=!!(sc.isTimeVarying&&sc.isTimeVarying()),oldScale=sc.getValue();
+  var uni=prop(tf,TF_UNIFORM),oldUni=null;
+  if(uni&&!uni.getValue()){
+   oldUni=uni.getValue();
+   try{uni.setValue(true,1);}catch(ue){oldUni=null;}
+   if(!uni.getValue())notes.push("„Uniform Scale“ in „Transform“ auf "+label+" ließ sich nicht einschalten; bitte das Häkchen setzen, sonst wird nur die Höhe gezoomt.");
+  }else if(!uni)notes.push("„Uniform Scale“ in „Transform“ auf "+label+" nicht gefunden; Zoom wirkt evtl. nur auf die Höhe.");
   var targetAnchor=auftrag.anchor||(auftrag.role==="face"?cropAnchorFromClip(clip):null);
   if(targetAnchor&&targetAnchor.length===2){
    var ap=prop(tf,/^(Anchor Point|Ankerpunkt)$/i),po=prop(tf,/^Position$/i);
    if(ap&&po&&!(ap.isTimeVarying&&ap.isTimeVarying())&&!(po.isTimeVarying&&po.isTimeVarying())){
     var oldAp=ap.getValue(),oldPo=po.getValue();
-    try{
+    // 0.2.1: Liefert Premiere Pixel statt Anteilen (Effect Controls zeigen 960/540), auf Pixel umrechnen.
+    // Der Ankerpunkt eines unveränderten „Transform“ liegt in der Clipmitte, die Bildgröße ist also 2 × Ankerpunkt.
+    // Steht er schon woanders (früherer Facecam-Zoom), bleibt er dort: Ziel ist dieselbe Crop-Mitte.
+    var pixels=oldAp&&oldAp.length===2&&(Number(oldAp[0])>1.5||Number(oldAp[1])>1.5),keepAnchor=false;
+    if(pixels){
+     var fw=Math.round(oldAp[0]*2),fh=Math.round(oldAp[1]*2),sizes=[[1920,1080],[2560,1440],[1280,720],[3840,2160],[1080,1920],[1440,2560],[2560,1080],[3440,1440],[1600,900],[1366,768]],centred=false;
+     for(j=0;j<sizes.length;j++)if(sizes[j][0]===fw&&sizes[j][1]===fh)centred=true;
+     if(centred)targetAnchor=[targetAnchor[0]*fw,targetAnchor[1]*fh];else keepAnchor=true;
+    }
+    if(!keepAnchor)try{
      anchorOps.push({pr:ap,old:oldAp,label:"Ankerpunkt"});
      setValue(ap,targetAnchor,"Transformieren-Ankerpunkt");
      anchorOps.push({pr:po,old:oldPo,label:"Position"});
@@ -754,6 +772,7 @@ function animate(clip,v){
     }else{failed=true;}
    }catch(rb){failed=true;}
    for(j=anchorOps.length-1;j>=0;j--)try{anchorOps[j].pr.setValue(anchorOps[j].old,1);}catch(ab){failed=true;}
+   if(oldUni!==null)try{uni.setValue(oldUni,1);}catch(ub){failed=true;}
    throw Error(errorText(err)+(failed?" Rücknahme unvollständig; Timeline prüfen.":""));
   }
   return {clipNodeId:String(clip.nodeId||""),note:notes.join(" ")};
@@ -769,15 +788,15 @@ function animate(clip,v){
   if(auftrag.clipNodeId&&String(clip.nodeId)!==String(auftrag.clipNodeId))throw Error("Clip auf "+label+" hat sich geändert.");
   var tf=transformComponent(ti,clip,false);
   if(!tf)throw Error("Effekt „Transformieren“ auf "+label+" nicht gefunden.");
-  var sc=prop(tf,/^(Scale|Skalierung|Skalieren)$/i);
-  if(!sc)throw Error("Parameter „Skalierung“ in „Transformieren“ auf "+label+" fehlt.");
+  var sc=prop(tf,TF_SCALE);
+  if(!sc)throw Error("Parameter „Scale Height“ in „Transform“ auf "+label+" fehlt.");
   if(typeof sc.removeKey!=="function"){
    if((auftrag.remainingCount||0)===0){
     if(sc.isTimeVarying&&sc.isTimeVarying())sc.setTimeVarying(false);
     setValue(sc,100,"Transformieren-Skalierung");
     return {cleared:true,remaining:0,note:"Premiere unterstützt removeKey nicht; Transformieren-Skalierung wurde auf 100 % zurückgesetzt."};
    }
-   throw Error("Premiere unterstützt removeKey nicht. Einzelne Keyframes direkt in „Transformieren → Skalierung“ entfernen.");
+   throw Error("Premiere unterstützt removeKey nicht. Einzelne Keyframes direkt in „Transform → Scale Height“ entfernen.");
   }
   var keys=auftrag.keys||[];
   for(i=keys.length-1;i>=0;i--){
