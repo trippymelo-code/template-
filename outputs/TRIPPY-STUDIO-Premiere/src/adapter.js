@@ -264,6 +264,19 @@ async function updateHook(s) {
   await call("relink", p.id, p.seqId, old.path, target);
   old.path = target;
   localStorage.setItem(key, JSON.stringify(old));
+  // 0.2.4: Alte Titel-Fassungen löschen (je Ebene bleiben die letzten 3 und das gerade benutzte Bild).
+  require("./cleanup").pruneSafe(disk, path, path.dirname(target), [target]);
   return "Hook im aktiven Short aktualisiert.";
 }
-module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder };
+// 0.2.4: Knopf „Medienordner aufräumen“: löscht in allen Short-Ordnern alte Bildfassungen. Geschützt
+// sind je Ebene die letzten 3 Fassungen und jede Datei, die das geöffnete Projekt benutzt.
+async function cleanMedia() {
+  const p = await call("project");
+  const root = localStorage.getItem("trippy.assets.token") ||
+    path.join(p.projectPath && path.isAbsolute(p.projectPath) ? path.dirname(p.projectPath) : p.documents, "TRIPPY STUDIO Medien");
+  if (!disk.existsSync(root)) return "Kein Medienordner gefunden: " + root;
+  const used = await call("mediaPaths");
+  const cleanup = require("./cleanup");
+  return cleanup.summary(cleanup.cleanTree(disk, path, root, { protect: used }));
+}
+module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder, cleanMedia };

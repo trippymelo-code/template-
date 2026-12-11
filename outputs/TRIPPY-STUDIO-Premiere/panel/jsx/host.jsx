@@ -610,6 +610,21 @@ function animate(clip,v){
   item.changeMediaPath(newPath,true);if(norm(item.getMediaPath())!==norm(newPath))throw Error("Titeländerung fehlgeschlagen.");
   return true;
  }
+ // 0.2.4: Alle Medienpfade des geöffneten Projekts (samt Unterordnern) für „Medienordner aufräumen“:
+ // was hier steht, wird nie gelöscht.
+ function mediaPaths(){
+  var p=project(),out=[],seen={};
+  function walk(item,depth){
+   if(!item||depth>50)return;
+   var kids=item.children,i,m="";
+   if(kids&&kids.numItems>0){for(i=0;i<kids.numItems;i++)walk(kids[i],depth+1);return;}
+   if(item.type===2||item.type===3)return;
+   try{m=String(item.getMediaPath()||"");}catch(e){m="";}
+   if(m&&!nested(m)&&!seen[norm(m)]){seen[norm(m)]=true;out.push(m);}
+  }
+  walk(p.rootItem,0);
+  return out;
+ }
  function pick(mode,arg){
   var f;if(mode==="folder")f=Folder.selectDialog("Dauerhaften Medienordner auswählen");
   else if(mode==="video")f=File.openDialog("Videodatei auswählen",undefined,false);
@@ -928,5 +943,5 @@ function animate(clip,v){
   for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===String(auftrag.clipNodeId)){track.clips[i].remove(false,false);return {cleared:true,remaining:0,note:""};}
   return {cleared:true,remaining:0,note:"Flash auf "+label+" war schon entfernt."};
  }
- return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash)};
+ return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
 })();

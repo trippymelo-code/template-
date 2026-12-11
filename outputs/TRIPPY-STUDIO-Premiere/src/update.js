@@ -180,6 +180,10 @@ async function apply(settings, target){
     const file=path.join(c.dir,"Einstellungen.json"),tmp=file+"."+Date.now()+".tmp";
     disk.writeFileSync(tmp,pack(settings));disk.renameSync(tmp,file);
   }
+  // 0.2.4: Alte Bildfassungen dieses Shorts löschen. Es bleiben je Ebene die letzten 3 und alle Bilder,
+  // die die Timeline gerade benutzt. Ein Fehler beim Aufräumen bricht die Änderung nie ab.
+  const hookNow=JSON.parse(localStorage.getItem("trippy.cep.hook."+c.p.id+"."+c.p.seqId)||"null");
+  require("./cleanup").pruneSafe(disk,path,c.dir,[...Object.values(oldPaths),...Object.values(c.images),c.hook&&c.hook.path,hookNow&&hookNow.path]);
   return "Einstellungen in "+c.p.seqName+" übernommen."+(swapNotes.length?" "+swapNotes.join(" "):"")+(hostResult?.note?" "+hostResult.note:"")+outroNote;
 }
 module.exports={apply,context,remember};

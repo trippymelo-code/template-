@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "mediaPaths"]);
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -2733,6 +2733,103 @@
     }
   });
 
+  // src/cleanup.js
+  var require_cleanup = __commonJS({
+    "src/cleanup.js"(exports, module) {
+      var KEEP = 3;
+      var STAMP = /^([0-9a-z]{6,10})_(.+\.tga)$/;
+      var HOOK = /^Hook_([0-9a-z]{6,10})\.tga$/;
+      var plausible = (t) => t >= 15778368e5 && t < 41024448e5;
+      function versionOf(name) {
+        let m = HOOK.exec(name);
+        if (m) {
+          const t = parseInt(m[1], 36);
+          return plausible(t) ? { group: "Hook.tga", stamp: t } : null;
+        }
+        m = STAMP.exec(name);
+        if (m) {
+          const t = parseInt(m[1], 36);
+          return plausible(t) ? { group: m[2], stamp: t } : null;
+        }
+        return null;
+      }
+      var norm = (p) => String(p).replace(/\//g, "\\").toLowerCase();
+      function prune(disk, path, dir, { keep = KEEP, protect = [] } = {}) {
+        const result = { files: 0, bytes: 0, failed: 0 };
+        const used = new Set(protect.filter(Boolean).map(norm));
+        let names;
+        try {
+          names = disk.readdirSync(dir);
+        } catch (e) {
+          return result;
+        }
+        const groups = /* @__PURE__ */ new Map();
+        for (const n of names) {
+          const v = versionOf(n);
+          if (!v) continue;
+          if (!groups.has(v.group)) groups.set(v.group, []);
+          groups.get(v.group).push({ name: n, stamp: v.stamp });
+        }
+        for (const list of groups.values()) {
+          list.sort((a, b) => b.stamp - a.stamp);
+          for (const v of list.slice(keep)) {
+            const file = path.join(dir, v.name);
+            if (used.has(norm(file))) continue;
+            try {
+              const st = disk.statSync(file);
+              if (!st.isFile()) continue;
+              disk.unlinkSync(file);
+              result.files++;
+              result.bytes += st.size;
+            } catch (e) {
+              result.failed++;
+            }
+          }
+        }
+        return result;
+      }
+      function pruneSafe(disk, path, dir, protect) {
+        try {
+          return prune(disk, path, dir, { protect });
+        } catch (e) {
+          return { files: 0, bytes: 0, failed: 0 };
+        }
+      }
+      function cleanTree(disk, path, root, { keep = KEEP, protect = [] } = {}) {
+        const total = { files: 0, bytes: 0, failed: 0 };
+        let names;
+        try {
+          names = disk.readdirSync(root);
+        } catch (e) {
+          return total;
+        }
+        for (const n of names) {
+          const dir = path.join(root, n);
+          try {
+            if (!disk.statSync(dir).isDirectory()) continue;
+          } catch (e) {
+            continue;
+          }
+          const r = prune(disk, path, dir, { keep, protect });
+          total.files += r.files;
+          total.bytes += r.bytes;
+          total.failed += r.failed;
+        }
+        return total;
+      }
+      function size(bytes) {
+        const gb = bytes / 1024 / 1024 / 1024;
+        return (gb >= 1 ? gb.toFixed(1) + " GB" : (bytes / 1024 / 1024).toFixed(1) + " MB").replace(".", ",");
+      }
+      function summary(r) {
+        const failed = r.failed ? " " + r.failed + (r.failed === 1 ? " Datei" : " Dateien") + " lie\xDF sich nicht l\xF6schen (in Benutzung?)." : "";
+        if (!r.files) return "Nichts aufzur\xE4umen: Je Ebene liegen h\xF6chstens " + KEEP + " Bildfassungen im Medienordner." + failed;
+        return (r.files === 1 ? "1 alte Bildfassung gel\xF6scht" : r.files + " alte Bildfassungen gel\xF6scht") + " (" + size(r.bytes) + " frei). Je Ebene bleiben die letzten " + KEEP + " Fassungen und alles, was das ge\xF6ffnete Projekt benutzt." + failed;
+      }
+      module.exports = { KEEP, versionOf, prune, pruneSafe, cleanTree, summary };
+    }
+  });
+
   // src/update.js
   var require_update = __commonJS({
     "src/update.js"(exports, module) {
@@ -2957,6 +3054,8 @@
           disk.writeFileSync(tmp, pack(settings));
           disk.renameSync(tmp, file);
         }
+        const hookNow = JSON.parse(localStorage.getItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId) || "null");
+        require_cleanup().pruneSafe(disk, path, c.dir, [...Object.values(oldPaths), ...Object.values(c.images), c.hook && c.hook.path, hookNow && hookNow.path]);
         return "Einstellungen in " + c.p.seqName + " \xFCbernommen." + (swapNotes.length ? " " + swapNotes.join(" ") : "") + ((hostResult == null ? void 0 : hostResult.note) ? " " + hostResult.note : "") + outroNote;
       }
       module.exports = { apply, context, remember };
@@ -3204,9 +3303,18 @@
         await call2("relink", p.id, p.seqId, old.path, target);
         old.path = target;
         localStorage.setItem(key, JSON.stringify(old));
+        require_cleanup().pruneSafe(disk, path, path.dirname(target), [target]);
         return "Hook im aktiven Short aktualisiert.";
       }
-      module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder };
+      async function cleanMedia() {
+        const p = await call2("project");
+        const root = localStorage.getItem("trippy.assets.token") || path.join(p.projectPath && path.isAbsolute(p.projectPath) ? path.dirname(p.projectPath) : p.documents, "TRIPPY STUDIO Medien");
+        if (!disk.existsSync(root)) return "Kein Medienordner gefunden: " + root;
+        const used = await call2("mediaPaths");
+        const cleanup = require_cleanup();
+        return cleanup.summary(cleanup.cleanTree(disk, path, root, { protect: used }));
+      }
+      module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder, cleanMedia };
     }
   });
 
@@ -5377,6 +5485,9 @@
           }
           btn(body, "Medienordner w\xE4hlen", async () => {
             await folder(true);
+          });
+          btn(body, "Medienordner aufr\xE4umen", async () => {
+            status(await host.cleanMedia());
           });
         }
         if (name === "Branding") {

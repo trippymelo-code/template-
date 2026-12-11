@@ -801,6 +801,9 @@ function render() {
         btn(body, "Medienordner wählen", async () => {
           await folder(true);
         });
+        btn(body, "Medienordner aufräumen", async () => {
+          status(await host.cleanMedia());
+        });
       }
       if (name === "Branding") {
         btn(body, "PNG-Logo wählen", pickLogo);

@@ -194,10 +194,15 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
    el("generate").click();await settle();
    if(variant==="Bestehenden Short aktualisieren"){
      const args=imports[0];assert.ok(args);project.activeSequence={sequenceID:"NEW",name:args[1]};
+     // 0.2.4: Liegengebliebene Bildfassungen werden bei der nächsten Live-Änderung aufgeräumt (letzte 3 bleiben).
+     const shortDir=path.dirname(args[2]),stale=[1,2,3,4,5].map(n=>(Date.now()-n*60000).toString(36)+"_Branding.tga");
+     for(const n of stale)fs.writeFileSync(path.join(shortDir,n),"x");
      const generatedZoom=w.document.querySelector('[data-setting="bgZoom"]');
      generatedZoom.value="185";generatedZoom.dispatchEvent(new w.Event("input"));
      await new Promise(r=>setTimeout(r,120));
      assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(args[2]),"Einstellungen.json"))).settings.bgZoom,185);
+     assert.deepEqual(fs.readdirSync(shortDir).filter(n=>n.endsWith("_Branding.tga")).sort(),stale.slice(0,3).sort(),"nur die letzten 3 Fassungen bleiben");
+     assert.ok(fs.existsSync(path.join(shortDir,"Branding.tga")),"Grundbild bleibt");
      el("loadShort").click();await settle();assert.match(el("status").textContent,/geladen/);
      const zoom=w.document.querySelector('input[aria-label="Füllzoom (%)"]');
      const field=label=>w.document.querySelector('input[aria-label="'+label+'"]');
