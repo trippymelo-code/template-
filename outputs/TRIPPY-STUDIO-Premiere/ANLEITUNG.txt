@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.1.30 – Schnellstart
+TRIPPY STUDIO 0.2.0 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -68,6 +68,15 @@ Titel und Branding werden als Textebenen an ihre Position gesetzt. Premiere 26 m
 
 Titel als Bild oder als Premiere-Textebene (ab 0.1.23)
 Standard ist wieder der Bild-Titel: Text, Schrift, Kontur, Schatten und Hinterlegung lassen sich jederzeit im Tool ändern und werden live in den Short übernommen. Unter Textstil kann „Als Premiere-Textebene einfügen“ eingeschaltet werden. Dann sind Titel und Benutzername in Premiere mit dem Textwerkzeug bearbeitbar. Premiere 26 gibt solche Textebenen aber nicht ans Panel frei: Im Tool lassen sich dann nur noch Position und Größe ändern, und die Kontur übernimmt Premiere nicht.
+
+Tab Effekte / Zooms (ab 0.2.0)
+Neben dem bisherigen Bereich „Short“ gibt es den Tab „Effekte“. Beim Öffnen ist weiterhin „Short“ aktiv.
+Im Tab „Effekte“ zeigt die Kopfzeile den aktiven Short und die aktuelle Playhead-Zeit (Knopf „Aktualisieren“).
+Unter „Zoom“ stehen drei Effekte bereit, die immer am Playhead starten und deren Stärke (%) und Dauer (s) direkt anpassbar und gespeichert sind:
+- Punch-In (V3 Gameplay): harter Sprung auf +20 %, 0,5 s halten, hart zurück auf 100 %.
+- Smooth Zoom (V3 Gameplay): weich auf +15 % (0,3 s rein, 0,4 s halten, 0,3 s raus).
+- Reaction Zoom (V2 Facecam): +25 % in 1,0 s (0,15 s rein, 0,7 s halten, 0,15 s raus); Ankerpunkt und Position werden auf die Mitte des Facecam-Ausschnitts gesetzt.
+Alle Zooms liegen auf einem eigenen Effekt „Transformieren“ (nicht auf „Bewegung“), sodass die Live-Bearbeitung und „Einstellungen übernehmen“ weiter funktionieren. „Letzten Zoom rückgängig“ entfernt gezielt nur den letzten eigenen Zoom.
 
 Neu in 0.1.30
 Titel-Knopf repariert: „Text & Stil im aktiven Short aktualisieren“ suchte den Bild-Titel noch auf V4. Seit 0.1.24 liegt dort das Branding, der Knopf brach deshalb ab. Jetzt wird die Spur mit dem Titel gesucht, ältere Shorts mit Titel auf V4 funktionieren weiter.

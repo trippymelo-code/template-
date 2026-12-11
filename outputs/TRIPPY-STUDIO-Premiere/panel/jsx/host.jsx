@@ -632,5 +632,166 @@ function animate(clip,v){
   styleLayer(i,{pos:l.pos,scale:l.scale,opacity:l.opacity,crop:[0,0,1,1],anim:l.anim||null},s.videoTracks[i].clips[0],0,notes);
   return {note:notes.join(" ")};
  }
- return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage)};
+ // 0.2.0: Zoom-Bibliothek über eigenen Effekt „Transformieren“ (ADBE Geometry2) statt „Bewegung“,
+ // damit applyEdits() (Live-Bearbeitung) und animate() unberührt bleiben.
+ var TRANSFORM=/ADBE Geometry2|\bTransform\b|\bTransformieren\b/i,TRANSFORM_NAMES=["Transform","Transformieren"];
+ function isTrackLocked(track){
+  try{
+   if(typeof track.isLocked==="function")return !!track.isLocked();
+   if(typeof track.locked==="boolean")return track.locked;
+  }catch(ignore){}
+  return false;
+ }
+ function transformComponent(index,clip,create){
+  var c=component(clip,TRANSFORM);
+  if(!c&&create&&addEffect(index,TRANSFORM_NAMES))c=component(clip,TRANSFORM);
+  return c;
+ }
+ function cropAnchorFromClip(clip){
+  var c=component(clip,CROP);if(!c)return null;
+  var side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i],vals=[],i,pr;
+  for(i=0;i<4;i++){pr=prop(c,side[i]);if(!pr)return null;vals.push(Number(pr.getValue())||0);}
+  if(vals[0]<=0.01&&vals[1]<=0.01&&vals[2]<=0.01&&vals[3]<=0.01)return null;
+  var l=vals[0]/100,t=vals[1]/100,r=vals[2]/100,b=vals[3]/100,w=1-l-r,h=1-t-b;
+  if(w<=0.001||h<=0.001)return null;
+  return [l+w/2,t+h/2];
+ }
+ function keySec(k){return (k&&typeof k==="object"&&typeof k.seconds!=="undefined")?Number(k.seconds):Number(k);}
+ function findKeyNear(pr,t){
+  if(typeof pr.getKeys!=="function")return t;
+  try{
+   var list=pr.getKeys(),i,best=null,bestDiff=0.003;
+   if(list&&list.length){
+    for(i=0;i<list.length;i++){
+     var diff=Math.abs(keySec(list[i])-t);
+     if(diff<bestDiff){bestDiff=diff;best=list[i];}
+    }
+   }
+   if(best!==null)return best;
+  }catch(ignore){}
+  return t;
+ }
+ function trySetInterpolation(pr,t,mode){
+  if(typeof pr.setInterpolationTypeAtKey!=="function")return false;
+  var code=mode==="hold"?4:mode==="bezier"?5:0;
+  try{pr.setInterpolationTypeAtKey(t,code,1);return true;}catch(ignore){return false;}
+ }
+ function playhead(){
+  var p=project(),s=p.activeSequence;
+  if(!s)return {projectId:id(p),projectName:p.name,seqId:null,seqName:"",isShort:false,playhead:0,fps:60,tracks:{}};
+  if(typeof s.getPlayerPosition!=="function")throw Error("Premiere liefert keine Playhead-Position (getPlayerPosition fehlt).");
+  var pos=seconds(s.getPlayerPosition());
+  var fps=254016000000/Number(s.timebase);
+  if(!isFinite(fps)||fps<=0)fps=60;
+  var tracks={},idx=[1,2],k,ti,tr,c;
+  for(k=0;k<idx.length;k++){
+   ti=idx[k];tr=s.videoTracks[ti];
+   if(!tr){tracks[ti]={exists:false};continue;}
+   c=tr.clips.numItems===1?tr.clips[0]:null;
+   tracks[ti]={
+    exists:true,
+    locked:isTrackLocked(tr),
+    clipCount:tr.clips.numItems,
+    clip:c?{nodeId:String(c.nodeId||""),start:seconds(c.start),end:seconds(c.end),inPoint:seconds(c.inPoint),duration:seconds(c.duration)}:null
+   };
+  }
+  return {projectId:id(p),projectName:p.name,seqId:String(s.sequenceID),seqName:String(s.name),isShort:/^SHORT_/i.test(String(s.name)),playhead:pos,fps:fps,tracks:tracks};
+ }
+ function zoom(pid,sid,auftrag){
+  var p=project(),s=p.activeSequence,i,j;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt. Ansicht aktualisieren und erneut versuchen.");
+  var ti=auftrag.trackIndex,label="V"+(ti+1),track=s.videoTracks[ti];
+  if(!track)throw Error("Bildspur "+label+" fehlt im aktiven Short.");
+  if(isTrackLocked(track))throw Error("Bildspur "+label+" ist gesperrt. Spur zuerst entsperren.");
+  if(track.clips.numItems!==1)throw Error("Auf "+label+" muss genau ein Clip liegen (gefunden: "+track.clips.numItems+").");
+  var clip=track.clips[0];
+  if(auftrag.clipNodeId&&String(clip.nodeId)!==String(auftrag.clipNodeId))throw Error("Clip auf "+label+" hat sich geändert. Ansicht aktualisieren.");
+  var tf=transformComponent(ti,clip,true);
+  if(!tf)throw Error("Effekt „Transformieren“ konnte auf "+label+" nicht hinzugefügt werden. Effekt „Transformieren“ manuell auf den Clip legen und erneut versuchen (kein Fallback auf Bewegung).");
+  var sc=prop(tf,/^(Scale|Skalierung|Skalieren)$/i);
+  if(!sc)throw Error("Parameter „Skalierung“ im Effekt „Transformieren“ auf "+label+" fehlt.");
+  var notes=[],anchorOps=[],added=[],wasVarying=!!(sc.isTimeVarying&&sc.isTimeVarying()),oldScale=sc.getValue();
+  var targetAnchor=auftrag.anchor||(auftrag.role==="face"?cropAnchorFromClip(clip):null);
+  if(targetAnchor&&targetAnchor.length===2){
+   var ap=prop(tf,/^(Anchor Point|Ankerpunkt)$/i),po=prop(tf,/^Position$/i);
+   if(ap&&po&&!(ap.isTimeVarying&&ap.isTimeVarying())&&!(po.isTimeVarying&&po.isTimeVarying())){
+    var oldAp=ap.getValue(),oldPo=po.getValue();
+    try{
+     anchorOps.push({pr:ap,old:oldAp,label:"Ankerpunkt"});
+     setValue(ap,targetAnchor,"Transformieren-Ankerpunkt");
+     anchorOps.push({pr:po,old:oldPo,label:"Position"});
+     setValue(po,targetAnchor,"Transformieren-Position");
+    }catch(ae){
+     for(j=anchorOps.length-1;j>=0;j--)try{anchorOps[j].pr.setValue(anchorOps[j].old,1);}catch(ignore){}
+     anchorOps=[];
+     notes.push("Facecam-Ankerpunkt in „Transformieren“ konnte nicht gesetzt werden ("+errorText(ae)+"); Zoom skaliert um die Clipmitte.");
+    }
+   }else if(auftrag.role==="face"){
+    notes.push("Ankerpunkt/Position in „Transformieren“ nicht verfügbar; Facecam-Zoom skaliert um die Clipmitte.");
+   }
+  }
+  try{
+   if(!wasVarying&&typeof sc.setTimeVarying==="function")sc.setTimeVarying(true);
+   for(i=0;i<auftrag.keys.length;i++){
+    var k=auftrag.keys[i];
+    sc.addKey(k.time);
+    added.push(k.time);
+    sc.setValueAtKey(k.time,k.value,1);
+    if(typeof sc.getValueAtKey==="function"){
+     var actual=sc.getValueAtKey(k.time);
+     if(Math.abs(Number(actual)-Number(k.value))>=0.055)throw Error("Premiere übernimmt Zoom-Keyframe bei "+k.time.toFixed(2)+" s nicht.");
+    }
+    if(k.interp)trySetInterpolation(sc,k.time,k.interp);
+   }
+  }catch(err){
+   var failed=false;
+   try{
+    if(!wasVarying){
+     if(typeof sc.setTimeVarying==="function")sc.setTimeVarying(false);
+     sc.setValue(oldScale,1);
+    }else if(typeof sc.removeKey==="function"){
+     for(j=added.length-1;j>=0;j--)try{sc.removeKey(findKeyNear(sc,added[j]));}catch(rk){failed=true;}
+    }else{failed=true;}
+   }catch(rb){failed=true;}
+   for(j=anchorOps.length-1;j>=0;j--)try{anchorOps[j].pr.setValue(anchorOps[j].old,1);}catch(ab){failed=true;}
+   throw Error(errorText(err)+(failed?" Rücknahme unvollständig; Timeline prüfen.":""));
+  }
+  return {clipNodeId:String(clip.nodeId||""),note:notes.join(" ")};
+ }
+ function unzoom(pid,sid,auftrag){
+  var p=project(),s=p.activeSequence,i;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt. Den passenden Short öffnen.");
+  var ti=auftrag.trackIndex,label="V"+(ti+1),track=s.videoTracks[ti];
+  if(!track)throw Error("Bildspur "+label+" fehlt im aktiven Short.");
+  if(isTrackLocked(track))throw Error("Bildspur "+label+" ist gesperrt. Spur zuerst entsperren.");
+  if(track.clips.numItems!==1)throw Error("Auf "+label+" liegt kein eindeutiger Clip mehr.");
+  var clip=track.clips[0];
+  if(auftrag.clipNodeId&&String(clip.nodeId)!==String(auftrag.clipNodeId))throw Error("Clip auf "+label+" hat sich geändert.");
+  var tf=transformComponent(ti,clip,false);
+  if(!tf)throw Error("Effekt „Transformieren“ auf "+label+" nicht gefunden.");
+  var sc=prop(tf,/^(Scale|Skalierung|Skalieren)$/i);
+  if(!sc)throw Error("Parameter „Skalierung“ in „Transformieren“ auf "+label+" fehlt.");
+  if(typeof sc.removeKey!=="function"){
+   if((auftrag.remainingCount||0)===0){
+    if(sc.isTimeVarying&&sc.isTimeVarying())sc.setTimeVarying(false);
+    setValue(sc,100,"Transformieren-Skalierung");
+    return {cleared:true,remaining:0,note:"Premiere unterstützt removeKey nicht; Transformieren-Skalierung wurde auf 100 % zurückgesetzt."};
+   }
+   throw Error("Premiere unterstützt removeKey nicht. Einzelne Keyframes direkt in „Transformieren → Skalierung“ entfernen.");
+  }
+  var keys=auftrag.keys||[];
+  for(i=keys.length-1;i>=0;i--){
+   try{sc.removeKey(findKeyNear(sc,keys[i]));}catch(ignore){}
+  }
+  var leftCount=auftrag.remainingCount||0;
+  if(typeof sc.getKeys==="function"){
+   try{var rem=sc.getKeys();leftCount=rem?rem.length:0;}catch(ignore){}
+  }
+  if(leftCount===0){
+   if(sc.isTimeVarying&&sc.isTimeVarying())sc.setTimeVarying(false);
+   setValue(sc,100,"Transformieren-Skalierung");
+  }
+  return {cleared:leftCount===0,remaining:leftCount,note:""};
+ }
+ return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom)};
 })();

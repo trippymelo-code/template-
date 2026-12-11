@@ -4,9 +4,11 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.1.30 (V0.1 abgenommen)
+## Aktuelles Premiere-Panel · 0.2.0 (Tab „Effekte“ mit Zoom-Bibliothek)
 
-**Status (11. Dezember 2026):** V0.1 ist live abgenommen (erster Short/TikTok produziert, Preset gespeichert). Automatisierte Tests, Bundle-Build und Paketierung laufen über `outputs/TRIPPY-STUDIO-Premiere/package.json` (`npm test`, `npm run build`, `npm run pack`).
+**Status (11. Dezember 2026):** V0.1 (`0.1.30`) ist live abgenommen (erster Short/TikTok produziert, Preset gespeichert). V0.2 ist aufgeteilt gestartet mit `0.2.0` (Tab „Effekte“ mit Zoom-Bibliothek, Branch `v0.2-zoom-test`). Automatisierte Tests, Bundle-Build und Paketierung laufen über `outputs/TRIPPY-STUDIO-Premiere/package.json` (`npm test`, `npm run build`, `npm run pack`).
+
+Version 0.2.0: Neuer Tab „Effekte“ neben dem bisherigen Bereich „Short“ (Standard-Tab) mit lokaler Zoom-Bibliothek: Punch-In (V3 Gameplay, +20 %, 0,5 s), Smooth Zoom (V3 Gameplay, +15 %, 1,0 s) und Reaction Zoom (V2 Facecam, +25 %, 1,0 s). Alle Zooms starten am Playhead, liegen auf einem eigenen Effekt „Transformieren“ (`ADBE Geometry2`) statt „Bewegung“ (Live-Bearbeitung bleibt vollständig kompatibel), richten bei der Facecam Ankerpunkt und Position auf die Ausschnittmitte aus, merken sich Werte und gesetzte Zooms getrennt in `localStorage` (`trippy.zooms.v1`, `trippy.effects.prefs.v1`) und lassen sich einzeln per „Letzten Zoom rückgängig“ entfernen.
 
 Version 0.1.30: „Text & Stil im aktiven Short aktualisieren“ repariert (`relink` in `host.jsx` sucht die Titelspur jetzt dynamisch statt fest auf V4, kompatibel mit V5 ab 0.1.24 und V4 bis 0.1.23), sieben klarere Host-Fehlermeldungen mit Handlungshinweis, Rücknahme (Rollback) bei abgelehnten Live-Werten abgesichert. 68 automatisierte Tests bestanden.
 

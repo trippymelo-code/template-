@@ -268,3 +268,25 @@ summary {cursor:pointer}
 .field.number-field label { flex: 1 1 42%; }
 .field.number-field input[type="text"] { width: 58px; flex: 0 0 58px; text-align: right; }
 .field.number-field input[type="range"] { flex: 1 1 40%; width: auto; min-width: 60px; margin-left: 8px; padding: 0; border: 0; background: transparent; accent-color: #8b5cf6; }
+/* 0.2.0: Tab-Leiste und Tab „Effekte“ (Zoom-Bibliothek) */
+#tabs { display: flex; gap: 4px; margin: 8px 0; border-bottom: 1px solid #30303a; padding-bottom: 6px; }
+#tabs .tab { flex: 1; margin: 0; background: #19191f; border-color: #30303a; font-weight: 600; }
+#tabs .tab.active { background: #553496; border-color: #a855f7; color: #fff; }
+.effects-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #19191f; border: 1px solid #30303a; border-radius: 6px; padding: 6px 8px; margin: 8px 0; }
+.effects-context { font-size: 12px; color: #e4e3ee; font-family: Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zoom-cards { display: flex; flex-direction: column; gap: 8px; }
+.zoom-card { background: #101014; border: 1px solid #30303a; border-radius: 6px; padding: 8px; }
+.zoom-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.track-badge { font-size: 11px; color: #c4b5fd; background: #261b42; border: 1px solid #4c2d85; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.zoom-fields { display: flex; gap: 6px; margin-bottom: 6px; }
+.zoom-field { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #b4b3c0; min-width: 0; }
+.zoom-field input { width: 100%; min-width: 0; text-align: right; }
+.zoom-apply { width: 100%; margin: 0; background: #553496; border-color: #8b5cf6; font-weight: 600; }
+.zoom-apply:hover { background: #6b41ba; }
+.zoom-history-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.zoom-history-head h2 { margin: 0; }
+.zoom-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.zoom-item { display: flex; flex-direction: column; gap: 1px; background: #101014; border: 1px solid #2b2b34; border-radius: 5px; padding: 5px 7px; font-size: 11px; color: #c6c5d0; }
+.zoom-item strong { color: #f5f5f5; font-size: 12px; }
+.zoom-empty { font-size: 11px; color: #8c8b99; padding: 4px 2px; }
+

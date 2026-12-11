@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom"]);
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -291,8 +291,9 @@
       };
       var brandKey = (key) => "brandText" + key[0].toUpperCase() + key.slice(1);
       var brandDefaults = { size: 64, stroke: 2, plate: false };
+      var _a;
       for (const [key, label, base, ...range] of groups.Textstil) {
-        groups.Branding.push([brandKey(key), label, brandDefaults[key] ?? base, ...range]);
+        groups.Branding.push([brandKey(key), label, (_a = brandDefaults[key]) != null ? _a : base, ...range]);
       }
       var fields = Object.values(groups).flat();
       function preset(layout2 = "Classic") {
@@ -1097,6 +1098,7 @@
       }
       var animation = (type, seconds) => type && type !== "Aus" ? { type, seconds } : null;
       function plan(s2, source, cam2, extra, bitmap = draw, opts = {}) {
+        var _a;
         const T = videoTracks(opts);
         const g = layout(s2, source, cam2), fps = s2.fps === "Auto" ? source.fps : Number(s2.fps);
         if (s2.cam && !g.face) throw Error("Separaten Facecam-Clip \xFCbernehmen.");
@@ -1172,7 +1174,7 @@
         if (g.item) {
           if (tracks.length === 6) tracks.push(null);
           const item = g.item, edge = Math.round(s2.itemBorder);
-          const factor = (s2.itemScale ?? 100) / 100;
+          const factor = ((_a = s2.itemScale) != null ? _a : 100) / 100;
           const w = Math.max(1, Math.round(item.w / factor)) + 2 * edge, h = Math.max(1, Math.round(item.h / factor)) + 2 * edge;
           tracks.push(media("Items", source, item));
           tracks.push(art("Item-Rahmen", bitmap("items", frameArt, w, h, edge, s2.itemColor), item.x, item.y, w * factor));
@@ -1328,7 +1330,10 @@
         ).join("");
         const audio2 = Array.from(
           { length: 3 },
-          (_, i) => '<track premiereTrackType="' + (p.audio[i]?.c.channels === 1 ? "Mono" : "Stereo") + '">' + clip(p.audio[i], i, true) + "<enabled>TRUE</enabled><locked>FALSE</locked></track>"
+          (_, i) => {
+            var _a;
+            return '<track premiereTrackType="' + (((_a = p.audio[i]) == null ? void 0 : _a.c.channels) === 1 ? "Mono" : "Stereo") + '">' + clip(p.audio[i], i, true) + "<enabled>TRUE</enabled><locked>FALSE</locked></track>";
+          }
         ).join("");
         return '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="5"><sequence id="short"><name>' + esc(name) + "</name><duration>" + (p.total || p.frames) + "</duration>" + sequenceRate + "<media><video><format>" + format(p.g.W, p.g.H, p.fps) + "</format>" + video + "</video><audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>" + audio2 + "</audio></media></sequence></xmeml>";
       }
@@ -2675,7 +2680,7 @@
             mShadowVisible: !!shadow,
             mShadowColor: shadow ? color2(shadow.color) : 0,
             mShadowOpacity: shadow ? 100 * shadow.opacity : 0,
-            mShadowBlur: shadow?.blur || 0,
+            mShadowBlur: (shadow == null ? void 0 : shadow.blur) || 0,
             mShadowOffset: shadow ? Math.hypot(shadow.x, shadow.y) : 0,
             mShadowAngle: shadow ? (180 * Math.atan2(shadow.y, shadow.x) / Math.PI + 90) % 360 : 135,
             mBackFillVisible: !!style.plate,
@@ -2739,6 +2744,7 @@
         localStorage.setItem(sequenceKey({ id: projectId, seqId }), dir);
       }
       async function context(expected) {
+        var _a;
         const p = await call2("project");
         if (expected && (p.id !== expected.id || p.seqId !== expected.seqId))
           throw Error("Der aktive Short hat gewechselt. Zum Bearbeiten den gew\xFCnschten Short \xF6ffnen und seine Werte laden.");
@@ -2760,7 +2766,7 @@
         const xmlName = disk.readdirSync(dir).find((n) => /^SHORT_.*\.xml$/i.test(n)) || "Timeline.xml";
         const xml = new DOMParser().parseFromString(disk.readFileSync(path.join(dir, xmlName), "utf8"), "application/xml");
         if (!localStorage.getItem(sequenceKey(p))) {
-          if (xml.querySelector("sequence > name")?.textContent !== p.seqName) throw Error("Sequenzname und gespeicherter Short stimmen nicht \xFCberein.");
+          if (((_a = xml.querySelector("sequence > name")) == null ? void 0 : _a.textContent) !== p.seqName) throw Error("Sequenzname und gespeicherter Short stimmen nicht \xFCberein.");
           remember(p.id, p.seqId, dir);
         }
         const files = new Map(Array.from(xml.querySelectorAll("file")).filter((f) => f.querySelector("pathurl")).map((f) => [f.id || f.getAttribute("id"), f]));
@@ -2768,7 +2774,10 @@
           const l = xml.querySelector('clipitem[id="' + id + '"]');
           if (!l) return null;
           const f = files.get(l.querySelector("file").getAttribute("id"));
-          const val = (k) => f.querySelector(k)?.textContent;
+          const val = (k) => {
+            var _a2;
+            return (_a2 = f.querySelector(k)) == null ? void 0 : _a2.textContent;
+          };
           const fps = Number(val("rate > timebase")) * (val("rate > ntsc") === "TRUE" ? 1e3 / 1001 : 1);
           const raw = decodeURIComponent(val("pathurl"));
           const media = raw.startsWith("sequence:") ? raw : (raw.startsWith("file://localhost/") ? raw.slice(17) : raw.replace(/^file:/, "")).replace(/\//g, "\\");
@@ -2783,7 +2792,10 @@
             channels: Number(val("channelcount")) || 0
           };
         }
-        const itemName = (id) => xml.querySelector('clipitem[id="' + id + '"] > name')?.textContent || "";
+        const itemName = (id) => {
+          var _a2;
+          return ((_a2 = xml.querySelector('clipitem[id="' + id + '"] > name')) == null ? void 0 : _a2.textContent) || "";
+        };
         const legacyCam = itemName("v2") === "Gameplay";
         if (!clip(legacyCam ? "v2" : "v3")) throw Error("Die gespeicherte Vorlage enth\xE4lt keine Gameplay-Spur.");
         const idsFile = path.join(dir, "Textebenen.json");
@@ -2802,8 +2814,9 @@
         const source = c.clip("v" + (c.T.game + 1)), cam2 = settings.camSource === "Separater Clip" ? c.clip("v" + (c.T.face + 1)) : null;
         const { nativeTextBitmap } = require_native_text();
         return plan(settings, source, cam2, c.clip("a2"), (layer, render2, ...args) => {
+          var _a;
           const index = layer === "hook" ? c.T.hook : layer === "brand" ? c.T.brand : null;
-          if (index !== null && !c.images[index] && /\.mogrt$/i.test(c.clip("v" + (index + 1))?.path || "")) return nativeTextBitmap(layer, render2, ...args);
+          if (index !== null && !c.images[index] && /\.mogrt$/i.test(((_a = c.clip("v" + (index + 1))) == null ? void 0 : _a.path) || "")) return nativeTextBitmap(layer, render2, ...args);
           return bitmap(layer, render2, ...args);
         }, c.opts);
       }
@@ -2823,6 +2836,7 @@
         }
       }
       async function apply(settings, target) {
+        var _a, _b;
         const c = await context(target), old = c.old;
         let outroNote = "";
         if (old.outro !== settings.outro) {
@@ -2879,7 +2893,7 @@
               localStorage.setItem(sequenceKey(c.p) + ".images", JSON.stringify(c.images));
               localStorage.setItem(sequenceKey(c.p) + ".graphics", JSON.stringify(oldPaths));
               if (i === c.T.hook) localStorage.setItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId, JSON.stringify({ path: file, width: after.g.W }));
-              swapNotes.push("V" + (i + 1) + ": Premiere-Textebene durch Bild ersetzt, Schrift und Stil sind jetzt im Panel \xE4nderbar." + (r?.note ? " " + r.note : ""));
+              swapNotes.push("V" + (i + 1) + ": Premiere-Textebene durch Bild ersetzt, Schrift und Stil sind jetzt im Panel \xE4nderbar." + ((r == null ? void 0 : r.note) ? " " + r.note : ""));
               continue;
             }
             if (Object.keys(edit2).length > 3) {
@@ -2891,7 +2905,7 @@
           const expected = (i === c.T.hook && c.hook ? c.hook.path : oldPaths[i]) || source.path;
           const edit = { index: i, path: expected, optional: {} };
           for (const k of ["position", "scale", "scaleY", "rect"]) {
-            edit[k] = b.motion[k] ?? null;
+            edit[k] = (_a = b.motion[k]) != null ? _a : null;
             edit.optional[k] = equal(a.motion[k], b.motion[k]);
           }
           if ("scale" in edit || "scaleY" in edit) {
@@ -2901,9 +2915,9 @@
           }
           edit.opacity = b.opacity;
           edit.optional.opacity = a.opacity === b.opacity;
-          if (b.lumetri || a?.lumetri) {
+          if (b.lumetri || (a == null ? void 0 : a.lumetri)) {
             edit.lumetri = b.lumetri || neutralLumetri;
-            edit.optional.lumetri = equal(a?.lumetri || null, b.lumetri || null);
+            edit.optional.lumetri = equal((a == null ? void 0 : a.lumetri) || null, b.lumetri || null);
           }
           if (i === 0 && settings.bg === "Gameplay Blur") {
             edit.blur = after.blur;
@@ -2936,14 +2950,14 @@
           }
           localStorage.setItem(sequenceKey(c.p) + ".graphics", JSON.stringify(oldPaths));
           const H = c.T.hook;
-          if (after.tracks[H] && (old.text !== settings.text || before.tracks[H]?.frames !== after.tracks[H].frames)) disk.writeFileSync(path.join(c.dir, "Hook.srt"), hookSrt(settings.text, after.tracks[H].frames, after.fps));
+          if (after.tracks[H] && (old.text !== settings.text || ((_b = before.tracks[H]) == null ? void 0 : _b.frames) !== after.tracks[H].frames)) disk.writeFileSync(path.join(c.dir, "Hook.srt"), hookSrt(settings.text, after.tracks[H].frames, after.fps));
         }
         if (!equal(old, settings)) {
           const file = path.join(c.dir, "Einstellungen.json"), tmp = file + "." + Date.now() + ".tmp";
           disk.writeFileSync(tmp, pack(settings));
           disk.renameSync(tmp, file);
         }
-        return "Einstellungen in " + c.p.seqName + " \xFCbernommen." + (swapNotes.length ? " " + swapNotes.join(" ") : "") + (hostResult?.note ? " " + hostResult.note : "") + outroNote;
+        return "Einstellungen in " + c.p.seqName + " \xFCbernommen." + (swapNotes.length ? " " + swapNotes.join(" ") : "") + ((hostResult == null ? void 0 : hostResult.note) ? " " + hostResult.note : "") + outroNote;
       }
       module.exports = { apply, context, remember };
     }
@@ -3327,6 +3341,7 @@
     "src/drag.js"(exports, module) {
       function drag2(element, begin) {
         element.addEventListener("pointerdown", (down) => {
+          var _a;
           if (down.button !== 0 || down.isPrimary === false) return;
           const move = begin(down);
           if (!move) return;
@@ -3341,15 +3356,16 @@
             move(dx, dy);
           }
           function finish(event) {
+            var _a2;
             if (event.pointerId !== void 0 && event.pointerId !== id) return;
             window.removeEventListener("pointermove", update2);
             window.removeEventListener("pointerup", finish);
             window.removeEventListener("pointercancel", finish);
             window.removeEventListener("blur", finish);
             element.removeEventListener("lostpointercapture", finish);
-            if (element.hasPointerCapture?.(id)) element.releasePointerCapture(id);
+            if ((_a2 = element.hasPointerCapture) == null ? void 0 : _a2.call(element, id)) element.releasePointerCapture(id);
           }
-          element.setPointerCapture?.(id);
+          (_a = element.setPointerCapture) == null ? void 0 : _a.call(element, id);
           window.addEventListener("pointermove", update2);
           window.addEventListener("pointerup", finish);
           window.addEventListener("pointercancel", finish);
@@ -3453,6 +3469,7 @@
       var { hookStyle, brandStyle } = require_timeline();
       var demo = { w: 1920, h: 1080, fps: 60, start: 0, end: 1 };
       function preview2(s2, src, cam2) {
+        var _a;
         const screen = document.getElementById("screen"), g = layout(s2, src || demo, cam2);
         screen.innerHTML = "";
         screen.style.height = 117 * g.H / g.W + "px";
@@ -3552,7 +3569,7 @@
         if (g.item) {
           const it = g.item;
           const overlay = box("Items", it.x, it.y, it.w / g.W, it.h / g.H, "#384b55", {
-            outline: Math.max(1, s2.itemBorder * (s2.itemScale ?? 100) / 100 * 117 / g.W) + "px solid " + s2.itemColor
+            outline: Math.max(1, s2.itemBorder * ((_a = s2.itemScale) != null ? _a : 100) / 100 * 117 / g.W) + "px solid " + s2.itemColor
           });
           overlay.classList.add("item-drag");
           overlay.title = "Item-Box verschieben";
@@ -3679,6 +3696,559 @@
     }
   });
 
+  // src/core/zoom.js
+  var require_zoom = __commonJS({
+    "src/core/zoom.js"(exports, module) {
+      var ZOOMS_KEY = "trippy.zooms.v1";
+      var PREFS_KEY = "trippy.effects.prefs.v1";
+      var LIMITS = {
+        minStrength: 5,
+        maxStrength: 100,
+        minDuration: 0.1,
+        maxDuration: 5,
+        minClipRemaining: 0.05
+      };
+      var EFFECTS = [
+        {
+          id: "punch-in",
+          name: "Punch-In",
+          role: "game",
+          defaultTrack: 2,
+          trackLabel: "V3 (Gameplay)",
+          strength: 20,
+          duration: 0.5,
+          mode: "punch",
+          description: "Harter Sprung auf +St\xE4rke, halten, hart zur\xFCck."
+        },
+        {
+          id: "smooth-zoom",
+          name: "Smooth Zoom",
+          role: "game",
+          defaultTrack: 2,
+          trackLabel: "V3 (Gameplay)",
+          strength: 15,
+          duration: 1,
+          mode: "smooth",
+          rampInRatio: 0.3,
+          rampOutRatio: 0.3,
+          description: "Weich rein, halten, weich zur\xFCck."
+        },
+        {
+          id: "reaction-zoom",
+          name: "Reaction Zoom",
+          role: "face",
+          defaultTrack: 1,
+          trackLabel: "V2 (Facecam)",
+          strength: 25,
+          duration: 1,
+          mode: "smooth",
+          rampInRatio: 0.15,
+          rampOutRatio: 0.15,
+          description: "Schnell rein, halten, schnell zur\xFCck auf Facecam."
+        }
+      ];
+      var round6 = (v) => Math.round(v * 1e6) / 1e6;
+      function getEffect(id) {
+        return EFFECTS.find((e) => e.id === id) || null;
+      }
+      function validateParams(effectId, strength, duration) {
+        const effect = getEffect(effectId);
+        if (!effect) throw Error("Unbekannter Zoom-Effekt: " + effectId);
+        const s2 = Number(strength);
+        const d = Number(duration);
+        if (!Number.isFinite(s2) || s2 < LIMITS.minStrength || s2 > LIMITS.maxStrength) {
+          throw Error(
+            `St\xE4rke muss zwischen ${LIMITS.minStrength} % und ${LIMITS.maxStrength} % liegen.`
+          );
+        }
+        if (!Number.isFinite(d) || d < LIMITS.minDuration || d > LIMITS.maxDuration) {
+          throw Error(
+            `Dauer muss zwischen ${LIMITS.minDuration.toFixed(1).replace(".", ",")} s und ${LIMITS.maxDuration.toFixed(1).replace(".", ",")} s liegen.`
+          );
+        }
+        return { effect, strength: round6(s2), duration: round6(d) };
+      }
+      function checkOverlap(existing, start, end, trackIndex) {
+        const eps = 1e-3;
+        for (const z of existing || []) {
+          if (trackIndex !== void 0 && z.trackIndex !== trackIndex) continue;
+          if (start < z.timelineEnd + eps && z.timelineStart < end + eps) {
+            return z;
+          }
+        }
+        return null;
+      }
+      function cropAnchor(rect) {
+        if (!Array.isArray(rect) || rect.length < 4) return null;
+        const [l, t, w, h] = rect.map(Number);
+        if (![l, t, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return null;
+        return [round6(l + w / 2), round6(t + h / 2)];
+      }
+      function formatTimecode(sec, fps = 60) {
+        const rate = Number.isFinite(fps) && fps > 0 ? Math.round(fps) : 60;
+        const totalFrames = Math.max(0, Math.round((Number(sec) || 0) * rate));
+        const ff = totalFrames % rate;
+        const totalSec = Math.floor(totalFrames / rate);
+        const ss = totalSec % 60;
+        const mm = Math.floor(totalSec / 60) % 60;
+        const hh = Math.floor(totalSec / 3600);
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
+      }
+      function planZoom(opts) {
+        const { effect, strength, duration } = validateParams(
+          opts.effectId,
+          opts.strength,
+          opts.duration
+        );
+        const trackIndex = opts.trackIndex !== void 0 ? opts.trackIndex : effect.defaultTrack;
+        const trackName = "V" + (trackIndex + 1);
+        const clip = opts.clip;
+        if (!clip || ![clip.start, clip.end, clip.inPoint].every(Number.isFinite) || clip.end <= clip.start) {
+          throw Error(`Kein g\xFCltiger Clip auf ${trackName} gefunden.`);
+        }
+        const playhead = Number(opts.playhead);
+        if (!Number.isFinite(playhead)) {
+          throw Error("Playhead-Position konnte nicht gelesen werden.");
+        }
+        if (playhead < clip.start - 1e-3 || playhead >= clip.end - 1e-3) {
+          throw Error(`Playhead liegt au\xDFerhalb des Clips auf ${trackName}.`);
+        }
+        const fps = Number.isFinite(opts.fps) && opts.fps > 0 ? opts.fps : 60;
+        const frameStep = 1 / fps;
+        const remaining = clip.end - playhead;
+        const minRequired = Math.max(LIMITS.minClipRemaining, frameStep * 2);
+        if (remaining < minRequired) {
+          throw Error(
+            `Clip auf ${trackName} ist ab dem Playhead zu kurz f\xFCr einen Zoom (Restdauer ${remaining.toFixed(2).replace(".", ",")} s).`
+          );
+        }
+        let actualDuration = duration;
+        let shortened = false;
+        if (actualDuration > remaining) {
+          actualDuration = round6(remaining);
+          shortened = true;
+        }
+        const timelineStart = round6(playhead);
+        const timelineEnd = round6(playhead + actualDuration);
+        const conflict = checkOverlap(
+          opts.existing,
+          timelineStart,
+          timelineEnd,
+          trackIndex
+        );
+        if (conflict) {
+          throw Error(
+            `\xDCberschneidung auf ${trackName} mit vorhandenem ${conflict.label || "Zoom"} (${formatTimecode(conflict.timelineStart, fps)}). Playhead versetzen oder vorherigen Zoom r\xFCckg\xE4ngig machen.`
+          );
+        }
+        const clipStart = round6(playhead - clip.start + clip.inPoint);
+        const clipEnd = round6(clipStart + actualDuration);
+        const peak = round6(100 + strength);
+        let keys;
+        if (effect.mode === "punch") {
+          const eps = round6(Math.min(1e-3, actualDuration / 10));
+          keys = [
+            { time: clipStart, value: 100, interp: "hold" },
+            { time: round6(clipStart + eps), value: peak, interp: "hold" },
+            { time: round6(clipEnd - eps), value: peak, interp: "hold" },
+            { time: clipEnd, value: 100, interp: "linear" }
+          ];
+        } else {
+          const rampIn = round6(actualDuration * effect.rampInRatio);
+          const rampOut = round6(actualDuration * effect.rampOutRatio);
+          keys = [
+            { time: clipStart, value: 100, interp: "bezier" },
+            { time: round6(clipStart + rampIn), value: peak, interp: "bezier" },
+            { time: round6(clipEnd - rampOut), value: peak, interp: "bezier" },
+            { time: clipEnd, value: 100, interp: "bezier" }
+          ];
+        }
+        return {
+          effectId: effect.id,
+          label: effect.name,
+          role: effect.role,
+          trackIndex,
+          trackName,
+          strength,
+          duration: actualDuration,
+          requestedDuration: duration,
+          shortened,
+          timelineStart,
+          timelineEnd,
+          clipStart,
+          clipEnd,
+          keys,
+          anchor: opts.anchor || null,
+          clipNodeId: clip.nodeId || ""
+        };
+      }
+      function readZooms(storage2 = globalThis.localStorage) {
+        if (!storage2) return [];
+        try {
+          const raw = storage2.getItem(ZOOMS_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+          if (parsed && parsed.version === 1 && Array.isArray(parsed.items)) {
+            return parsed.items;
+          }
+          return [];
+        } catch (e) {
+          return [];
+        }
+      }
+      function saveZooms(items, storage2 = globalThis.localStorage) {
+        if (!storage2) return;
+        storage2.setItem(ZOOMS_KEY, JSON.stringify({ version: 1, items }));
+      }
+      function zoomsForSequence(items, projectId, seqId) {
+        return (items || []).filter(
+          (z) => z.projectId === projectId && z.seqId === seqId
+        );
+      }
+      function addZoomRecord(record, storage2 = globalThis.localStorage) {
+        const items = readZooms(storage2);
+        items.push(record);
+        saveZooms(items, storage2);
+        return items;
+      }
+      function removeZoomRecord(id, storage2 = globalThis.localStorage) {
+        const items = readZooms(storage2).filter((z) => z.id !== id);
+        saveZooms(items, storage2);
+        return items;
+      }
+      function readPrefs(storage2 = globalThis.localStorage) {
+        const defaults = {};
+        for (const e of EFFECTS) {
+          defaults[e.id] = { strength: e.strength, duration: e.duration };
+        }
+        if (!storage2) return defaults;
+        try {
+          const raw = storage2.getItem(PREFS_KEY);
+          if (!raw) return defaults;
+          const parsed = JSON.parse(raw);
+          const data = parsed && parsed.version === 1 ? parsed.values : parsed;
+          if (!data || typeof data !== "object") return defaults;
+          for (const e of EFFECTS) {
+            const entry = data[e.id];
+            if (!entry || typeof entry !== "object") continue;
+            try {
+              const clean = validateParams(e.id, entry.strength, entry.duration);
+              defaults[e.id] = {
+                strength: clean.strength,
+                duration: clean.duration
+              };
+            } catch (ignore) {
+            }
+          }
+        } catch (ignore) {
+        }
+        return defaults;
+      }
+      function savePrefs(prefs, storage2 = globalThis.localStorage) {
+        if (!storage2) return;
+        storage2.setItem(PREFS_KEY, JSON.stringify({ version: 1, values: prefs }));
+      }
+      module.exports = {
+        ZOOMS_KEY,
+        PREFS_KEY,
+        LIMITS,
+        EFFECTS,
+        getEffect,
+        validateParams,
+        checkOverlap,
+        cropAnchor,
+        formatTimecode,
+        planZoom,
+        readZooms,
+        saveZooms,
+        zoomsForSequence,
+        addZoomRecord,
+        removeZoomRecord,
+        readPrefs,
+        savePrefs
+      };
+    }
+  });
+
+  // src/effects-tab.js
+  var require_effects_tab = __commonJS({
+    "src/effects-tab.js"(exports, module) {
+      var { call: call2 } = require_bridge();
+      var update2 = require_update();
+      var model2 = require_model();
+      var zoom = require_zoom();
+      function createEl(tag, parent, text, cls) {
+        const node = document.createElement(tag);
+        if (text !== void 0 && text !== null) node.textContent = text;
+        if (cls) node.className = cls;
+        if (parent) parent.appendChild(node);
+        return node;
+      }
+      function initEffectsTab({ root, status: status2, run: run2 }) {
+        if (!root) return { onShow() {
+        }, refresh() {
+        } };
+        let current = null;
+        let prefs = zoom.readPrefs();
+        const bar = createEl("div", root, null, "effects-bar");
+        const contextText = createEl("span", bar, "Noch nicht abgefragt", "effects-context");
+        contextText.id = "effectsContext";
+        const refreshBtn = createEl("button", bar, "Aktualisieren", "small");
+        refreshBtn.id = "effectsRefresh";
+        refreshBtn.type = "button";
+        const sectionsHost = createEl("div", root, null, "effects-sections");
+        const zoomSection = createEl("section", sectionsHost, null, "effects-section");
+        zoomSection.dataset.section = "zoom";
+        createEl("h2", zoomSection, "Zoom");
+        const cardsHost = createEl("div", zoomSection, null, "zoom-cards");
+        const inputs = /* @__PURE__ */ new Map();
+        for (const eff of zoom.EFFECTS) {
+          const card = createEl("div", cardsHost, null, "zoom-card");
+          card.dataset.effect = eff.id;
+          const head = createEl("div", card, null, "zoom-card-head");
+          createEl("strong", head, eff.name);
+          createEl("span", head, eff.trackLabel, "track-badge");
+          const fields = createEl("div", card, null, "zoom-fields");
+          const sWrap = createEl("label", fields, null, "zoom-field");
+          createEl("span", sWrap, "St\xE4rke (%)");
+          const sInput = createEl("input", sWrap);
+          sInput.type = "number";
+          sInput.min = String(zoom.LIMITS.minStrength);
+          sInput.max = String(zoom.LIMITS.maxStrength);
+          sInput.step = "1";
+          sInput.value = String(prefs[eff.id].strength);
+          sInput.setAttribute("aria-label", eff.name + " St\xE4rke (%)");
+          const dWrap = createEl("label", fields, null, "zoom-field");
+          createEl("span", dWrap, "Dauer (s)");
+          const dInput = createEl("input", dWrap);
+          dInput.type = "number";
+          dInput.min = String(zoom.LIMITS.minDuration);
+          dInput.max = String(zoom.LIMITS.maxDuration);
+          dInput.step = "0.05";
+          dInput.value = String(prefs[eff.id].duration);
+          dInput.setAttribute("aria-label", eff.name + " Dauer (s)");
+          const applyBtn = createEl("button", card, "Anwenden", "zoom-apply");
+          applyBtn.type = "button";
+          applyBtn.dataset.applyEffect = eff.id;
+          const persistInput = () => {
+            const sv = Number(String(sInput.value).replace(",", "."));
+            const dv = Number(String(dInput.value).replace(",", "."));
+            try {
+              const clean = zoom.validateParams(eff.id, sv, dv);
+              prefs[eff.id] = { strength: clean.strength, duration: clean.duration };
+              zoom.savePrefs(prefs);
+            } catch (ignore) {
+            }
+          };
+          sInput.addEventListener("input", persistInput);
+          dInput.addEventListener("input", persistInput);
+          applyBtn.addEventListener("click", () => run2(() => applyEffect(eff.id)));
+          inputs.set(eff.id, { sInput, dInput, applyBtn });
+        }
+        const historySection = createEl("section", sectionsHost, null, "effects-section");
+        historySection.dataset.section = "zoom-history";
+        const histHead = createEl("div", historySection, null, "zoom-history-head");
+        createEl("h2", histHead, "Gesetzte Zooms");
+        const undoBtn = createEl("button", histHead, "Letzten Zoom r\xFCckg\xE4ngig", "small");
+        undoBtn.id = "undoLastZoom";
+        undoBtn.type = "button";
+        undoBtn.disabled = true;
+        const listEl = createEl("ul", historySection, null, "zoom-list");
+        listEl.id = "zoomList";
+        function renderContext() {
+          if (!current || !current.seqId) {
+            contextText.textContent = "Kein aktiver Short";
+          } else {
+            const tc = zoom.formatTimecode(current.playhead, current.fps);
+            contextText.textContent = (current.isShort ? "" : "Kein Short: ") + current.seqName + " \xB7 " + tc;
+          }
+          renderList();
+        }
+        function renderList() {
+          listEl.replaceChildren();
+          const items = current && current.seqId ? zoom.zoomsForSequence(zoom.readZooms(), current.projectId, current.seqId) : [];
+          undoBtn.disabled = items.length === 0;
+          if (!items.length) {
+            const empty = createEl(
+              "li",
+              listEl,
+              current && current.seqId ? "Noch keine Zooms in diesem Short." : "SHORT_-Timeline \xF6ffnen und \u201EAktualisieren\u201C w\xE4hlen.",
+              "zoom-empty"
+            );
+            empty.dataset.empty = "true";
+            return;
+          }
+          const fps = current && current.fps || 60;
+          for (let i = items.length - 1; i >= 0; i--) {
+            const z = items[i];
+            const li = createEl("li", listEl, null, "zoom-item");
+            const durText = Number(z.duration).toFixed(2).replace(".", ",");
+            createEl("strong", li, z.label);
+            createEl(
+              "span",
+              li,
+              `${z.trackName} \xB7 ${zoom.formatTimecode(z.timelineStart, fps)} \xB7 +${z.strength} % (${durText} s)`
+            );
+          }
+        }
+        async function resolveShortLayout(info, role) {
+          try {
+            const c = await update2.context({ id: info.projectId, seqId: info.seqId });
+            const trackIndex = role === "face" ? c.T.face : c.T.game;
+            let anchor = null;
+            if (role === "face") {
+              const gameClip = c.clip("v" + (c.T.game + 1));
+              const faceClip = c.old.camSource === "Separater Clip" ? c.clip("v" + (c.T.face + 1)) : null;
+              if (gameClip) {
+                const g = model2.layout(c.old, gameClip, faceClip);
+                if (g && g.face && g.face.rect) anchor = zoom.cropAnchor(g.face.rect);
+              }
+            }
+            return { trackIndex, anchor };
+          } catch (ignore) {
+            return { trackIndex: null, anchor: null };
+          }
+        }
+        async function refresh2(silent = false) {
+          current = await call2("playhead");
+          renderContext();
+          if (!silent) {
+            if (!current.seqId) status2("Keine aktive Sequenz in Premiere ge\xF6ffnet.");
+            else if (!current.isShort)
+              status2(`Aktive Sequenz \u201E${current.seqName}\u201C ist kein Short. Eine SHORT_-Timeline \xF6ffnen.`, true);
+            else
+              status2(
+                `Playhead aktualisiert: ${current.seqName} \xB7 ${zoom.formatTimecode(current.playhead, current.fps)}`
+              );
+          }
+        }
+        async function applyEffect(effectId) {
+          const eff = zoom.getEffect(effectId);
+          const pair = inputs.get(effectId);
+          const strength = Number(String(pair.sInput.value).replace(",", "."));
+          const duration = Number(String(pair.dInput.value).replace(",", "."));
+          const clean = zoom.validateParams(effectId, strength, duration);
+          prefs[effectId] = { strength: clean.strength, duration: clean.duration };
+          zoom.savePrefs(prefs);
+          const info = await call2("playhead");
+          current = info;
+          renderContext();
+          if (!info.seqId) throw Error("Zuerst eine SHORT_-Timeline in Premiere \xF6ffnen.");
+          if (!info.isShort)
+            throw Error(
+              `Aktive Sequenz \u201E${info.seqName}\u201C ist kein Short. Bitte eine SHORT_-Timeline \xF6ffnen.`
+            );
+          const resolved = await resolveShortLayout(info, eff.role);
+          const trackIndex = resolved.trackIndex !== null ? resolved.trackIndex : eff.defaultTrack;
+          const trackName = "V" + (trackIndex + 1);
+          const trackInfo = info.tracks && info.tracks[trackIndex];
+          if (!trackInfo || !trackInfo.exists)
+            throw Error(`Bildspur ${trackName} fehlt im aktiven Short.`);
+          if (trackInfo.locked)
+            throw Error(`Bildspur ${trackName} ist gesperrt. Spur zuerst entsperren.`);
+          if (trackInfo.clipCount !== 1 || !trackInfo.clip)
+            throw Error(
+              `Auf ${trackName} muss genau ein Clip liegen (gefunden: ${trackInfo.clipCount || 0}).`
+            );
+          const existing = zoom.zoomsForSequence(
+            zoom.readZooms(),
+            info.projectId,
+            info.seqId
+          );
+          const plan = zoom.planZoom({
+            effectId,
+            strength: clean.strength,
+            duration: clean.duration,
+            playhead: info.playhead,
+            clip: trackInfo.clip,
+            fps: info.fps,
+            existing,
+            trackIndex,
+            anchor: resolved.anchor
+          });
+          const hostResult = await call2("zoom", info.projectId, info.seqId, plan);
+          const record = {
+            id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+            projectId: info.projectId,
+            seqId: info.seqId,
+            trackIndex: plan.trackIndex,
+            trackName: plan.trackName,
+            clipNodeId: hostResult && hostResult.clipNodeId || plan.clipNodeId,
+            type: plan.effectId,
+            label: plan.label,
+            strength: plan.strength,
+            duration: plan.duration,
+            timelineStart: plan.timelineStart,
+            timelineEnd: plan.timelineEnd,
+            clipStart: plan.clipStart,
+            clipEnd: plan.clipEnd,
+            keys: plan.keys.map((k) => k.time),
+            shortened: plan.shortened
+          };
+          zoom.addZoomRecord(record);
+          renderList();
+          const parts = [
+            `${plan.label} auf ${plan.trackName} bei ${zoom.formatTimecode(plan.timelineStart, info.fps)} gesetzt.`
+          ];
+          if (plan.shortened) {
+            parts.push(
+              `Auf Clipende gek\xFCrzt (${plan.duration.toFixed(2).replace(".", ",")} s statt ${plan.requestedDuration.toFixed(2).replace(".", ",")} s).`
+            );
+          }
+          if (hostResult && hostResult.note) parts.push(hostResult.note);
+          status2(parts.join(" "));
+        }
+        async function undoLast() {
+          const info = await call2("playhead");
+          current = info;
+          renderContext();
+          if (!info.seqId) throw Error("Zuerst die SHORT_-Timeline \xF6ffnen.");
+          const items = zoom.zoomsForSequence(
+            zoom.readZooms(),
+            info.projectId,
+            info.seqId
+          );
+          if (!items.length) throw Error("Kein eigener Zoom im aktiven Short vorhanden.");
+          const last = items[items.length - 1];
+          const remainingOnTrack = items.filter(
+            (z) => z.id !== last.id && z.trackIndex === last.trackIndex
+          ).length;
+          const hostResult = await call2("unzoom", info.projectId, info.seqId, {
+            trackIndex: last.trackIndex,
+            clipNodeId: last.clipNodeId,
+            keys: last.keys,
+            remainingCount: remainingOnTrack
+          });
+          zoom.removeZoomRecord(last.id);
+          renderList();
+          status2(
+            `Zoom r\xFCckg\xE4ngig gemacht: ${last.label} auf ${last.trackName}.` + (hostResult && hostResult.note ? " " + hostResult.note : "")
+          );
+        }
+        refreshBtn.addEventListener("click", () => run2(() => refresh2(false)));
+        undoBtn.addEventListener("click", () => run2(undoLast));
+        renderList();
+        return {
+          onShow() {
+            prefs = zoom.readPrefs();
+            for (const eff of zoom.EFFECTS) {
+              const pair = inputs.get(eff.id);
+              if (!pair) continue;
+              pair.sInput.value = String(prefs[eff.id].strength);
+              pair.dInput.value = String(prefs[eff.id].duration);
+            }
+            renderList();
+            run2(() => refresh2(true));
+          },
+          refresh: () => run2(() => refresh2(false))
+        };
+      }
+      module.exports = { initEffectsTab };
+    }
+  });
+
   // src/main.js
   var { storage, call } = require_bridge();
   var fs = storage.localFileSystem;
@@ -3802,7 +4372,7 @@
   function refresh(sync = true) {
     save();
     if (sync) live.edit(db.last);
-    preview(s, loadedSources?.game || main, cameraSource());
+    preview(s, (loadedSources == null ? void 0 : loadedSources.game) || main, cameraSource());
   }
   function fold(parent, name, draw) {
     const group = el("div", parent);
@@ -3836,12 +4406,12 @@
     i.setAttribute("aria-label", label);
     return i;
   }
-  function dims(source = loadedSources?.game || main) {
+  function dims(source = (loadedSources == null ? void 0 : loadedSources.game) || main) {
     const { W, H } = model.dimensions(s);
     return { W, H, SW: source && source.w || 1920, SH: source && source.h || 1080 };
   }
   function cameraSource() {
-    return s.camSource === "Separater Clip" ? loadedSources?.camera || cam : loadedSources?.game || main;
+    return s.camSource === "Separater Clip" ? (loadedSources == null ? void 0 : loadedSources.camera) || cam : (loadedSources == null ? void 0 : loadedSources.game) || main;
   }
   function fontField(parent, f) {
     const r = row(parent, f[1]), select = el("select", r);
@@ -4047,7 +4617,7 @@
     const area = el("div", body);
     btn(body, camera ? "Facecam im Quellbild markieren" : "Items im Quellbild markieren", async () => {
       if (!loadedSources && (!main || main.sequence)) main = await host.captureTimeline();
-      const source = camera ? cameraSource() : loadedSources?.game || main;
+      const source = camera ? cameraSource() : (loadedSources == null ? void 0 : loadedSources.game) || main;
       if (!source) throw Error(camera && s.camSource === "Separater Clip" ? "Zuerst \u201EAuswahl als Facecam\u201C verwenden." : "Zuerst den Gameplay-Clip \xFCbernehmen.");
       if (area.firstChild) {
         area.replaceChildren();
@@ -4234,7 +4804,7 @@
     select.value = chosen;
     select.onchange = () => run(() => {
       const entry = store.find(db.entries, select.value);
-      chosen = entry?.name || "";
+      chosen = (entry == null ? void 0 : entry.name) || "";
       if (entry) s = model.validate(entry.settings);
       done(entry ? "Preset geladen: " + chosen : "Preset-Auswahl aufgehoben.", !!entry);
     });
@@ -4375,7 +4945,7 @@
     return frames;
   }
   async function autoColor() {
-    const source = loadedSources?.game || main;
+    const source = (loadedSources == null ? void 0 : loadedSources.game) || main;
     if (!source) throw Error("Zuerst die Timeline oder einen Clip \xFCbernehmen.");
     status("Auto-Korrektur: Einzelbilder auswerten \u2026");
     const values = color.autoLook(color.analyze(await sampleFrames(source)));
@@ -4440,11 +5010,11 @@
   }
   function showLook() {
     const state = s;
-    preview(state, loadedSources?.game || main, state.camSource === "Separater Clip" ? loadedSources?.camera || cam : loadedSources?.game || main);
+    preview(state, (loadedSources == null ? void 0 : loadedSources.game) || main, state.camSource === "Separater Clip" ? (loadedSources == null ? void 0 : loadedSources.camera) || cam : (loadedSources == null ? void 0 : loadedSources.game) || main);
   }
   function render() {
     const { W, H } = model.dimensions(s);
-    by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? (main?.sequence ? " \xB7 Timeline \u2192 " : " \xB7 Replay + ") + (chosen || s.layout) + " \xB7 " + W + " \xD7 " + H : " \xB7 Replay im Quellformat");
+    by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? ((main == null ? void 0 : main.sequence) ? " \xB7 Timeline \u2192 " : " \xB7 Replay + ") + (chosen || s.layout) + " \xB7 " + W + " \xD7 " + H : " \xB7 Replay im Quellformat");
     by("generate").textContent = !main || main.sequence ? "Short aus Timeline erstellen" : s.shortForm ? "Replay + Short erstellen" : "Replay erstellen";
     by("shortForm").checked = s.shortForm;
     by("shortControls").hidden = !s.shortForm;
@@ -4563,6 +5133,7 @@
     return f;
   }
   async function init() {
+    var _a;
     if (initialized || !by("panel")) return;
     initialized = true;
     const screen = by("screen");
@@ -4610,7 +5181,7 @@
     try {
       db = store.read();
       s = db.last;
-      chosen = db.entries.find((e) => e.name === db.activePreset)?.name || "";
+      chosen = ((_a = db.entries.find((e) => e.name === db.activePreset)) == null ? void 0 : _a.name) || "";
       if (!("activePreset" in db)) {
         const matches = db.entries.filter((e) => JSON.stringify(e.settings) === JSON.stringify(s));
         if (matches.length === 1) chosen = matches[0].name;
@@ -4650,7 +5221,7 @@
         s.shortForm = true;
         save();
       }
-      if (main?.projectId !== c.projectId) {
+      if ((main == null ? void 0 : main.projectId) !== c.projectId) {
         cam = null;
         audio = null;
       }
@@ -4665,12 +5236,13 @@
     by("timeline").onclick = () => run(() => takeSource("", true));
     by("capture").onclick = () => run(() => takeSource());
     by("browseClip").onclick = () => run(async () => {
+      var _a2, _b;
       status("Videodatei auf diesem Rechner ausw\xE4hlen \u2026");
-      const chooser = window.cep?.fs;
+      const chooser = (_a2 = window.cep) == null ? void 0 : _a2.fs;
       let filename;
-      if (chooser?.showOpenDialog) {
+      if (chooser == null ? void 0 : chooser.showOpenDialog) {
         const result = chooser.showOpenDialog(false, false, "Gameplay-Clip ausw\xE4hlen", "", []);
-        filename = result.err ? await call("pick", "video") : result.data?.[0];
+        filename = result.err ? await call("pick", "video") : (_b = result.data) == null ? void 0 : _b[0];
       } else filename = await call("pick", "video");
       if (!filename) {
         status("Dateiauswahl abgebrochen.");
@@ -4717,6 +5289,27 @@
         status(result.message);
       })
     );
+    const effectsTab = require_effects_tab().initEffectsTab({
+      root: by("effects"),
+      status,
+      run
+    });
+    function selectTab(name) {
+      const isEffects = name === "effects";
+      if (by("editor")) by("editor").hidden = isEffects;
+      if (by("effects")) by("effects").hidden = !isEffects;
+      if (by("tabShort")) {
+        by("tabShort").classList.toggle("active", !isEffects);
+        by("tabShort").setAttribute("aria-selected", String(!isEffects));
+      }
+      if (by("tabEffects")) {
+        by("tabEffects").classList.toggle("active", isEffects);
+        by("tabEffects").setAttribute("aria-selected", String(isEffects));
+      }
+      if (isEffects) effectsTab.onShow();
+    }
+    if (by("tabShort")) by("tabShort").onclick = () => selectTab("short");
+    if (by("tabEffects")) by("tabEffects").onclick = () => selectTab("effects");
     by("project").textContent = "Projekt wird beim \xDCbernehmen des Quellclips gepr\xFCft.";
   }
   document.addEventListener("DOMContentLoaded", init);
