@@ -4,9 +4,11 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.2.4 (Aufräumen alter Bildfassungen)
+## Aktuelles Premiere-Panel · 0.2.5 (Deadlock-Schriften)
 
 **Status (11. Dezember 2026):** V0.1 (`0.1.30`) ist live abgenommen (erster Short/TikTok produziert, Preset gespeichert). V0.2 ist aufgeteilt gestartet mit `0.2.0` (Tab „Effekte“ mit Zoom-Bibliothek, Branch `v0.2-zoom-test`). Automatisierte Tests, Bundle-Build und Paketierung laufen über `outputs/TRIPPY-STUDIO-Premiere/package.json` (`npm test`, `npm run build`, `npm run pack`).
+
+Version 0.2.5: Deadlock-Schriften. 60 Schriftdateien (21 Familien, u. a. Reaver, Radiance, VALVE Oracle, VALVE Pulp, American Captain) liegen in `panel/fonts/deadlock` und werden von `Install.bat` mitinstalliert. In jeder Schriftauswahl stehen sie ganz oben in der Gruppe „Deadlock“, nach Name sortiert (Liste `src/assets/deadlock-fonts.json`, Test `tests/deadlock-fonts.cjs`). `Install-Fonts.ps1` überspringt bereits installierte, unveränderte Schriften, damit die Installation bei laufendem Premiere nicht abbricht.
 
 Version 0.2.4: Weniger Datenmüll. Jede Live-Änderung schreibt ein neues Bild mit Zeitstempel (Premiere lädt geänderte Bilder unter gleichem Namen nicht neu); die alten Fassungen blieben bisher liegen (bei uns 3 GB). Jetzt räumt das Panel nach jeder Live-Änderung auf (je Ebene bleiben die letzten 3 Fassungen und alles, was die Timeline benutzt). Neuer Knopf „Medienordner aufräumen“ unter Ausgabe räumt alle Short-Ordner einmal auf und schützt zusätzlich alles, was das geöffnete Projekt benutzt (neuer Hostbefehl `mediaPaths`, Modul `src/cleanup.js`, Tests `tests/cleanup.cjs`).
 
