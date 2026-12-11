@@ -3750,6 +3750,35 @@
     }
   });
 
+  // src/assets/deadlock-fonts.json
+  var require_deadlock_fonts = __commonJS({
+    "src/assets/deadlock-fonts.json"(exports, module) {
+      module.exports = [
+        "07TetsubinGothic",
+        "American Captain",
+        "Black Han Sans",
+        "Decotura ICG",
+        "Forevs Demo",
+        "Hahmlet",
+        "Hestina",
+        "LHFRidgecrest",
+        "Noto Sans JP",
+        "Noto Sans KR",
+        "Noto Sans SC",
+        "Noto Sans TC",
+        "Noto Sans Thai",
+        "Radiance",
+        "RadianceM",
+        "Reaver",
+        "Retail Demo",
+        "Retail Text Demo",
+        "RocknRoll One",
+        "VALVE Oracle",
+        "VALVE Pulp"
+      ];
+    }
+  });
+
   // src/live-sync.js
   var require_live_sync = __commonJS({
     "src/live-sync.js"(exports, module) {
@@ -4664,6 +4693,7 @@
   var { preview } = require_preview();
   var color = require_color();
   var { STANDARD, canvas2d, fonts: featured } = require_artwork();
+  var deadlockFonts = require_deadlock_fonts();
   function systemFonts() {
     try {
       return require_fonts().installedFonts();
@@ -4828,13 +4858,16 @@
       if (name !== STANDARD) o.style.fontFamily = '"' + name + '", Arial';
     };
     const installed = [...systemFonts().keys()].sort((a, b) => a.localeCompare(b, "de"));
-    const top = installed.length ? el("optgroup", select) : select;
-    if (installed.length) top.label = "Empfohlen";
+    const deadlock = el("optgroup", select);
+    deadlock.label = "Deadlock";
+    for (const name of deadlockFonts) option(deadlock, name);
+    const top = el("optgroup", select);
+    top.label = "Empfohlen";
     for (const name of featured) option(top, name);
     if (installed.length) {
       const all = el("optgroup", select);
       all.label = "Alle installierten Schriften";
-      for (const name of installed) if (!featured.includes(name)) option(all, name);
+      for (const name of installed) if (!featured.includes(name) && !deadlockFonts.includes(name)) option(all, name);
     }
     if (![...select.options].some((o) => o.value === s[f[0]])) option(select, s[f[0]]);
     select.value = s[f[0]];

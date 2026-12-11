@@ -8,6 +8,8 @@ const units = require("./units");
 const { preview } = require("./core/preview");
 const color = require("./core/color");
 const { STANDARD, canvas2d, fonts: featured } = require("./core/artwork");
+// 0.2.5: Deadlock-Schriften aus panel/fonts/deadlock (Install-Fonts.ps1 installiert sie), eigene Gruppe oben.
+const deadlockFonts = require("./assets/deadlock-fonts.json");
 // 0.1.25: Alle installierten Schriften; ohne Node-Zugriff bleibt die kuratierte Liste.
 function systemFonts() {
   try { return require("./fonts").installedFonts(); } catch (e) { return new Map(); }
@@ -161,13 +163,16 @@ function fontField(parent, f) {
     if (name !== STANDARD) o.style.fontFamily = '"' + name + '", Arial';
   };
   const installed = [...systemFonts().keys()].sort((a, b) => a.localeCompare(b, "de"));
-  const top = installed.length ? el("optgroup", select) : select;
-  if (installed.length) top.label = "Empfohlen";
+  const deadlock = el("optgroup", select);
+  deadlock.label = "Deadlock";
+  for (const name of deadlockFonts) option(deadlock, name);
+  const top = el("optgroup", select);
+  top.label = "Empfohlen";
   for (const name of featured) option(top, name);
   if (installed.length) {
     const all = el("optgroup", select);
     all.label = "Alle installierten Schriften";
-    for (const name of installed) if (!featured.includes(name)) option(all, name);
+    for (const name of installed) if (!featured.includes(name) && !deadlockFonts.includes(name)) option(all, name);
   }
   if (![...select.options].some((o) => o.value === s[f[0]])) option(select, s[f[0]]);
   select.value = s[f[0]];

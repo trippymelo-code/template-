@@ -107,6 +107,10 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      const font=()=>w.document.querySelector('select[aria-label="Schriftart"]');
      const featured=font().querySelector('optgroup[label="Empfohlen"]')||font();
      assert.equal(featured.querySelectorAll("option").length,16);
+     // 0.2.5: Gruppe „Deadlock“ steht ganz oben, Namen alphabetisch.
+     const deadlock=font().querySelector("optgroup");assert.equal(deadlock.label,"Deadlock");
+     const names=Array.from(deadlock.querySelectorAll("option"),o=>o.value);
+     assert.deepEqual(names,require("../src/assets/deadlock-fonts.json"));assert.ok(names.includes("Reaver")&&names.includes("VALVE Oracle"));
      button("Gaming kräftig").click();await settle();
      font().value="Impact";font().dispatchEvent(new w.Event("change"));
      w.document.querySelector('input[aria-label="Textstil-Presetname"]').value="Mein Stil";

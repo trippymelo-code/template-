@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.2.4 – Schnellstart
+TRIPPY STUDIO 0.2.5 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -81,6 +81,10 @@ Alle Zooms liegen auf einem eigenen Effekt „Transform“/„Transformieren“ 
 - Pop (V3 Gameplay): kurz aufploppen und leicht zurückfedern (Standard +12 %, 0,35 s).
 - Flash (V12): weißer Blitz über dem ganzen Bild, blendet aus (Helligkeit Standard 80 %, 0,3 s). Die Spur V12 wird bei Bedarf angelegt.
 Alle Zooms und Effekte stehen in einer Liste „Gesetzte Effekte“. „Letzten Effekt rückgängig“ entfernt gezielt nur den letzten eigenen Effekt. Ab 0.2.3 hat jede Karte Schieberegler plus Zahlenfeld für Stärke (%) und Zeit (s), den „Anwenden“-Knopf auf der rechten Seite mit kurzer Bestätigung direkt an der Karte sowie ein eigenes Kurven-/Symbol-Element je Effekt.
+
+Neu in 0.2.5
+- Deadlock-Schriften (Reaver, Radiance, VALVE Oracle, VALVE Pulp, American Captain u. a.) liegen in panel\fonts\deadlock.
+  Install.bat installiert sie; in jeder Schriftauswahl stehen sie ganz oben in der Gruppe "Deadlock", nach Name sortiert.
 
 Neu in 0.2.4
 Weniger Datenmüll: Premiere lädt ein geändertes Bild unter gleichem Namen nicht neu. Deshalb schreibt jede Live-Änderung an Titel, Branding, Outro oder Rahmen ein neues Bild mit Zeitstempel (z. B. mxhky6zp_Hook.tga). Bisher blieben die alten Fassungen liegen, schnell mehrere Gigabyte. Jetzt löscht das Panel nach jeder Live-Änderung die alten Fassungen dieses Shorts. Je Ebene bleiben die letzten 3 Fassungen (damit Strg+Z in Premiere ein paar Schritte zurück noch funktioniert) und jedes Bild, das die Timeline gerade benutzt.
