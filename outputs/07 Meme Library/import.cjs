@@ -91,6 +91,98 @@ async function hydrate(messages, channel, data, dir, errors, known) {
   return pending;
 }
 
+// Compare decoded stills, never Discord filenames. Keep the exact hash as file identity.
+const previews = new Map();
+const still = file => /\.(png|jpe?g)$/i.test(file);
+const decoder = String.raw`
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Drawing
+while ($null -ne ($line=[Console]::ReadLine())) {
+  $im=$b=$null
+  try {
+    $file=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line))
+    $im=[Drawing.Bitmap]::new($file)
+    if ([long]$im.Width*$im.Height -gt 40000000) { throw 'size' }
+    $b=[Drawing.Bitmap]::new($im,64,64)
+    $rect=[Drawing.Rectangle]::new(0,0,64,64)
+    $bits=$b.LockBits($rect,'ReadOnly','Format32bppArgb')
+    try {
+      $buf=New-Object byte[] 16384
+      [Runtime.InteropServices.Marshal]::Copy($bits.Scan0,$buf,0,$buf.Length)
+    } finally { $b.UnlockBits($bits) }
+    [Console]::WriteLine("$($im.Width) $($im.Height) "+[Convert]::ToBase64String($buf))
+  } catch { [Console]::WriteLine('-') }
+  finally { if ($b) {$b.Dispose()}; if ($im) {$im.Dispose()} }
+}
+`;
+function animated(file) {
+  if (!/\.png$/i.test(file)) return false;
+  const fd = fs.openSync(file,'r');
+  try {
+    const header = Buffer.alloc(8);
+    for (let pos=8; fs.readSync(fd,header,0,8,pos)===8; pos+=12+header.readUInt32BE()) {
+      const type = header.toString('ascii',4);
+      if (type==='acTL') return true;
+      if (type==='IDAT') return false;
+    }
+    return true;
+  } finally { fs.closeSync(fd); }
+}
+function prepare(files, errors) {
+  const todo = [...files].filter(([key,file]) => !previews.has(key) && still(file));
+  while (todo.length) {
+    const batch = todo.splice(0,48).filter(([key,file]) => {
+      try { if (!animated(file)) return true; } catch {}
+      previews.set(key,null);
+      return false;
+    });
+    if (!batch.length) continue;
+    const run = require('node:child_process').spawnSync('powershell.exe',
+      ['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(decoder,'utf16le').toString('base64')],
+      {windowsHide:true,encoding:'utf8',timeout:60000,maxBuffer:4*1024*1024,
+       input:batch.map(([,file])=>Buffer.from(file).toString('base64')+'\n').join('')});
+    const rows = run.stdout?.trim().split(/\r?\n/);
+    if (run.status!==0 || rows?.length!==batch.length) {
+      errors.push('Bildvergleich nicht verfügbar. Nur identische Dateien werden erkannt.');
+      return;
+    }
+    batch.forEach(([key],i)=>{
+      const [w,h,data]=rows[i].split(' ');
+      const pixels=Buffer.from(data||'','base64');
+      previews.set(key,pixels.length===16384 ? {ratio:w/h,pixels} : null);
+    });
+  }
+}
+function similar(a,b) {
+  if (!a || !b || Math.abs(a.ratio/b.ratio-1)>.005) return false;
+  let sum=0, min=255, max=0;
+  for (let i=0;i<a.pixels.length;i++) {
+    const d=Math.abs(a.pixels[i]-b.pixels[i]);
+    if (d>40 || (i%4===3 && d>3)) return false;
+    if (i%4===3) continue;
+    sum+=d;
+    if (sum>2*64*64*3) return false;
+    if (i%4===1) { min=Math.min(min,a.pixels[i]); max=Math.max(max,a.pixels[i]); }
+  }
+  return max-min>=32;
+}
+function available(items) {
+  return items.filter(i=>/^Medien\/[a-f0-9]{64}\.(png|jpe?g)$/i.test(i.file) &&
+    fs.existsSync(join(root,i.file)) && !fs.existsSync(join(root,'Papierkorb',i.file)));
+}
+if (process.argv.includes('--check-images')) {
+  const images=available(JSON.parse(fs.readFileSync(catalog,'utf8')));
+  const errors=[], matches=[];
+  prepare(new Map(images.map(i=>[i.sha256,join(root,i.file)])),errors);
+  for (const [n,item] of images.entries()) {
+    const other=images.slice(0,n).find(i=>similar(previews.get(item.sha256),previews.get(i.sha256)));
+    if (other) matches.push([other.name,item.name]);
+  }
+  console.log(JSON.stringify({checked:images.filter(i=>previews.get(i.sha256)).length,errors,matches},null,2));
+  process.exitCode=errors.length?1:0;
+  return;
+}
+
 async function scan() {
   const items = fs.existsSync(catalog) ? JSON.parse(fs.readFileSync(catalog, 'utf8')) : [];
   const index = new Map(items.map(item => [item.sha256, item]));
@@ -101,6 +193,7 @@ async function scan() {
   let changed = !fs.existsSync(catalog);
   const errors = [];
 
+  const queued=[];
   function add(file, source, messageId, timestamp) {
     const ext = path.extname(file).toLowerCase();
     if (!formats.has(ext)) return;
@@ -120,7 +213,17 @@ async function scan() {
       fs.closeSync(fd);
     }
     const sha256 = hash.digest('hex');
-    const item = index.get(sha256) || {
+    queued.push({file,source,messageId,timestamp,signature,stat,ext,sha256});
+  }
+
+  function storeFile({file,source,messageId,timestamp,signature,stat,ext,sha256}) {
+    const current=fs.statSync(file);
+    if (current.size!==stat.size || current.mtimeMs!==stat.mtimeMs) return;
+    const match = path.basename(file).match(/^(\d+_\d+)_.*_(\d+)\.\w+$/);
+    const attachmentKey = match && messageId ? match[1]+'_'+match[2] : undefined;
+    const duplicate = !index.has(sha256) && previews.get(sha256) && candidates.find(i =>
+      similar(previews.get(sha256),previews.get(i.sha256)) && fs.existsSync(join(root,i.file)));
+    const item = index.get(sha256) || duplicate || {
       sha256, file: 'Medien/' + sha256 + ext, type: formats.get(ext),
       name: path.basename(file).replace(/^\d+_\d+_/, '') || sha256, sources: [], tags: [], favorite: false
     };
@@ -137,14 +240,13 @@ async function scan() {
       }
       fs.renameSync(tmp, target);
     }
-    if (!index.has(sha256)) {
+    if (!duplicate && !index.has(sha256)) {
+      if (still(file)) candidates.push(item);
       items.push(item);
       index.set(sha256, item);
       changed = true;
     }
-    if (!item.sources.some(s => s.channel === source && s.messageId === messageId)) {
-      const match = path.basename(file).match(/^(\d+_\d+)_.*_(\d+)\.\w+$/);
-      const attachmentKey = match && messageId ? match[1]+'_'+match[2] : undefined;
+    if (!item.sources.some(s => s.channel === source && s.messageId === messageId && s.attachmentKey === attachmentKey)) {
       if (attachmentKey) known.add(attachmentKey);
       item.sources.push({ channel: source, messageId, timestamp, attachmentKey });
       changed = true;
@@ -187,6 +289,16 @@ async function scan() {
     } catch (error) {
       errors.push(folder.name + ': ' + error.message);
     }
+  }
+  const candidates=available(items);
+  const incoming=queued.filter(q=>still(q.file) && !index.has(q.sha256));
+  if (incoming.length) {
+    const files=new Map(candidates.map(i=>[i.sha256,join(root,i.file)]));
+    for (const q of incoming) files.set(q.sha256,q.file);
+    prepare(files,errors);
+  }
+  for (const q of queued) {
+    try { storeFile(q); } catch (error) { errors.push(error.message); }
   }
   if (changed) {
     fs.writeFileSync(catalog + '.tmp', JSON.stringify(items, null, 2));

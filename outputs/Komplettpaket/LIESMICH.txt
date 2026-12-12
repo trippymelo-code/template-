@@ -24,3 +24,9 @@ Optionaler Discord-Import
 
 Die Library startet bei Neuinstallation leer. Vorhandene Medien und der
 Katalog bleiben beim Update erhalten. Keine persoenlichen Exporte enthalten.
+
+Revision 2: Die Library vergleicht neue JPG- und PNG-Bilder visuell.
+Bei nahezu gleichen Bildern bleibt die erste Kopie in der Library.
+Bestehende Dateien und Discord-Downloads werden nicht geloescht.
+Im Library-Ordner zeigt node import.cjs --check-images moegliche
+Dubletten an, ohne den Bestand zu veraendern.

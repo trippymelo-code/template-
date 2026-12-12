@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $panel = Join-Path $PSScriptRoot TRIPPY-STUDIO-Premiere
 $version = (Get-Content "$panel/package.json" -Raw | ConvertFrom-Json).version
+if ($version -eq "0.2.8") { $version += "-r2" }
 $name = "TRIPPY-STUDIO-$version-Komplett"
 $root = Join-Path $Destination $name
 if ((Test-Path $root) -or (Test-Path "$root.zip")) { throw "Release existiert bereits. Anderes -Destination angeben." }

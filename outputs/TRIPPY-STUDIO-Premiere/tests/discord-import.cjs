@@ -49,3 +49,31 @@ test("Brave: nur eine JSON ohne Chattext oder einzelne Downloads", {skip:!fs.exi
   assert.equal(body.messages[0].content,undefined);
   assert.equal(body.messages[0].attachments.length,1);
 });
+
+test("Bildvergleich: neue Kodierung zusammenführen, geänderten Text behalten", {skip:process.platform!=="win32" || !fs.existsSync(importer)}, t=>{
+  const home=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-images-"));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const inbox=path.join(home,"Eingang");
+  fs.mkdirSync(inbox);
+  fs.copyFileSync(importer,path.join(home,"import.cjs"));
+  execFileSync("powershell.exe",["-NoProfile","-Command",`
+    $ErrorActionPreference='Stop'
+    Add-Type -AssemblyName System.Drawing
+    $b=[Drawing.Bitmap]::new(320,320)
+    $g=[Drawing.Graphics]::FromImage($b)
+    $g.Clear([Drawing.Color]::White)
+    $g.FillRectangle([Drawing.Brushes]::Black,0,0,160,320)
+    $b.Save("$pwd/image_1.png",[Drawing.Imaging.ImageFormat]::Png)
+    $b.Save("$pwd/repost_2.jpg",[Drawing.Imaging.ImageFormat]::Jpeg)
+    $g.DrawString('NEU',[Drawing.SystemFonts]::DefaultFont,[Drawing.Brushes]::Black,190,40)
+    $b.Save("$pwd/image_3.png",[Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose()
+    $b.Dispose()
+  `],{cwd:inbox,windowsHide:true});
+  for(let n=0;n<2;n++){
+    execFileSync(process.execPath,["-e","require('os').homedir=()=>process.cwd();require('./import.cjs')"],{cwd:home});
+    const items=JSON.parse(fs.readFileSync(path.join(home,"Katalog.json")));
+    assert.deepEqual(items.map(i=>i.name).sort(),["image_1.png","image_3.png"]);
+    assert.equal(fs.readdirSync(path.join(home,"Medien")).length,2);
+  }
+});

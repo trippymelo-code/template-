@@ -8,7 +8,9 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 Im Tab „Memes“ öffnet „Discord & Exporter öffnen“ einen von drei Deadlock-Kanälen in Brave. Die lokale Erweiterung unter `outputs/discord-exporter` öffnet ihre Exportoptionen. Der Export beginnt nach Bestätigung. Für die Übernahme aus Downloads/DiscordExport muss der lokale Importdienst laufen.
 
-**[Komplettpaket für Windows herunterladen](https://github.com/trippymelo-code/template-/releases/download/v0.2.8/TRIPPY-STUDIO-0.2.8-Komplett.zip)**. ZIP entpacken, Premiere schließen und die oberste `Install.bat` ausführen. Für den optionalen Discord-Import in Brave unter `brave://extensions` im Entwicklermodus den installierten Ordner `%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\discord-exporter` als entpackte Erweiterung laden. Mit Node.js ab 20 in der benachbarten `07 Meme Library` die `Start.cmd` ausführen. Vor Updates den Dienst mit `Stopp.cmd` beenden. Medien und Katalog bleiben erhalten.
+Revision 2 vergleicht neue JPG- und PNG-Bilder beim Library-Import visuell. Bestehende Dateien bleiben erhalten. Mit dem Befehl node import.cjs --check-images im Library-Ordner lassen sich mögliche Dubletten ohne Änderungen auflisten.
+
+**[Komplettpaket für Windows herunterladen](https://github.com/trippymelo-code/template-/releases/download/v0.2.8-r2/TRIPPY-STUDIO-0.2.8-r2-Komplett.zip)**. ZIP entpacken, Premiere schließen und die oberste `Install.bat` ausführen. Für den optionalen Discord-Import in Brave unter `brave://extensions` im Entwicklermodus den installierten Ordner `%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\discord-exporter` als entpackte Erweiterung laden. Mit Node.js ab 20 in der benachbarten `07 Meme Library` die `Start.cmd` ausführen. Vor Updates den Dienst mit `Stopp.cmd` beenden. Medien und Katalog bleiben erhalten.
 
 Zum Paketieren nach dem Panel-Build im Repository `powershell -NoProfile -File outputs/Pack-Komplett.ps1` ausführen. Das Skript erzeugt Ordner und ZIP unter `../Releases`. Für einen weiteren Build derselben Version ein neues Ziel mit `-Destination` angeben.
 
