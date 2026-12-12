@@ -952,7 +952,7 @@ function animate(clip,v){
   var p=project(),s=p.activeSequence,i;
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
   var fps=254016000000/Number(s.timebase),scale=Number(job.scale),y=Number(job.y);
-  if(!(fps>0&&isFinite(fps)&&job.at>=0&&isFinite(job.at)&&job.duration>=0.1&&job.duration<=60&&scale>=1&&scale<=500&&y>=0&&y<=1))
+  if(!(fps>0&&isFinite(fps)&&job.at>=0&&isFinite(job.at)&&job.duration>=0.1&&job.duration<=60&&scale>=1&&scale<=1000&&y>=0&&y<=1))
    throw Error("Ungültige Meme-Einstellungen.");
   var start=Math.round(job.at*fps),frames=Math.max(1,Math.round(job.duration*fps)),stage=start;
   ensureTracks(s,11);
@@ -987,7 +987,31 @@ function animate(clip,v){
    try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. V11 prüfen.");}
    throw err;
   }
-  return {clipNodeId:String(clip.nodeId||"")};
+  return {clipNodeId:String(clip.nodeId||""),scale:scale};
  }
- return {meme:wrap(meme),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
+ function memeScale(pid,sid,job){
+  var p=project(),s=p.activeSequence,i;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
+  var scale=Number(job.scale);
+  if(!(scale>=1&&scale<=1000))throw Error("Größe 1–1000 % wählen.");
+  var track=s.videoTracks[10];
+  if(!track||!track.clips||!track.clips.numItems)throw Error("Kein Meme auf V11 gefunden.");
+  if(isTrackLocked(track))throw Error("V11 ist gesperrt.");
+  var clip=null;
+  if(job.clipNodeId){
+   for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===String(job.clipNodeId)){clip=track.clips[i];break;}
+  }
+  if(!clip){
+   var ph=seconds(s.getPlayerPosition());
+   for(i=0;i<track.clips.numItems;i++){
+    var c=track.clips[i],a=seconds(c.start),b=seconds(c.end);
+    if(ph>=a-0.02&&ph<=b+0.02){clip=c;break;}
+   }
+  }
+  if(!clip)throw Error("Kein Meme auf V11 am Abspielkopf gefunden. Zuerst ein Meme einfügen oder Abspielkopf darauf setzen.");
+  var motion=component(clip,MOTION);
+  setValue(prop(motion,SCALE),scale,"Skalierung");
+  return {clipNodeId:String(clip.nodeId||""),scale:scale,name:String(clip.name||"")};
+ }
+ return {meme:wrap(meme),memeScale:wrap(memeScale),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
 })();

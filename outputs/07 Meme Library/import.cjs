@@ -288,13 +288,60 @@ function mergeMetadata(target, dup) {
   target.tags = Array.from(new Set([...(target.tags || []), ...(dup.tags || [])]));
   target.favorite = Boolean(target.favorite || dup.favorite);
 }
+function moveToWindowsRecycleBin(filePaths) {
+  if (!filePaths.length) return { ok: true, moved: new Set(), error: null };
+  const script = String.raw`
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName Microsoft.VisualBasic
+while ($null -ne ($line=[Console]::ReadLine())) {
+  try {
+    $file=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line))
+    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(
+      $file,
+      [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
+      [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin
+    )
+    [Console]::WriteLine('OK')
+  } catch { [Console]::WriteLine('ERR ' + $_.Exception.Message) }
+}
+`;
+  const run = require('node:child_process').spawnSync('powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+    { windowsHide: true, encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024,
+      input: filePaths.map(f => Buffer.from(f).toString('base64') + '\n').join('') });
+  const rows = run.stdout?.trim().split(/\r?\n/) || [];
+  if (run.status !== 0 || rows.length !== filePaths.length) {
+    return { ok: false, moved: new Set(), error: 'Windows-Papierkorb nicht verfügbar.' };
+  }
+  const moved = new Set();
+  const errs = [];
+  filePaths.forEach((f, i) => {
+    if (rows[i] === 'OK') moved.add(f);
+    else errs.push(path.basename(f) + ': ' + rows[i]);
+  });
+  return { ok: errs.length === 0, moved, error: errs.length ? errs.join('; ') : null };
+}
 loadPreviewCache();
 if (process.argv.includes('--check-images') || process.argv.includes('--dedupe-images')) {
   const dedupe = process.argv.includes('--dedupe-images');
-  if (dedupe && checkLock()) {
+  const localTrash = process.argv.includes('--local-trash');
+  const allowRunning = process.argv.includes('--allow-running');
+  if (dedupe && !allowRunning && checkLock()) {
     console.error('Import läuft bereits. Bitte zuerst Stopp.cmd ausführen.');
     process.exitCode = 1;
     return;
+  }
+  const protectIdx = process.argv.indexOf('--protect-file');
+  const protectedIds = new Set();
+  if (protectIdx !== -1 && process.argv[protectIdx + 1]) {
+    try {
+      const list = JSON.parse(fs.readFileSync(process.argv[protectIdx + 1], 'utf8'));
+      if (Array.isArray(list)) {
+        for (const p of list) {
+          if (typeof p === 'string') protectedIds.add(path.basename(p).split('.')[0].toLowerCase());
+        }
+      }
+    } catch {}
   }
   const items = fs.existsSync(catalog) ? JSON.parse(fs.readFileSync(catalog, 'utf8')) : [];
   const images = available(items);
@@ -302,31 +349,60 @@ if (process.argv.includes('--check-images') || process.argv.includes('--dedupe-i
   const keepKeys = new Set(items.filter(i => diskPath(i)).map(i => i.sha256));
   prepare(new Map(images.map(i => [i.sha256, join(root, i.file)])), errors, keepKeys);
   const kept = [];
-  let moved = 0;
+  const toDelete = [];
   for (const item of images) {
-    const other = kept.find(i => similar(previews.get(item.sha256), previews.get(i.sha256)));
-    if (other) {
-      matches.push([other.name, item.name]);
-      if (dedupe) {
-        const src = join(root, item.file);
-        const dest = join(root, 'Papierkorb', item.file);
-        if (fs.existsSync(src) && !fs.existsSync(dest)) {
-          fs.mkdirSync(path.dirname(dest), { recursive: true });
-          fs.renameSync(src, dest);
-          mergeMetadata(other, item);
-          moved++;
-        }
+    const otherIdx = kept.findIndex(i => similar(previews.get(item.sha256), previews.get(i.sha256)));
+    if (otherIdx !== -1) {
+      let keep = kept[otherIdx], dup = item;
+      const keepProt = protectedIds.has(keep.sha256.toLowerCase());
+      const dupProt = protectedIds.has(dup.sha256.toLowerCase());
+      if (keepProt && dupProt) continue;
+      if (dupProt && !keepProt) {
+        kept[otherIdx] = item;
+        dup = keep;
+        keep = item;
       }
+      matches.push([keep.name, dup.name]);
+      if (dedupe) toDelete.push({ keep, dup, src: join(root, dup.file) });
     } else {
       kept.push(item);
     }
   }
+  let moved = 0;
+  const removedShas = new Set();
+  if (dedupe && toDelete.length) {
+    if (localTrash) {
+      for (const { keep, dup, src } of toDelete) {
+        const dest = join(root, 'Papierkorb', dup.file);
+        if (fs.existsSync(src) && !fs.existsSync(dest)) {
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.renameSync(src, dest);
+          mergeMetadata(keep, dup);
+          moved++;
+        }
+      }
+    } else {
+      const existing = toDelete.filter(e => fs.existsSync(e.src));
+      const res = moveToWindowsRecycleBin(existing.map(e => e.src));
+      if (res.error) errors.push(res.error);
+      for (const { keep, dup, src } of existing) {
+        if (res.moved.has(src)) {
+          mergeMetadata(keep, dup);
+          removedShas.add(dup.sha256);
+          previews.delete(dup.sha256);
+          moved++;
+        }
+      }
+    }
+  }
   if (dedupe && moved > 0) {
-    fs.writeFileSync(catalog + '.tmp', JSON.stringify(items, null, 2));
+    const nextItems = removedShas.size ? items.filter(i => !removedShas.has(i.sha256)) : items;
+    fs.writeFileSync(catalog + '.tmp', JSON.stringify(nextItems, null, 2));
     fs.renameSync(catalog + '.tmp', catalog);
+    if (removedShas.size) savePreviewCache(new Set(nextItems.filter(i => diskPath(i)).map(i => i.sha256)));
   }
   const result = dedupe
-    ? { checked: images.filter(i => previews.get(i.sha256)).length, moved, errors, matches }
+    ? { checked: images.filter(i => previews.get(i.sha256)).length, moved, trash: localTrash ? 'Papierkorb' : 'Windows-Papierkorb', errors, matches }
     : { checked: images.filter(i => previews.get(i.sha256)).length, errors, matches };
   console.log(JSON.stringify(result, null, 2));
   process.exitCode = errors.length ? 1 : 0;

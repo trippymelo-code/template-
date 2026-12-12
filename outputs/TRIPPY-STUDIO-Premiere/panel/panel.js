@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "mediaPaths"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "memeScale", "mediaPaths"]);
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -4737,6 +4737,7 @@
   var require_memes = __commonJS({
     "src/memes.js"(exports, module) {
       var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
+      var { liveSync } = require_live_sync();
       function init2(root, status2, run2) {
         const find = (id) => root.querySelector("#" + id);
         root.innerHTML = `
@@ -4763,13 +4764,14 @@
     <section id="mOptions" hidden>
       <div class="m-toolbar"><strong id="mName"></strong><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
-      <label>Gr\xF6\xDFe (%)<span class="m-size"><input type="range" id="mRange" min="1" max="500" value="100" aria-label="Meme-Gr\xF6\xDFe vor dem Einf\xFCgen"><input type="number" id="mScale" min="1" max="500" value="100" aria-label="Gr\xF6\xDFe in Prozent"></span></label>
+      <label>Gr\xF6\xDFe (%)<span class="m-size"><input type="range" id="mRange" min="1" max="1000" value="100" aria-label="Meme-Gr\xF6\xDFe vor dem Einf\xFCgen"><input type="number" id="mScale" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe in Prozent"></span></label>
       <label>Dauer (s)<input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2"></label>
       <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
       <button class="primary" id="mInsert">Am Abspielkopf auf V11 einf\xFCgen</button>
+      <label>Eingef\xFCgtes Meme live skalieren (%)<span class="m-size"><input type="range" id="mLiveRange" min="1" max="1000" value="100" aria-label="Eingef\xFCgtes Meme auf V11 live skalieren"><input type="number" id="mLiveScale" min="1" max="1000" value="100" aria-label="Live-Gr\xF6\xDFe in Prozent"></span></label>
     </section>
-    <div class="m-toolbar"><button id="mClean">Ungenutzte Memes aufr\xE4umen</button><button id="mRestore">Zur\xFCckholen</button></div>
-    <small>Verschiebt manuelle und zuvor eingesetzte Memes in den Papierkorb der Bibliothek. Favoriten und Medien im offenen Projekt bleiben. Andere Projekte vorher pr\xFCfen.</small>
+    <div class="m-toolbar"><button id="mDedupe">Doppelte Memes entfernen</button><button id="mClean">Ungenutzte Memes aufr\xE4umen</button><button id="mRestore">Zur\xFCckholen</button></div>
+    <small>Doppelte Memes gehen direkt in den Windows-Papierkorb (Projektmedien bleiben gesch\xFCtzt). Ungenutzte Memes landen im Bibliotheks-Papierkorb und lassen sich zur\xFCckholen.</small>
     <small id="mPath"></small>`;
         require_discord().bindDiscord(root, status2);
         const prefs = "trippy.memes.v1";
@@ -4808,6 +4810,35 @@
         };
         find("mScale").oninput = (e) => {
           find("mRange").value = e.target.value;
+        };
+        let lastInserted = null;
+        const liveScale = liveSync(async (scale) => {
+          let target = lastInserted;
+          if (!target) {
+            const info = await call2("playhead");
+            if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
+            target = { projectId: info.projectId, seqId: info.seqId, clipNodeId: "" };
+          }
+          const res = await call2("memeScale", target.projectId, target.seqId, {
+            clipNodeId: target.clipNodeId || "",
+            scale
+          });
+          lastInserted = { projectId: target.projectId, seqId: target.seqId, clipNodeId: res.clipNodeId || target.clipNodeId };
+          return "Meme auf V11: " + Math.round(scale) + " %";
+        }, (msg, err) => status2(msg, err));
+        liveScale.bind(true);
+        function onLiveScale(val) {
+          const scale = Number(val);
+          if (!(scale >= 1 && scale <= 1e3)) return;
+          liveScale.edit(scale);
+        }
+        find("mLiveRange").oninput = (e) => {
+          find("mLiveScale").value = e.target.value;
+          onLiveScale(e.target.value);
+        };
+        find("mLiveScale").oninput = (e) => {
+          find("mLiveRange").value = e.target.value;
+          onLiveScale(e.target.value);
         };
         function refresh2(force = false, focusId) {
           var _a, _b;
@@ -5053,17 +5084,19 @@
           if (!item || !disk.existsSync(item.file)) throw Error("Mediendatei fehlt. Bitte erneut importieren.");
           const scale = Number(find("mScale").value);
           const duration = Number(find("mDuration").value);
-          if (!(scale >= 1 && scale <= 500 && duration >= 0.1 && duration <= 60))
-            throw Error("Gr\xF6\xDFe 1\u2013500 % und Dauer 0,1\u201360 s w\xE4hlen.");
+          if (!(scale >= 1 && scale <= 1e3 && duration >= 0.1 && duration <= 60))
+            throw Error("Gr\xF6\xDFe 1\u20131000 % und Dauer 0,1\u201360 s w\xE4hlen.");
           const info = await call2("playhead");
           if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
-          await call2("meme", info.projectId, info.seqId, {
+          const placed = await call2("meme", info.projectId, info.seqId, {
             file: item.file,
             scale,
             duration,
             y: Number(find("mPosition").value),
             at: info.playhead
           });
+          lastInserted = { projectId: info.projectId, seqId: info.seqId, clipNodeId: (placed == null ? void 0 : placed.clipNodeId) || "" };
+          find("mLiveRange").value = find("mLiveScale").value = String(scale);
           meta[item.id] = { ...meta[item.id], inserted: true };
           save2();
           status2(item.name + " auf V11 eingef\xFCgt \xB7 " + info.playhead.toFixed(2) + " s");
@@ -5106,6 +5139,48 @@
           }
           status2(moved + (restore ? " Memes zur\xFCckgeholt." : " Memes im Papierkorb. Projektmedien und Favoriten bleiben erhalten."));
         }
+        find("mDedupe").onclick = () => run2(async () => {
+          const base = folder2;
+          const script = path.join(base, "import.cjs");
+          if (!disk.existsSync(script)) throw Error("import.cjs fehlt im Bibliotheksordner.");
+          let used = [];
+          try {
+            const res = await call2("mediaPaths", true);
+            if (Array.isArray(res)) used = res.filter((f) => typeof f === "string");
+          } catch (_) {
+          }
+          const os = nativeRequire("os");
+          const crypto = nativeRequire("crypto");
+          const cp = nativeRequire("child_process");
+          const protectFile = path.join(os.tmpdir(), "trippy-protect-" + crypto.randomBytes(6).toString("hex") + ".json");
+          disk.writeFileSync(protectFile, JSON.stringify(used));
+          try {
+            status2("Pr\xFCfe doppelte Memes \u2026");
+            const out = await new Promise((resolve, reject) => {
+              cp.execFile(
+                "node",
+                [script, "--dedupe-images", "--allow-running", "--protect-file", protectFile],
+                { cwd: base, windowsHide: true, maxBuffer: 4 * 1024 * 1024, timeout: 12e4 },
+                (err, stdout, stderr) => {
+                  if (err) return reject(Error((stderr || err.message || "Duplikatpr\xFCfung fehlgeschlagen.").trim()));
+                  resolve(stdout);
+                }
+              );
+            });
+            const data = JSON.parse(out);
+            refresh2(true);
+            if (data.moved > 0) {
+              status2(data.moved + " doppelte Memes in den Windows-Papierkorb verschoben (" + data.checked + " gepr\xFCft).");
+            } else {
+              status2("Keine doppelten Memes gefunden (" + data.checked + " gepr\xFCft).");
+            }
+          } finally {
+            try {
+              if (disk.existsSync(protectFile)) disk.unlinkSync(protectFile);
+            } catch (_) {
+            }
+          }
+        });
         find("mClean").onclick = () => run2(() => tidy(false));
         find("mRestore").onclick = () => run2(() => tidy(true));
         return { setVisible(active) {

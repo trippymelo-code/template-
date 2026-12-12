@@ -19,11 +19,18 @@ test("Memes: Zwischenablage, Katalog, Favoriten, Suche und Übergabe an V11", as
   let protectedPaths = [];
   const calls = [];
   const launches = [];
+  const execCalls = [];
   w.cep_node = { require(name) {
-    if (name === "child_process") return {spawn(exe, args) {
-      launches.push([exe, args[0]]);
-      return {on() {}, unref() {}};
-    }};
+    if (name === "child_process") return {
+      spawn(exe, args) {
+        launches.push([exe, args[0]]);
+        return {on() {}, unref() {}};
+      },
+      execFile(exe, args, opts, cb) {
+        execCalls.push([exe, args]);
+        cb(null, JSON.stringify({ checked: 5, moved: 2, trash: "Windows-Papierkorb", errors: [], matches: [] }), "");
+      }
+    };
     if (name === "process") return {env: {ProgramFiles: dir}};
     return require(name);
   }};
@@ -34,6 +41,8 @@ test("Memes: Zwischenablage, Katalog, Favoriten, Suche und Übergabe an V11", as
   w.__adobe_cep__ = { evalScript(code, cb) {
     calls.push(code);
     if (code.includes(".mediaPaths(")) return cb(JSON.stringify({ok:true,value:protectedPaths}));
+    if (code.includes(".meme(")) return cb(JSON.stringify({ok:true,value:{clipNodeId:"M1",scale:225}}));
+    if (code.includes(".memeScale(")) return cb(JSON.stringify({ok:true,value:{clipNodeId:"M1",scale:380}}));
     cb(JSON.stringify({ok:true, value:{ projectId:"P1", seqId:"S1", isShort:true, playhead:2 }}));
   }};
   const by = id => w.document.getElementById(id);
@@ -72,6 +81,20 @@ test("Memes: Zwischenablage, Katalog, Favoriten, Suche und Übergabe an V11", as
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.match(calls.at(-1), /TrippyStudioCEP\.meme\("P1","S1",/);
   assert.match(calls.at(-1), /"scale":225/);
+  assert.equal(by("mLiveScale").value, "225");
+  input("mLiveRange", "380");
+  assert.equal(by("mLiveScale").value, "380");
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.match(calls.at(-1), /TrippyStudioCEP\.memeScale\("P1","S1",/);
+  assert.match(calls.at(-1), /"clipNodeId":"M1"/);
+  assert.match(calls.at(-1), /"scale":380/);
+  fs.writeFileSync(path.join(dir, "import.cjs"), "");
+  by("mDedupe").click();
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(execCalls.length, 1);
+  assert.ok(execCalls[0][1].includes("--dedupe-images"));
+  assert.ok(execCalls[0][1].includes("--allow-running"));
+  assert.match(by("status").textContent, /2 doppelte Memes in den Windows-Papierkorb/);
   by("mQuick").children[1].click();
   assert.equal(by("mGrid").children.length,0);
   assert.equal(by("mChannel").selectedIndex,0);
