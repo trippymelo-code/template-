@@ -1,0 +1,26 @@
+TRIPPY STUDIO | Windows | Premiere Pro 26
+
+1. ZIP ganz entpacken, Premiere schliessen und Install.bat im Hauptordner
+   starten. Nach der Panel-Installation eine Taste druecken, damit das
+   Setup die Library und den Exporter kopiert. Das Panel installiert auch
+   Schriften und aktiviert den CEP-Debugmodus fuer CSXS.12 im Benutzerkonto.
+2. Premiere starten, Fenster > Erweiterungen > TRIPPY STUDIO.
+   Im Tab Memes kannst du eigene Medien direkt importieren.
+
+Optionaler Discord-Import
+3. In Brave brave://extensions oeffnen, Entwicklermodus einschalten und
+   "Entpackte Erweiterung laden" waehlen. Diesen dauerhaften Ordner nutzen:
+   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\discord-exporter
+   Bei Updates hier die Erweiterung neu laden. Den Ordner behalten.
+4. Node.js ab 20 installieren (https://nodejs.org/). Unter
+   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\07 Meme Library
+   Start.cmd ausfuehren. Nach Windows-Neustart erneut starten.
+   Stopp.cmd beendet die Ueberwachung. Vor einem Update stoppen.
+5. In Brave bei Discord anmelden. Im Panel unter Memes den Kanal waehlen,
+   Discord & Exporter oeffnen und JSON-Export bestaetigen. Der Import liest
+   Downloads\DiscordExport und laedt Anhaenge der drei unterstuetzten
+   Kanaele aus den letzten 72 Stunden nach. Alternativ chat.json im
+   Library-Unterordner Eingang ablegen.
+
+Die Library startet bei Neuinstallation leer. Vorhandene Medien und der
+Katalog bleiben beim Update erhalten. Keine persoenlichen Exporte enthalten.

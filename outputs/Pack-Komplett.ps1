@@ -1,0 +1,18 @@
+param([string]$Destination = (Join-Path $PSScriptRoot '../../Releases'))
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$panel = Join-Path $PSScriptRoot TRIPPY-STUDIO-Premiere
+$version = (Get-Content "$panel/package.json" -Raw | ConvertFrom-Json).version
+$name = "TRIPPY-STUDIO-$version-Komplett"
+$root = Join-Path $Destination $name
+if ((Test-Path $root) -or (Test-Path "$root.zip")) { throw "Release existiert bereits. Anderes -Destination angeben." }
+foreach ($folder in 'Premiere','07 Meme Library','discord-exporter') {
+    New-Item -ItemType Directory -Path "$root/$folder" -Force | Out-Null
+}
+foreach ($file in 'Install.bat','LIESMICH.txt') { Copy-Item "$PSScriptRoot/Komplettpaket/$file" $root }
+foreach ($file in 'Install.bat','Install-Fonts.ps1','ANLEITUNG.txt','panel') { Copy-Item "$panel/$file" "$root/Premiere" -Recurse }
+foreach ($file in 'import.cjs','Start.cmd','Stopp.cmd') { Copy-Item "$PSScriptRoot/07 Meme Library/$file" "$root/07 Meme Library" }
+foreach ($file in 'manifest.json','background.js','content.js','launch.js','popup.html','popup.js','README.md') {
+    Copy-Item "$PSScriptRoot/discord-exporter/$file" "$root/discord-exporter"
+}
+[IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $root).Path, "$((Resolve-Path $root).Path).zip", 'Optimal', $true)
