@@ -1,0 +1,255 @@
+const { disk, path, nativeRequire, call, mediaURL } = require("./bridge");
+
+function init(root, status, run) {
+  const find = id => root.querySelector("#" + id);
+  root.innerHTML = `
+    <div class="m-toolbar">
+      <input id="mSearch" type="search" placeholder="Name, Hero oder Tag suchen" aria-label="Memes suchen">
+      <button id="mImport">＋ Import</button>
+      <input id="mFiles" type="file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.mov,.mp4,.webm">
+    </div>
+    <div class="m-toolbar">
+      <select id="mType" aria-label="Medientyp"><option value="">Alle Medien</option><option>Bild</option><option>GIF</option><option>Video</option></select>
+      <select id="mSource" aria-label="Quelle"></select>
+      <button id="mFav" aria-pressed="false" title="Nur Favoriten" aria-label="Nur Favoriten">☆</button>
+      <button id="mFolder" title="Bibliotheksordner wählen">Ordner…</button>
+    </div>
+    <div class="m-toolbar" id="mDiscordBar">
+      <select id="mChannel" aria-label="Discord-Kanal"></select>
+      <button id="mDiscord">Discord &amp; Exporter öffnen</button>
+    </div>
+    <div id="mGrid"></div>
+    <div id="mEmpty"><strong>Dein erstes Meme</strong><p>Dateien hierher ziehen oder ein Bild mit Strg+V einfügen.</p><button id="mChoose">Dateien auswählen</button></div>
+    <div class="m-toolbar" id="mPages"><button id="mPrev" aria-label="Zurück">‹</button><small id="mCount"></small><button id="mNext" aria-label="Weiter">›</button></div>
+    <section id="mOptions" hidden>
+      <div class="m-toolbar"><strong id="mName"></strong><button id="mStar" aria-label="Favorit"></button></div>
+      <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
+      <label>Größe (%)<input type="number" id="mScale" min="1" max="500" value="100"></label>
+      <label>Dauer (s)<input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2"></label>
+      <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
+      <button class="primary" id="mInsert">Am Abspielkopf auf V11 einfügen</button>
+    </section>
+    <small id="mPath"></small>`;
+
+  require("./discord").bindDiscord(root, status);
+  const prefs = "trippy.memes.v1";
+  let folder, items = [], selected, timer, stamp, page = 0, favorites = false;
+  let meta = {};
+  const pageSize = 12;
+  const types = { png:"Bild", jpg:"Bild", jpeg:"Bild", webp:"Bild", gif:"GIF", mp4:"Video", mov:"Video", webm:"Video" };
+  const save = () => localStorage.setItem(prefs, JSON.stringify(meta));
+  const guard = fn => {
+    try { fn(); } catch (e) { status(e.message, true); }
+  };
+
+  function refresh(force = false, focusId) {
+    const file = path.join(folder, "Katalog.json");
+    const updated = disk.existsSync(file) ? disk.statSync(file).mtimeMs : 0;
+    if (!force && updated === stamp) return;
+    const records = updated ? JSON.parse(disk.readFileSync(file, "utf8")) : [];
+    const unique = new Map();
+    for (const row of records) {
+      if (!/^[a-f0-9]{64}$/.test(row.sha256) || !row.file.startsWith("Medien/" + row.sha256 + ".")) continue;
+      const ext = row.file.split(".").pop().toLowerCase();
+      if (!types[ext] || row.file !== "Medien/" + row.sha256 + "." + ext) continue;
+      unique.set(row.sha256, { id: row.sha256, name: row.name, type: types[ext],
+        file: path.join(folder, row.file), sources: row.sources.map(s => s.channel), tags: row.tags || [] });
+    }
+    const manual = path.join(folder, "Import");
+    if (disk.existsSync(manual)) {
+      for (const name of disk.readdirSync(manual)) {
+        const match = /^([a-f0-9]{64})\.(\w+)$/.exec(name);
+        if (!match || !types[match[2]] || unique.has(match[1])) continue;
+        const id = match[1];
+        unique.set(id, { id, name: meta[id]?.name || name, file: path.join(manual, name),
+          type: types[match[2]], sources: ["Panel"], tags: [] });
+      }
+    }
+    items = Array.from(unique.values()).reverse();
+    const source = find("mSource");
+    const previous = source.value;
+    source.innerHTML = '<option value="">Alle Quellen</option>';
+    for (const channel of new Set(items.flatMap(item => item.sources))) source.add(new Option(channel, channel));
+    source.value = previous;
+    if (source.selectedIndex < 0) source.selectedIndex = 0;
+    find("mPath").textContent = folder;
+    stamp = updated;
+    if (focusId) {
+      const index = items.findIndex(item => item.id === focusId);
+      page = Math.max(0, Math.floor(index / pageSize));
+      selected = items[index];
+    }
+    render();
+  }
+
+  function render() {
+    const query = find("mSearch").value.trim().toLowerCase().split(/\s+/);
+    const type = find("mType").value;
+    const source = find("mSource").value;
+    const filtered = items.filter(item => {
+      const info = meta[item.id] || {};
+      const text = [item.name, info.tags ?? item.tags.join(" "), ...item.sources].join(" ").toLowerCase();
+      return (!type || item.type === type) && (!source || item.sources.includes(source)) &&
+        (!favorites || info.favorite) && query.every(word => text.includes(word));
+    });
+    page = Math.max(0, Math.min(page, Math.ceil(filtered.length / pageSize) - 1));
+    const visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
+    const grid = find("mGrid");
+    grid.innerHTML = "";
+    find("mEmpty").hidden = !!filtered.length;
+    find("mEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Dein erstes Meme";
+    find("mEmpty").querySelector("p").textContent = items.length ? "Suche oder Filter ändern." : "Dateien hierher ziehen oder ein Bild mit Strg+V einfügen.";
+    find("mChoose").hidden = !!items.length;
+    find("mPages").hidden = !filtered.length;
+    find("mCount").textContent = filtered.length + " Medien · Seite " + (page + 1) + " / " + Math.ceil(filtered.length / pageSize);
+    find("mPrev").disabled = page === 0;
+    find("mNext").disabled = (page + 1) * pageSize >= filtered.length;
+    for (const item of visible) {
+      const card = document.createElement("button");
+      card.title = item.name + " · " + item.sources.join(", ");
+      const video = item.type === "Video";
+      const preview = document.createElement(video ? "video" : "img");
+      if (video) {
+        preview.muted = true;
+        preview.loop = true;
+        preview.preload = "metadata";
+        card.onmouseenter = () => preview.play().catch(() => {});
+        card.onmouseleave = () => preview.pause();
+      }
+      preview.onerror = () => { preview.replaceWith(document.createTextNode("Vorschau fehlt")); };
+      preview.src = mediaURL(item.file);
+      const caption = document.createElement("span");
+      caption.textContent = (meta[item.id]?.favorite ? "★ " : "") + item.name;
+      card.append(preview, caption);
+      card.onclick = () => choose(item);
+      card.dataset.id = item.id;
+      grid.appendChild(card);
+    }
+    choose(visible.find(item => item.id === selected?.id) || visible[0]);
+  }
+
+  function choose(item) {
+    selected = item;
+    find("mOptions").hidden = !item;
+    if (!item) return;
+    for (const card of find("mGrid").children) card.setAttribute("aria-pressed", String(card.dataset.id === item.id));
+    find("mName").textContent = item.name;
+    find("mStar").textContent = meta[item.id]?.favorite ? "★ Favorit" : "☆ Favorit";
+    find("mTags").value = meta[item.id]?.tags ?? item.tags.join(", ");
+  }
+
+  async function importFiles(files) {
+    const dir = path.join(folder, "Import");
+    disk.mkdirSync(dir, { recursive: true });
+    let count = 0, duplicates = 0, skipped = 0, focusId;
+    const known = new Set(items.map(item => item.id));
+    for (const file of files) {
+      const ext = file.name.split(".").pop().toLowerCase();
+      if (!Object.hasOwnProperty.call(types, ext) || !file.size) { skipped++; continue; }
+      const hash = nativeRequire("crypto").createHash("sha256");
+      const Buffer = nativeRequire("buffer").Buffer;
+      const temp = path.join(dir, nativeRequire("crypto").randomBytes(12).toString("hex") + ".part");
+      try {
+        for (let offset = 0; offset < file.size; offset += 1048576) {
+          const chunk = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(Buffer.from(new Uint8Array(reader.result)));
+            reader.onerror = () => reject(Error("Datei nicht lesbar: " + file.name));
+            reader.readAsArrayBuffer(file.slice(offset, offset + 1048576));
+          });
+          hash.update(chunk);
+          disk.appendFileSync(temp, chunk);
+        }
+        const id = hash.digest("hex");
+        if (known.has(id)) { duplicates++; focusId = id; continue; }
+        disk.renameSync(temp, path.join(dir, id + "." + ext));
+        known.add(id);
+        meta[id] = { ...meta[id], name: file.name };
+        save();
+        focusId = id;
+        count++;
+      } finally {
+        if (disk.existsSync(temp)) disk.unlinkSync(temp);
+      }
+    }
+    page = 0;
+    favorites = false;
+    find("mFav").setAttribute("aria-pressed", "false");
+    find("mSearch").value = find("mType").value = find("mSource").value = "";
+    refresh(true, focusId);
+    status(count + " importiert · " + duplicates + " Duplikate · " + skipped + " übersprungen");
+  }
+
+  function receive(files) {
+    const list = Array.from(files);
+    if (list.length) run(async () => {
+      try { await importFiles(list); } catch (error) {
+        refresh(true);
+        throw error;
+      }
+    });
+  }
+  find("mChoose").onclick = find("mImport").onclick = () => find("mFiles").click();
+  find("mFiles").onchange = e => { receive(e.target.files); e.target.value = ""; };
+  root.ondragover = e => e.preventDefault();
+  root.ondrop = e => { e.preventDefault(); receive(e.dataTransfer.files); };
+  document.addEventListener("paste", e => {
+    if (root.hidden || !e.clipboardData?.files.length) return;
+    e.preventDefault();
+    receive(e.clipboardData.files);
+  });
+  find("mFolder").onclick = () => guard(() => {
+    const choice = window.cep.fs.showOpenDialog(false, true, "Meme-Bibliothek wählen", folder, []);
+    if (choice.data?.[0]) {
+      folder = choice.data[0];
+      localStorage.setItem("trippy.memeFolder", folder);
+      refresh(true);
+    }
+  });
+  for (const id of ["mSearch", "mType", "mSource"]) find(id).oninput = () => { page = 0; render(); };
+  find("mFav").onclick = () => {
+    favorites = !favorites;
+    find("mFav").setAttribute("aria-pressed", String(favorites));
+    page = 0;
+    render();
+  };
+  find("mPrev").onclick = () => { page--; render(); };
+  find("mNext").onclick = () => { page++; render(); };
+  find("mStar").onclick = () => guard(() => {
+    const info = meta[selected.id] || {};
+    meta[selected.id] = { ...info, favorite: !info.favorite };
+    save();
+    render();
+  });
+  find("mTags").oninput = e => guard(() => {
+    meta[selected.id] = { ...meta[selected.id], tags: e.target.value };
+    save();
+  });
+  find("mInsert").onclick = () => run(async () => {
+    const item = selected;
+    if (!item || !disk.existsSync(item.file)) throw Error("Mediendatei fehlt. Bitte erneut importieren.");
+    const scale = Number(find("mScale").value);
+    const duration = Number(find("mDuration").value);
+    if (!(scale >= 1 && scale <= 500 && duration >= 0.1 && duration <= 60))
+      throw Error("Größe 1–500 % und Dauer 0,1–60 s wählen.");
+    const info = await call("playhead");
+    if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz öffnen.");
+    await call("meme", info.projectId, info.seqId, {
+      file: item.file, scale, duration, y: Number(find("mPosition").value), at: info.playhead
+    });
+    status(item.name + " auf V11 eingefügt · " + info.playhead.toFixed(2) + " s");
+  });
+  return { setVisible(active) {
+    clearInterval(timer);
+    if (!active) return;
+    guard(() => {
+      folder = localStorage.getItem("trippy.memeFolder") || path.join(nativeRequire("os").homedir(),
+        "Desktop", "TRIPPY STUDIO - Lokale Daten", "07 Meme Library");
+      meta = JSON.parse(localStorage.getItem(prefs) || "{}");
+      refresh(true);
+      timer = setInterval(() => guard(() => refresh()), 5000);
+    });
+  }};
+}
+
+module.exports = { init };

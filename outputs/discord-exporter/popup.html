@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 280px; margin: 0; padding: 14px; font: 13px/1.4 system-ui, sans-serif; background: #2b2d31; color: #dbdee1; }
+  h1 { font-size: 15px; margin: 0 0 10px; color: #fff; }
+  fieldset { border: 1px solid #3f4147; border-radius: 6px; margin: 0 0 10px; padding: 8px 10px; }
+  legend { color: #949ba4; font-size: 11px; text-transform: uppercase; padding: 0 4px; }
+  label { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+  input[type=date], input[type=number], select { background: #1e1f22; color: #dbdee1; border: 1px solid #3f4147; border-radius: 4px; padding: 3px 5px; width: 100%; box-sizing: border-box; }
+  .row { margin: 6px 0; }
+  .row span { display: block; color: #949ba4; font-size: 11px; margin-bottom: 2px; }
+  button { width: 100%; padding: 9px; border: 0; border-radius: 4px; background: #5865f2; color: #fff; font-weight: 600; cursor: pointer; }
+  button:disabled { background: #4e5058; cursor: default; }
+  #status { margin-top: 8px; font-size: 12px; color: #f0b232; min-height: 16px; }
+</style>
+</head>
+<body>
+  <h1>Discord Chat Export</h1>
+
+  <fieldset>
+    <legend>Formate</legend>
+    <label><input type="checkbox" id="fmt-html" checked> HTML (zum Ansehen)</label>
+    <label><input type="checkbox" id="fmt-json"> JSON (Rohdaten)</label>
+    <label><input type="checkbox" id="fmt-txt"> TXT</label>
+    <label><input type="checkbox" id="fmt-csv"> CSV</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Optionen</legend>
+    <label><input type="checkbox" id="attachments"> Anhänge mit herunterladen</label>
+    <div class="row"><span>Nur Nachrichten ab Datum (leer = alles)</span><input type="date" id="since"></div>
+    <div class="row"><span>Max. Nachrichten (leer = unbegrenzt)</span><input type="number" id="limit" min="1" placeholder="z. B. 5000"></div>
+    <div class="row"><span>Scroll-Tempo</span>
+      <select id="speed">
+        <option value="600">Langsam (stabil)</option>
+        <option value="350" selected>Normal</option>
+        <option value="200">Schnell</option>
+      </select>
+    </div>
+  </fieldset>
+
+  <button id="start">Exportieren</button>
+  <div id="status"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -285,7 +285,14 @@ function createHostEnv(options = {}) {
         end: { seconds: start + len },
         inPoint: { seconds: 0 },
         projectItem: item,
-        components: list("numItems", [{ matchName: "ADBE Opacity", displayName: "Opacity", properties: list("numItems", [op]) }]),
+        components: list("numItems", [
+          { matchName: "ADBE Opacity", displayName: "Opacity", properties: list("numItems", [op]) },
+          makeClip("mock", "").components[0],
+        ]),
+        move(delta) {
+          this.start.seconds += delta.seconds;
+          this.end.seconds += delta.seconds;
+        },
         _opacity: op,
         remove() {
           const i = track.clips.indexOf(clip);
@@ -1009,3 +1016,25 @@ test("Tab Effekte 0.2.3 (jsdom): Regler für Stärke & Zeit (s), eigenes SVG-Ele
   assert.match(confirmEl.textContent, /00:00:04:12/);
 });
 
+
+test("Meme auf V11 schützt spätere Clips und lehnt Überschneidungen ab", () => {
+  const env = createHostEnv();
+  const insert = at => env.callHost("meme", "P1", "S1", {
+    file: "C:/Medien/test.png", at, duration: 2, scale: 75, y: 0.25
+  });
+  assert.equal(insert(4).ok, true);
+  const clips = env.tracks[10].clips;
+  const later = clips[0];
+  const result = insert(1);
+  assert.equal(result.ok, true, result.error);
+  assert.equal(clips.length, 2);
+  assert.equal(later.start.seconds, 4);
+  assert.equal(later.end.seconds, 6);
+  assert.equal(clips[1].start.seconds, 1);
+  assert.equal(clips[1].end.seconds, 3);
+  assert.equal(clips[1].components[1].properties[1].getValue(), 75);
+  assert.match(insert(3).error, /belegt/);
+  env.tracks[10].isLocked = () => true;
+  assert.match(insert(7).error, /gesperrt/);
+  assert.equal(clips.length, 2);
+});

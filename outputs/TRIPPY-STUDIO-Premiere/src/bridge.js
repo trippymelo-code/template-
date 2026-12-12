@@ -2,7 +2,7 @@ const nativeRequire =
   (window.cep_node && window.cep_node.require) || window.require;
 const disk = nativeRequire("fs"),
   path = nativeRequire("path");
-const allowed = new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "mediaPaths"]);
+const allowed = new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "mediaPaths"]);
 async function call(method, ...args) {
   if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
   const literal = (v) =>

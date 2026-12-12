@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Discord Chat Exporter (lokal)",
+  "version": "1.1.0",
+  "description": "Exportiert den geöffneten Discord-Kanal oder DM als HTML, JSON, TXT oder CSV – inklusive Anhänge. Alles lokal.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://discord.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Discord Chat exportieren"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "launch.js"
+      ],
+      "run_at": "document_start",
+      "matches": [
+        "https://discord.com/channels/1243977533133820045/1245526502901284935*",
+        "https://discord.com/channels/1243977533133820045/1244976268534091816*",
+        "https://discord.com/channels/1231286446472691825/1231286447131328544*"
+      ]
+    }
+  ]
+}

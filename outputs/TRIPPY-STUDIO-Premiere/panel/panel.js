@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "mediaPaths"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "mediaPaths"]);
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -4682,6 +4682,366 @@
     }
   });
 
+  // src/discord-channels.json
+  var require_discord_channels = __commonJS({
+    "src/discord-channels.json"(exports, module) {
+      module.exports = {
+        "1243977533133820045/1245526502901284935": "Community \xB7 #memes",
+        "1243977533133820045/1244976268534091816": "Community \xB7 #general",
+        "1231286446472691825/1231286447131328544": "Deadlock \xB7 #deadlock-chat"
+      };
+    }
+  });
+
+  // src/discord.js
+  var require_discord = __commonJS({
+    "src/discord.js"(exports, module) {
+      var { nativeRequire, disk, path } = require_bridge();
+      function bindDiscord(root, status2) {
+        const selector = root.querySelector("#mChannel");
+        const key = "trippy.discord.channel";
+        const channels = require_discord_channels();
+        for (const [channel, name] of Object.entries(channels)) {
+          selector.add(new Option(name, channel));
+        }
+        const last = localStorage.getItem(key);
+        if (channels[last]) selector.value = last;
+        selector.onchange = () => localStorage.setItem(key, selector.value);
+        const button = root.querySelector("#mDiscord");
+        button.onclick = () => {
+          const channel = selector.value;
+          if (!Object.prototype.hasOwnProperty.call(channels, channel)) return;
+          const url = "https://discord.com/channels/" + channel + "#trippy-export";
+          const env = nativeRequire("process").env;
+          const brave = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter(Boolean).map((dir) => path.join(dir, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")).find((file) => disk.existsSync(file));
+          if (!brave) {
+            window.cep.util.openURLInDefaultBrowser(url);
+            status2("Discord im Standardbrowser ge\xF6ffnet. Dort muss der Exporter aktiviert sein.");
+            return;
+          }
+          button.disabled = true;
+          const child = nativeRequire("child_process").spawn(brave, [url], { detached: true, stdio: "ignore" });
+          child.on("error", (err) => status2("Brave konnte nicht starten: " + err.message, true));
+          child.unref();
+          status2(channels[channel] + " \xB7 Export in Brave best\xE4tigen. Falls das Fenster fehlt, den Discord Chat Exporter \xFCber das Erweiterungsmen\xFC \xF6ffnen.");
+          setTimeout(() => {
+            button.disabled = false;
+          }, 2e3);
+        };
+      }
+      module.exports = { bindDiscord };
+    }
+  });
+
+  // src/memes.js
+  var require_memes = __commonJS({
+    "src/memes.js"(exports, module) {
+      var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
+      function init2(root, status2, run2) {
+        const find = (id) => root.querySelector("#" + id);
+        root.innerHTML = `
+    <div class="m-toolbar">
+      <input id="mSearch" type="search" placeholder="Name, Hero oder Tag suchen" aria-label="Memes suchen">
+      <button id="mImport">\uFF0B Import</button>
+      <input id="mFiles" type="file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.mov,.mp4,.webm">
+    </div>
+    <div class="m-toolbar">
+      <select id="mType" aria-label="Medientyp"><option value="">Alle Medien</option><option>Bild</option><option>GIF</option><option>Video</option></select>
+      <select id="mSource" aria-label="Quelle"></select>
+      <button id="mFav" aria-pressed="false" title="Nur Favoriten" aria-label="Nur Favoriten">\u2606</button>
+      <button id="mFolder" title="Bibliotheksordner w\xE4hlen">Ordner\u2026</button>
+    </div>
+    <div class="m-toolbar" id="mDiscordBar">
+      <select id="mChannel" aria-label="Discord-Kanal"></select>
+      <button id="mDiscord">Discord &amp; Exporter \xF6ffnen</button>
+    </div>
+    <div id="mGrid"></div>
+    <div id="mEmpty"><strong>Dein erstes Meme</strong><p>Dateien hierher ziehen oder ein Bild mit Strg+V einf\xFCgen.</p><button id="mChoose">Dateien ausw\xE4hlen</button></div>
+    <div class="m-toolbar" id="mPages"><button id="mPrev" aria-label="Zur\xFCck">\u2039</button><small id="mCount"></small><button id="mNext" aria-label="Weiter">\u203A</button></div>
+    <section id="mOptions" hidden>
+      <div class="m-toolbar"><strong id="mName"></strong><button id="mStar" aria-label="Favorit"></button></div>
+      <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
+      <label>Gr\xF6\xDFe (%)<input type="number" id="mScale" min="1" max="500" value="100"></label>
+      <label>Dauer (s)<input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2"></label>
+      <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
+      <button class="primary" id="mInsert">Am Abspielkopf auf V11 einf\xFCgen</button>
+    </section>
+    <small id="mPath"></small>`;
+        require_discord().bindDiscord(root, status2);
+        const prefs = "trippy.memes.v1";
+        let folder2, items = [], selected, timer, stamp, page = 0, favorites = false;
+        let meta = {};
+        const pageSize = 12;
+        const types = { png: "Bild", jpg: "Bild", jpeg: "Bild", webp: "Bild", gif: "GIF", mp4: "Video", mov: "Video", webm: "Video" };
+        const save2 = () => localStorage.setItem(prefs, JSON.stringify(meta));
+        const guard = (fn) => {
+          try {
+            fn();
+          } catch (e) {
+            status2(e.message, true);
+          }
+        };
+        function refresh2(force = false, focusId) {
+          var _a;
+          const file = path.join(folder2, "Katalog.json");
+          const updated = disk.existsSync(file) ? disk.statSync(file).mtimeMs : 0;
+          if (!force && updated === stamp) return;
+          const records = updated ? JSON.parse(disk.readFileSync(file, "utf8")) : [];
+          const unique = /* @__PURE__ */ new Map();
+          for (const row2 of records) {
+            if (!/^[a-f0-9]{64}$/.test(row2.sha256) || !row2.file.startsWith("Medien/" + row2.sha256 + ".")) continue;
+            const ext = row2.file.split(".").pop().toLowerCase();
+            if (!types[ext] || row2.file !== "Medien/" + row2.sha256 + "." + ext) continue;
+            unique.set(row2.sha256, {
+              id: row2.sha256,
+              name: row2.name,
+              type: types[ext],
+              file: path.join(folder2, row2.file),
+              sources: row2.sources.map((s2) => s2.channel),
+              tags: row2.tags || []
+            });
+          }
+          const manual = path.join(folder2, "Import");
+          if (disk.existsSync(manual)) {
+            for (const name of disk.readdirSync(manual)) {
+              const match = /^([a-f0-9]{64})\.(\w+)$/.exec(name);
+              if (!match || !types[match[2]] || unique.has(match[1])) continue;
+              const id = match[1];
+              unique.set(id, {
+                id,
+                name: ((_a = meta[id]) == null ? void 0 : _a.name) || name,
+                file: path.join(manual, name),
+                type: types[match[2]],
+                sources: ["Panel"],
+                tags: []
+              });
+            }
+          }
+          items = Array.from(unique.values()).reverse();
+          const source = find("mSource");
+          const previous = source.value;
+          source.innerHTML = '<option value="">Alle Quellen</option>';
+          for (const channel of new Set(items.flatMap((item) => item.sources))) source.add(new Option(channel, channel));
+          source.value = previous;
+          if (source.selectedIndex < 0) source.selectedIndex = 0;
+          find("mPath").textContent = folder2;
+          stamp = updated;
+          if (focusId) {
+            const index = items.findIndex((item) => item.id === focusId);
+            page = Math.max(0, Math.floor(index / pageSize));
+            selected = items[index];
+          }
+          render2();
+        }
+        function render2() {
+          var _a;
+          const query = find("mSearch").value.trim().toLowerCase().split(/\s+/);
+          const type = find("mType").value;
+          const source = find("mSource").value;
+          const filtered = items.filter((item) => {
+            var _a2;
+            const info = meta[item.id] || {};
+            const text = [item.name, (_a2 = info.tags) != null ? _a2 : item.tags.join(" "), ...item.sources].join(" ").toLowerCase();
+            return (!type || item.type === type) && (!source || item.sources.includes(source)) && (!favorites || info.favorite) && query.every((word) => text.includes(word));
+          });
+          page = Math.max(0, Math.min(page, Math.ceil(filtered.length / pageSize) - 1));
+          const visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
+          const grid = find("mGrid");
+          grid.innerHTML = "";
+          find("mEmpty").hidden = !!filtered.length;
+          find("mEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Dein erstes Meme";
+          find("mEmpty").querySelector("p").textContent = items.length ? "Suche oder Filter \xE4ndern." : "Dateien hierher ziehen oder ein Bild mit Strg+V einf\xFCgen.";
+          find("mChoose").hidden = !!items.length;
+          find("mPages").hidden = !filtered.length;
+          find("mCount").textContent = filtered.length + " Medien \xB7 Seite " + (page + 1) + " / " + Math.ceil(filtered.length / pageSize);
+          find("mPrev").disabled = page === 0;
+          find("mNext").disabled = (page + 1) * pageSize >= filtered.length;
+          for (const item of visible) {
+            const card = document.createElement("button");
+            card.title = item.name + " \xB7 " + item.sources.join(", ");
+            const video = item.type === "Video";
+            const preview2 = document.createElement(video ? "video" : "img");
+            if (video) {
+              preview2.muted = true;
+              preview2.loop = true;
+              preview2.preload = "metadata";
+              card.onmouseenter = () => preview2.play().catch(() => {
+              });
+              card.onmouseleave = () => preview2.pause();
+            }
+            preview2.onerror = () => {
+              preview2.replaceWith(document.createTextNode("Vorschau fehlt"));
+            };
+            preview2.src = mediaURL(item.file);
+            const caption = document.createElement("span");
+            caption.textContent = (((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 " : "") + item.name;
+            card.append(preview2, caption);
+            card.onclick = () => choose(item);
+            card.dataset.id = item.id;
+            grid.appendChild(card);
+          }
+          choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)) || visible[0]);
+        }
+        function choose(item) {
+          var _a, _b, _c;
+          selected = item;
+          find("mOptions").hidden = !item;
+          if (!item) return;
+          for (const card of find("mGrid").children) card.setAttribute("aria-pressed", String(card.dataset.id === item.id));
+          find("mName").textContent = item.name;
+          find("mStar").textContent = ((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 Favorit" : "\u2606 Favorit";
+          find("mTags").value = (_c = (_b = meta[item.id]) == null ? void 0 : _b.tags) != null ? _c : item.tags.join(", ");
+        }
+        async function importFiles(files) {
+          const dir = path.join(folder2, "Import");
+          disk.mkdirSync(dir, { recursive: true });
+          let count = 0, duplicates = 0, skipped = 0, focusId;
+          const known = new Set(items.map((item) => item.id));
+          for (const file of files) {
+            const ext = file.name.split(".").pop().toLowerCase();
+            if (!Object.hasOwnProperty.call(types, ext) || !file.size) {
+              skipped++;
+              continue;
+            }
+            const hash = nativeRequire("crypto").createHash("sha256");
+            const Buffer2 = nativeRequire("buffer").Buffer;
+            const temp = path.join(dir, nativeRequire("crypto").randomBytes(12).toString("hex") + ".part");
+            try {
+              for (let offset = 0; offset < file.size; offset += 1048576) {
+                const chunk = await new Promise((resolve, reject) => {
+                  const reader = new FileReader();
+                  reader.onload = () => resolve(Buffer2.from(new Uint8Array(reader.result)));
+                  reader.onerror = () => reject(Error("Datei nicht lesbar: " + file.name));
+                  reader.readAsArrayBuffer(file.slice(offset, offset + 1048576));
+                });
+                hash.update(chunk);
+                disk.appendFileSync(temp, chunk);
+              }
+              const id = hash.digest("hex");
+              if (known.has(id)) {
+                duplicates++;
+                focusId = id;
+                continue;
+              }
+              disk.renameSync(temp, path.join(dir, id + "." + ext));
+              known.add(id);
+              meta[id] = { ...meta[id], name: file.name };
+              save2();
+              focusId = id;
+              count++;
+            } finally {
+              if (disk.existsSync(temp)) disk.unlinkSync(temp);
+            }
+          }
+          page = 0;
+          favorites = false;
+          find("mFav").setAttribute("aria-pressed", "false");
+          find("mSearch").value = find("mType").value = find("mSource").value = "";
+          refresh2(true, focusId);
+          status2(count + " importiert \xB7 " + duplicates + " Duplikate \xB7 " + skipped + " \xFCbersprungen");
+        }
+        function receive(files) {
+          const list = Array.from(files);
+          if (list.length) run2(async () => {
+            try {
+              await importFiles(list);
+            } catch (error) {
+              refresh2(true);
+              throw error;
+            }
+          });
+        }
+        find("mChoose").onclick = find("mImport").onclick = () => find("mFiles").click();
+        find("mFiles").onchange = (e) => {
+          receive(e.target.files);
+          e.target.value = "";
+        };
+        root.ondragover = (e) => e.preventDefault();
+        root.ondrop = (e) => {
+          e.preventDefault();
+          receive(e.dataTransfer.files);
+        };
+        document.addEventListener("paste", (e) => {
+          var _a;
+          if (root.hidden || !((_a = e.clipboardData) == null ? void 0 : _a.files.length)) return;
+          e.preventDefault();
+          receive(e.clipboardData.files);
+        });
+        find("mFolder").onclick = () => guard(() => {
+          var _a;
+          const choice = window.cep.fs.showOpenDialog(false, true, "Meme-Bibliothek w\xE4hlen", folder2, []);
+          if ((_a = choice.data) == null ? void 0 : _a[0]) {
+            folder2 = choice.data[0];
+            localStorage.setItem("trippy.memeFolder", folder2);
+            refresh2(true);
+          }
+        });
+        for (const id of ["mSearch", "mType", "mSource"]) find(id).oninput = () => {
+          page = 0;
+          render2();
+        };
+        find("mFav").onclick = () => {
+          favorites = !favorites;
+          find("mFav").setAttribute("aria-pressed", String(favorites));
+          page = 0;
+          render2();
+        };
+        find("mPrev").onclick = () => {
+          page--;
+          render2();
+        };
+        find("mNext").onclick = () => {
+          page++;
+          render2();
+        };
+        find("mStar").onclick = () => guard(() => {
+          const info = meta[selected.id] || {};
+          meta[selected.id] = { ...info, favorite: !info.favorite };
+          save2();
+          render2();
+        });
+        find("mTags").oninput = (e) => guard(() => {
+          meta[selected.id] = { ...meta[selected.id], tags: e.target.value };
+          save2();
+        });
+        find("mInsert").onclick = () => run2(async () => {
+          const item = selected;
+          if (!item || !disk.existsSync(item.file)) throw Error("Mediendatei fehlt. Bitte erneut importieren.");
+          const scale = Number(find("mScale").value);
+          const duration = Number(find("mDuration").value);
+          if (!(scale >= 1 && scale <= 500 && duration >= 0.1 && duration <= 60))
+            throw Error("Gr\xF6\xDFe 1\u2013500 % und Dauer 0,1\u201360 s w\xE4hlen.");
+          const info = await call2("playhead");
+          if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
+          await call2("meme", info.projectId, info.seqId, {
+            file: item.file,
+            scale,
+            duration,
+            y: Number(find("mPosition").value),
+            at: info.playhead
+          });
+          status2(item.name + " auf V11 eingef\xFCgt \xB7 " + info.playhead.toFixed(2) + " s");
+        });
+        return { setVisible(active) {
+          clearInterval(timer);
+          if (!active) return;
+          guard(() => {
+            folder2 = localStorage.getItem("trippy.memeFolder") || path.join(
+              nativeRequire("os").homedir(),
+              "Desktop",
+              "TRIPPY STUDIO - Lokale Daten",
+              "07 Meme Library"
+            );
+            meta = JSON.parse(localStorage.getItem(prefs) || "{}");
+            refresh2(true);
+            timer = setInterval(() => guard(() => refresh2()), 5e3);
+          });
+        } };
+      }
+      module.exports = { init: init2 };
+    }
+  });
+
   // src/main.js
   var { storage, call } = require_bridge();
   var fs = storage.localFileSystem;
@@ -5734,22 +6094,20 @@
       status,
       run
     });
-    function selectTab(name) {
-      const isEffects = name === "effects";
-      if (by("editor")) by("editor").hidden = isEffects;
-      if (by("effects")) by("effects").hidden = !isEffects;
-      if (by("tabShort")) {
-        by("tabShort").classList.toggle("active", !isEffects);
-        by("tabShort").setAttribute("aria-selected", String(!isEffects));
-      }
-      if (by("tabEffects")) {
-        by("tabEffects").classList.toggle("active", isEffects);
-        by("tabEffects").setAttribute("aria-selected", String(isEffects));
-      }
-      if (isEffects) effectsTab.onShow();
+    const memes = require_memes().init(by("memes"), status, run);
+    const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
+    for (const tab of tabs) {
+      tab.onclick = () => {
+        for (const button of tabs) {
+          const active = button === tab;
+          button.classList.toggle("active", active);
+          button.setAttribute("aria-selected", String(active));
+          by(button.getAttribute("aria-controls")).hidden = !active;
+        }
+        memes.setVisible(tab.id === "tabMemes");
+        if (tab.id === "tabEffects") effectsTab.onShow();
+      };
     }
-    if (by("tabShort")) by("tabShort").onclick = () => selectTab("short");
-    if (by("tabEffects")) by("tabEffects").onclick = () => selectTab("effects");
     by("project").textContent = "Projekt wird beim \xDCbernehmen des Quellclips gepr\xFCft.";
   }
   document.addEventListener("DOMContentLoaded", init);

@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.2.5 – Schnellstart
+TRIPPY STUDIO 0.2.7 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -125,3 +125,15 @@ Outro: Unter „Outro“ hängt das Panel ein Bild ans Ende des Shorts (Standard
 
 Titel und Branding ab 0.1.24
 Neue Shorts legen das Branding auf V4 und den Titel auf V5, der Titel liegt also immer obenauf. Ältere Shorts behalten ihre Reihenfolge und bleiben live bearbeitbar. Der Schatten fällt vom Schriftzug, auch auf die Hinterlegung. Kursive und fette Buchstaben werden nicht mehr abgeschnitten. Die Kontur ist rund und geglättet. Titel und Branding haben je einen eigenen Schalter „Als Premiere-Textebene einfügen“.
+
+Neu in 0.2.6 – Memes
+Im Tab Memes Bilder, GIFs und Videos über Import, per Drag-and-drop oder Bilder mit Strg+V hinzufügen.
+Der Standardordner ist Desktop\TRIPPY STUDIO - Lokale Daten\07 Meme Library. Über „Ordner…“ lässt sich ein anderer Bibliotheksordner wählen.
+Das Panel liest Katalog.json und speichert direkte Importe im Unterordner Import. Die Dateien werden von Premiere verknüpft. Ordner und Medien am Speicherort lassen.
+Tags und Favoriten liegen im lokalen Panelspeicher. Mit dem Stern oben nur Favoriten anzeigen.
+In einer SHORT_-Sequenz Abspielkopf positionieren, Meme auswählen, Größe, Dauer und Position setzen und auf V11 einfügen. Für Videos den gewünschten Ausschnitt ab Beginn wählen, maximal die Länge der Quelle. Tonspuren werden beim Videoimport ausgelassen.
+Vorschau und animierte Wiedergabe hängen von CEP und den in Premiere unterstützten Formaten ab.
+
+Neu in 0.2.7 – Discord
+Unter Memes den Kanal wählen und „Discord & Exporter öffnen“ anklicken. In Brave den Export über „Für TRIPPY STUDIO exportieren“ bestätigen. Falls kein Popup erscheint, den Discord Chat Exporter 1.1.0 über das Erweiterungsmenü öffnen.
+JSON und Anhänge gemeinsam im vorgeschlagenen Unterordner von Downloads\DiscordExport speichern. Der lokale Importdienst liest chat.json und attachments. Für jeden Lauf wird ein eigener Ordner vorgeschlagen. Das Panel liest die Standardbibliothek 07 Meme Library. Bei Bedarf dort Start.cmd ausführen.
