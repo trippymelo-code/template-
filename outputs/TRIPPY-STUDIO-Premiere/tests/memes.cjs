@@ -16,6 +16,7 @@ test("Memes: Zwischenablage, Katalog, Favoriten, Suche und Übergabe an V11", as
     w.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
+  let protectedPaths = [];
   const calls = [];
   const launches = [];
   w.cep_node = { require(name) {
@@ -32,6 +33,7 @@ test("Memes: Zwischenablage, Katalog, Favoriten, Suche und Übergabe an V11", as
   w.localStorage.setItem("trippy.memeFolder", dir);
   w.__adobe_cep__ = { evalScript(code, cb) {
     calls.push(code);
+    if (code.includes(".mediaPaths(")) return cb(JSON.stringify({ok:true,value:protectedPaths}));
     cb(JSON.stringify({ok:true, value:{ projectId:"P1", seqId:"S1", isShort:true, playhead:2 }}));
   }};
   const by = id => w.document.getElementById(id);
@@ -64,9 +66,29 @@ test("Memes: Zwischenablage, Katalog, Favoriten, Suche und Übergabe an V11", as
   assert.equal(by("mOptions").hidden, true);
   input("mSearch", "lash clutch");
   assert.equal(by("mOptions").hidden, false);
+  input("mRange","225");
+  assert.equal(by("mScale").value,"225");
   by("mInsert").click();
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.match(calls.at(-1), /TrippyStudioCEP\.meme\("P1","S1",/);
+  assert.match(calls.at(-1), /"scale":225/);
+  by("mQuick").children[1].click();
+  assert.equal(by("mGrid").children.length,0);
+  assert.equal(by("mChannel").selectedIndex,0);
+  by("mQuick").children[0].click();
+  const click = async id => { by(id).click(); await new Promise(resolve=>setTimeout(resolve,30)); };
+  await click("mClean");
+  assert.equal(by("mGrid").children.length,1);
+  by("mFav").click();
+  by("mStar").click();
+  protectedPaths = [path.join(dir,"Import",fs.readdirSync(path.join(dir,"Import"))[0])];
+  await click("mClean");
+  assert.equal(by("mGrid").children.length,1);
+  protectedPaths = [];
+  await click("mClean");
+  assert.equal(by("mGrid").children.length,0);
+  await click("mRestore");
+  assert.equal(by("mGrid").children.length,1);
   by("tabShort").click();
   assert.equal(by("memes").hidden, true);
   by("tabMemes").click();

@@ -2,6 +2,8 @@
 
 Eigene Chrome-Erweiterung, die den geöffneten Discord-Kanal oder DM exportiert. Kein Server, kein Token, keine In-App-Käufe.
 
+Für die drei TRIPPY-STUDIO-Kanäle verwendet Version 1.2.0 nur chat.json mit Nachrichten-ID, Zeit und Anhang-Links. Der lokale Importdienst übernimmt den Medienabruf. Bei abgelaufenen Links neu exportieren. Die folgenden Formatoptionen gelten für andere Kanäle.
+
 ## Installation
 1. ZIP entpacken.
 2. Chrome → `chrome://extensions` → oben rechts **Entwicklermodus** an.

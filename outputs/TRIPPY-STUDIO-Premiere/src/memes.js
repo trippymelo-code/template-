@@ -18,17 +18,21 @@ function init(root, status, run) {
       <select id="mChannel" aria-label="Discord-Kanal"></select>
       <button id="mDiscord">Discord &amp; Exporter öffnen</button>
     </div>
+    <div id="mQuick" role="group" aria-label="Memes nach Kanal filtern"></div>
+    <small id="mSync" aria-live="polite"></small>
     <div id="mGrid"></div>
     <div id="mEmpty"><strong>Dein erstes Meme</strong><p>Dateien hierher ziehen oder ein Bild mit Strg+V einfügen.</p><button id="mChoose">Dateien auswählen</button></div>
     <div class="m-toolbar" id="mPages"><button id="mPrev" aria-label="Zurück">‹</button><small id="mCount"></small><button id="mNext" aria-label="Weiter">›</button></div>
     <section id="mOptions" hidden>
       <div class="m-toolbar"><strong id="mName"></strong><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
-      <label>Größe (%)<input type="number" id="mScale" min="1" max="500" value="100"></label>
+      <label>Größe (%)<span class="m-size"><input type="range" id="mRange" min="1" max="500" value="100" aria-label="Meme-Größe vor dem Einfügen"><input type="number" id="mScale" min="1" max="500" value="100" aria-label="Größe in Prozent"></span></label>
       <label>Dauer (s)<input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2"></label>
       <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
       <button class="primary" id="mInsert">Am Abspielkopf auf V11 einfügen</button>
     </section>
+    <div class="m-toolbar"><button id="mClean">Ungenutzte Memes aufräumen</button><button id="mRestore">Zurückholen</button></div>
+    <small>Verschiebt manuelle und zuvor eingesetzte Memes in den Papierkorb der Bibliothek. Favoriten und Medien im offenen Projekt bleiben. Andere Projekte vorher prüfen.</small>
     <small id="mPath"></small>`;
 
   require("./discord").bindDiscord(root, status);
@@ -42,9 +46,41 @@ function init(root, status, run) {
     try { fn(); } catch (e) { status(e.message, true); }
   };
 
+  const channels = require("./discord-channels.json");
+  const sources = Object.values(channels).map(name => name.replace(" · #", " - "));
+  for (const [index, label] of ["Alle", "#memes", "#general", "#deadlock-chat"].entries()) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.title = index ? Object.values(channels)[index-1] + " · filtern und für Export auswählen" : "Alle Quellen";
+    button.dataset.source = sources[index-1] || "";
+    button.onclick = () => {
+      if (index) {
+        find("mChannel").selectedIndex = index-1;
+        find("mChannel").onchange();
+      }
+      find("mSource").value = button.dataset.source;
+      page = 0;
+      render();
+    };
+    find("mQuick").appendChild(button);
+  }
+  find("mRange").oninput = e => { find("mScale").value = e.target.value; };
+  find("mScale").oninput = e => { find("mRange").value = e.target.value; };
+
   function refresh(force = false, focusId) {
     const file = path.join(folder, "Katalog.json");
     const updated = disk.existsSync(file) ? disk.statSync(file).mtimeMs : 0;
+    const state = path.join(folder,"Status.json");
+    let sync = "";
+    if (disk.existsSync(state)) {
+      try {
+        const data = JSON.parse(disk.readFileSync(state,"utf8"));
+        if (!data.watching || Date.now()-Date.parse(data.time)>600000) sync = "Import prüfen · Start.cmd im Bibliotheksordner";
+        else if (data.errors?.length) sync = "Import unvollständig · Status.json prüfen, ggf. neu exportieren";
+        else sync = data.pending ? "Anhänge werden geladen …" : "JSON-Import aktiv";
+      } catch (_) { sync = "Importstatus wird aktualisiert …"; }
+    }
+    find("mSync").textContent = sync;
     if (!force && updated === stamp) return;
     const records = updated ? JSON.parse(disk.readFileSync(file, "utf8")) : [];
     const unique = new Map();
@@ -52,6 +88,7 @@ function init(root, status, run) {
       if (!/^[a-f0-9]{64}$/.test(row.sha256) || !row.file.startsWith("Medien/" + row.sha256 + ".")) continue;
       const ext = row.file.split(".").pop().toLowerCase();
       if (!types[ext] || row.file !== "Medien/" + row.sha256 + "." + ext) continue;
+      if (!disk.existsSync(path.join(folder,row.file))) continue;
       unique.set(row.sha256, { id: row.sha256, name: row.name, type: types[ext],
         file: path.join(folder, row.file), sources: row.sources.map(s => s.channel), tags: row.tags || [] });
     }
@@ -69,7 +106,7 @@ function init(root, status, run) {
     const source = find("mSource");
     const previous = source.value;
     source.innerHTML = '<option value="">Alle Quellen</option>';
-    for (const channel of new Set(items.flatMap(item => item.sources))) source.add(new Option(channel, channel));
+    for (const channel of new Set([...sources,...items.flatMap(item => item.sources)])) source.add(new Option(channel, channel));
     source.value = previous;
     if (source.selectedIndex < 0) source.selectedIndex = 0;
     find("mPath").textContent = folder;
@@ -86,6 +123,8 @@ function init(root, status, run) {
     const query = find("mSearch").value.trim().toLowerCase().split(/\s+/);
     const type = find("mType").value;
     const source = find("mSource").value;
+    for (const button of find("mQuick").children)
+      button.setAttribute("aria-pressed",String(source === button.dataset.source));
     const filtered = items.filter(item => {
       const info = meta[item.id] || {};
       const text = [item.name, info.tags ?? item.tags.join(" "), ...item.sources].join(" ").toLowerCase();
@@ -237,8 +276,48 @@ function init(root, status, run) {
     await call("meme", info.projectId, info.seqId, {
       file: item.file, scale, duration, y: Number(find("mPosition").value), at: info.playhead
     });
+    meta[item.id] = {...meta[item.id], inserted:true};
+    save();
     status(item.name + " auf V11 eingefügt · " + info.playhead.toFixed(2) + " s");
   });
+  async function tidy(restore) {
+    const base = folder;
+    const used = restore ? [] : await call("mediaPaths", true);
+    if (!Array.isArray(used) || used.some(f => typeof f !== "string") || base !== folder)
+      throw Error("Projektmedien konnten nicht geprüft werden.");
+    const protect = new Set(used.map(f => path.basename(f).split(".")[0].toLowerCase()));
+    const trash = path.join(base,"Papierkorb");
+    const directory = dir => {
+      if (!disk.existsSync(dir)) return false;
+      if (!disk.lstatSync(dir).isDirectory()) throw Error("Verknüpfungen werden nicht bearbeitet.");
+      return true;
+    };
+    if (!directory(base)) throw Error("Bibliothek fehlt.");
+    directory(trash);
+    let moved = 0;
+    try {
+      for (const kind of ["Import","Medien"]) {
+        const original = path.join(base,kind), bin = path.join(trash,kind);
+        const from = restore ? bin : original, to = restore ? original : bin;
+        if (!directory(from)) continue;
+        directory(to);
+        for (const name of disk.readdirSync(from)) {
+          const match = /^([a-f0-9]{64})\.(png|jpe?g|gif|webp|mp4|mov|webm)$/.exec(name);
+          if (!match) continue;
+          const id = match[1], info = meta[id] || {};
+          if (!restore && (protect.has(id) || info.favorite || (kind === "Medien" && !info.inserted))) continue;
+          const file = path.join(from,name), dest = path.join(to,name);
+          if (!disk.lstatSync(file).isFile() || disk.existsSync(dest)) continue;
+          disk.mkdirSync(to,{recursive:true});
+          disk.renameSync(file,dest);
+          moved++;
+        }
+      }
+    } finally { refresh(true); }
+    status(moved + (restore ? " Memes zurückgeholt." : " Memes im Papierkorb. Projektmedien und Favoriten bleiben erhalten."));
+  }
+  find("mClean").onclick = () => run(() => tidy(false));
+  find("mRestore").onclick = () => run(() => tidy(true));
   return { setVisible(active) {
     clearInterval(timer);
     if (!active) return;

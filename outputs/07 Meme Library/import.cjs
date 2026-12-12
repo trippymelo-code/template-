@@ -27,9 +27,76 @@ function entries(dir) {
   return fs.readdirSync(dir, { withFileTypes: true });
 }
 
-function scan() {
+// Only process explicit panel exports or a JSON placed in the local inbox.
+async function hydrate(messages, channel, data, dir, errors, known) {
+  const dest = join(dir, 'attachments');
+  fs.mkdirSync(dest, {recursive:true});
+  if (!fs.lstatSync(dest).isDirectory()) throw Error('Ungültiger Anhangordner');
+  const stateFile = join(dir, '.trippy-import.json');
+  const done = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile,'utf8')) : {};
+  let failures = 0, dirty = false, downloaded = 0, pending = false;
+  for (const m of data.messages) {
+    if (!messages.has(String(m.id)) || !/^\d{1,24}$/.test(m.id) || !Array.isArray(m.attachments)) continue;
+    for (const [i,raw] of m.attachments.entries()) {
+      if (fs.existsSync(stop)) return;
+      let u;
+      try { u = new URL(raw); } catch { continue; }
+      if (u.origin !== 'https://cdn.discordapp.com' || u.username || u.password ||
+          !u.pathname.startsWith('/attachments/' + channel + '/') ||
+          !/^\/attachments\/\d+\/\d+\/[^/]+$/.test(u.pathname)) continue;
+      const ext = path.extname(u.pathname).toLowerCase();
+      if (!formats.has(ext)) continue;
+      const key = m.id + '_' + i + '_' + u.pathname.split('/')[3];
+      let name;
+      try { name = decodeURIComponent(u.pathname.split('/').pop()); } catch { continue; }
+      const stem = path.basename(name, path.extname(name)).replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,40);
+      const target = join(dest,m.id + '_' + i + '_' + stem + '_' + u.pathname.split('/')[3] + ext);
+      if (known.has(key) || fs.existsSync(target) || done[key]?.tries >= 3 || done[key]?.next > Date.now()) continue;
+      if (downloaded >= 15) { pending = true; break; }
+      const tmp = target + '.part';
+      try {
+        const response = await fetch(u,{redirect:'error',signal:AbortSignal.timeout(30000)});
+        if (!response.ok || !response.body || !/^(image\/|video\/|application\/octet-stream)/i.test(response.headers.get('content-type')||'')) {
+          await response.body?.cancel();
+          throw Error('HTTP ' + response.status);
+        }
+        let bytes = 0;
+        const fd = fs.openSync(tmp,'wx');
+        try {
+          for await (const chunk of response.body) {
+            bytes += chunk.length;
+            if (bytes > 64*1024*1024 || fs.existsSync(stop)) throw Error('Limit');
+            fs.writeFileSync(fd,chunk);
+          }
+          if (!bytes) throw Error('Leer');
+        } catch (e) { fs.closeSync(fd); fs.unlinkSync(tmp); throw e; }
+        fs.closeSync(fd);
+        fs.renameSync(tmp,target);
+        downloaded++;
+        if (done[key]) { delete done[key]; dirty = true; }
+      } catch {
+        done[key] = {tries:(done[key]?.tries||0)+1,next:Date.now()+60000};
+        dirty = true;
+        if (++failures >= 5) break;
+      }
+    }
+    if (pending || failures >= 5) break;
+  }
+  if (dirty) {
+    fs.writeFileSync(stateFile+'.tmp',JSON.stringify(done));
+    fs.renameSync(stateFile+'.tmp',stateFile);
+  }
+  // Never expose signed CDN URLs in status messages.
+  if (Object.keys(done).length) errors.push(path.basename(dir)+': '+Object.keys(done).length+' Anhänge fehlen. Bei abgelaufenen Links neu exportieren.');
+  return pending;
+}
+
+async function scan() {
   const items = fs.existsSync(catalog) ? JSON.parse(fs.readFileSync(catalog, 'utf8')) : [];
   const index = new Map(items.map(item => [item.sha256, item]));
+  let pending = false;
+  const known = new Set(items.flatMap(item => item.sources.filter(s=>s.attachmentKey &&
+    (fs.existsSync(join(root,item.file)) || fs.existsSync(join(root,'Papierkorb',item.file)))).map(s=>s.attachmentKey)));
   const cutoff = Date.now() - 72 * 3600000;
   let changed = !fs.existsSync(catalog);
   const errors = [];
@@ -42,7 +109,7 @@ function scan() {
     const signature = [stat.size, stat.mtimeMs, source, messageId, timestamp].join('|');
     const previous = seen.get(file);
     if (previous?.signature === signature && fs.existsSync(previous.target)) return;
-    if (watch && Date.now() - stat.mtimeMs < 5000) return;
+    if (watch && !messageId && Date.now() - stat.mtimeMs < 5000) return;
     const hash = crypto.createHash('sha256');
     const buffer = Buffer.alloc(1024 * 1024);
     const fd = fs.openSync(file, 'r');
@@ -55,10 +122,11 @@ function scan() {
     const sha256 = hash.digest('hex');
     const item = index.get(sha256) || {
       sha256, file: 'Medien/' + sha256 + ext, type: formats.get(ext),
-      name: path.basename(file).replace(/^\d+_\d+_/, ''), sources: [], tags: [], favorite: false
+      name: path.basename(file).replace(/^\d+_\d+_/, '') || sha256, sources: [], tags: [], favorite: false
     };
     if (!/^Medien\/[a-f0-9]{64}\.\w+$/.test(item.file)) throw Error('Ungültiger Katalogpfad');
     const target = join(root, item.file);
+    if (fs.existsSync(join(root,'Papierkorb',item.file))) return;
     if (!fs.existsSync(target)) {
       const tmp = target + '.part';
       fs.copyFileSync(file, tmp);
@@ -75,7 +143,10 @@ function scan() {
       changed = true;
     }
     if (!item.sources.some(s => s.channel === source && s.messageId === messageId)) {
-      item.sources.push({ channel: source, messageId, timestamp });
+      const match = path.basename(file).match(/^(\d+_\d+)_.*_(\d+)\.\w+$/);
+      const attachmentKey = match && messageId ? match[1]+'_'+match[2] : undefined;
+      if (attachmentKey) known.add(attachmentKey);
+      item.sources.push({ channel: source, messageId, timestamp, attachmentKey });
       changed = true;
     }
     seen.set(file, { signature, target });
@@ -96,9 +167,8 @@ function scan() {
 
   processFolder(inbox, 'Manuell');
   for (const name of channels.values()) processFolder(join(inbox, name), name);
-  for (const folder of entries(exportsDir)) {
-    if (!folder.isDirectory() || !/memes|general|deadlock-chat/i.test(folder.name)) continue;
-    const dir = join(exportsDir, folder.name);
+  for (const folder of entries(exportsDir).filter(f => f.isDirectory() && /memes|general|deadlock-chat/i.test(f.name)).concat([{name:'Eingang',manual:true}])) {
+    const dir = folder.manual ? inbox : join(exportsDir, folder.name);
     const json = join(dir, 'chat.json');
     if (!fs.existsSync(json) || !fs.lstatSync(json).isFile()) continue;
     try {
@@ -111,6 +181,8 @@ function scan() {
         const time = Date.parse(m.timestamp);
         if (time >= cutoff && time <= Date.now()) messages.set(String(m.id), m.timestamp);
       }
+      if (messages.size && (folder.manual || data.trippyImport === 1))
+        pending = await hydrate(messages,url.pathname.split('/')[3],data,dir,errors,known) || pending;
       processFolder(join(dir, 'attachments'), channel, messages);
     } catch (error) {
       errors.push(folder.name + ': ' + error.message);
@@ -120,9 +192,10 @@ function scan() {
     fs.writeFileSync(catalog + '.tmp', JSON.stringify(items, null, 2));
     fs.renameSync(catalog + '.tmp', catalog);
   }
-  const status = { time: new Date(), unique: items.length, errors, watching: watch };
+  const status = { time: new Date(), unique: items.length, errors, pending, watching: watch };
   fs.writeFileSync(join(root, 'Status.json'), JSON.stringify(status, null, 2));
   if (!watch) console.log(status);
+  return pending;
 }
 
 for (const dir of [library, inbox, ...Array.from(channels.values(), name => join(inbox, name))]) {
@@ -142,20 +215,19 @@ if (fs.existsSync(lock)) {
 fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
 process.on('exit', () => fs.unlinkSync(lock));
 fs.rmSync(stop, { force: true });
-scan();
-if (watch) {
-  const timer = setInterval(() => {
-    if (fs.existsSync(stop)) {
-      clearInterval(timer);
-      const status = join(root, 'Status.json');
-      fs.writeFileSync(status, JSON.stringify({ ...JSON.parse(fs.readFileSync(status)), watching: false }, null, 2));
-      return;
-    }
-    try {
-      scan();
-    } catch (error) {
-      seen.clear();
-      console.error(error.message);
-    }
-  }, 10000);
+async function tick() {
+  if (fs.existsSync(stop)) {
+    const file = join(root,'Status.json');
+    if (fs.existsSync(file)) fs.writeFileSync(file,JSON.stringify({...JSON.parse(fs.readFileSync(file)),watching:false}));
+    return;
+  }
+  let pending;
+  try { pending = await scan(); }
+  catch (error) {
+    seen.clear();
+    fs.writeFileSync(join(root,'Status.json'),JSON.stringify({time:new Date(),watching:watch,errors:[error.message]}));
+    if (!watch) process.exitCode = 1;
+  }
+  if (watch || pending) setTimeout(tick, pending ? 300 : 10000);
 }
+tick();

@@ -239,7 +239,7 @@
     const folder = `DiscordExport/${label || safe(title)} ${stamp}`;
     const localPath = new Map();
 
-    if (opt.attachments) {
+    if (!opt.panelTarget && opt.attachments) {
       const urls = all.flatMap((m) => m.attachments.map((u, i) => ({ m, u, i })));
       let n = 0;
       for (const { m, u, i } of urls) {
@@ -253,18 +253,25 @@
       }
     }
 
+    const messages = opt.panelTarget ? all.filter(m => m.attachments.length)
+      .map(({id,timestamp,attachments}) => ({id,timestamp,attachments})) : all;
     const files = {
       html: () => [buildHtml(all, title, localPath), 'text/html'],
-      json: () => [JSON.stringify({ channel: title, url: opt.panelTarget ? location.origin + opt.panelTarget : location.href, exportedAt: new Date().toISOString(), count: all.length, messages: all }, null, 2), 'application/json'],
+      json: () => [JSON.stringify({ trippyImport: opt.panelTarget ? 1 : undefined, channel: title, url: opt.panelTarget ? location.origin + opt.panelTarget : location.href, exportedAt: new Date().toISOString(), count: messages.length, messages }, null, 2), 'application/json'],
       txt: () => [buildTxt(all, title), 'text/plain'],
       csv: () => [buildCsv(all), 'text/csv'],
     };
-    for (const f of opt.formats) {
+    for (const f of (opt.panelTarget ? ['json'] : opt.formats)) {
       const [text, mime] = files[f]();
       const res = await download(dataUrl(text, mime), `${folder}/chat.${f}`);
+      if (!res.ok && opt.panelTarget) {
+        fallbackDownload(text, mime, 'chat.json');
+        return ui('chat.json bitte in 07 Meme Library/Eingang speichern.', true);
+      }
       if (!res.ok) fallbackDownload(text, mime, `${safe(title)}.${f}`);
     }
 
+    if (opt.panelTarget) return ui(`Fertig · ${messages.length} Nachrichten mit Anhängen.\nDownloads/${folder}/chat.json`, true);
     ui(`Fertig: ${all.length} Nachrichten exportiert.\nOrdner: Downloads/${folder}`, true);
   }
 

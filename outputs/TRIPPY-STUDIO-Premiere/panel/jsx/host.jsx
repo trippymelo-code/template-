@@ -612,14 +612,18 @@ function animate(clip,v){
  }
  // 0.2.4: Alle Medienpfade des geöffneten Projekts (samt Unterordnern) für „Medienordner aufräumen“:
  // was hier steht, wird nie gelöscht.
- function mediaPaths(){
+ function mediaPaths(strict){
   var p=project(),out=[],seen={};
   function walk(item,depth){
-   if(!item||depth>50)return;
+   if(!item||depth>50){if(strict)throw Error("Projektbaum unvollständig.");return;}
    var kids=item.children,i,m="";
    if(kids&&kids.numItems>0){for(i=0;i<kids.numItems;i++)walk(kids[i],depth+1);return;}
-   if(item.type===2||item.type===3)return;
-   try{m=String(item.getMediaPath()||"");}catch(e){m="";}
+   if(item.type===2||item.type===3){
+    if(strict&&(!kids||typeof kids.numItems!=="number"))throw Error("Projektordner nicht lesbar.");
+    return;
+   }
+   try{m=String(item.getMediaPath()||"");}catch(e){if(strict)throw Error("Medienpfad nicht lesbar.");m="";}
+   if(strict&&!m&&!(item.isSequence&&item.isSequence()))throw Error("Medienprüfung unvollständig. Keine Memes verschoben.");
    if(m&&!nested(m)&&!seen[norm(m)]){seen[norm(m)]=true;out.push(m);}
   }
   walk(p.rootItem,0);

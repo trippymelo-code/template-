@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Discord Chat Exporter (lokal)",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Exportiert den geöffneten Discord-Kanal oder DM als HTML, JSON, TXT oder CSV – inklusive Anhänge. Alles lokal.",
   "permissions": [
     "activeTab",

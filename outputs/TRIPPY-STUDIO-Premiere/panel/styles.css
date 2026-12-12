@@ -331,3 +331,10 @@ summary {cursor:pointer}
 #memes #mChannel {flex:1 1 152px;min-height:31px}
 #mDiscord {flex:1 0 auto;background:#4149ab;border-color:#6873e6;font-weight:600}
 #mDiscord:hover {background:#515bdd}
+
+#mQuick {display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}
+#mQuick button {flex:1 0 auto;font-size:11px;padding:5px 7px;border-radius:12px}
+#mQuick button[aria-pressed=true] {background:#4149ab;border-color:#8993ff;color:white}
+.m-size {display:grid;grid-template-columns:minmax(58px,1fr) 64px;gap:9px;align-items:center}
+#mRange {min-width:0;border:0;background:transparent;accent-color:#8993ff;cursor:pointer;padding:0}
+#mClean {flex:1}

@@ -4755,17 +4755,21 @@
       <select id="mChannel" aria-label="Discord-Kanal"></select>
       <button id="mDiscord">Discord &amp; Exporter \xF6ffnen</button>
     </div>
+    <div id="mQuick" role="group" aria-label="Memes nach Kanal filtern"></div>
+    <small id="mSync" aria-live="polite"></small>
     <div id="mGrid"></div>
     <div id="mEmpty"><strong>Dein erstes Meme</strong><p>Dateien hierher ziehen oder ein Bild mit Strg+V einf\xFCgen.</p><button id="mChoose">Dateien ausw\xE4hlen</button></div>
     <div class="m-toolbar" id="mPages"><button id="mPrev" aria-label="Zur\xFCck">\u2039</button><small id="mCount"></small><button id="mNext" aria-label="Weiter">\u203A</button></div>
     <section id="mOptions" hidden>
       <div class="m-toolbar"><strong id="mName"></strong><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
-      <label>Gr\xF6\xDFe (%)<input type="number" id="mScale" min="1" max="500" value="100"></label>
+      <label>Gr\xF6\xDFe (%)<span class="m-size"><input type="range" id="mRange" min="1" max="500" value="100" aria-label="Meme-Gr\xF6\xDFe vor dem Einf\xFCgen"><input type="number" id="mScale" min="1" max="500" value="100" aria-label="Gr\xF6\xDFe in Prozent"></span></label>
       <label>Dauer (s)<input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2"></label>
       <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
       <button class="primary" id="mInsert">Am Abspielkopf auf V11 einf\xFCgen</button>
     </section>
+    <div class="m-toolbar"><button id="mClean">Ungenutzte Memes aufr\xE4umen</button><button id="mRestore">Zur\xFCckholen</button></div>
+    <small>Verschiebt manuelle und zuvor eingesetzte Memes in den Papierkorb der Bibliothek. Favoriten und Medien im offenen Projekt bleiben. Andere Projekte vorher pr\xFCfen.</small>
     <small id="mPath"></small>`;
         require_discord().bindDiscord(root, status2);
         const prefs = "trippy.memes.v1";
@@ -4781,10 +4785,47 @@
             status2(e.message, true);
           }
         };
+        const channels = require_discord_channels();
+        const sources = Object.values(channels).map((name) => name.replace(" \xB7 #", " - "));
+        for (const [index, label] of ["Alle", "#memes", "#general", "#deadlock-chat"].entries()) {
+          const button = document.createElement("button");
+          button.textContent = label;
+          button.title = index ? Object.values(channels)[index - 1] + " \xB7 filtern und f\xFCr Export ausw\xE4hlen" : "Alle Quellen";
+          button.dataset.source = sources[index - 1] || "";
+          button.onclick = () => {
+            if (index) {
+              find("mChannel").selectedIndex = index - 1;
+              find("mChannel").onchange();
+            }
+            find("mSource").value = button.dataset.source;
+            page = 0;
+            render2();
+          };
+          find("mQuick").appendChild(button);
+        }
+        find("mRange").oninput = (e) => {
+          find("mScale").value = e.target.value;
+        };
+        find("mScale").oninput = (e) => {
+          find("mRange").value = e.target.value;
+        };
         function refresh2(force = false, focusId) {
-          var _a;
+          var _a, _b;
           const file = path.join(folder2, "Katalog.json");
           const updated = disk.existsSync(file) ? disk.statSync(file).mtimeMs : 0;
+          const state = path.join(folder2, "Status.json");
+          let sync = "";
+          if (disk.existsSync(state)) {
+            try {
+              const data = JSON.parse(disk.readFileSync(state, "utf8"));
+              if (!data.watching || Date.now() - Date.parse(data.time) > 6e5) sync = "Import pr\xFCfen \xB7 Start.cmd im Bibliotheksordner";
+              else if ((_a = data.errors) == null ? void 0 : _a.length) sync = "Import unvollst\xE4ndig \xB7 Status.json pr\xFCfen, ggf. neu exportieren";
+              else sync = data.pending ? "Anh\xE4nge werden geladen \u2026" : "JSON-Import aktiv";
+            } catch (_) {
+              sync = "Importstatus wird aktualisiert \u2026";
+            }
+          }
+          find("mSync").textContent = sync;
           if (!force && updated === stamp) return;
           const records = updated ? JSON.parse(disk.readFileSync(file, "utf8")) : [];
           const unique = /* @__PURE__ */ new Map();
@@ -4792,6 +4833,7 @@
             if (!/^[a-f0-9]{64}$/.test(row2.sha256) || !row2.file.startsWith("Medien/" + row2.sha256 + ".")) continue;
             const ext = row2.file.split(".").pop().toLowerCase();
             if (!types[ext] || row2.file !== "Medien/" + row2.sha256 + "." + ext) continue;
+            if (!disk.existsSync(path.join(folder2, row2.file))) continue;
             unique.set(row2.sha256, {
               id: row2.sha256,
               name: row2.name,
@@ -4809,7 +4851,7 @@
               const id = match[1];
               unique.set(id, {
                 id,
-                name: ((_a = meta[id]) == null ? void 0 : _a.name) || name,
+                name: ((_b = meta[id]) == null ? void 0 : _b.name) || name,
                 file: path.join(manual, name),
                 type: types[match[2]],
                 sources: ["Panel"],
@@ -4821,7 +4863,7 @@
           const source = find("mSource");
           const previous = source.value;
           source.innerHTML = '<option value="">Alle Quellen</option>';
-          for (const channel of new Set(items.flatMap((item) => item.sources))) source.add(new Option(channel, channel));
+          for (const channel of /* @__PURE__ */ new Set([...sources, ...items.flatMap((item) => item.sources)])) source.add(new Option(channel, channel));
           source.value = previous;
           if (source.selectedIndex < 0) source.selectedIndex = 0;
           find("mPath").textContent = folder2;
@@ -4838,6 +4880,8 @@
           const query = find("mSearch").value.trim().toLowerCase().split(/\s+/);
           const type = find("mType").value;
           const source = find("mSource").value;
+          for (const button of find("mQuick").children)
+            button.setAttribute("aria-pressed", String(source === button.dataset.source));
           const filtered = items.filter((item) => {
             var _a2;
             const info = meta[item.id] || {};
@@ -5020,8 +5064,50 @@
             y: Number(find("mPosition").value),
             at: info.playhead
           });
+          meta[item.id] = { ...meta[item.id], inserted: true };
+          save2();
           status2(item.name + " auf V11 eingef\xFCgt \xB7 " + info.playhead.toFixed(2) + " s");
         });
+        async function tidy(restore) {
+          const base = folder2;
+          const used = restore ? [] : await call2("mediaPaths", true);
+          if (!Array.isArray(used) || used.some((f) => typeof f !== "string") || base !== folder2)
+            throw Error("Projektmedien konnten nicht gepr\xFCft werden.");
+          const protect = new Set(used.map((f) => path.basename(f).split(".")[0].toLowerCase()));
+          const trash = path.join(base, "Papierkorb");
+          const directory = (dir) => {
+            if (!disk.existsSync(dir)) return false;
+            if (!disk.lstatSync(dir).isDirectory()) throw Error("Verkn\xFCpfungen werden nicht bearbeitet.");
+            return true;
+          };
+          if (!directory(base)) throw Error("Bibliothek fehlt.");
+          directory(trash);
+          let moved = 0;
+          try {
+            for (const kind of ["Import", "Medien"]) {
+              const original = path.join(base, kind), bin = path.join(trash, kind);
+              const from = restore ? bin : original, to = restore ? original : bin;
+              if (!directory(from)) continue;
+              directory(to);
+              for (const name of disk.readdirSync(from)) {
+                const match = /^([a-f0-9]{64})\.(png|jpe?g|gif|webp|mp4|mov|webm)$/.exec(name);
+                if (!match) continue;
+                const id = match[1], info = meta[id] || {};
+                if (!restore && (protect.has(id) || info.favorite || kind === "Medien" && !info.inserted)) continue;
+                const file = path.join(from, name), dest = path.join(to, name);
+                if (!disk.lstatSync(file).isFile() || disk.existsSync(dest)) continue;
+                disk.mkdirSync(to, { recursive: true });
+                disk.renameSync(file, dest);
+                moved++;
+              }
+            }
+          } finally {
+            refresh2(true);
+          }
+          status2(moved + (restore ? " Memes zur\xFCckgeholt." : " Memes im Papierkorb. Projektmedien und Favoriten bleiben erhalten."));
+        }
+        find("mClean").onclick = () => run2(() => tidy(false));
+        find("mRestore").onclick = () => run2(() => tidy(true));
         return { setVisible(active) {
           clearInterval(timer);
           if (!active) return;

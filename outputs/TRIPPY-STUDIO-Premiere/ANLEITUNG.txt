@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.2.7 – Schnellstart
+TRIPPY STUDIO 0.2.8 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -134,6 +134,8 @@ Tags und Favoriten liegen im lokalen Panelspeicher. Mit dem Stern oben nur Favor
 In einer SHORT_-Sequenz Abspielkopf positionieren, Meme auswählen, Größe, Dauer und Position setzen und auf V11 einfügen. Für Videos den gewünschten Ausschnitt ab Beginn wählen, maximal die Länge der Quelle. Tonspuren werden beim Videoimport ausgelassen.
 Vorschau und animierte Wiedergabe hängen von CEP und den in Premiere unterstützten Formaten ab.
 
-Neu in 0.2.7 – Discord
-Unter Memes den Kanal wählen und „Discord & Exporter öffnen“ anklicken. In Brave den Export über „Für TRIPPY STUDIO exportieren“ bestätigen. Falls kein Popup erscheint, den Discord Chat Exporter 1.1.0 über das Erweiterungsmenü öffnen.
-JSON und Anhänge gemeinsam im vorgeschlagenen Unterordner von Downloads\DiscordExport speichern. Der lokale Importdienst liest chat.json und attachments. Für jeden Lauf wird ein eigener Ordner vorgeschlagen. Das Panel liest die Standardbibliothek 07 Meme Library. Bei Bedarf dort Start.cmd ausführen.
+Neu in 0.2.8 – Discord
+Unter Memes den Kanal wählen und „Discord & Exporter öffnen“ anklicken. In Brave den Export über „Für TRIPPY STUDIO exportieren“ bestätigen. Falls kein Popup erscheint, den Discord Chat Exporter 1.2.0 über das Erweiterungsmenü öffnen.
+Nur chat.json speichern. Der Dienst in 07 Meme Library (Start.cmd, Node.js 20+) lädt Discord-Anhänge bis 64 MiB pro Datei aus Downloads/DiscordExport nach. Alternativ chat.json in 07 Meme Library/Eingang ablegen. Abgelaufene Links erneut exportieren.
+Kanalbuttons filtern die Bibliothek und wählen den Kanal für Brave. Vor dem Einfügen die Größe mit dem Regler wählen (1–500 %).
+„Ungenutzte Memes aufräumen“ verschiebt manuelle und zuvor per Panel eingesetzte Bibliotheksdateien in den Papierkorb der Bibliothek. Favoriten und Projektmedien im offenen Projekt bleiben. Auch nach Löschen aus der Timeline kann ein Clip im Projektfenster liegen. Andere Projekte vorher prüfen. „Zurückholen“ stellt die Dateien wieder her.

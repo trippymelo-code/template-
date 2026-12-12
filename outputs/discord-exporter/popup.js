@@ -11,11 +11,14 @@ async function prepare() {
   panelTarget = url.pathname;
   $('fmt-html').checked = false;
   $('fmt-json').checked = true;
-  $('attachments').checked = true;
+  for (const id of ['fmt-html','fmt-json','fmt-txt','fmt-csv','attachments']) {
+    $(id).checked = id === 'fmt-json';
+    $(id).disabled = true;
+  }
   const since = new Date(Date.now() - 72 * 3600000);
   $('since').value = new Date(since.getTime() - since.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   $('start').textContent = 'Für TRIPPY STUDIO exportieren';
-  status('Downloads/DiscordExport · Das Panel übernimmt Medien der letzten 72 Stunden.');
+  status('Nur chat.json · Der lokale Import holt die Anhänge der letzten 72 Stunden.');
 }
 $('start').disabled = true;
 prepare().catch(e => status(e.message)).finally(() => { $('start').disabled = false; });
