@@ -92,18 +92,56 @@ async function hydrate(messages, channel, data, dir, errors, known) {
 }
 
 // Compare decoded stills, never Discord filenames. Keep the exact hash as file identity.
+const previewCacheFile = join(root, '.previews.json');
+const previewCacheVersion = 2;
 const previews = new Map();
-const still = file => /\.(png|jpe?g)$/i.test(file);
+const still = file => /\.(png|jpe?g|webp)$/i.test(file);
 const decoder = String.raw`
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
+$hasWic=$false
+try { Add-Type -AssemblyName PresentationCore; $hasWic=$true } catch {}
 while ($null -ne ($line=[Console]::ReadLine())) {
-  $im=$b=$null
+  $im=$b=$g=$ia=$fs=$null
   try {
     $file=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line))
-    $im=[Drawing.Bitmap]::new($file)
-    if ([long]$im.Width*$im.Height -gt 40000000) { throw 'size' }
-    $b=[Drawing.Bitmap]::new($im,64,64)
+    if ($file -match '\.webp$') {
+      if (-not $hasWic) { throw 'nowic' }
+      $fs=[IO.File]::OpenRead($file)
+      $dec=[Windows.Media.Imaging.BitmapDecoder]::Create($fs,[Windows.Media.Imaging.BitmapCreateOptions]::None,[Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
+      if ($dec.Frames.Count -ne 1) { throw 'anim' }
+      $frame=$dec.Frames[0]
+      if ([long]$frame.PixelWidth*$frame.PixelHeight -gt 40000000) { throw 'size' }
+      $conv=[Windows.Media.Imaging.FormatConvertedBitmap]::new($frame,[Windows.Media.PixelFormats]::Bgra32,$null,0)
+      $w=$conv.PixelWidth; $h=$conv.PixelHeight; $stride=$w*4
+      $raw=New-Object byte[] ($stride*$h)
+      $conv.CopyPixels($raw,$stride,0)
+      $im=[Drawing.Bitmap]::new($w,$h,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
+      $ib=$im.LockBits([Drawing.Rectangle]::new(0,0,$w,$h),'WriteOnly','Format32bppArgb')
+      try { [Runtime.InteropServices.Marshal]::Copy($raw,0,$ib.Scan0,$raw.Length) } finally { $im.UnlockBits($ib) }
+    } else {
+      $im=[Drawing.Bitmap]::new($file)
+      if ([long]$im.Width*$im.Height -gt 40000000) { throw 'size' }
+      if ($im.PropertyIdList -contains 274) {
+        $o=[BitConverter]::ToUInt16($im.GetPropertyItem(274).Value,0)
+        $rot=switch ($o) {
+          2 {'RotateNoneFlipX'} 3 {'Rotate180FlipNone'} 4 {'Rotate180FlipX'}
+          5 {'Rotate90FlipX'} 6 {'Rotate90FlipNone'} 7 {'Rotate270FlipX'} 8 {'Rotate270FlipNone'}
+          default {$null}
+        }
+        if ($rot) { $im.RotateFlip([Drawing.RotateFlipType]::$rot) }
+      }
+    }
+    $b=[Drawing.Bitmap]::new(64,64,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g=[Drawing.Graphics]::FromImage($b)
+    $g.CompositingMode=[Drawing.Drawing2D.CompositingMode]::SourceCopy
+    $g.CompositingQuality=[Drawing.Drawing2D.CompositingQuality]::HighQuality
+    $g.InterpolationMode=[Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.SmoothingMode=[Drawing.Drawing2D.SmoothingMode]::HighQuality
+    $g.PixelOffsetMode=[Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $ia=[Drawing.Imaging.ImageAttributes]::new()
+    $ia.SetWrapMode([Drawing.Drawing2D.WrapMode]::TileFlipXY)
+    $g.DrawImage($im,[Drawing.Rectangle]::new(0,0,64,64),0,0,$im.Width,$im.Height,[Drawing.GraphicsUnit]::Pixel,$ia)
     $rect=[Drawing.Rectangle]::new(0,0,64,64)
     $bits=$b.LockBits($rect,'ReadOnly','Format32bppArgb')
     try {
@@ -112,10 +150,48 @@ while ($null -ne ($line=[Console]::ReadLine())) {
     } finally { $b.UnlockBits($bits) }
     [Console]::WriteLine("$($im.Width) $($im.Height) "+[Convert]::ToBase64String($buf))
   } catch { [Console]::WriteLine('-') }
-  finally { if ($b) {$b.Dispose()}; if ($im) {$im.Dispose()} }
+  finally {
+    if ($ia) {$ia.Dispose()}; if ($g) {$g.Dispose()}; if ($b) {$b.Dispose()};
+    if ($im) {$im.Dispose()}; if ($fs) {$fs.Dispose()}
+  }
 }
 `;
+function loadPreviewCache() {
+  if (!fs.existsSync(previewCacheFile)) return;
+  try {
+    const raw = JSON.parse(fs.readFileSync(previewCacheFile, 'utf8'));
+    if (raw?.version !== previewCacheVersion || !raw.entries || typeof raw.entries !== 'object') return;
+    for (const [key, val] of Object.entries(raw.entries)) {
+      if (val === null) { previews.set(key, null); continue; }
+      if (val && typeof val.ratio === 'number' && typeof val.data === 'string') {
+        const pixels = Buffer.from(val.data, 'base64');
+        if (pixels.length === 16384) previews.set(key, { ratio: val.ratio, pixels });
+      }
+    }
+  } catch {}
+}
+function savePreviewCache(keepKeys) {
+  try {
+    const out = {};
+    for (const [key, val] of previews.entries()) {
+      if (keepKeys && !keepKeys.has(key)) { previews.delete(key); continue; }
+      out[key] = val ? { ratio: val.ratio, data: val.pixels.toString('base64') } : null;
+    }
+    const tmp = previewCacheFile + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ version: previewCacheVersion, entries: out }));
+    fs.renameSync(tmp, previewCacheFile);
+  } catch {}
+}
 function animated(file) {
+  if (/\.webp$/i.test(file)) {
+    const fd = fs.openSync(file, 'r');
+    try {
+      const head = Buffer.alloc(24);
+      if (fs.readSync(fd, head, 0, 24, 0) < 21) return true;
+      if (head.toString('ascii', 0, 4) !== 'RIFF' || head.toString('ascii', 8, 12) !== 'WEBP') return true;
+      return head.toString('ascii', 12, 16) === 'VP8X' && (head[20] & 0x02) !== 0;
+    } finally { fs.closeSync(fd); }
+  }
   if (!/\.png$/i.test(file)) return false;
   const fd = fs.openSync(file,'r');
   try {
@@ -128,12 +204,14 @@ function animated(file) {
     return true;
   } finally { fs.closeSync(fd); }
 }
-function prepare(files, errors) {
+function prepare(files, errors, keepKeys) {
   const todo = [...files].filter(([key,file]) => !previews.has(key) && still(file));
+  let updated = false;
   while (todo.length) {
     const batch = todo.splice(0,48).filter(([key,file]) => {
       try { if (!animated(file)) return true; } catch {}
       previews.set(key,null);
+      updated = true;
       return false;
     });
     if (!batch.length) continue;
@@ -144,42 +222,114 @@ function prepare(files, errors) {
     const rows = run.stdout?.trim().split(/\r?\n/);
     if (run.status!==0 || rows?.length!==batch.length) {
       errors.push('Bildvergleich nicht verfügbar. Nur identische Dateien werden erkannt.');
+      if (updated) savePreviewCache(keepKeys);
       return;
     }
     batch.forEach(([key],i)=>{
       const [w,h,data]=rows[i].split(' ');
       const pixels=Buffer.from(data||'','base64');
       previews.set(key,pixels.length===16384 ? {ratio:w/h,pixels} : null);
+      updated = true;
     });
   }
+  if (updated) savePreviewCache(keepKeys);
 }
 function similar(a,b) {
   if (!a || !b || Math.abs(a.ratio/b.ratio-1)>.005) return false;
-  let sum=0, min=255, max=0;
-  for (let i=0;i<a.pixels.length;i++) {
-    const d=Math.abs(a.pixels[i]-b.pixels[i]);
-    if (d>40 || (i%4===3 && d>3)) return false;
-    if (i%4===3) continue;
-    sum+=d;
-    if (sum>2*64*64*3) return false;
-    if (i%4===1) { min=Math.min(min,a.pixels[i]); max=Math.max(max,a.pixels[i]); }
+  let sum=0;
+  let minB=255, maxB=0, minG=255, maxG=0, minR=255, maxR=0;
+  const ap=a.pixels, bp=b.pixels;
+  for (let i=0;i<ap.length;i+=4) {
+    const dB=Math.abs(ap[i]-bp[i]);
+    const dG=Math.abs(ap[i+1]-bp[i+1]);
+    const dR=Math.abs(ap[i+2]-bp[i+2]);
+    const dA=Math.abs(ap[i+3]-bp[i+3]);
+    if (dB>45 || dG>45 || dR>45 || dA>3) return false;
+    sum+=dB+dG+dR;
+    if (sum>4.5*64*64*3) return false;
+    if (ap[i]<minB) minB=ap[i]; if (ap[i]>maxB) maxB=ap[i];
+    if (ap[i+1]<minG) minG=ap[i+1]; if (ap[i+1]>maxG) maxG=ap[i+1];
+    if (ap[i+2]<minR) minR=ap[i+2]; if (ap[i+2]>maxR) maxR=ap[i+2];
   }
-  return max-min>=32;
+  return Math.max(maxB-minB, maxG-minG, maxR-minR)>=32;
+}
+function stillCatalogPath(item) {
+  return /^Medien\/[a-f0-9]{64}\.(png|jpe?g|webp)$/i.test(item.file);
 }
 function available(items) {
-  return items.filter(i=>/^Medien\/[a-f0-9]{64}\.(png|jpe?g)$/i.test(i.file) &&
+  return items.filter(i=>stillCatalogPath(i) &&
     fs.existsSync(join(root,i.file)) && !fs.existsSync(join(root,'Papierkorb',i.file)));
 }
-if (process.argv.includes('--check-images')) {
-  const images=available(JSON.parse(fs.readFileSync(catalog,'utf8')));
-  const errors=[], matches=[];
-  prepare(new Map(images.map(i=>[i.sha256,join(root,i.file)])),errors);
-  for (const [n,item] of images.entries()) {
-    const other=images.slice(0,n).find(i=>similar(previews.get(item.sha256),previews.get(i.sha256)));
-    if (other) matches.push([other.name,item.name]);
+function diskPath(item) {
+  if (!stillCatalogPath(item)) return null;
+  const trash = join(root, 'Papierkorb', item.file);
+  if (fs.existsSync(trash)) return trash;
+  const live = join(root, item.file);
+  if (fs.existsSync(live)) return live;
+  return null;
+}
+function checkLock() {
+  if (!fs.existsSync(lock)) return;
+  const pid = Number(fs.readFileSync(lock, 'utf8'));
+  try {
+    process.kill(pid, 0);
+    return pid;
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+    fs.unlinkSync(lock);
   }
-  console.log(JSON.stringify({checked:images.filter(i=>previews.get(i.sha256)).length,errors,matches},null,2));
-  process.exitCode=errors.length?1:0;
+}
+function mergeMetadata(target, dup) {
+  for (const s of dup.sources || []) {
+    if (!target.sources.some(t => t.channel === s.channel && t.messageId === s.messageId && t.attachmentKey === s.attachmentKey)) {
+      target.sources.push(s);
+    }
+  }
+  target.tags = Array.from(new Set([...(target.tags || []), ...(dup.tags || [])]));
+  target.favorite = Boolean(target.favorite || dup.favorite);
+}
+loadPreviewCache();
+if (process.argv.includes('--check-images') || process.argv.includes('--dedupe-images')) {
+  const dedupe = process.argv.includes('--dedupe-images');
+  if (dedupe && checkLock()) {
+    console.error('Import läuft bereits. Bitte zuerst Stopp.cmd ausführen.');
+    process.exitCode = 1;
+    return;
+  }
+  const items = fs.existsSync(catalog) ? JSON.parse(fs.readFileSync(catalog, 'utf8')) : [];
+  const images = available(items);
+  const errors = [], matches = [];
+  const keepKeys = new Set(items.filter(i => diskPath(i)).map(i => i.sha256));
+  prepare(new Map(images.map(i => [i.sha256, join(root, i.file)])), errors, keepKeys);
+  const kept = [];
+  let moved = 0;
+  for (const item of images) {
+    const other = kept.find(i => similar(previews.get(item.sha256), previews.get(i.sha256)));
+    if (other) {
+      matches.push([other.name, item.name]);
+      if (dedupe) {
+        const src = join(root, item.file);
+        const dest = join(root, 'Papierkorb', item.file);
+        if (fs.existsSync(src) && !fs.existsSync(dest)) {
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.renameSync(src, dest);
+          mergeMetadata(other, item);
+          moved++;
+        }
+      }
+    } else {
+      kept.push(item);
+    }
+  }
+  if (dedupe && moved > 0) {
+    fs.writeFileSync(catalog + '.tmp', JSON.stringify(items, null, 2));
+    fs.renameSync(catalog + '.tmp', catalog);
+  }
+  const result = dedupe
+    ? { checked: images.filter(i => previews.get(i.sha256)).length, moved, errors, matches }
+    : { checked: images.filter(i => previews.get(i.sha256)).length, errors, matches };
+  console.log(JSON.stringify(result, null, 2));
+  process.exitCode = errors.length ? 1 : 0;
   return;
 }
 
@@ -222,14 +372,19 @@ async function scan() {
     const match = path.basename(file).match(/^(\d+_\d+)_.*_(\d+)\.\w+$/);
     const attachmentKey = match && messageId ? match[1]+'_'+match[2] : undefined;
     const duplicate = !index.has(sha256) && previews.get(sha256) && candidates.find(i =>
-      similar(previews.get(sha256),previews.get(i.sha256)) && fs.existsSync(join(root,i.file)));
+      similar(previews.get(sha256),previews.get(i.sha256)) && diskPath(i));
     const item = index.get(sha256) || duplicate || {
       sha256, file: 'Medien/' + sha256 + ext, type: formats.get(ext),
       name: path.basename(file).replace(/^\d+_\d+_/, '') || sha256, sources: [], tags: [], favorite: false
     };
     if (!/^Medien\/[a-f0-9]{64}\.\w+$/.test(item.file)) throw Error('Ungültiger Katalogpfad');
     const target = join(root, item.file);
-    if (fs.existsSync(join(root,'Papierkorb',item.file))) return;
+    const trashedTarget = join(root, 'Papierkorb', item.file);
+    if (fs.existsSync(trashedTarget)) {
+      if (attachmentKey) known.add(attachmentKey);
+      seen.set(file, { signature, target: trashedTarget });
+      return;
+    }
     if (!fs.existsSync(target)) {
       const tmp = target + '.part';
       fs.copyFileSync(file, tmp);
@@ -290,12 +445,15 @@ async function scan() {
       errors.push(folder.name + ': ' + error.message);
     }
   }
-  const candidates=available(items);
-  const incoming=queued.filter(q=>still(q.file) && !index.has(q.sha256));
+  const active = available(items);
+  const trashed = items.filter(i => stillCatalogPath(i) && fs.existsSync(join(root, 'Papierkorb', i.file)));
+  const candidates = [...active, ...trashed];
+  const incoming = queued.filter(q => still(q.file) && !index.has(q.sha256));
   if (incoming.length) {
-    const files=new Map(candidates.map(i=>[i.sha256,join(root,i.file)]));
-    for (const q of incoming) files.set(q.sha256,q.file);
-    prepare(files,errors);
+    const files = new Map(candidates.map(i => [i.sha256, diskPath(i)]));
+    for (const q of incoming) files.set(q.sha256, q.file);
+    const keepKeys = new Set(files.keys());
+    prepare(files, errors, keepKeys);
   }
   for (const q of queued) {
     try { storeFile(q); } catch (error) { errors.push(error.message); }
@@ -313,16 +471,9 @@ async function scan() {
 for (const dir of [library, inbox, ...Array.from(channels.values(), name => join(inbox, name))]) {
   fs.mkdirSync(dir, { recursive: true });
 }
-if (fs.existsSync(lock)) {
-  const pid = Number(fs.readFileSync(lock, 'utf8'));
-  try {
-    process.kill(pid, 0);
-    console.log('Import läuft bereits.');
-    process.exit(0);
-  } catch (error) {
-    if (error.code !== 'ESRCH') throw error;
-    fs.unlinkSync(lock);
-  }
+if (checkLock()) {
+  console.log('Import läuft bereits.');
+  process.exit(0);
 }
 fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
 process.on('exit', () => fs.unlinkSync(lock));

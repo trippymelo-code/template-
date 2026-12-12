@@ -76,4 +76,66 @@ test("Bildvergleich: neue Kodierung zusammenführen, geänderten Text behalten",
     assert.deepEqual(items.map(i=>i.name).sort(),["image_1.png","image_3.png"]);
     assert.equal(fs.readdirSync(path.join(home,"Medien")).length,2);
   }
+  assert.equal(fs.existsSync(path.join(home,".previews.json")),true);
+});
+
+test("Bildvergleich: Rot-Kontrast ohne Grün, Papierkorb-Schutz und --dedupe-images", {skip:process.platform!=="win32" || !fs.existsSync(importer)}, t=>{
+  const home=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-dedupe-"));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const inbox=path.join(home,"Eingang");
+  fs.mkdirSync(inbox);
+  fs.copyFileSync(importer,path.join(home,"import.cjs"));
+  execFileSync("powershell.exe",["-NoProfile","-Command",`
+    $ErrorActionPreference='Stop'
+    Add-Type -AssemblyName System.Drawing
+    $b=[Drawing.Bitmap]::new(240,240)
+    $g=[Drawing.Graphics]::FromImage($b)
+    $g.Clear([Drawing.Color]::FromArgb(255,0,0,0))
+    $g.FillRectangle([Drawing.Brushes]::Red,0,0,120,240)
+    $b.Save("$pwd/red_1.png",[Drawing.Imaging.ImageFormat]::Png)
+    $b.Save("$pwd/red_2.jpg",[Drawing.Imaging.ImageFormat]::Jpeg)
+    $g.Dispose()
+    $b.Dispose()
+  `],{cwd:inbox,windowsHide:true});
+  const runImport = () => execFileSync(process.execPath,["-e","require('os').homedir=()=>process.cwd();require('./import.cjs')"],{cwd:home});
+  runImport();
+  let items=JSON.parse(fs.readFileSync(path.join(home,"Katalog.json")));
+  assert.equal(items.length,1);
+  assert.equal(fs.readdirSync(path.join(home,"Medien")).length,1);
+
+  // Move original to Papierkorb and re-import re-encoded JPG: must stay trashed
+  const origFile=path.join(home,items[0].file);
+  fs.mkdirSync(path.join(home,"Papierkorb","Medien"),{recursive:true});
+  fs.renameSync(origFile,path.join(home,"Papierkorb",items[0].file));
+  fs.unlinkSync(path.join(inbox,"red_1.png"));
+  runImport();
+  assert.equal(fs.readdirSync(path.join(home,"Medien")).length,0);
+
+  // Restore original and seed a pre-existing duplicate directly in Medien + Katalog for --dedupe-images
+  fs.renameSync(path.join(home,"Papierkorb",items[0].file),origFile);
+  const jpgSrc=path.join(inbox,"red_2.jpg");
+  const dupSha=require("node:crypto").createHash("sha256").update(fs.readFileSync(jpgSrc)).digest("hex");
+  const dupRel="Medien/"+dupSha+".jpg";
+  fs.copyFileSync(jpgSrc,path.join(home,dupRel));
+  items.push({
+    sha256:dupSha,file:dupRel,type:"Bild",name:"red_2.jpg",
+    sources:[{channel:"Community - memes",messageId:"99",timestamp:null}],
+    tags:["Clutch"],favorite:true
+  });
+  fs.writeFileSync(path.join(home,"Katalog.json"),JSON.stringify(items,null,2));
+
+  // Lock protection: refuse --dedupe-images while Import.pid points to a live process
+  fs.writeFileSync(path.join(home,"Import.pid"),String(process.pid));
+  assert.throws(()=>execFileSync(process.execPath,["./import.cjs","--dedupe-images"],{cwd:home,stdio:"pipe"}));
+  fs.unlinkSync(path.join(home,"Import.pid"));
+
+  const out=JSON.parse(execFileSync(process.execPath,["./import.cjs","--dedupe-images"],{cwd:home,encoding:"utf8"}));
+  assert.equal(out.moved,1);
+  assert.equal(out.matches.length,1);
+  assert.equal(fs.readdirSync(path.join(home,"Medien")).length,1);
+  assert.equal(fs.existsSync(path.join(home,"Papierkorb",dupRel)),true);
+  const after=JSON.parse(fs.readFileSync(path.join(home,"Katalog.json")));
+  assert.equal(after[0].favorite,true);
+  assert.ok(after[0].tags.includes("Clutch"));
+  assert.ok(after[0].sources.some(s=>s.messageId==="99"));
 });
