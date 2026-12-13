@@ -1,5 +1,9 @@
 # TRIPPY STUDIO – Projektarchiv
 
+**[Stabile Version 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · [Vorabversionen](https://github.com/trippymelo-code/template-/releases) · [Handbuch zur 0.2-Testreihe](https://github.com/trippymelo-code/template-/tree/v0.2-zoom-test#einstieg)
+
+Auf `main` liegt die abgenommene 0.1-Reihe. Für die Fokus-Oberfläche und die Medienbibliotheken der Testreihe gibt es eigene Anleitungen zu [Einrichtung](https://github.com/trippymelo-code/template-/blob/v0.2-zoom-test/docs/Praxis.md), [Spuren](https://github.com/trippymelo-code/template-/blob/v0.2-zoom-test/docs/Technik.md), [Fehlersuche](https://github.com/trippymelo-code/template-/blob/v0.2-zoom-test/docs/Pruefung.md) und [Veröffentlichung](https://github.com/trippymelo-code/template-/blob/v0.2-zoom-test/docs/Release.md).
+
 ## Zweck und Bedienung
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
@@ -44,7 +48,7 @@ Version 0.1.16 ergänzt Titelstile mit 15 Schriften, Schatten und abgerundeter H
 - **0.1.1 und 0.1.2** – Im Projektordner sind keine eigenständigen Pakete dieser Zwischenstände erhalten. Einzelne Funktionen lassen sich diesen Nummern nicht sicher zuordnen.
 - **0.1.3** – Historisch belegter CEP-Stand mit getrenntem Replay und Short, Formatauswahl und optionalem Titel. Gemeldet wurde, dass die Ausgabe im Projektfenster erschien und in der Timeline fehlte. Ein separates Installationspaket dieses Stands liegt im Projektordner nicht vor.
 - **0.1.4** – Vorhandenes CEP-Paket für Premiere Pro 26.x unter Windows. Hinzu kamen die direkte Dateiauswahl und ein Ersatzweg über die Premiere-Sequenzvorlage, falls der XML-Import keine befüllte Short-Sequenz liefert. Neun automatisierte Tests bestanden, darunter ein simulierter Import ohne Sequenz. Eine erfolgreiche Live-Abnahme steht aus.
-- **0.2, 0.3 und 0.4** – Für diese Versionsnummern sind im Projektordner keine veröffentlichten Builds belegt.
+- **0.2** – [Testreihe mit Vorabversionen](https://github.com/trippymelo-code/template-/tree/v0.2-zoom-test). 0.3 und 0.4 sind Ausbaustufen der Roadmap.
 
 ## Behobener Fehler (0.1.4) und Wiederherstellung
 
