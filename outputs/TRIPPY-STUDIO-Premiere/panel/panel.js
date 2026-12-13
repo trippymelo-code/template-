@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "mediaPaths"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "mediaPaths", "sound"]);
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -5457,6 +5457,531 @@
     }
   });
 
+  // src/waveform.js
+  var require_waveform = __commonJS({
+    "src/waveform.js"(exports, module) {
+      var CLIP = 0.999;
+      var db2 = (x) => x > 0 ? 20 * Math.log10(x) : -Infinity;
+      var fromDb = (d) => Math.pow(10, d / 20);
+      function analyze(channels, sampleRate, columns = 240) {
+        const length = channels.length ? channels[0].length : 0;
+        const per = Math.max(1, Math.ceil(length / columns));
+        const peaks = [], rmsCols = [];
+        let peak = 0, sum = 0, clipped = 0, count = 0;
+        for (let start = 0; start < length; start += per) {
+          const end = Math.min(length, start + per);
+          let colPeak = 0, colSum = 0;
+          for (let i = start; i < end; i++) {
+            let v = 0;
+            for (const ch of channels) {
+              const a = Math.abs(ch[i]);
+              if (a > v) v = a;
+            }
+            if (v > colPeak) colPeak = v;
+            if (v >= CLIP) clipped++;
+            colSum += v * v;
+          }
+          peaks.push(colPeak);
+          rmsCols.push(Math.sqrt(colSum / (end - start)));
+          if (colPeak > peak) peak = colPeak;
+          sum += colSum;
+          count += end - start;
+        }
+        return {
+          duration: sampleRate > 0 ? length / sampleRate : 0,
+          peaks,
+          rmsCols,
+          peak,
+          peakDb: db2(peak),
+          rms: count ? Math.sqrt(sum / count) : 0,
+          rmsDb: count ? db2(Math.sqrt(sum / count)) : -Infinity,
+          clippedShare: count ? clipped / count : 0
+        };
+      }
+      function suggestGain(stats) {
+        if (!(stats.peak > 0)) return 0;
+        const byLoudness = -20 - stats.rmsDb;
+        const byPeak = -1 - stats.peakDb;
+        const g = Math.min(byLoudness, byPeak);
+        return Math.max(-48, Math.min(6, Math.round(g * 2) / 2));
+      }
+      function verdict(stats, gainDb) {
+        const peakAfter = stats.peakDb + gainDb;
+        const loudAfter = stats.rmsDb + gainDb;
+        let level = "ok";
+        if (peakAfter > -1 || loudAfter > -10) level = "laut";
+        if (peakAfter >= -0.1 || loudAfter > -6 || stats.clippedShare > 1e-3 && gainDb > -3) level = "zu laut";
+        return { peakAfter, loudAfter, level, clippedInFile: stats.clippedShare > 1e-3 };
+      }
+      var fmt = (d) => isFinite(d) ? (d > 0 ? "+" : d < 0 ? "\u2212" : "") + Math.abs(d).toFixed(1).replace(".", ",") : "\u2212\u221E";
+      function describe(stats, gainDb) {
+        const v = verdict(stats, gainDb);
+        const parts = ["Spitze " + fmt(v.peakAfter) + " dBFS", "Lautheit " + fmt(v.loudAfter) + " dBFS"];
+        if (v.clippedInFile) parts.push((stats.clippedShare * 100).toFixed(1).replace(".", ",") + " % der Datei am Anschlag");
+        const label = v.level === "zu laut" ? "\u26A0 Zu laut / \xFCbersteuert" : v.level === "laut" ? "Laut" : "Pegel ok";
+        return { text: label + " \xB7 " + parts.join(" \xB7 "), level: v.level };
+      }
+      function draw(canvas, stats, gainDb) {
+        const ctx = canvas.getContext && canvas.getContext("2d");
+        if (!ctx) return false;
+        const w = canvas.width, h = canvas.height, mid = h / 2, top = 4, scale = mid - top;
+        const g = fromDb(gainDb);
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#101014";
+        ctx.fillRect(0, 0, w, h);
+        const line = (y, color2, dash) => {
+          ctx.strokeStyle = color2;
+          ctx.setLineDash ? ctx.setLineDash(dash || []) : null;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+        };
+        const six = fromDb(-6) * scale;
+        line(mid - six, "#a8862a", [3, 3]);
+        line(mid + six, "#a8862a", [3, 3]);
+        line(top, "#d33", []);
+        line(h - top, "#d33", []);
+        const n = stats.peaks.length, bw = w / Math.max(1, n);
+        for (let i = 0; i < n; i++) {
+          const p = stats.peaks[i] * g, r = stats.rmsCols[i] * g;
+          const pd = db2(p);
+          ctx.fillStyle = p >= CLIP ? "#ff3b3b" : pd > -6 ? "#e6b422" : "#8b5cf6";
+          const ph = Math.min(1, p) * scale;
+          ctx.fillRect(i * bw, mid - ph, Math.max(1, bw - 0.5), ph * 2);
+          ctx.fillStyle = "rgba(255,255,255,.35)";
+          const rh = Math.min(1, r) * scale;
+          ctx.fillRect(i * bw, mid - rh, Math.max(1, bw - 0.5), rh * 2);
+        }
+        return true;
+      }
+      module.exports = { analyze, suggestGain, verdict, describe, draw, db: db2, fromDb, CLIP };
+    }
+  });
+
+  // src/sounds.js
+  var require_sounds = __commonJS({
+    "src/sounds.js"(exports, module) {
+      var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
+      var wave = require_waveform();
+      var CATEGORIES = ["Viral", "TikTok Trends", "Sound Effects", "Eigene"];
+      var PAGE = 20;
+      function init2(root, status2, run2) {
+        const find = (id) => root.querySelector("#" + id);
+        root.innerHTML = `
+    <div class="s-toolbar">
+      <input id="sSearch" type="search" placeholder="Sound suchen" aria-label="Sounds suchen">
+      <button id="sFav" aria-pressed="false" title="Nur Favoriten" aria-label="Nur Favoriten">\u2606</button>
+      <button id="sFolder" title="Bibliotheksordner w\xE4hlen">Ordner\u2026</button>
+    </div>
+    <div id="sQuick" class="s-toolbar" role="group" aria-label="Kategorie"></div>
+    <small id="sSync" aria-live="polite"></small>
+    <div id="sList" role="listbox" aria-label="Sounds"></div>
+    <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit dem Sound-Exporter in Brave eine Liste exportieren und den Import starten.</p></div>
+    <div class="s-toolbar" id="sPages"><button id="sPrev" aria-label="Zur\xFCck">\u2039</button><small id="sCount"></small><button id="sNext" aria-label="Weiter">\u203A</button></div>
+    <section id="sOptions" hidden>
+      <div class="s-toolbar"><strong id="sName"></strong><button id="sStar" aria-label="Favorit"></button></div>
+      <canvas id="sWave" width="480" height="96" aria-label="Wellenform mit Pegel"></canvas>
+      <small id="sLevel" aria-live="polite"></small>
+      <div class="s-toolbar"><button id="sSuggest" hidden></button></div>
+      <div class="field number-field">
+        <label for="sGain">Lautst\xE4rke (dB)</label>
+        <input type="text" id="sGain" inputmode="decimal" value="0">
+        <input type="range" id="sGainRange" min="-48" max="6" step="0.5" value="0" aria-label="Lautst\xE4rke (dB)">
+      </div>
+      <button class="primary" id="sInsert">Am Abspielkopf auf A3 einf\xFCgen</button>
+    </section>
+    <div class="s-toolbar">
+      <button id="sAdd" title="MP3, WAV oder eine Liste vom Sound-Exporter (sounds_\u2026.json) ausw\xE4hlen">\uFF0B Dateien\u2026</button>
+      <input id="sFiles" type="file" multiple hidden accept=".mp3,.wav,.json">
+      <button id="sStart">Import starten</button>
+      <button id="sOpen" title="Bibliotheksordner im Explorer \xF6ffnen">Ordner \xF6ffnen</button>
+    </div>
+    <small>Sounds liegen immer auf A3. Ist die Stelle dort belegt, wird nichts eingef\xFCgt.</small>
+    <small id="sPath"></small>`;
+        const prefs = "trippy.sounds.v1";
+        let folder2, items = [], selected, timer, stamp, page = 0, favorites = false, category = "", meta = {};
+        const player = new Audio();
+        const analyses = /* @__PURE__ */ new Map();
+        let audioContext = null, shown = null;
+        function decode(item) {
+          if (analyses.has(item.id)) return analyses.get(item.id);
+          const job = new Promise((resolve, reject) => {
+            const Context = window.AudioContext || window.webkitAudioContext;
+            if (!Context) throw Error("Wellenform braucht Web Audio.");
+            audioContext = audioContext || new Context();
+            const raw = disk.readFileSync(item.file);
+            const bytes = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+            const done = (buffer) => {
+              const channels = [];
+              for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+              resolve(wave.analyze(channels, buffer.sampleRate));
+            };
+            const result = audioContext.decodeAudioData(bytes, done, () => reject(Error("Datei nicht lesbar.")));
+            if (result && result.then) result.then(() => {
+            }, () => {
+            });
+          });
+          job.catch(() => analyses.delete(item.id));
+          analyses.set(item.id, job);
+          return job;
+        }
+        function showLevel() {
+          const stats = shown && analyses.get(shown.id) && shown.stats;
+          const canvas = find("sWave"), suggest = find("sSuggest");
+          if (!stats) {
+            suggest.hidden = true;
+            return;
+          }
+          let db2;
+          try {
+            db2 = gain();
+          } catch (_) {
+            return;
+          }
+          wave.draw(canvas, stats, db2);
+          const info = wave.describe(stats, db2);
+          find("sLevel").textContent = info.text;
+          find("sLevel").dataset.level = info.level;
+          const proposal = wave.suggestGain(stats);
+          suggest.hidden = Math.abs(proposal - db2) < 0.5;
+          suggest.textContent = "Vorschlag \xFCbernehmen: " + (proposal > 0 ? "+" : "") + String(proposal).replace(".", ",") + " dB";
+          suggest.dataset.gain = String(proposal);
+        }
+        function loadWave(item) {
+          shown = { id: item.id, stats: null };
+          find("sLevel").textContent = "Wellenform wird berechnet \u2026";
+          find("sLevel").dataset.level = "";
+          find("sSuggest").hidden = true;
+          const ctx = find("sWave").getContext && find("sWave").getContext("2d");
+          if (ctx) ctx.clearRect(0, 0, find("sWave").width, find("sWave").height);
+          let job;
+          try {
+            job = decode(item);
+          } catch (e) {
+            find("sLevel").textContent = e.message;
+            return;
+          }
+          job.then((stats) => {
+            if (!shown || shown.id !== item.id) return;
+            shown.stats = stats;
+            showLevel();
+          }, (e) => {
+            if (shown && shown.id === item.id) find("sLevel").textContent = "Wellenform nicht verf\xFCgbar: " + e.message;
+          });
+        }
+        let playing = null;
+        const save2 = () => localStorage.setItem(prefs, JSON.stringify(meta));
+        const guard = (fn) => {
+          try {
+            fn();
+          } catch (e) {
+            status2(e.message, true);
+          }
+        };
+        for (const name of ["", ...CATEGORIES]) {
+          const button = document.createElement("button");
+          button.textContent = name || "Alle";
+          button.dataset.category = name;
+          button.onclick = () => {
+            category = name;
+            page = 0;
+            render2();
+          };
+          find("sQuick").appendChild(button);
+        }
+        const gain = () => {
+          const value = Number(String(find("sGain").value).replace(",", "."));
+          if (!(value >= -60 && value <= 15)) throw Error("Lautst\xE4rke -60 bis +15 dB w\xE4hlen.");
+          return Math.round(value * 10) / 10;
+        };
+        const savedGain = Number(localStorage.getItem("trippy.sounds.gain"));
+        if (savedGain >= -48 && savedGain <= 6) find("sGain").value = find("sGainRange").value = String(savedGain);
+        const applyGain = () => {
+          localStorage.setItem("trippy.sounds.gain", String(gain()));
+          player.volume = Math.min(1, Math.pow(10, gain() / 20));
+          showLevel();
+        };
+        find("sGainRange").oninput = () => guard(() => {
+          find("sGain").value = find("sGainRange").value;
+          applyGain();
+        });
+        find("sGain").onchange = () => guard(() => {
+          find("sGainRange").value = String(Math.max(-48, Math.min(6, gain())));
+          applyGain();
+        });
+        const time = (s2) => s2 >= 60 ? Math.floor(s2 / 60) + ":" + String(Math.round(s2 % 60)).padStart(2, "0") : s2.toFixed(1) + " s";
+        function refresh2(force = false) {
+          var _a;
+          const file = path.join(folder2, "Katalog.json");
+          const updated = disk.existsSync(file) ? disk.statSync(file).mtimeMs : 0;
+          const state = path.join(folder2, "Status.json");
+          let sync = disk.existsSync(path.join(folder2, "import.cjs")) ? "Import nicht gestartet \xB7 \u201EImport starten\u201C dr\xFCcken" : "import.cjs fehlt im Bibliotheksordner";
+          if (disk.existsSync(state)) {
+            try {
+              const data = JSON.parse(disk.readFileSync(state, "utf8"));
+              if (!data.watching || Date.now() - Date.parse(data.time) > 6e5) sync = "Import aus \xB7 \u201EImport starten\u201C dr\xFCcken";
+              else if ((_a = data.errors) == null ? void 0 : _a.length) sync = "Import aktiv \xB7 " + data.errors[0];
+              else sync = data.pending ? "Sounds werden geladen \u2026" : "Import aktiv \xB7 " + data.unique + " Sounds";
+            } catch (_) {
+              sync = "Importstatus wird aktualisiert \u2026";
+            }
+          }
+          find("sSync").textContent = sync;
+          find("sPath").textContent = folder2;
+          if (!force && updated === stamp) return;
+          stamp = updated;
+          const records = updated ? JSON.parse(disk.readFileSync(file, "utf8")) : [];
+          const unique = /* @__PURE__ */ new Map();
+          for (const row2 of Array.isArray(records) ? records : []) {
+            if (!row2 || !/^[a-f0-9]{64}$/.test(row2.sha256)) continue;
+            const match = /^Medien\/([a-f0-9]{64})\.(mp3|wav)$/.exec(row2.file);
+            if (!match || match[1] !== row2.sha256 || !(row2.duration > 0)) continue;
+            const full = path.join(folder2, row2.file);
+            if (!disk.existsSync(full)) continue;
+            unique.set(row2.sha256, {
+              id: row2.sha256,
+              name: String(row2.name || row2.sha256).slice(0, 120),
+              file: full,
+              duration: Number(row2.duration),
+              categories: Array.isArray(row2.categories) ? row2.categories.filter((c) => typeof c === "string") : []
+            });
+          }
+          items = Array.from(unique.values());
+          render2();
+        }
+        function render2() {
+          var _a;
+          const words = find("sSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+          for (const button of find("sQuick").children) button.setAttribute("aria-pressed", String(button.dataset.category === category));
+          const filtered = items.filter((item) => {
+            var _a2;
+            return (!category || item.categories.includes(category)) && (!favorites || ((_a2 = meta[item.id]) == null ? void 0 : _a2.favorite)) && words.every((w) => item.name.toLowerCase().includes(w));
+          });
+          page = Math.max(0, Math.min(page, Math.ceil(filtered.length / PAGE) - 1));
+          const visible = filtered.slice(page * PAGE, (page + 1) * PAGE);
+          const list = find("sList");
+          list.innerHTML = "";
+          find("sEmpty").hidden = !!filtered.length;
+          find("sEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Noch keine Sounds";
+          find("sEmpty").querySelector("p").textContent = items.length ? "Suche oder Kategorie \xE4ndern." : "Mit dem Sound-Exporter in Brave eine Liste exportieren und den Import starten.";
+          find("sPages").hidden = !filtered.length;
+          find("sCount").textContent = filtered.length + " Sounds \xB7 Seite " + (page + 1) + " / " + Math.max(1, Math.ceil(filtered.length / PAGE));
+          find("sPrev").disabled = page === 0;
+          find("sNext").disabled = (page + 1) * PAGE >= filtered.length;
+          for (const item of visible) {
+            const row2 = document.createElement("div");
+            row2.className = "s-row";
+            row2.setAttribute("role", "option");
+            row2.dataset.id = item.id;
+            const play = document.createElement("button");
+            play.className = "s-play";
+            play.textContent = playing === item.id ? "\u25A0" : "\u25B6";
+            play.setAttribute("aria-label", (playing === item.id ? "Stopp: " : "Anh\xF6ren: ") + item.name);
+            play.onclick = (e) => {
+              e.stopPropagation();
+              toggle(item);
+            };
+            const name = document.createElement("span");
+            name.className = "s-name";
+            name.textContent = (((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 " : "") + item.name;
+            name.title = item.name + " \xB7 " + item.categories.join(", ");
+            const length = document.createElement("small");
+            length.textContent = time(item.duration);
+            row2.append(play, name, length);
+            row2.onclick = () => choose(item);
+            list.appendChild(row2);
+          }
+          choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)) || visible[0]);
+        }
+        function choose(item) {
+          var _a;
+          selected = item;
+          find("sOptions").hidden = !item;
+          if (!item) return;
+          for (const row2 of find("sList").children) row2.setAttribute("aria-selected", String(row2.dataset.id === item.id));
+          find("sName").textContent = item.name + " \xB7 " + time(item.duration);
+          find("sStar").textContent = ((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 Favorit" : "\u2606 Favorit";
+          if (!shown || shown.id !== item.id) loadWave(item);
+        }
+        function stop() {
+          player.pause();
+          playing = null;
+        }
+        function toggle(item) {
+          guard(() => {
+            if (playing === item.id) {
+              stop();
+              render2();
+              return;
+            }
+            stop();
+            applyGain();
+            player.src = mediaURL(item.file);
+            playing = item.id;
+            const result = player.play();
+            if (result && result.catch) result.catch(() => {
+              if (playing === item.id) {
+                playing = null;
+                render2();
+              }
+              status2("Vorh\xF6ren nicht m\xF6glich: " + item.name, true);
+            });
+            choose(item);
+            render2();
+          });
+        }
+        player.onended = () => {
+          playing = null;
+          render2();
+        };
+        find("sSuggest").onclick = () => guard(() => {
+          const value = Number(find("sSuggest").dataset.gain);
+          find("sGain").value = find("sGainRange").value = String(value);
+          applyGain();
+        });
+        find("sSearch").oninput = () => {
+          page = 0;
+          render2();
+        };
+        find("sFav").onclick = () => {
+          favorites = !favorites;
+          find("sFav").setAttribute("aria-pressed", String(favorites));
+          page = 0;
+          render2();
+        };
+        find("sPrev").onclick = () => {
+          page--;
+          render2();
+        };
+        find("sNext").onclick = () => {
+          page++;
+          render2();
+        };
+        find("sStar").onclick = () => guard(() => {
+          var _a;
+          meta[selected.id] = { ...meta[selected.id], favorite: !((_a = meta[selected.id]) == null ? void 0 : _a.favorite) };
+          save2();
+          render2();
+        });
+        find("sFolder").onclick = () => guard(() => {
+          var _a;
+          const choice = window.cep.fs.showOpenDialog(false, true, "Sound-Bibliothek w\xE4hlen", folder2, []);
+          if ((_a = choice.data) == null ? void 0 : _a[0]) {
+            folder2 = choice.data[0];
+            localStorage.setItem("trippy.soundFolder", folder2);
+            refresh2(true);
+          }
+        });
+        async function addFiles(files) {
+          const inbox = path.join(folder2, "Eingang");
+          disk.mkdirSync(inbox, { recursive: true });
+          const Buffer2 = nativeRequire("buffer").Buffer;
+          let sounds = 0, lists = 0, skipped = 0;
+          for (const file of files) {
+            const ext = (file.name.split(".").pop() || "").toLowerCase();
+            if (!["mp3", "wav", "json"].includes(ext) || !file.size || file.size > 20 * 1024 * 1024) {
+              skipped++;
+              continue;
+            }
+            const bytes = Buffer2.from(new Uint8Array(await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(Error("Datei nicht lesbar: " + file.name));
+              reader.readAsArrayBuffer(file);
+            })));
+            let name = file.name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120);
+            if (ext === "json") {
+              let data;
+              try {
+                data = JSON.parse(bytes.toString("utf8"));
+              } catch (_) {
+                data = null;
+              }
+              if (!data || data.format !== "trippy-sounds" || !Array.isArray(data.sounds)) {
+                skipped++;
+                continue;
+              }
+              if (!/^sounds_.*\.json$/i.test(name)) name = "sounds_" + Date.now() + "_" + name;
+              lists++;
+            } else sounds++;
+            let target = path.join(inbox, name), n = 1;
+            while (disk.existsSync(target)) target = path.join(inbox, name.replace(/(\.\w+)$/, " (" + ++n + ")$1"));
+            disk.writeFileSync(target, bytes);
+          }
+          if (sounds || lists) startImport(false);
+          status2(sounds + " Sounds und " + lists + " Listen an den Import \xFCbergeben" + (skipped ? " \xB7 " + skipped + " \xFCbersprungen" : "") + ". Sie erscheinen in wenigen Sekunden.");
+        }
+        find("sAdd").onclick = () => find("sFiles").click();
+        find("sFiles").onchange = (e) => {
+          const files = Array.from(e.target.files);
+          e.target.value = "";
+          if (files.length) run2(() => addFiles(files));
+        };
+        find("sOpen").onclick = () => guard(() => {
+          if (!disk.existsSync(folder2)) throw Error("Bibliotheksordner fehlt: " + folder2);
+          nativeRequire("child_process").spawn("explorer.exe", [folder2], { detached: true, stdio: "ignore" }).unref();
+        });
+        function importRunning() {
+          try {
+            const data = JSON.parse(disk.readFileSync(path.join(folder2, "Status.json"), "utf8"));
+            return data.watching && Date.now() - Date.parse(data.time) < 6e4;
+          } catch (_) {
+            return false;
+          }
+        }
+        function startImport(loud) {
+          if (!loud && importRunning()) return;
+          const script = path.join(folder2, "import.cjs");
+          if (!disk.existsSync(script)) throw Error("import.cjs fehlt im Bibliotheksordner.");
+          const child = nativeRequire("child_process").spawn(
+            "node",
+            [script, "--watch"],
+            { cwd: folder2, detached: true, stdio: "ignore", windowsHide: true }
+          );
+          child.on("error", () => status2("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausf\xFChren.", true));
+          child.unref();
+          if (loud) status2("Sound-Import gestartet. Neue Listen aus Downloads\\TrippySounds und Desktop\\TrippySounds werden geladen.");
+        }
+        find("sStart").onclick = () => guard(() => startImport(true));
+        find("sInsert").onclick = () => run2(async () => {
+          const item = selected;
+          if (!item || !disk.existsSync(item.file)) throw Error("Sounddatei fehlt. Import pr\xFCfen.");
+          const db2 = gain();
+          stop();
+          render2();
+          const info = await call2("playhead");
+          if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
+          const placed = await call2("sound", info.projectId, info.seqId, { file: item.file, at: info.playhead, duration: item.duration, gain: db2 });
+          meta[item.id] = { ...meta[item.id], inserted: true };
+          save2();
+          status2(item.name + " auf A3 eingef\xFCgt \xB7 " + placed.start.toFixed(2) + "\u2013" + placed.end.toFixed(2) + " s" + (db2 ? " \xB7 " + db2 + " dB" : ""));
+        });
+        return {
+          setVisible(active) {
+            clearInterval(timer);
+            if (!active) {
+              stop();
+              return;
+            }
+            guard(() => {
+              folder2 = localStorage.getItem("trippy.soundFolder") || path.join(
+                nativeRequire("os").homedir(),
+                "Desktop",
+                "TRIPPY STUDIO - Lokale Daten",
+                "09 Sound Library"
+              );
+              meta = JSON.parse(localStorage.getItem(prefs) || "{}");
+              refresh2(true);
+              timer = setInterval(() => guard(() => refresh2()), 5e3);
+            });
+          }
+        };
+      }
+      module.exports = { init: init2 };
+    }
+  });
+
   // src/main.js
   var { storage, call } = require_bridge();
   var fs = storage.localFileSystem;
@@ -6511,6 +7036,7 @@
     });
     const assets = require_assets_tab().init(by("assets"), status, run);
     const memes = require_memes().init(by("memes"), status, run);
+    const sounds = require_sounds().init(by("sounds"), status, run);
     const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
     for (const tab of tabs) {
       tab.onclick = () => {
@@ -6522,6 +7048,7 @@
         }
         if (tab.id === "tabAssets") assets.show();
         memes.setVisible(tab.id === "tabMemes");
+        sounds.setVisible(tab.id === "tabSounds");
         if (tab.id === "tabEffects") effectsTab.onShow();
       };
     }

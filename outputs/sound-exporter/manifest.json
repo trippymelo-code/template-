@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "TRIPPY Sound Exporter (lokal)",
+  "version": "1.0.0",
+  "description": "Exportiert Sounds aus den myinstants-Kategorien Viral, TikTok Trends und Sound Effects als Liste für die TRIPPY STUDIO Sound Library. Alles lokal.",
+  "permissions": [
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://www.myinstants.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Sounds für TRIPPY STUDIO exportieren"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

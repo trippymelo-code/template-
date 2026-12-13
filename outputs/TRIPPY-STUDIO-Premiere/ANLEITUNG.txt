@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.2.10 – Schnellstart
+TRIPPY STUDIO 0.2.11 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -143,3 +143,10 @@ Kanalbuttons filtern die Bibliothek und wählen den Kanal für Brave. Nach dem E
 0.2.10 – Deadlock Essentials
 Im Tab Assets den lokalen Ordner 08 Deadlock Essentials mit catalog.json auswählen. Eigene Ordner lassen sich durchsuchen. Der integrierte Paketmanager benötigt den Standardordner auf dem Desktop mit Tools/panel_sync.py, library.py, Source2Viewer-CLI und Python. Die Grafiken bleiben lokal.
 Im aktiven SHORT_ eine Grafik auswählen, Dauer und Position einstellen und auf V12 einfügen. Der Live-Regler ändert anschließend die Größe des zuletzt eingefügten Assets. Neue Assets und Memes starten bei 100 %. Diese Spur wird mit Flash geteilt. Bei Überschneidungen den Abspielkopf verschieben oder die Dauer kürzen.
+
+0.2.11 – Sound Library (A3)
+Sounds holen: Erweiterung „sound-exporter“ in Brave laden (brave://extensions, Entwicklermodus, Entpackte Erweiterung laden). Symbol anklicken, Kategorien Viral, TikTok Trends und Sound Effects wählen, Anzahl pro Kategorie einstellen (Standard 200) und Exportieren. Die Liste landet in TrippySounds im Download-Ordner (Downloads oder Desktop).
+Import: Ordner 09 Sound Library (Node.js 20+). Im Tab Sounds „Import starten“ drücken oder Start.cmd ausführen. Der Import lädt die MP3s, sortiert Doppelte aus (gleiche Datei, gleiche Audiodaten oder gleicher Name mit gleicher Länge) und nimmt auch eigene MP3/WAV aus „Eingang“ an. Einstellungen.json „maxPerCategory“ begrenzt die Anzahl pro Kategorie (z. B. 10 zum Testen).
+Eigene Dateien: „＋ Dateien…“ öffnet den Explorer für MP3, WAV oder eine Exporter-Liste (sounds_….json); „Ordner öffnen“ zeigt die Bibliothek im Explorer.
+Pegel: Beim Auswählen zeigt der Tab die Wellenform mit der eingestellten Lautstärke. Rote Linie = 0 dBFS (Begrenzer), gelb gestrichelt = −6 dBFS, rote Balken = übersteuert. „Vorschlag übernehmen“ setzt die Lautstärke so, dass die Lautheit bei etwa −20 dBFS und die Spitze unter −1 dBFS liegt. Regler −48 bis +6 dB, im Zahlenfeld bis −60 dB.
+Einfügen: Im Tab Sounds suchen, nach Kategorie filtern, mit ▶ vorhören, Lautstärke in dB einstellen und „Am Abspielkopf auf A3 einfügen“. Sounds liegen nur auf A3; ist die Stelle belegt, wird nichts eingefügt. Die Sounddateien bleiben lokal.

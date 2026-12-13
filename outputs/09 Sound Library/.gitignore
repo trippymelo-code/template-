@@ -1,0 +1,6 @@
+*
+!.gitignore
+!import.cjs
+!Start.cmd
+!Stopp.cmd
+!Einstellungen.json

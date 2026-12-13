@@ -996,6 +996,57 @@ function animate(clip,v){
   return {clipNodeId:String(clip.nodeId||""),scale:scale};
  }
  function memeScale(pid,sid,job){return scaleOverlay(pid,sid,job,11);}
+ // 0.2.11: Soundeffekte liegen nur auf A3 (kein Ausweichen auf andere Spuren). Belegt -> Meldung.
+ function ensureAudioTracks(seq,n){
+  var have=seq.audioTracks.numTracks;
+  if(have>=n)return;
+  try{app.enableQE();qe.project.getActiveSequence().addTracks(0,0,n-have,1,have);}catch(ignore){}
+  if(seq.audioTracks.numTracks<n)throw Error("Der Short hat nur "+seq.audioTracks.numTracks+" Tonspuren. In Premiere eine Tonspur A"+n+" hinzufügen und erneut einfügen.");
+ }
+ // Premiere speichert den Clip-Pegel als Faktor: 0 dB = 10^(-15/20).
+ function levelFromDb(db){return Math.pow(10,(db-15)/20);}
+ function soundLevel(clip,db){
+  var cs=clip.components,i,comp=null;
+  for(i=0;i<cs.numItems;i++)if(/^(Volume|Lautstärke)$/i.test(String(cs[i].displayName))){comp=cs[i];break;}
+  var level=prop(comp,/^(Level|Pegel)$/i);
+  if(!level)throw Error("Lautstärke-Regler des Sounds nicht gefunden.");
+  var want=levelFromDb(db);
+  level.setValue(want,1);
+  if(Math.abs(Number(level.getValue())-want)>want*.02+1e-6)throw Error("Premiere übernimmt die Lautstärke nicht.");
+ }
+ function sound(pid,sid,job){
+  var p=project(),s=p.activeSequence,i;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
+  var fps=254016000000/Number(s.timebase),db=Number(job.gain);
+  if(!(fps>0&&isFinite(fps)&&job.at>=0&&isFinite(job.at)&&job.duration>0&&job.duration<=600&&db>=-60&&db<=15&&/\.(mp3|wav)$/i.test(job.file)))
+   throw Error("Ungültige Einfügewerte.");
+  var start=Math.round(job.at*fps),frames=Math.max(1,Math.round(job.duration*fps));
+  ensureAudioTracks(s,3);
+  var track=s.audioTracks[2];
+  if(isTrackLocked(track))throw Error("A3 ist gesperrt.");
+  for(i=0;i<track.clips.numItems;i++){
+   var other=track.clips[i],a=Math.round(seconds(other.start)*fps),b=Math.round(seconds(other.end)*fps);
+   if(!isFinite(a)||!isFinite(b)||b<=a)throw Error("Clipgrenzen auf A3 prüfen.");
+   if(start<b&&a<start+frames)throw Error("A3 ist hier schon belegt ("+(a/fps).toFixed(2)+"–"+(b/fps).toFixed(2)+" s). Abspielkopf verschieben oder den Sound dort entfernen.");
+  }
+  var item=sourceItem(p,job.file);
+  var t=new Time();t.seconds=start/fps;
+  var count=track.clips.numItems;
+  track.overwriteClip(item,t);
+  if(track.clips.numItems!==count+1)throw Error("Einfügen auf A3 konnte nicht bestätigt werden. Timeline prüfen.");
+  var clip=null;
+  for(i=0;i<track.clips.numItems;i++)if(Math.abs(seconds(track.clips[i].start)-t.seconds)<=.55/fps){clip=track.clips[i];break;}
+  if(!clip)throw Error("Position auf A3 prüfen und bei Bedarf Strg+Z verwenden.");
+  try{
+   if(Math.abs(seconds(clip.end)-seconds(clip.start)-job.duration)>Math.max(.1,2/fps))
+    throw Error("Länge des Sounds auf A3 weicht ab. Datei prüfen.");
+   if(db!==0)soundLevel(clip,db);
+  }catch(err){
+   try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. A3 prüfen.");}
+   throw err;
+  }
+  return {clipNodeId:String(clip.nodeId||""),start:seconds(clip.start),end:seconds(clip.end),gain:db};
+ }
  function assetScale(pid,sid,job){return scaleOverlay(pid,sid,job,12);}
  function scaleOverlay(pid,sid,job,number){
   var p=project(),s=p.activeSequence,i,label="V"+number;
@@ -1012,5 +1063,5 @@ function animate(clip,v){
   setValue(prop(motion,SCALE),scale,"Skalierung");
   return {clipNodeId:String(clip.nodeId||""),scale:scale,name:String(clip.name||"")};
  }
- return {asset:wrap(asset),assetScale:wrap(assetScale),meme:wrap(meme),memeScale:wrap(memeScale),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
+ return {asset:wrap(asset),assetScale:wrap(assetScale),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
 })();

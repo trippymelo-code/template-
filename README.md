@@ -4,7 +4,15 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.2.10 (Deadlock Essentials und Live-Skalierung)
+## Aktuelles Premiere-Panel · 0.2.11 (Sound Library auf A3)
+
+Neuer Tab **Sounds**: Meme-Sounds und Soundeffekte suchen, nach Kategorie filtern (Viral, TikTok Trends, Sound Effects, Eigene), mit ▶ vorhören und am Abspielkopf auf **A3** einfügen. Sounds liegen nur auf A3; ist die Stelle belegt, wird nichts eingefügt. Beim Auswählen zeigt der Tab die Wellenform mit der eingestellten Lautstärke: rote Linie = 0 dBFS (Begrenzer), rote Balken = übersteuert, dazu Spitze, Lautheit und ein Lautstärke-Vorschlag gegen übersteuerte Sounds. Lautstärke −48 bis +6 dB (Zahlenfeld bis −60 dB). „＋ Dateien…“ nimmt eigene MP3/WAV oder Exporter-Listen an.
+
+Die Sounds kommen über die Brave-Erweiterung `outputs/sound-exporter`: Sie liest die myinstants-Kategorien Viral, TikTok Trends und Sound Effects (Standard 200 pro Kategorie) und speichert eine Liste in `TrippySounds` im Download-Ordner. Der Import in `outputs/09 Sound Library` (Node.js ab 20, `Einstellungen.json` „maxPerCategory“) lädt die MP3s und sortiert Doppelte aus (gleiche Datei, gleiche Audiodaten ohne Tags oder gleicher Name mit gleicher Länge). Die Sounddateien bleiben lokal und sind nicht im Repository.
+
+**[Komplettpaket 0.2.11 für Windows herunterladen](https://github.com/trippymelo-code/template-/releases/download/v0.2.11/TRIPPY-STUDIO-0.2.11-Komplett.zip)**
+
+### 0.2.10 (Deadlock Essentials und Live-Skalierung)
 
 Im Tab **Assets** lassen sich Helden, Fähigkeiten, Minimap-Icons und Items inklusive Legendary suchen, filtern und als Favoriten speichern. Im aktiven Short Dauer und Position wählen. Neue Assets auf V12 und Memes auf V11 starten bei 100 %. Der Live-Regler (1–1000 %) steuert den zuletzt im jeweiligen Tab eingefügten Clip per Clip-ID. V12 wird mit Flash geteilt. Die Live-Abnahme in Premiere steht aus.
 
@@ -14,7 +22,7 @@ Im Tab „Memes“ öffnet „Discord & Exporter öffnen“ einen von drei Deadl
 
 Version 0.2.9 erweitert den Memes-Tab um einen Live-Größenregler (`1–1000 %`) für bereits auf V11 eingefügte Memes (über `TrippyStudioCEP.memeScale`, ohne erneutes Einfügen) sowie den Button „Doppelte Memes entfernen“, der erkannte visuelle JPG/PNG/WebP-Dubletten direkt in den Windows-Papierkorb verschiebt (Medien im offenen Projekt bleiben geschützt).
 
-**[Komplettpaket für Windows herunterladen](https://github.com/trippymelo-code/template-/releases/download/v0.2.10/TRIPPY-STUDIO-0.2.10-Komplett.zip)**. ZIP entpacken, Premiere schließen und die oberste `Install.bat` ausführen. Für den optionalen Discord-Import in Brave unter `brave://extensions` im Entwicklermodus den installierten Ordner `%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\discord-exporter` als entpackte Erweiterung laden. Mit Node.js ab 20 in der benachbarten `07 Meme Library` die `Start.cmd` ausführen. Vor Updates den Dienst mit `Stopp.cmd` beenden. Medien und Katalog bleiben erhalten.
+**[Komplettpaket 0.2.10 für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.10/TRIPPY-STUDIO-0.2.10-Komplett.zip)**. ZIP entpacken, Premiere schließen und die oberste `Install.bat` ausführen. Für den optionalen Discord-Import in Brave unter `brave://extensions` im Entwicklermodus den installierten Ordner `%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\discord-exporter` als entpackte Erweiterung laden. Mit Node.js ab 20 in der benachbarten `07 Meme Library` die `Start.cmd` ausführen. Vor Updates den Dienst mit `Stopp.cmd` beenden. Medien und Katalog bleiben erhalten.
 
 Zum Paketieren nach dem Panel-Build im Repository `powershell -NoProfile -File outputs/Pack-Komplett.ps1` ausführen. Das Skript erzeugt Ordner und ZIP unter `../Releases`. Für einen weiteren Build derselben Version ein neues Ziel mit `-Destination` angeben.
 

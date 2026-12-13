@@ -979,6 +979,7 @@ async function init() {
   });
   const assets = require("./assets-tab").init(by("assets"), status, run);
   const memes = require("./memes").init(by("memes"), status, run);
+  const sounds = require("./sounds").init(by("sounds"), status, run);
   const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
   for (const tab of tabs) {
     tab.onclick = () => {
@@ -990,6 +991,7 @@ async function init() {
       }
       if (tab.id === "tabAssets") assets.show();
       memes.setVisible(tab.id === "tabMemes");
+      sounds.setVisible(tab.id === "tabSounds");
       if (tab.id === "tabEffects") effectsTab.onShow();
     };
   }

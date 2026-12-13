@@ -32,6 +32,21 @@ visuelle JPG-, PNG- und WebP-Dubletten direkt in den Windows-Papierkorb
 (Medien im offenen Projekt bleiben geschuetzt) und uebernimmt Quellen, Tags
 und Favoriten. Mit --check-images lassen sich Dubletten vorab nur anzeigen.
 
+Sound Library (Version 0.2.11, optional)
+1. In Brave brave://extensions oeffnen, Entwicklermodus an, "Entpackte
+   Erweiterung laden" und diesen Ordner waehlen:
+   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\sound-exporter
+2. Symbol anklicken, Kategorien (Viral, TikTok Trends, Sound Effects) und
+   Anzahl pro Kategorie waehlen, Exportieren. Die Liste landet in
+   TrippySounds im Download-Ordner (Downloads oder Desktop).
+3. Im Panel Tab Sounds "Import starten" (Node.js ab 20). Der Import laedt
+   die MP3s nach 09 Sound Library und sortiert Doppelte aus. Einstellungen.json
+   "maxPerCategory" begrenzt die Anzahl pro Kategorie.
+4. Sound waehlen, Wellenform und Pegel pruefen, Lautstaerke einstellen und
+   am Abspielkopf auf A3 einfuegen. Sounds liegen nur auf A3.
+   "+ Dateien..." nimmt eigene MP3/WAV oder Exporter-Listen an.
+   Die Sounddateien bleiben lokal und sind nicht im Download enthalten.
+
 Deadlock Essentials (optional, Windows x64)
 1. Python ab 3.10 mit python.exe im PATH und Deadlock ueber Steam installieren.
 2. Source 2 Viewer CLI 21.2 von der offiziellen Release-Seite laden:

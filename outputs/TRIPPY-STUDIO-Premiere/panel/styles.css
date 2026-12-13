@@ -363,3 +363,21 @@ summary {cursor:pointer}
 #aMeta,#aDetail small {display:block;margin-top:5px}
 #aStar {font-size:20px;color:#ffd675}
 #aRows .a-row {border-bottom:1px solid #30303a;padding:6px 0}
+/* 0.2.11: Tab „Sounds“ (Sound Library auf A3) */
+#sounds .s-toolbar {display:flex;align-items:center;gap:6px;margin:8px 0;flex-wrap:wrap}
+#sounds button {margin:0;min-height:31px}
+#sounds input[type=search] {flex:1;min-width:0;min-height:31px}
+#sounds button[aria-pressed=true] {border-color:#b592ff;background:#392759;box-shadow:inset 0 0 0 1px #b592ff}
+#sList {display:flex;flex-direction:column;gap:3px;max-height:43vh;overflow:auto}
+.s-row {display:flex;align-items:center;gap:8px;padding:3px 6px;background:#1b1b24;border:1px solid transparent;border-radius:6px;cursor:pointer}
+.s-row[aria-selected=true] {border-color:#b592ff;background:#2a1f40}
+.s-row .s-play {flex:0 0 31px;width:31px;padding:0;border-radius:50%}
+.s-row .s-name {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.s-row small {flex:0 0 auto;color:#9a9aa8}
+#sName {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sounds #sInsert {width:100%;margin-top:6px}
+#sWave {display:block;width:100%;height:96px;margin:6px 0 2px;border-radius:6px;background:#101014}
+#sLevel {display:block;font-size:11px;color:#b5bac1}
+#sLevel[data-level="laut"] {color:#e6b422}
+#sLevel[data-level="zu laut"] {color:#ff5a5a;font-weight:600}
+#sounds #sSuggest {width:100%}
