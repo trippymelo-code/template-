@@ -39,6 +39,19 @@ test("Hintergrund: Discord-Downloads, Popup-Öffnen und Sound-Export hören alle
   for(const l of listeners)l({type:"TSE_START",keys:["gibtsnicht"]},{id:"x"},r=>refused=r);
   assert.match(refused.error,/Kategorie/);
 });
+test("Firefox: parse.js über das Manifest, data:-Downloads als blob:",()=>{
+  assert.deepEqual(manifest.background.scripts,["parse.js",manifest.background.service_worker]);
+  assert.ok(manifest.browser_specific_settings.gecko.id);
+  const listeners=[],downloads=[];
+  const chrome={runtime:{id:"x",lastError:null,onMessage:{addListener:f=>listeners.push(f)},getManifest:()=>manifest},
+    downloads:{download:(o,cb)=>{downloads.push(o);cb(1);}},tabs:{},action:{}};
+  // Ereignisseite wie in Firefox: kein importScripts, aber URL.createObjectURL.
+  const ctx=vm.createContext({chrome,URL,Blob,AbortController,setTimeout:()=>0,console});
+  for(const file of manifest.background.scripts)vm.runInContext(fs.readFileSync(path.join(dir,file),"utf8"),ctx);
+  assert.equal(vm.runInContext("typeof TrippySounds.exportSounds",ctx),"function");
+  for(const l of listeners)l({type:"DCE_DOWNLOAD",url:"data:application/json;charset=utf-8,%7B%7D",filename:"DiscordExport/x/chat.json"},{id:"x",tab:{id:1}},()=>{});
+  assert.match(downloads[0].url,/^blob:/);
+});
 test("Popup: zwei Bereiche ohne doppelte IDs, Auswahl folgt der geöffneten Seite",async()=>{
   const {JSDOM}=require("jsdom");
   const html=fs.readFileSync(path.join(dir,"popup.html"),"utf8");

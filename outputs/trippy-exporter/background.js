@@ -1,11 +1,24 @@
 // TRIPPY Exporter 2.0.0: Discord-Export (Meme Library) und Sound-Export (Sound Library) in einer Erweiterung.
-importScripts('parse.js');
+// Chrome/Brave starten einen Service Worker, Firefox lädt parse.js über das Manifest.
+if (typeof importScripts === 'function') importScripts('parse.js');
+
+// Firefox lehnt data:-URLs bei downloads.download ab, deshalb dort über blob:-URLs.
+// Im Service Worker von Chrome fehlt URL.createObjectURL, dort bleibt die data:-URL.
+function startDownload(options, callback) {
+  const match = /^data:([^,]*),(.*)$/s.exec(options.url);
+  if (match && typeof URL.createObjectURL === 'function') {
+    const url = URL.createObjectURL(new Blob([decodeURIComponent(match[2])], { type: match[1] }));
+    options = { ...options, url };
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  chrome.downloads.download(options, callback);
+}
 
 // ---- Discord ----------------------------------------------------------------
 // Übernimmt alle Downloads, damit Exportdateien und Anhänge im selben Unterordner landen.
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type !== 'DCE_DOWNLOAD') return;
-  chrome.downloads.download(
+  startDownload(
     { url: msg.url, filename: msg.filename, conflictAction: 'uniquify', saveAs: false },
     (id) => {
       const err = chrome.runtime.lastError;
@@ -49,7 +62,7 @@ function save(result) {
   const json = JSON.stringify(result, null, 2);
   const filename = 'TrippySounds/sounds_' + stamp(new Date()) + '.json';
   return new Promise((resolve, reject) => {
-    chrome.downloads.download({
+    startDownload({
       url: 'data:application/json;charset=utf-8,' + encodeURIComponent(json),
       filename,
       conflictAction: 'uniquify',

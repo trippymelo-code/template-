@@ -1,6 +1,6 @@
 # TRIPPY Exporter (lokal)
 
-Eine Browser-Erweiterung (Brave/Chrome) für TRIPPY STUDIO. Ab Version 2.0.0 ersetzt sie die zwei früheren Erweiterungen „Discord Chat Exporter“ und „TRIPPY Sound Exporter“. Das Fenster hat zwei Bereiche:
+Eine Browser-Erweiterung (Brave/Chrome/Firefox) für TRIPPY STUDIO. Ab Version 2.0.0 ersetzt sie die zwei früheren Erweiterungen „Discord Chat Exporter“ und „TRIPPY Sound Exporter“. Das Fenster hat zwei Bereiche:
 
 - **Discord · Memes:** exportiert den geöffneten Discord-Kanal für die Meme Library.
 - **Sounds:** exportiert Sound-Listen aus myinstants für die Sound Library.
@@ -12,6 +12,11 @@ Kein Login, kein Server, kein Discord-Token.
 2. Falls vorhanden, die alten Erweiterungen **Discord Chat Exporter (lokal)** und **TRIPPY Sound Exporter (lokal)** entfernen.
 3. **Entpackte Erweiterung laden** → diesen Ordner `trippy-exporter` wählen (nach dem Komplettpaket-Setup: `Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\trippy-exporter`).
 4. Optional: Erweiterung in der Toolbar anpinnen.
+
+### Firefox (ab Version 140)
+- **Zum Ausprobieren:** `about:debugging#/runtime/this-firefox` → **Temporäres Add-on laden** → `manifest.json` in diesem Ordner wählen. Firefox entfernt es beim Beenden wieder.
+- **Dauerhaft:** Den Inhalt dieses Ordners (ohne übergeordneten Ordner) als ZIP packen, auf addons.mozilla.org als nicht gelistetes Add-on signieren lassen und die `.xpi` über `about:addons` installieren.
+- Öffnet sich das Fenster aus dem Panel nicht von selbst, das Symbol in der Toolbar anklicken. Schlagen Exporte fehl, in `about:addons` die Berechtigungen für discord.com und myinstants.com prüfen.
 
 Das Symbol öffnet auf discord.com den Bereich Discord, auf myinstants den Bereich Sounds und sonst den zuletzt benutzten Bereich.
 
