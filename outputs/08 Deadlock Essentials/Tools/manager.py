@@ -75,6 +75,8 @@ def create():
     return server
 
 if __name__=='__main__':
+    from library import ensure_cli
+    ensure_cli()
     with create() as server:
         url='http://'+server.host+server.prefix
         print('Deadlock Essentials | Zum Beenden dieses Fenster schliessen.\n',url,flush=True)

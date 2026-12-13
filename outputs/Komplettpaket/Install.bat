@@ -43,9 +43,9 @@ robocopy "%~dp0discord-exporter" "%EXT%" manifest.json background.js content.js 
 if errorlevel 8 goto failed
 robocopy "%~dp008 Deadlock Essentials" "%ROOT%\08 Deadlock Essentials" Start.html Paketmanager.cmd /IS /IT /R:1 /W:1 /NJH /NJS
 if errorlevel 8 goto failed
-robocopy "%~dp008 Deadlock Essentials\Tools" "%ROOT%\08 Deadlock Essentials\Tools" library.py manager.py export.py panel_sync.py /IS /IT /R:1 /W:1 /NJH /NJS
+robocopy "%~dp008 Deadlock Essentials\Tools" "%ROOT%\08 Deadlock Essentials\Tools" library.py manager.py export.py panel_sync.py cli-windows-x64.zip /IS /IT /R:1 /W:1 /NJH /NJS
 if errorlevel 8 goto failed
-echo Assets: Python und Source 2 Viewer CLI einrichten, siehe LIESMICH.txt.
+echo Assets: Python 3.10+ noetig. Source 2 Viewer CLI wird beim ersten Start eingerichtet.
 echo Brave: brave://extensions - Entwicklermodus - Entpackte Erweiterung laden
 echo "%EXT%"
 node.exe -e "process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)" 2>nul

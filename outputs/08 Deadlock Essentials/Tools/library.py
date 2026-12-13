@@ -29,7 +29,61 @@ def publish(path, content):
 
 
 
+CLI_VERSION = '21.2'
+CLI_URL = ('https://github.com/ValveResourceFormat/ValveResourceFormat/releases/download/'
+           + CLI_VERSION + '/cli-windows-x64.zip')
+CLI_SHA256 = 'baf2c34a5d6a7b8424a9f67444823871bdf585f3a3be8d1bd1c2e92974da41ba'
+CLI_FILES = ('Source2Viewer-CLI.exe', 'libSkiaSharp.dll', 'spirv-cross.dll', 'THIRD_PARTY_NOTICES.txt')
+CLI_ARCHIVES = ('cli-windows-x64.zip', 'cli-' + CLI_VERSION + '.zip')
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def download_cli(target, fetch=None):
+    """Load the pinned official Source 2 Viewer CLI archive into target."""
+    if fetch is None:
+        from urllib.request import urlopen
+        fetch = lambda url: urlopen(url, timeout=120)
+    print('Lade Source 2 Viewer CLI', CLI_VERSION, '(ca. 68 MB) ...', flush=True)
+    tmp = target.with_suffix('.part')
+    try:
+        with fetch(CLI_URL) as response, open(tmp, 'wb') as out:
+            while True:
+                chunk = response.read(1 << 20)
+                if not chunk:
+                    break
+                out.write(chunk)
+        if sha256(tmp) != CLI_SHA256:
+            raise RuntimeError('Download von Source 2 Viewer CLI ist beschaedigt (Pruefsumme falsch).')
+        os.replace(tmp, target)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+def ensure_cli(fetch=None):
+    """Make sure Source2Viewer-CLI.exe sits in Tools: unpack a local archive or download it."""
+    tools = CLI.parent
+    if all((tools / name).is_file() for name in CLI_FILES[:3]):
+        return CLI
+    import zipfile
+    archive = next((tools / n for n in CLI_ARCHIVES
+                    if (tools / n).is_file() and sha256(tools / n) == CLI_SHA256), None)
+    if archive is None:
+        archive = tools / CLI_ARCHIVES[0]
+        download_cli(archive, fetch)
+    with zipfile.ZipFile(archive) as z:
+        for name in CLI_FILES:
+            data = z.read(name)
+            publish(tools / name, data)
+    print('Source 2 Viewer CLI', CLI_VERSION, 'eingerichtet.', flush=True)
+    return CLI
+
 def cli(vpk, *args):
+    ensure_cli()
     return subprocess.check_output([CLI, '-i', vpk, *args], stderr=subprocess.STDOUT,
                                    timeout=150).decode('utf8','replace')
 

@@ -1,4 +1,5 @@
-param([string]$Destination = (Join-Path $PSScriptRoot '../../Releases'))
+param([string]$Destination = (Join-Path $PSScriptRoot '../../Releases'),
+      [string]$CliZip = (Join-Path $PSScriptRoot '08 Deadlock Essentials/Tools/cli-windows-x64.zip'))
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $panel = Join-Path $PSScriptRoot TRIPPY-STUDIO-Premiere
@@ -22,6 +23,12 @@ foreach ($file in 'manifest.json','background.js','parse.js','popup.html','popup
 }
 $assets = '08 Deadlock Essentials'
 New-Item -ItemType Directory -Path "$root/$assets/Tools" -Force | Out-Null
+# Source 2 Viewer CLI 21.2 (MIT, offizielles Release) fuer die Offline-Einrichtung beilegen
+$cliUrl = 'https://github.com/ValveResourceFormat/ValveResourceFormat/releases/download/21.2/cli-windows-x64.zip'
+$cliHash = 'BAF2C34A5D6A7B8424A9F67444823871BDF585F3A3BE8D1BD1C2E92974DA41BA'
+if (-not (Test-Path -LiteralPath $CliZip)) { Invoke-WebRequest -Uri $cliUrl -OutFile $CliZip -UseBasicParsing }
+if ((Get-FileHash -LiteralPath $CliZip -Algorithm SHA256).Hash -ne $cliHash) { throw 'Source 2 Viewer CLI: Pruefsumme falsch.' }
+Copy-Item -LiteralPath $CliZip -Destination "$root/$assets/Tools/cli-windows-x64.zip"
 foreach ($file in 'Start.html','Paketmanager.cmd','Tools/library.py','Tools/export.py','Tools/manager.py','Tools/panel_sync.py') {
     Copy-Item -LiteralPath "$PSScriptRoot/$assets/$file" -Destination "$root/$assets/$file"
 }
