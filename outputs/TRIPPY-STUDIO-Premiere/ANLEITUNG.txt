@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.2.11 – Schnellstart
+TRIPPY STUDIO 0.2.12 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -135,7 +135,7 @@ In einer SHORT_-Sequenz Abspielkopf positionieren, Meme auswählen, Dauer und Po
 Vorschau und animierte Wiedergabe hängen von CEP und den in Premiere unterstützten Formaten ab.
 
 Neu in 0.2.8 – Discord
-Unter Memes den Kanal wählen und „Discord & Exporter öffnen“ anklicken. In Brave den Export über „Für TRIPPY STUDIO exportieren“ bestätigen. Falls kein Popup erscheint, den Discord Chat Exporter 1.2.0 über das Erweiterungsmenü öffnen.
+Unter Memes den Kanal wählen und „Discord & Exporter öffnen“ anklicken. In Brave den Export über „Für TRIPPY STUDIO exportieren“ bestätigen. Falls kein Popup erscheint, den TRIPPY Exporter über das Erweiterungsmenü öffnen (Bereich Discord · Memes).
 Nur chat.json speichern. Der Dienst in 07 Meme Library (Start.cmd, Node.js 20+) lädt Discord-Anhänge bis 64 MiB pro Datei aus Downloads/DiscordExport nach. Alternativ chat.json in 07 Meme Library/Eingang ablegen. Abgelaufene Links erneut exportieren.
 Kanalbuttons filtern die Bibliothek und wählen den Kanal für Brave. Nach dem Einfügen lässt sich die Größe des zuletzt eingefügten Memes auf V11 live ändern (1–1000 %).
 „Ungenutzte Memes aufräumen“ verschiebt manuelle und zuvor per Panel eingesetzte Bibliotheksdateien in den Papierkorb der Bibliothek. Favoriten und Projektmedien im offenen Projekt bleiben. Auch nach Löschen aus der Timeline kann ein Clip im Projektfenster liegen. Andere Projekte vorher prüfen. „Zurückholen“ stellt die Dateien wieder her.
@@ -144,8 +144,12 @@ Kanalbuttons filtern die Bibliothek und wählen den Kanal für Brave. Nach dem E
 Im Tab Assets den lokalen Ordner 08 Deadlock Essentials mit catalog.json auswählen. Eigene Ordner lassen sich durchsuchen. Der integrierte Paketmanager benötigt den Standardordner auf dem Desktop mit Tools/panel_sync.py, library.py, Source2Viewer-CLI und Python. Die Grafiken bleiben lokal.
 Im aktiven SHORT_ eine Grafik auswählen, Dauer und Position einstellen und auf V12 einfügen. Der Live-Regler ändert anschließend die Größe des zuletzt eingefügten Assets. Neue Assets und Memes starten bei 100 %. Diese Spur wird mit Flash geteilt. Bei Überschneidungen den Abspielkopf verschieben oder die Dauer kürzen.
 
+0.2.12 – Auf Standard zurücksetzen und eine Brave-Erweiterung
+Jeder Bereich im Feintuning (Ausgabe, Gameplay, Facecam, Hintergrund, Titel, Branding usw.) hat oben den Knopf „↺ <Bereich> auf Standard“. Er setzt nur diesen Bereich zurück und ist ausgegraut, wenn schon alles auf Standard steht. Bildformat, Titeltext und gewähltes Logo bleiben. Weicht ein einzelnes Feld vom Standard ab, steht rechts daneben ein ↺. Der Tooltip zeigt den Standardwert. Als Standard gelten die Werte des Layouts und die mit ★ markierten Textstil- und Farbkorrektur-Presets.
+Discord- und Sound-Export sind jetzt eine Brave-Erweiterung: TRIPPY Exporter 2.0.0 (Ordner trippy-exporter) mit den Bereichen „Discord · Memes“ und „Sounds“. In brave://extensions die alten Erweiterungen „Discord Chat Exporter (lokal)“ und „TRIPPY Sound Exporter (lokal)“ entfernen und den Ordner trippy-exporter als entpackte Erweiterung laden.
+
 0.2.11 – Sound Library (A3)
-Sounds holen: Erweiterung „sound-exporter“ in Brave laden (brave://extensions, Entwicklermodus, Entpackte Erweiterung laden). Symbol anklicken, Kategorien Viral, TikTok Trends und Sound Effects wählen, Anzahl pro Kategorie einstellen (Standard 200) und Exportieren. Die Liste landet in TrippySounds im Download-Ordner (Downloads oder Desktop).
+Sounds holen: Erweiterung „TRIPPY Exporter“ in Brave laden (brave://extensions, Entwicklermodus, Entpackte Erweiterung laden). Symbol anklicken, Bereich Sounds, Kategorien Viral, TikTok Trends und Sound Effects wählen, Anzahl pro Kategorie einstellen (Standard 200) und Exportieren. Die Liste landet in TrippySounds im Download-Ordner (Downloads oder Desktop).
 Import: Ordner 09 Sound Library (Node.js 20+). Im Tab Sounds „Import starten“ drücken oder Start.cmd ausführen. Der Import lädt die MP3s, sortiert Doppelte aus (gleiche Datei, gleiche Audiodaten oder gleicher Name mit gleicher Länge) und nimmt auch eigene MP3/WAV aus „Eingang“ an. Einstellungen.json „maxPerCategory“ begrenzt die Anzahl pro Kategorie (z. B. 10 zum Testen).
 Eigene Dateien: „＋ Dateien…“ öffnet den Explorer für MP3, WAV oder eine Exporter-Liste (sounds_….json); „Ordner öffnen“ zeigt die Bibliothek im Explorer.
 Pegel: Beim Auswählen zeigt der Tab die Wellenform mit der eingestellten Lautstärke. Rote Linie = 0 dBFS (Begrenzer), gelb gestrichelt = −6 dBFS, rote Balken = übersteuert. „Vorschlag übernehmen“ setzt die Lautstärke so, dass die Lautheit bei etwa −20 dBFS und die Spitze unter −1 dBFS liegt. Regler −48 bis +6 dB, im Zahlenfeld bis −60 dB.

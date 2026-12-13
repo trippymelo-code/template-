@@ -32,7 +32,7 @@ test("JSON-Import: nur Discord-CDN im Kanal, Zeitfenster, Duplikate und Papierko
   assert.equal(fs.existsSync(file),false);
 });
 
-const exporter = path.resolve(__dirname,"../../discord-exporter/content.js");
+const exporter = path.resolve(__dirname,"../../trippy-exporter/content.js");
 test("Brave: nur eine JSON ohne Chattext oder einzelne Downloads", {skip:!fs.existsSync(exporter)}, async () => {
   const script=fs.readFileSync(exporter,"utf8");
   const calls=[];

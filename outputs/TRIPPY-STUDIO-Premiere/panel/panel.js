@@ -443,8 +443,13 @@
         Textstil: groups.Textstil.map((f) => f[0]),
         Farbkorrektur: groups.Farbkorrektur.map((f) => f[0])
       };
+      var keepOnReset = ["aspect", "shortForm", "title", "text", "logo"];
+      function resetKeys(group) {
+        return (groups[group] || []).map((f) => f[0]).filter((k) => !keepOnReset.includes(k));
+      }
       module.exports = {
         brandKey,
+        resetKeys,
         migrate,
         weights,
         animations,
@@ -5006,14 +5011,14 @@
           const brave = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter(Boolean).map((dir) => path.join(dir, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")).find((file) => disk.existsSync(file));
           if (!brave) {
             window.cep.util.openURLInDefaultBrowser(url);
-            status2("Discord im Standardbrowser ge\xF6ffnet. Dort muss der Exporter aktiviert sein.");
+            status2("Discord im Standardbrowser ge\xF6ffnet. Dort muss der TRIPPY Exporter aktiviert sein.");
             return;
           }
           button.disabled = true;
           const child = nativeRequire("child_process").spawn(brave, [url], { detached: true, stdio: "ignore" });
           child.on("error", (err) => status2("Brave konnte nicht starten: " + err.message, true));
           child.unref();
-          status2(channels[channel] + " \xB7 Export in Brave best\xE4tigen. Falls das Fenster fehlt, den Discord Chat Exporter \xFCber das Erweiterungsmen\xFC \xF6ffnen.");
+          status2(channels[channel] + " \xB7 Export in Brave best\xE4tigen. Falls das Fenster fehlt, den TRIPPY Exporter \xFCber das Erweiterungsmen\xFC \xF6ffnen (Bereich Discord).");
           setTimeout(() => {
             button.disabled = false;
           }, 2e3);
@@ -5577,7 +5582,7 @@
     <div id="sQuick" class="s-toolbar" role="group" aria-label="Kategorie"></div>
     <small id="sSync" aria-live="polite"></small>
     <div id="sList" role="listbox" aria-label="Sounds"></div>
-    <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit dem Sound-Exporter in Brave eine Liste exportieren und den Import starten.</p></div>
+    <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit dem TRIPPY Exporter in Brave (Bereich Sounds) eine Liste exportieren und den Import starten.</p></div>
     <div class="s-toolbar" id="sPages"><button id="sPrev" aria-label="Zur\xFCck">\u2039</button><small id="sCount"></small><button id="sNext" aria-label="Weiter">\u203A</button></div>
     <section id="sOptions" hidden>
       <div class="s-toolbar"><strong id="sName"></strong><button id="sStar" aria-label="Favorit"></button></div>
@@ -5592,7 +5597,7 @@
       <button class="primary" id="sInsert">Am Abspielkopf auf A3 einf\xFCgen</button>
     </section>
     <div class="s-toolbar">
-      <button id="sAdd" title="MP3, WAV oder eine Liste vom Sound-Exporter (sounds_\u2026.json) ausw\xE4hlen">\uFF0B Dateien\u2026</button>
+      <button id="sAdd" title="MP3, WAV oder eine Liste vom TRIPPY Exporter (sounds_\u2026.json) ausw\xE4hlen">\uFF0B Dateien\u2026</button>
       <input id="sFiles" type="file" multiple hidden accept=".mp3,.wav,.json">
       <button id="sStart">Import starten</button>
       <button id="sOpen" title="Bibliotheksordner im Explorer \xF6ffnen">Ordner \xF6ffnen</button>
@@ -5603,7 +5608,7 @@
         let folder2, items = [], selected, timer, stamp, page = 0, favorites = false, category = "", meta = {};
         const player = new Audio();
         const analyses = /* @__PURE__ */ new Map();
-        let audioContext = null, shown = null;
+        let audioContext = null, shown2 = null;
         function decode(item) {
           if (analyses.has(item.id)) return analyses.get(item.id);
           const job = new Promise((resolve, reject) => {
@@ -5627,7 +5632,7 @@
           return job;
         }
         function showLevel() {
-          const stats = shown && analyses.get(shown.id) && shown.stats;
+          const stats = shown2 && analyses.get(shown2.id) && shown2.stats;
           const canvas = find("sWave"), suggest = find("sSuggest");
           if (!stats) {
             suggest.hidden = true;
@@ -5649,7 +5654,7 @@
           suggest.dataset.gain = String(proposal);
         }
         function loadWave(item) {
-          shown = { id: item.id, stats: null };
+          shown2 = { id: item.id, stats: null };
           find("sLevel").textContent = "Wellenform wird berechnet \u2026";
           find("sLevel").dataset.level = "";
           find("sSuggest").hidden = true;
@@ -5663,11 +5668,11 @@
             return;
           }
           job.then((stats) => {
-            if (!shown || shown.id !== item.id) return;
-            shown.stats = stats;
+            if (!shown2 || shown2.id !== item.id) return;
+            shown2.stats = stats;
             showLevel();
           }, (e) => {
-            if (shown && shown.id === item.id) find("sLevel").textContent = "Wellenform nicht verf\xFCgbar: " + e.message;
+            if (shown2 && shown2.id === item.id) find("sLevel").textContent = "Wellenform nicht verf\xFCgbar: " + e.message;
           });
         }
         let playing = null;
@@ -5764,7 +5769,7 @@
           list.innerHTML = "";
           find("sEmpty").hidden = !!filtered.length;
           find("sEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Noch keine Sounds";
-          find("sEmpty").querySelector("p").textContent = items.length ? "Suche oder Kategorie \xE4ndern." : "Mit dem Sound-Exporter in Brave eine Liste exportieren und den Import starten.";
+          find("sEmpty").querySelector("p").textContent = items.length ? "Suche oder Kategorie \xE4ndern." : "Mit dem TRIPPY Exporter in Brave (Bereich Sounds) eine Liste exportieren und den Import starten.";
           find("sPages").hidden = !filtered.length;
           find("sCount").textContent = filtered.length + " Sounds \xB7 Seite " + (page + 1) + " / " + Math.max(1, Math.ceil(filtered.length / PAGE));
           find("sPrev").disabled = page === 0;
@@ -5802,7 +5807,7 @@
           for (const row2 of find("sList").children) row2.setAttribute("aria-selected", String(row2.dataset.id === item.id));
           find("sName").textContent = item.name + " \xB7 " + time(item.duration);
           find("sStar").textContent = ((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 Favorit" : "\u2606 Favorit";
-          if (!shown || shown.id !== item.id) loadWave(item);
+          if (!shown2 || shown2.id !== item.id) loadWave(item);
         }
         function stop() {
           player.pause();
@@ -6107,6 +6112,16 @@
     save();
     if (sync) live.edit(db.last);
     preview(s, (loadedSources == null ? void 0 : loadedSources.game) || main, cameraSource());
+  }
+  function standardValues() {
+    return store.withDefaults(db, model.preset(s.layout));
+  }
+  function same(a, b) {
+    return typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
+  }
+  function shown(key, v) {
+    if (typeof v === "number" && units.axes[key]) return units.toDisplay(key, v, dims()) + " px";
+    return typeof v === "boolean" ? v ? "Ein" : "Aus" : String(v);
   }
   function fold(parent, name, draw) {
     const group = el("div", parent);
@@ -6769,12 +6784,35 @@
     by("settings").innerHTML = "";
     for (const [name, fields] of Object.entries(model.groups)) {
       fold(by("settings"), name, (body) => {
+        const standard = standardValues();
+        const keys = model.resetKeys(name);
+        const changed = keys.filter((k) => !same(s[k], standard[k]));
+        const reset = btn(body, "\u21BA " + name + " auf Standard", () => {
+          for (const k of keys) s[k] = standard[k];
+          refresh();
+          render();
+          status(name + " auf Standardwerte zur\xFCckgesetzt.");
+        }, "small reset-group");
+        reset.disabled = !changed.length;
+        reset.title = changed.length ? changed.length + " Wert(e) weichen vom Standard ab." : "Alle Werte sind auf Standard.";
         if (name === "Item-Box" || name === "Facecam") sourcePicker(body, name === "Facecam");
         if (name === "Facecam") cameraCrop(body);
         if (name === "Farbkorrektur") colorIntro(body);
         fields.filter((f) => !["cx", "cy", "cw", "ch", "logo", "logoW", "logoH", "aspect", "shortForm", "title", "text"].includes(f[0])).filter(([key]) => !key.startsWith("brandText") || s.brandType === "Benutzername").filter(([key]) => key !== "brandTextSize").filter(([key]) => !["bgTint", "bgTintAmount"].includes(key) || s.bg === "Gameplay Blur").filter((f) => !needs[f[0]] || s[needs[f[0]]]).forEach((f) => {
           if (headings[f[0]]) el("h3", body, headings[f[0]]);
+          const before = body.children.length;
           textField(body, f);
+          const r = [...body.children].slice(before).find((c) => c.classList.contains("field"));
+          if (r && keys.includes(f[0]) && !same(s[f[0]], standard[f[0]])) {
+            const one = btn(r, "\u21BA", () => {
+              s[f[0]] = standard[f[0]];
+              refresh();
+              render();
+              status((units.labels[f[0]] || f[1]) + " auf Standard zur\xFCckgesetzt.");
+            }, "small reset-field");
+            one.title = "Auf Standard zur\xFCcksetzen (" + shown(f[0], standard[f[0]]) + ")";
+            one.setAttribute("aria-label", (units.labels[f[0]] || f[1]) + " auf Standard zur\xFCcksetzen");
+          }
         });
         if (name === "Textstil" || name === "Farbkorrektur") stylePresets(body, name);
         if (name === "Gameplay")
@@ -6833,13 +6871,6 @@
             "Text & Stil im aktiven Short aktualisieren",
             async () => status(await host.updateHook(model.validate(s)))
           );
-        if (name === "Facecam" || name === "Gameplay")
-          btn(body, "Bereich zur\xFCcksetzen", () => {
-            const defaults = model.preset(s.layout);
-            for (const [k] of fields) s[k] = defaults[k];
-            refresh();
-            render();
-          });
       });
     }
     by("presets").innerHTML = "";

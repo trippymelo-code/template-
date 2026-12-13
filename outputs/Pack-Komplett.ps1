@@ -8,19 +8,17 @@ if ($version -eq "0.2.8") { $version += "-r3" }
 $name = "TRIPPY-STUDIO-$version-Komplett"
 $root = Join-Path $Destination $name
 if ((Test-Path $root) -or (Test-Path "$root.zip")) { throw "Release existiert bereits. Anderes -Destination angeben." }
-foreach ($folder in 'Premiere','07 Meme Library','discord-exporter','09 Sound Library','sound-exporter') {
+foreach ($folder in 'Premiere','07 Meme Library','09 Sound Library','trippy-exporter') {
     New-Item -ItemType Directory -Path "$root/$folder" -Force | Out-Null
 }
 foreach ($file in 'Install.bat','LIESMICH.txt') { Copy-Item "$PSScriptRoot/Komplettpaket/$file" $root }
 foreach ($file in 'Install.bat','Install-Fonts.ps1','ANLEITUNG.txt','panel') { Copy-Item "$panel/$file" "$root/Premiere" -Recurse }
 foreach ($file in 'import.cjs','Start.cmd','Stopp.cmd') { Copy-Item "$PSScriptRoot/07 Meme Library/$file" "$root/07 Meme Library" }
-foreach ($file in 'manifest.json','background.js','content.js','launch.js','popup.html','popup.js','README.md') {
-    Copy-Item "$PSScriptRoot/discord-exporter/$file" "$root/discord-exporter"
+# 0.2.12: eine Brave-Erweiterung fuer Discord und Sounds
+foreach ($file in 'manifest.json','background.js','content.js','launch.js','parse.js','popup.html','popup.js','README.md') {
+    Copy-Item "$PSScriptRoot/trippy-exporter/$file" "$root/trippy-exporter"
 }
 foreach ($file in 'import.cjs','Start.cmd','Stopp.cmd','Einstellungen.json') { Copy-Item -LiteralPath "$PSScriptRoot/09 Sound Library/$file" -Destination "$root/09 Sound Library" }
-foreach ($file in 'manifest.json','background.js','parse.js','popup.html','popup.js','README.md') {
-    Copy-Item "$PSScriptRoot/sound-exporter/$file" "$root/sound-exporter"
-}
 $assets = '08 Deadlock Essentials'
 New-Item -ItemType Directory -Path "$root/$assets/Tools" -Force | Out-Null
 # Source 2 Viewer CLI 21.2 (MIT, offizielles Release) fuer die Offline-Einrichtung beilegen

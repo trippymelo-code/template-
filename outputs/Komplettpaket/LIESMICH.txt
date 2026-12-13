@@ -2,7 +2,7 @@ TRIPPY STUDIO | Windows | Premiere Pro 26
 
 1. ZIP ganz entpacken, Premiere schliessen und Install.bat im Hauptordner
    starten. Nach der Panel-Installation eine Taste druecken, damit das
-   Setup die Library und den Exporter kopiert. Das Panel installiert auch
+   Setup die Library und den TRIPPY Exporter kopiert. Das Panel installiert auch
    Schriften und aktiviert den CEP-Debugmodus fuer CSXS.12 im Benutzerkonto.
 2. Premiere starten, Fenster > Erweiterungen > TRIPPY STUDIO.
    Im Tab Memes kannst du eigene Medien direkt importieren.
@@ -10,8 +10,10 @@ TRIPPY STUDIO | Windows | Premiere Pro 26
 Optionaler Discord-Import
 3. In Brave brave://extensions oeffnen, Entwicklermodus einschalten und
    "Entpackte Erweiterung laden" waehlen. Diesen dauerhaften Ordner nutzen:
-   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\discord-exporter
-   Bei Updates hier die Erweiterung neu laden. Den Ordner behalten.
+   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\trippy-exporter
+   Ab 0.2.12 ist das EINE Erweiterung fuer Discord und Sounds (TRIPPY Exporter).
+   Alte Erweiterungen "Discord Chat Exporter" und "TRIPPY Sound Exporter"
+   in Brave entfernen. Bei Updates hier neu laden. Den Ordner behalten.
 4. Node.js ab 20 installieren (https://nodejs.org/). Unter
    %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\07 Meme Library
    Start.cmd ausfuehren. Nach Windows-Neustart erneut starten.
@@ -32,11 +34,13 @@ visuelle JPG-, PNG- und WebP-Dubletten direkt in den Windows-Papierkorb
 (Medien im offenen Projekt bleiben geschuetzt) und uebernimmt Quellen, Tags
 und Favoriten. Mit --check-images lassen sich Dubletten vorab nur anzeigen.
 
+Version 0.2.12: Jeder Bereich im Feintuning hat "Auf Standard" zum
+Zuruecksetzen, einzelne Felder ein kleines Ruecksetz-Symbol.
+
 Sound Library (Version 0.2.11, optional)
-1. In Brave brave://extensions oeffnen, Entwicklermodus an, "Entpackte
-   Erweiterung laden" und diesen Ordner waehlen:
-   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\sound-exporter
-2. Symbol anklicken, Kategorien (Viral, TikTok Trends, Sound Effects) und
+1. Die Erweiterung TRIPPY Exporter aus Schritt 3 oben nutzen (gleicher
+   Ordner trippy-exporter, keine zweite Erweiterung noetig).
+2. Symbol anklicken, Bereich Sounds, Kategorien (Viral, TikTok Trends, Sound Effects) und
    Anzahl pro Kategorie waehlen, Exportieren. Die Liste landet in
    TrippySounds im Download-Ordner (Downloads oder Desktop).
 3. Im Panel Tab Sounds "Import starten" (Node.js ab 20). Der Import laedt

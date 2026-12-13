@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
-const S = require(path.join(__dirname, '..', '..', 'sound-exporter', 'parse.js'));
+const S = require(path.join(__dirname, '..', '..', 'trippy-exporter', 'parse.js'));
 
 function instant(id, slug, name, mp3) {
   return '<div class="instant">\n<div class="circle small-button-background" style="background-color:#FF0000;"></div>\n' +
@@ -75,9 +75,3 @@ test('exportSounds stoppt bei Fehlern und Abbruch', async () => {
     { keys: ['viral', 'sfx'], delay: 5, signal: controller.signal }), /Abgebrochen/);
 });
 
-test('Erweiterung: Manifest verlangt nur Downloads und myinstants', () => {
-  const manifest = require(path.join(__dirname, '..', '..', 'sound-exporter', 'manifest.json'));
-  assert.deepStrictEqual(manifest.permissions, ['downloads']);
-  assert.deepStrictEqual(manifest.host_permissions, ['https://www.myinstants.com/*']);
-  assert.deepStrictEqual(S.CATEGORIES.map(c => c.name), ['Viral', 'TikTok Trends', 'Sound Effects']);
-});

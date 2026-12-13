@@ -22,14 +22,14 @@ function bindDiscord(root, status) {
       .find(file => disk.existsSync(file));
     if (!brave) {
       window.cep.util.openURLInDefaultBrowser(url);
-      status("Discord im Standardbrowser geöffnet. Dort muss der Exporter aktiviert sein.");
+      status("Discord im Standardbrowser geöffnet. Dort muss der TRIPPY Exporter aktiviert sein.");
       return;
     }
     button.disabled = true;
     const child = nativeRequire("child_process").spawn(brave, [url], { detached: true, stdio: "ignore" });
     child.on("error", err => status("Brave konnte nicht starten: " + err.message, true));
     child.unref();
-    status(channels[channel] + " · Export in Brave bestätigen. Falls das Fenster fehlt, den Discord Chat Exporter über das Erweiterungsmenü öffnen.");
+    status(channels[channel] + " · Export in Brave bestätigen. Falls das Fenster fehlt, den TRIPPY Exporter über das Erweiterungsmenü öffnen (Bereich Discord).");
     setTimeout(() => { button.disabled = false; }, 2000);
   };
 }

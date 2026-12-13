@@ -381,3 +381,7 @@ summary {cursor:pointer}
 #sLevel[data-level="laut"] {color:#e6b422}
 #sLevel[data-level="zu laut"] {color:#ff5a5a;font-weight:600}
 #sounds #sSuggest {width:100%}
+/* 0.2.12: Auf Standard zurücksetzen – je Bereich oben, je Feld als ↺ rechts. */
+button.reset-group { display: block; margin: 2px 0 6px auto; }
+button.reset-group:disabled { opacity: .45; cursor: default; }
+.field button.reset-field { flex: 0 0 auto; margin-left: 4px; padding: 1px 5px; line-height: 1.2; color: #c4b5fd; }

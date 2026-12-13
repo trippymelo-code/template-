@@ -112,6 +112,17 @@ function refresh(sync = true) {
   if (sync) live.edit(db.last);
   preview(s, loadedSources?.game || main, cameraSource());
 }
+// 0.2.12: Standardwerte = Layout-Preset plus die mit ★ markierten Stil-Presets (wie „Layout zurücksetzen“).
+function standardValues() {
+  return store.withDefaults(db, model.preset(s.layout));
+}
+function same(a, b) {
+  return typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+function shown(key, v) {
+  if (typeof v === "number" && units.axes[key]) return units.toDisplay(key, v, dims()) + " px";
+  return typeof v === "boolean" ? (v ? "Ein" : "Aus") : String(v);
+}
 function fold(parent, name, draw) {
   const group = el("div", parent);
   group.className = "group";
@@ -749,6 +760,18 @@ function render() {
   by("settings").innerHTML = "";
   for (const [name, fields] of Object.entries(model.groups)) {
     fold(by("settings"), name, (body) => {
+      // 0.2.12: Jeder Bereich lässt sich oben mit einem Klick auf seine Standardwerte zurücksetzen.
+      const standard = standardValues();
+      const keys = model.resetKeys(name);
+      const changed = keys.filter((k) => !same(s[k], standard[k]));
+      const reset = btn(body, "↺ " + name + " auf Standard", () => {
+        for (const k of keys) s[k] = standard[k];
+        refresh();
+        render();
+        status(name + " auf Standardwerte zurückgesetzt.");
+      }, "small reset-group");
+      reset.disabled = !changed.length;
+      reset.title = changed.length ? changed.length + " Wert(e) weichen vom Standard ab." : "Alle Werte sind auf Standard.";
       if(name==="Item-Box"||name==="Facecam")sourcePicker(body,name==="Facecam");
       if(name==='Facecam')cameraCrop(body);
       if(name==="Farbkorrektur")colorIntro(body);
@@ -761,7 +784,20 @@ function render() {
         .filter((f) => !needs[f[0]] || s[needs[f[0]]])
         .forEach((f) => {
           if (headings[f[0]]) el("h3", body, headings[f[0]]);
+          const before = body.children.length;
           textField(body, f);
+          // 0.2.12: ↺ an jedem Feld, das vom Standard abweicht.
+          const r = [...body.children].slice(before).find((c) => c.classList.contains("field"));
+          if (r && keys.includes(f[0]) && !same(s[f[0]], standard[f[0]])) {
+            const one = btn(r, "↺", () => {
+              s[f[0]] = standard[f[0]];
+              refresh();
+              render();
+              status((units.labels[f[0]] || f[1]) + " auf Standard zurückgesetzt.");
+            }, "small reset-field");
+            one.title = "Auf Standard zurücksetzen (" + shown(f[0], standard[f[0]]) + ")";
+            one.setAttribute("aria-label", (units.labels[f[0]] || f[1]) + " auf Standard zurücksetzen");
+          }
         });
       if(name==="Textstil"||name==="Farbkorrektur")stylePresets(body,name);
       if (name === "Gameplay")
@@ -818,13 +854,6 @@ function render() {
         btn(body, "Text & Stil im aktiven Short aktualisieren", async () =>
           status(await host.updateHook(model.validate(s))),
         );
-      if (name === "Facecam" || name === "Gameplay")
-        btn(body, "Bereich zurücksetzen", () => {
-          const defaults = model.preset(s.layout);
-          for (const [k] of fields) s[k] = defaults[k];
-          refresh();
-          render();
-        });
     });
   }
   by("presets").innerHTML = "";

@@ -1,19 +1,20 @@
 {
   "manifest_version": 3,
-  "name": "Discord Chat Exporter (lokal)",
-  "version": "1.2.0",
-  "description": "Exportiert den geöffneten Discord-Kanal oder DM als HTML, JSON, TXT oder CSV – inklusive Anhänge. Alles lokal.",
+  "name": "TRIPPY Exporter (lokal)",
+  "version": "2.0.0",
+  "description": "Eine Erweiterung für TRIPPY STUDIO: exportiert Discord-Kanäle (Meme Library) und myinstants-Sounds (Sound Library). Alles lokal.",
   "permissions": [
     "activeTab",
     "scripting",
     "downloads"
   ],
   "host_permissions": [
-    "https://discord.com/*"
+    "https://discord.com/*",
+    "https://www.myinstants.com/*"
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Discord Chat exportieren"
+    "default_title": "TRIPPY Exporter"
   },
   "background": {
     "service_worker": "background.js"

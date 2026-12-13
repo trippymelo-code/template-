@@ -4,11 +4,19 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.2.11 (Sound Library auf A3)
+## Aktuelles Premiere-Panel · 0.2.12 (Auf Standard zurücksetzen, eine Brave-Erweiterung)
+
+Jeder Bereich im Feintuning (Ausgabe, Gameplay, Facecam, Hintergrund, Titel, Branding usw.) hat oben **↺ <Bereich> auf Standard**. Der Knopf ist ausgegraut, solange alles auf Standard steht. Bildformat, Titeltext und gewähltes Logo bleiben dabei unverändert. Einzelne Felder, die vom Standard abweichen, haben rechts ein **↺**, und der Tooltip zeigt den Standardwert. Als Standard gelten das Layout und die mit ★ markierten Textstil- und Farbkorrektur-Presets.
+
+Discord- und Sound-Export sind jetzt **eine** Brave-Erweiterung: `outputs/trippy-exporter` (TRIPPY Exporter 2.0.0) mit den Bereichen „Discord · Memes“ und „Sounds“. Sie ersetzt `discord-exporter` und `sound-exporter`. In `brave://extensions` die beiden alten Erweiterungen entfernen und `Desktop\TRIPPY STUDIO - Lokale Daten\trippy-exporter` als entpackte Erweiterung laden.
+
+**[Komplettpaket 0.2.12 für Windows herunterladen](https://github.com/trippymelo-code/template-/releases/download/v0.2.12/TRIPPY-STUDIO-0.2.12-Komplett.zip)**
+
+### 0.2.11 (Sound Library auf A3)
 
 Neuer Tab **Sounds**: Meme-Sounds und Soundeffekte suchen, nach Kategorie filtern (Viral, TikTok Trends, Sound Effects, Eigene), mit ▶ vorhören und am Abspielkopf auf **A3** einfügen. Sounds liegen nur auf A3; ist die Stelle belegt, wird nichts eingefügt. Beim Auswählen zeigt der Tab die Wellenform mit der eingestellten Lautstärke: rote Linie = 0 dBFS (Begrenzer), rote Balken = übersteuert, dazu Spitze, Lautheit und ein Lautstärke-Vorschlag gegen übersteuerte Sounds. Lautstärke −48 bis +6 dB (Zahlenfeld bis −60 dB). „＋ Dateien…“ nimmt eigene MP3/WAV oder Exporter-Listen an.
 
-Die Sounds kommen über die Brave-Erweiterung `outputs/sound-exporter`: Sie liest die myinstants-Kategorien Viral, TikTok Trends und Sound Effects (Standard 200 pro Kategorie) und speichert eine Liste in `TrippySounds` im Download-Ordner. Der Import in `outputs/09 Sound Library` (Node.js ab 20, `Einstellungen.json` „maxPerCategory“) lädt die MP3s und sortiert Doppelte aus (gleiche Datei, gleiche Audiodaten ohne Tags oder gleicher Name mit gleicher Länge). Die Sounddateien bleiben lokal und sind nicht im Repository.
+Die Sounds kommen über die Brave-Erweiterung `outputs/trippy-exporter` (Bereich Sounds, bis 0.2.11 `sound-exporter`): Sie liest die myinstants-Kategorien Viral, TikTok Trends und Sound Effects (Standard 200 pro Kategorie) und speichert eine Liste in `TrippySounds` im Download-Ordner. Der Import in `outputs/09 Sound Library` (Node.js ab 20, `Einstellungen.json` „maxPerCategory“) lädt die MP3s und sortiert Doppelte aus (gleiche Datei, gleiche Audiodaten ohne Tags oder gleicher Name mit gleicher Länge). Die Sounddateien bleiben lokal und sind nicht im Repository.
 
 **[Komplettpaket 0.2.11 für Windows herunterladen](https://github.com/trippymelo-code/template-/releases/download/v0.2.11/TRIPPY-STUDIO-0.2.11-Komplett.zip)**
 
@@ -18,7 +26,7 @@ Im Tab **Assets** lassen sich Helden, Fähigkeiten, Minimap-Icons und Items inkl
 
 Das Komplettpaket installiert die lokalen Skripte für Deadlock Essentials. Zusätzlich werden eine lokale Steam-Installation von Deadlock und Python ab 3.10 im PATH benötigt. [Source 2 Viewer CLI 21.2](https://github.com/ValveResourceFormat/ValveResourceFormat/releases/tag/21.2) (MIT) liegt dem Komplettpaket bei und wird beim ersten Start von `Paketmanager.cmd` oder **Assets → Pakete** automatisch eingerichtet; fehlt das Archiv, wird es vom offiziellen Release geladen und per SHA-256 geprüft. Dann unter **Assets → Pakete** installieren und nach Patches erneut prüfen. Spielgrafiken und Katalog sind nicht enthalten. Die Panel-ZIP allein setzt für Paketupdates die vorhandenen Skripte voraus.
 
-Im Tab „Memes“ öffnet „Discord & Exporter öffnen“ einen von drei Deadlock-Kanälen in Brave. Die lokale Erweiterung unter `outputs/discord-exporter` öffnet ihre Exportoptionen. Der Export beginnt nach Bestätigung. Für die Übernahme aus Downloads/DiscordExport muss der lokale Importdienst laufen.
+Im Tab „Memes“ öffnet „Discord & Exporter öffnen“ einen von drei Deadlock-Kanälen in Brave. Die lokale Erweiterung unter `outputs/trippy-exporter` (bis 0.2.11 `discord-exporter`) öffnet ihre Exportoptionen. Der Export beginnt nach Bestätigung. Für die Übernahme aus Downloads/DiscordExport muss der lokale Importdienst laufen.
 
 Version 0.2.9 erweitert den Memes-Tab um einen Live-Größenregler (`1–1000 %`) für bereits auf V11 eingefügte Memes (über `TrippyStudioCEP.memeScale`, ohne erneutes Einfügen) sowie den Button „Doppelte Memes entfernen“, der erkannte visuelle JPG/PNG/WebP-Dubletten direkt in den Windows-Papierkorb verschiebt (Medien im offenen Projekt bleiben geschützt).
 

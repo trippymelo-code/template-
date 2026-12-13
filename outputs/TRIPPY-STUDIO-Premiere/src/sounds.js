@@ -16,7 +16,7 @@ function init(root, status, run) {
     <div id="sQuick" class="s-toolbar" role="group" aria-label="Kategorie"></div>
     <small id="sSync" aria-live="polite"></small>
     <div id="sList" role="listbox" aria-label="Sounds"></div>
-    <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit dem Sound-Exporter in Brave eine Liste exportieren und den Import starten.</p></div>
+    <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit dem TRIPPY Exporter in Brave (Bereich Sounds) eine Liste exportieren und den Import starten.</p></div>
     <div class="s-toolbar" id="sPages"><button id="sPrev" aria-label="Zurück">‹</button><small id="sCount"></small><button id="sNext" aria-label="Weiter">›</button></div>
     <section id="sOptions" hidden>
       <div class="s-toolbar"><strong id="sName"></strong><button id="sStar" aria-label="Favorit"></button></div>
@@ -31,7 +31,7 @@ function init(root, status, run) {
       <button class="primary" id="sInsert">Am Abspielkopf auf A3 einfügen</button>
     </section>
     <div class="s-toolbar">
-      <button id="sAdd" title="MP3, WAV oder eine Liste vom Sound-Exporter (sounds_….json) auswählen">＋ Dateien…</button>
+      <button id="sAdd" title="MP3, WAV oder eine Liste vom TRIPPY Exporter (sounds_….json) auswählen">＋ Dateien…</button>
       <input id="sFiles" type="file" multiple hidden accept=".mp3,.wav,.json">
       <button id="sStart">Import starten</button>
       <button id="sOpen" title="Bibliotheksordner im Explorer öffnen">Ordner öffnen</button>
@@ -172,7 +172,7 @@ function init(root, status, run) {
     find("sEmpty").hidden = !!filtered.length;
     find("sEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Noch keine Sounds";
     find("sEmpty").querySelector("p").textContent = items.length ? "Suche oder Kategorie ändern."
-      : "Mit dem Sound-Exporter in Brave eine Liste exportieren und den Import starten.";
+      : "Mit dem TRIPPY Exporter in Brave (Bereich Sounds) eine Liste exportieren und den Import starten.";
     find("sPages").hidden = !filtered.length;
     find("sCount").textContent = filtered.length + " Sounds · Seite " + (page + 1) + " / " + Math.max(1, Math.ceil(filtered.length / PAGE));
     find("sPrev").disabled = page === 0;
