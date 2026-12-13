@@ -709,23 +709,21 @@ function animate(clip,v){
   var pos=seconds(s.getPlayerPosition());
   var fps=254016000000/Number(s.timebase);
   if(!isFinite(fps)||fps<=0)fps=60;
-  var tracks={},idx=[1,2],k,ti,tr,c;
-  for(k=0;k<idx.length;k++){
-   ti=idx[k];tr=s.videoTracks[ti];
+  var tracks={},ti,tr,c;
+  for(ti=0;ti<12;ti++){
+   tr=s.videoTracks[ti];
    if(!tr){tracks[ti]={exists:false};continue;}
    c=tr.clips.numItems===1?tr.clips[0]:null;
    tracks[ti]={
     exists:true,
     locked:isTrackLocked(tr),
     clipCount:tr.clips.numItems,
-    clip:c?{nodeId:String(c.nodeId||""),start:seconds(c.start),end:seconds(c.end),inPoint:seconds(c.inPoint),duration:seconds(c.duration)}:null
+    clip:c?{nodeId:String(c.nodeId||""),start:seconds(c.start),end:seconds(c.end),inPoint:c.inPoint?seconds(c.inPoint):0,duration:c.duration?seconds(c.duration):(seconds(c.end)-seconds(c.start))}:null
    };
   }
-  // 0.2.2: Bildgröße für das Flash-Standbild und Zustand der Flash-Spur V12 (darf noch fehlen).
+  // 0.2.2: Bildgröße für das Flash-Standbild.
   var fw=1080,fh=1920;
   try{var st=s.getSettings();if(st&&st.videoFrameWidth){fw=Number(st.videoFrameWidth);fh=Number(st.videoFrameHeight);}}catch(ignore){}
-  tr=s.videoTracks[11];
-  tracks[11]=tr?{exists:true,locked:isTrackLocked(tr),clipCount:tr.clips.numItems,clip:null}:{exists:false};
   return {projectId:id(p),projectName:p.name,seqId:String(s.sequenceID),seqName:String(s.name),isShort:/^SHORT_/i.test(String(s.name)),playhead:pos,fps:fps,frameWidth:fw,frameHeight:fh,tracks:tracks};
  }
  function zoom(pid,sid,auftrag){
@@ -1006,10 +1004,36 @@ function animate(clip,v){
    try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. "+label+" prüfen.");}
    throw err;
   }
-  return {clipNodeId:String(clip.nodeId||""),scale:scale,start:start/fps};
+  return {clipNodeId:String(clip.nodeId||""),scale:scale,start:start/fps,duration:frames/fps};
  }
  function memeScale(pid,sid,job){return scaleOverlay(pid,sid,job,11);}
- // 0.2.11: Soundeffekte liegen nur auf A3 (kein Ausweichen auf andere Spuren). Belegt -> Meldung.
+ function memeDuration(pid,sid,job){
+  var p=project(),s=p.activeSequence,i,label="V11";
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
+  var fps=254016000000/Number(s.timebase),dur=Number(job&&job.duration);
+  if(!(fps>0&&isFinite(fps)&&dur>=0.1&&dur<=60))throw Error("Dauer 0,1–60 s wählen.");
+  var track=s.videoTracks[10],clip=null;
+  if(track&&track.clips&&job&&job.clipNodeId){
+   for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===String(job.clipNodeId)){clip=track.clips[i];break;}
+  }
+  if(!clip)throw Error("Der eingefügte Clip ist nicht mehr auf "+label+".");
+  if(isTrackLocked(track))throw Error(label+" ist gesperrt.");
+  var startSec=seconds(clip.start),targetEnd=startSec+dur;
+  for(i=0;i<track.clips.numItems;i++){
+   var other=track.clips[i];
+   if(String(other.nodeId)===String(clip.nodeId))continue;
+   var os=seconds(other.start),oe=seconds(other.end);
+   if(os>=startSec-0.001&&os<targetEnd-0.001)throw Error(label+" ist ab "+os.toFixed(2)+" s belegt. Dauer kürzen oder Clip versetzen.");
+   if(startSec<oe-0.001&&os<targetEnd-0.001)throw Error(label+" ist belegt ("+os.toFixed(2)+"–"+oe.toFixed(2)+" s).");
+  }
+  var endTime=new Time();endTime.seconds=targetEnd;
+  clip.end=endTime;
+  var actual=seconds(clip.end)-seconds(clip.start);
+  if(!(actual>0&&Math.abs(actual-dur)<=.55/fps))throw Error("Premiere konnte die Meme-Dauer auf "+label+" nicht ändern.");
+  return {clipNodeId:String(clip.nodeId||""),duration:actual,name:String(clip.name||"")};
+ }
+ // 0.2.20: Soundeffekte starten auf A3 und weichen bei Belegung/Sperre automatisch auf A4, A5 ... aus
+ // (bei Bedarf neue Tonspur anlegen). Nur mit strictA3=true wird bei belegtem A3 abgebrochen.
  function ensureAudioTracks(seq,n){
   var have=seq.audioTracks.numTracks;
   if(have>=n)return;
@@ -1034,45 +1058,69 @@ function animate(clip,v){
   if(!(fps>0&&isFinite(fps)&&job.at>=0&&isFinite(job.at)&&job.duration>0&&job.duration<=600&&db>=-60&&db<=15&&/\.(mp3|wav)$/i.test(job.file)))
    throw Error("Ungültige Einfügewerte.");
   var start=Math.round(job.at*fps),frames=Math.max(1,Math.round(job.duration*fps));
-  ensureAudioTracks(s,3);
-  var track=s.audioTracks[2];
-  if(isTrackLocked(track))throw Error("A3 ist gesperrt.");
-  // Erst hinter allen vorhandenen Clips einfügen. Die tatsächliche Länge steht erst dann fest.
-  var stage=start,available=Infinity;
-  for(i=0;i<track.clips.numItems;i++){
-   var other=track.clips[i],a=Math.round(seconds(other.start)*fps),b=Math.round(seconds(other.end)*fps);
-   if(!isFinite(a)||!isFinite(b)||b<=a)throw Error("Clipgrenzen auf A3 prüfen.");
-   stage=Math.max(stage,b);
-   if(a>start)available=Math.min(available,a-start);
-   if(start<b&&a<start+frames)throw Error("A3 ist hier schon belegt ("+(a/fps).toFixed(2)+"–"+(b/fps).toFixed(2)+" s). Abspielkopf verschieben oder den Sound dort entfernen.");
-  }
-  var item=sourceItem(p,job.file);
-  var t=new Time();t.seconds=stage/fps;
-  var count=track.clips.numItems;
-  track.overwriteClip(item,t);
-  if(track.clips.numItems!==count+1)throw Error("Einfügen auf A3 konnte nicht bestätigt werden. Timeline prüfen.");
-  var clip=track.clips[count];
-  if(!clip||Math.abs(seconds(clip.start)-t.seconds)>.55/fps)throw Error("Position auf A3 prüfen und bei Bedarf Strg+Z verwenden.");
-  try{
-   var actual=seconds(clip.end)-seconds(clip.start);
-   if(!(actual>0&&isFinite(actual)))throw Error("Premiere meldet keine gültige Sounddauer.");
-   if(job.trim===true&&actual>frames/fps){
-    var cut=new Time();cut.seconds=(stage+frames)/fps;clip.end=cut;
-    actual=seconds(clip.end)-seconds(clip.start);
-    if(!(actual>0&&Math.abs(actual-frames/fps)<=.55/fps))throw Error("Premiere konnte den Sound nicht kürzen.");
+  var autoTrack=job.autoTrack!==false&&job.strictA3!==true;
+  var maxTrack=autoTrack?16:3,item=null;
+  for(var ti=2;ti<maxTrack;ti++){
+   var label="A"+(ti+1);
+   ensureAudioTracks(s,ti+1);
+   var track=s.audioTracks[ti];
+   if(isTrackLocked(track)){
+    if(autoTrack)continue;
+    throw Error(label+" ist gesperrt.");
    }
-   if(actual*fps>available+0.001)throw Error("A3 hat nur "+(available/fps).toFixed(2)+" s Platz. Sound kürzen.");
-   if(db!==0)soundLevel(clip,db);
-   if(stage!==start){
-    var delta=new Time();delta.seconds=(start-stage)/fps;clip.move(delta);
-    if(Math.abs(seconds(clip.start)-start/fps)>.55/fps||Math.abs(seconds(clip.end)-start/fps-actual)>.55/fps)
-     throw Error("Sound konnte nicht in die Lücke auf A3 verschoben werden.");
+   // Erst hinter allen vorhandenen Clips einfügen. Die tatsächliche Länge steht erst dann fest.
+   var stage=start,available=Infinity,conflict=null;
+   for(i=0;i<track.clips.numItems;i++){
+    var other=track.clips[i],a=Math.round(seconds(other.start)*fps),b=Math.round(seconds(other.end)*fps);
+    if(!isFinite(a)||!isFinite(b)||b<=a)throw Error("Clipgrenzen auf "+label+" prüfen.");
+    stage=Math.max(stage,b);
+    if(a>start)available=Math.min(available,a-start);
+    if(start<b&&a<start+frames){conflict={a:a,b:b};break;}
    }
-  }catch(err){
-   try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. A3 prüfen.");}
-   throw err;
+   if(conflict){
+    if(autoTrack)continue;
+    throw Error(label+" ist hier schon belegt ("+(conflict.a/fps).toFixed(2)+"–"+(conflict.b/fps).toFixed(2)+" s). Abspielkopf verschieben oder den Sound dort entfernen.");
+   }
+   if(!item)item=sourceItem(p,job.file);
+   var t=new Time();t.seconds=stage/fps;
+   var count=track.clips.numItems;
+   track.overwriteClip(item,t);
+   if(track.clips.numItems!==count+1)throw Error("Einfügen auf "+label+" konnte nicht bestätigt werden. Timeline prüfen.");
+   var clip=track.clips[count];
+   if(!clip||Math.abs(seconds(clip.start)-t.seconds)>.55/fps)throw Error("Position auf "+label+" prüfen und bei Bedarf Strg+Z verwenden.");
+   var retryNext=false;
+   try{
+    var actual=seconds(clip.end)-seconds(clip.start);
+    if(!(actual>0&&isFinite(actual)))throw Error("Premiere meldet keine gültige Sounddauer.");
+    if(job.trim===true&&actual>frames/fps){
+     var cut=new Time();cut.seconds=(stage+frames)/fps;clip.end=cut;
+     actual=seconds(clip.end)-seconds(clip.start);
+     if(!(actual>0&&Math.abs(actual-frames/fps)<=.55/fps))throw Error("Premiere konnte den Sound nicht kürzen.");
+    }
+    if(actual*fps>available+0.001){
+     if(autoTrack){
+      frames=Math.max(frames,Math.ceil(actual*fps));
+      retryNext=true;
+      clip.remove(false,false);
+     }else{
+      throw Error(label+" hat nur "+(available/fps).toFixed(2)+" s Platz. Sound kürzen.");
+     }
+    }
+    if(!retryNext){
+     if(db!==0)soundLevel(clip,db);
+     if(stage!==start){
+      var delta=new Time();delta.seconds=(start-stage)/fps;clip.move(delta);
+      if(Math.abs(seconds(clip.start)-start/fps)>.55/fps||Math.abs(seconds(clip.end)-start/fps-actual)>.55/fps)
+       throw Error("Sound konnte nicht in die Lücke auf "+label+" verschoben werden.");
+     }
+     return {clipNodeId:String(clip.nodeId||""),trackIndex:ti,trackLabel:label,start:seconds(clip.start),end:seconds(clip.end),gain:db};
+    }
+   }catch(err){
+    try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. "+label+" prüfen.");}
+    throw err;
+   }
   }
-  return {clipNodeId:String(clip.nodeId||""),start:seconds(clip.start),end:seconds(clip.end),gain:db};
+  throw Error("Keine freie Tonspur zwischen A3 und A"+maxTrack+" gefunden. Abspielkopf verschieben oder Spur entsperren.");
  }
  function assetScale(pid,sid,job){return scaleOverlay(pid,sid,job,12);}
  function scaleOverlay(pid,sid,job,number){
@@ -1090,5 +1138,5 @@ function animate(clip,v){
   setValue(prop(motion,SCALE),scale,"Skalierung");
   return {clipNodeId:String(clip.nodeId||""),scale:scale,name:String(clip.name||"")};
  }
- return {asset:wrap(asset),assetScale:wrap(assetScale),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
+ return {asset:wrap(asset),assetScale:wrap(assetScale),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
 })();

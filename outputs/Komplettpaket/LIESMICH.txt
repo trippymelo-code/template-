@@ -1,19 +1,21 @@
 TRIPPY STUDIO | Windows | Premiere Pro 26
 
 1. ZIP ganz entpacken, Premiere schliessen und Install.bat im Hauptordner
-   starten. Nach der Panel-Installation eine Taste druecken, damit das
-   Setup die Library und den TRIPPY Exporter kopiert. Das Panel installiert auch
-   Schriften und aktiviert den CEP-Debugmodus fuer CSXS.12 im Benutzerkonto.
+   starten. Das Setup richtet in einem Durchgang ohne Zwischenauswahl alles
+   ein: Panel, Schriften, CEP-Debugmodus (CSXS.12), Bibliotheken, alle Ordner,
+   Start-JSON-Dateien sowie den TRIPPY Exporter fuer Brave/Chrome und Firefox.
 2. Premiere starten, Fenster > Erweiterungen > TRIPPY STUDIO.
-   Im Tab Memes kannst du eigene Medien direkt importieren.
+   Im Panel genuegt "Aktualisieren" sowie Ordner-/Dateiwahl fuer Memes und Sounds.
 
-Optionaler Discord-Import
-3. In Brave brave://extensions oeffnen, Entwicklermodus einschalten und
-   "Entpackte Erweiterung laden" waehlen. Diesen dauerhaften Ordner nutzen:
+Optionaler Discord- & Sound-Export (Brave/Chrome oder Firefox)
+3. Brave/Chrome: brave://extensions oeffnen, Entwicklermodus einschalten und
+   "Entpackte Erweiterung laden" waehlen. Ordner:
    %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\trippy-exporter
-   Ab 0.2.12 ist das EINE Erweiterung fuer Discord und Sounds (TRIPPY Exporter).
+   Firefox: about:debugging#/runtime/this-firefox oeffnen, "Temporaeres Add-on
+   laden..." waehlen und diese Datei auswaehlen:
+   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\trippy-exporter-firefox\manifest.json
    Alte Erweiterungen "Discord Chat Exporter" und "TRIPPY Sound Exporter"
-   in Brave entfernen. Bei Updates hier neu laden. Den Ordner behalten.
+   in Brave entfernen. Bei Updates hier neu laden. Die Ordner behalten.
 4. Node.js ab 20 installieren (https://nodejs.org/). Unter
    %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\07 Meme Library
    Start.cmd ausfuehren. Nach Windows-Neustart erneut starten.

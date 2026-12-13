@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Release Candidate 0.2.19](https://github.com/trippymelo-code/template-/releases/tag/v0.2.19)** · [Roadmap](Roadmap.md)
+**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Release Candidate 0.2.20](https://github.com/trippymelo-code/template-/releases/tag/v0.2.20)** · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -14,11 +14,20 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 | Änderungen übernehmen oder ein Release vorbereiten | [Git, Build, Pakete und Übergabe](docs/Release.md) |
 | eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 
-**Offen** · Live-Abnahme direkt in Premiere Pro 26 (inkl. Vergleichsmessung Projektöffnen/Timeline-Clip und Schnitt-Checkliste) sowie Zweit-PC-Prüfung vor Phase 4. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
+**Offen** · Live-Abnahme direkt in Premiere Pro 26 (Sound-Spurwahl A3→A4/A5, Spurreihenfolge mit Zoom, Effekte-Tab, Memes-Vorschau/Live-Dauer, Vergleichsmessung Projektöffnen/Timeline-Clip) sowie Neuinstallation auf einem frischen Windows-PC und Firefox-Export vor dem stabilen Merge nach `main`. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-## Aktuelles Premiere-Panel · 0.2.19 (Release Candidate)
+## Aktuelles Premiere-Panel · 0.2.20 (Phase 4 · Release Candidate)
 
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.19/TRIPPY-STUDIO-0.2.19-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.19/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.19)
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.20/TRIPPY-STUDIO-0.2.20-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.20/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.20)
+
+### Phase 4 · Stabile Veröffentlichung vorbereiten & Nutzertest-Ergänzungen (0.2.20)
+
+- **P1 Sound-Spuren (Auto-Ausweichen):** `host.jsx` (`sound`) weicht bei belegter oder gesperrter A3 automatisch auf die nächste freie Tonspur (A4, A5 …) aus und legt bei Bedarf neue Tonspuren an, ohne vorhandene Clips zu überschreiben. Abbruch bei belegter A3 ist optional (`Nur A3 nutzen`).
+- **P1 Spurreihenfolge & Zoom-Isolation:** Neue Shorts legen Items (`V4`) und Item-Rahmen (`V5`) sowie Facecam (`V2`) und Facecam-Rahmen (`V3`) unter das Gameplay (`V6`), Branding auf `V7`, Titel auf `V8`, Outro auf `V10`, Memes auf `V11` und Flash/Assets auf `V12`. Zoom wirkt gezielt auf die gewählte Ebene; ältere Shorts (`legacyCam`, `legacyItems`) bleiben voll kompatibel.
+- **Automatisierte Installation & Firefox-Exporter:** `Install.bat` richtet in einem Durchgang ohne Zwischenauswahl Panel, Schriften, Bibliotheken, Ordner, Start-JSONs sowie den TRIPPY Exporter für Brave/Chrome (`trippy-exporter`) und Firefox (`trippy-exporter-firefox`) ein.
+- **Sounds-Tab:** Button **„Instant Buttons öffnen“** startet myinstants direkt im Browser.
+- **Effekte-Tab:** Ziel-Ebene (`Standard`, `Gameplay`, `Kamera`, `Overlay`, `Ganzer Clip`), Option **„Gameplay bleibt gleich groß“**, Ankerpunkt-Wahl (`Auto`/`Bildmitte`/`Facecam`), überarbeiteter Dreifach-Flash (Intensität, Stufen 2–6, Timing 20–85 %), Ease-Kurve (`Smooth`/`Linear`/`Bounce`), Shake-Frequenz (Hz), Effekt-Presets (speichern, laden, löschen, exportieren, importieren), individueller Lösch-Button (`✕`) und nachträglicher Dauer-Regler (s) je Effekt im Verlauf.
+- **Memes-Tab:** Große Vorschau als Modal (`🔍 Vorschau` / Doppelklick) und zweiter Regler für die Dauer in Sekunden vor dem Einfügen sowie live für bereits auf `V11` liegende Memes (`memeDuration` mit Kollisionsschutz).
 
 ### Phase 3 · Vollständige Qualitätssicherung (0.2.19)
 
@@ -56,4 +65,4 @@ Bereiche lassen sich verschieben, skalieren und einklappen. Quelle, Sequenz, Aus
 
 Für die vollständige Einrichtung inklusive aktualisiertem Meme-Importer das **Komplettpaket** entpacken und bei geschlossenem Premiere die enthaltene Install.bat starten. Das kleinere Panel-ZIP enthält das Premiere-Panel mit Quellcode und Tests. Spielgrafiken sind separat lokal zu beziehen.
 
-171 automatisierte Node-Tests (`npm test`) plus Python-Tests für Deadlock Essentials (`test_cli.py`, `test_manager.py`: 509/509 Assets) bestanden. Für die vollständige Aktualisierung inklusive Meme-, Sound- und Deadlock-Werkzeugen das **Komplettpaket** verwenden. Live-Abnahme in Premiere Pro 26 und Zweit-PC-Test stehen vor der stabilen Freigabe (Phase 4) noch aus.
+187 automatisierte Node-Tests (`npm test`) plus Python-Tests für Deadlock Essentials (`test_cli.py`, `test_manager.py`: 509/509 Assets) bestanden. Für die vollständige Aktualisierung inklusive Meme-, Sound-, Deadlock-Werkzeugen sowie Brave- und Firefox-Exporter das **Komplettpaket** verwenden. Live-Abnahme in Premiere Pro 26, Zweit-PC-Test und Firefox-Export stehen vor dem stabilen Merge nach `main` noch aus.

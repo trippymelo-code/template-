@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "mediaPaths", "sound"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "memeDuration", "mediaPaths", "sound"]);
       var HOST_TIMEOUTS = { pick: 0, finish: 6e4, mediaPaths: 6e4 };
       var DEFAULT_HOST_TIMEOUT = 25e3;
       var slowCalls = [];
@@ -1139,7 +1139,27 @@
         return legacy ? { hook: 3, brand: 4 } : { hook: 4, brand: 3 };
       }
       function videoTracks(opts = {}) {
-        return { ...titleTracks(opts.legacyTitles), game: opts.legacyCam ? 1 : 2, face: opts.legacyCam ? 2 : 1, outro: 9 };
+        if (opts.legacyItems || opts.legacyCam || opts.legacyTitles) {
+          return {
+            ...titleTracks(opts.legacyTitles),
+            game: opts.legacyCam ? 1 : 2,
+            face: opts.legacyCam ? 2 : 1,
+            faceBorder: 6,
+            items: 7,
+            itemBorder: 8,
+            outro: 9
+          };
+        }
+        return {
+          face: 1,
+          faceBorder: 2,
+          items: 3,
+          itemBorder: 4,
+          game: 5,
+          brand: 6,
+          hook: 7,
+          outro: 9
+        };
       }
       var animation = (type, seconds) => type && type !== "Aus" ? { type, seconds } : null;
       function plan(s2, source, cam2, extra, bitmap = draw, opts = {}) {
@@ -1149,7 +1169,7 @@
         if (s2.cam && !g.face) throw Error("Separaten Facecam-Clip \xFCbernehmen.");
         const frames = Math.round((source.end - source.start) * fps);
         if (frames < 1) throw Error("Der Bereich ist k\xFCrzer als ein Ausgabeframe.");
-        const tracks = Array(6).fill(null), assets = [], audio2 = [];
+        const tracks = Array(Math.max(6, T.game + 1, T.brand + 1, T.hook + 1)).fill(null), assets = [], audio2 = [];
         function media(key, c, motion, framesLong = frames, opacity = 100, at = 0) {
           return { key, c, motion, frames: framesLong, opacity, at };
         }
@@ -1205,24 +1225,23 @@
           if (s2.border > 0) {
             const b = Math.max(1, Math.round(s2.border * g.W / 1080));
             const w = Math.round(g.face.w) + 2 * b, h = Math.round(g.face.h) + 2 * b;
-            tracks.push(
-              art(
-                "Facecam-Rahmen",
-                bitmap("face", frameArt, w, h, b, s2.borderColor),
-                g.face.x,
-                g.face.y,
-                w
-              )
+            while (tracks.length <= T.faceBorder) tracks.push(null);
+            tracks[T.faceBorder] = art(
+              "Facecam-Rahmen",
+              bitmap("face", frameArt, w, h, b, s2.borderColor),
+              g.face.x,
+              g.face.y,
+              w
             );
           }
         }
         if (g.item) {
-          if (tracks.length === 6) tracks.push(null);
+          while (tracks.length <= T.itemBorder) tracks.push(null);
           const item = g.item, edge = Math.round(s2.itemBorder);
           const factor = ((_a = s2.itemScale) != null ? _a : 100) / 100;
           const w = Math.max(1, Math.round(item.w / factor)) + 2 * edge, h = Math.max(1, Math.round(item.h / factor)) + 2 * edge;
-          tracks.push(media("Items", source, item));
-          tracks.push(art("Item-Rahmen", bitmap("items", frameArt, w, h, edge, s2.itemColor), item.x, item.y, w * factor));
+          tracks[T.items] = media("Items", source, item);
+          tracks[T.itemBorder] = art("Item-Rahmen", bitmap("items", frameArt, w, h, edge, s2.itemColor), item.x, item.y, w * factor);
         }
         if (s2.title) {
           const a = bitmap("hook", textArt, hookStyle(s2, g.W));
@@ -3007,17 +3026,19 @@
           return ((_a2 = xml.querySelector('clipitem[id="' + id + '"] > name')) == null ? void 0 : _a2.textContent) || "";
         };
         const legacyCam = itemName("v2") === "Gameplay";
-        if (!clip(legacyCam ? "v2" : "v3")) throw Error("Die gespeicherte Vorlage enth\xE4lt keine Gameplay-Spur.");
+        const legacyItems = legacyCam || itemName("v3") === "Gameplay";
         const idsFile = path.join(dir, "Textebenen.json");
         const textItems = disk.existsSync(idsFile) ? parseJson(disk.readFileSync(idsFile, "utf8"), {}) : {};
         const named = (id, re) => {
           const v = clip(id);
           return !!v && re.test(String(v.name || "") + " " + path.basename(String(v.path || "")));
         };
-        const legacy = clip("v5") ? !named("v5", /hook/i) : named("v4", /hook/i);
-        const opts = { legacyTitles: legacy, legacyCam };
+        const legacy = legacyItems && (clip("v5") ? !named("v5", /hook/i) : named("v4", /hook/i));
+        const opts = { legacyTitles: legacy, legacyCam, legacyItems };
+        const T = videoTracks(opts);
+        if (!clip("v" + (T.game + 1))) throw Error("Die gespeicherte Vorlage enth\xE4lt keine Gameplay-Spur.");
         const images = parseJson(localStorage.getItem(sequenceKey(p) + ".images"), {});
-        return { p, dir, old, clip, hook, textItems, images, legacy, legacyCam, opts, T: videoTracks(opts) };
+        return { p, dir, old, clip, hook, textItems, images, legacy, legacyCam, legacyItems, opts, T };
       }
       var bitmap = artworkCache();
       function activePlan(settings, c) {
@@ -4232,8 +4253,9 @@
           return [hint, by2(id)];
         };
         mount(by2("effects"), [
-          ["Abspielkopf", 0, [q(".effects-bar")]],
+          ["Abspielkopf", 0, [q(".effects-bar"), q(".effects-target-bar")]],
           ["Zoom", 1, [q('[data-section="zoom"]')]],
+          ["Effekt-Presets", 1, [q('[data-section="effect-presets"]')]],
           ["Effekte", 2, [q('[data-section="effect"]')]],
           ["Verlauf", 2, [q('[data-section="zoom-history"]')]]
         ]);
@@ -4487,6 +4509,8 @@
     "src/core/zoom.js"(exports, module) {
       var ZOOMS_KEY = "trippy.zooms.v1";
       var PREFS_KEY = "trippy.effects.prefs.v1";
+      var EFFECT_PRESETS_KEY = "trippy.effects.presets.v1";
+      var TARGET_PREFS_KEY = "trippy.effects.target.v1";
       var LIMITS = {
         minStrength: 5,
         maxStrength: 100,
@@ -4593,9 +4617,11 @@
           mode: "flash",
           strength: 55,
           duration: 1.5,
+          steps: 3,
+          duty: 55,
           strengthLabel: "Helligkeit (%)",
-          limits: { minStrength: 10, maxStrength: 100, minDuration: 1.2, maxDuration: 5 },
-          description: "Drei Lichtimpulse mit dunklen Pausen. Enth\xE4lt blinkendes Licht."
+          limits: { minStrength: 10, maxStrength: 100, minDuration: 0.3, maxDuration: 5 },
+          description: "Mehrstufige Lichtimpulse mit einstellbarer Anzahl, Intensit\xE4t und Timing. Enth\xE4lt blinkendes Licht."
         }
       ];
       var limitsOf = (effect) => Object.assign({}, LIMITS, effect && effect.limits || {});
@@ -4652,8 +4678,9 @@
         return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
       }
       var SHAKE_PATTERN = [[1, 0.35], [-0.8, -0.6], [0.55, 0.9], [-1, 0.15], [0.3, -0.95], [-0.45, 0.7], [0.9, -0.3], [-0.6, -0.8]];
-      function shakeKeys(start, duration, strength) {
-        const steps = Math.max(3, Math.round(duration * 24));
+      function shakeKeys(start, duration, strength, freq = 24) {
+        const hz = Number.isFinite(Number(freq)) ? Math.max(8, Math.min(40, Math.round(Number(freq)))) : 24;
+        const steps = Math.max(3, Math.round(duration * hz));
         const amp = strength / 100;
         const keys = [{ time: start, value: [0, 0], interp: "linear" }];
         for (let i = 1; i < steps; i++) {
@@ -4716,8 +4743,12 @@
         const clipEnd = round6(clipStart + actualDuration);
         const peak = round6(100 + strength);
         let keys;
+        const flashSteps = effect.id === "flash-pulse" ? Math.max(2, Math.min(6, Math.round(Number(opts.steps) || effect.steps || 3))) : void 0;
+        const flashDuty = effect.id === "flash-pulse" ? Math.max(20, Math.min(85, Math.round(Number(opts.duty) || effect.duty || 55))) : void 0;
+        const shakeFreq = effect.mode === "shake" ? Math.max(8, Math.min(40, Math.round(Number(opts.freq) || 24))) : void 0;
+        const easeMode = effect.mode === "smooth" ? ["linear", "smooth", "bounce"].includes(opts.ease) ? opts.ease : "smooth" : void 0;
         if (effect.mode === "shake") {
-          keys = shakeKeys(clipStart, actualDuration, strength);
+          keys = shakeKeys(clipStart, actualDuration, strength, shakeFreq);
         } else if (effect.mode === "pop") {
           const under = round6(100 - strength * 0.25);
           keys = [
@@ -4727,11 +4758,14 @@
             { time: clipEnd, value: 100, interp: "bezier" }
           ];
         } else if (effect.id === "flash-pulse") {
-          if (shortened) throw Error("F\xFCr drei Impulse die Dauer verk\xFCrzen oder den Abspielkopf fr\xFCher setzen.");
+          if (shortened) throw Error(`F\xFCr ${flashSteps} Impulse die Dauer verk\xFCrzen oder den Abspielkopf fr\xFCher setzen.`);
+          const dutyFrac = flashDuty / 100;
+          const riseFrac = round6(Math.max(0.05, dutyFrac * 0.27));
+          const fallFrac = round6(Math.min(0.95, dutyFrac));
           keys = [{ time: 0, value: 0, interp: "linear" }];
-          for (let i = 0; i < 3; i++) {
-            for (const [phase, value] of [[0.15, strength], [0.68, 0], [1, 0]]) {
-              keys.push({ time: round6((i + phase) * actualDuration / 3), value, interp: "linear" });
+          for (let i = 0; i < flashSteps; i++) {
+            for (const [phase, value] of [[riseFrac, strength], [fallFrac, 0], [1, 0]]) {
+              keys.push({ time: round6((i + phase) * actualDuration / flashSteps), value, interp: "linear" });
             }
           }
         } else if (effect.mode === "flash") {
@@ -4751,12 +4785,27 @@
         } else {
           const rampIn = round6(actualDuration * effect.rampInRatio);
           const rampOut = round6(actualDuration * effect.rampOutRatio);
-          keys = [
-            { time: clipStart, value: 100, interp: "bezier" },
-            { time: round6(clipStart + rampIn), value: peak, interp: "bezier" },
-            { time: round6(clipEnd - rampOut), value: peak, interp: "bezier" },
-            { time: clipEnd, value: 100, interp: "bezier" }
-          ];
+          const interp = easeMode === "linear" ? "linear" : "bezier";
+          if (easeMode === "bounce") {
+            const overshoot = round6(100 + strength * 1.18);
+            const midIn = round6(clipStart + rampIn * 0.7);
+            const midOut = round6(clipEnd - rampOut * 0.3);
+            keys = [
+              { time: clipStart, value: 100, interp: "bezier" },
+              { time: midIn, value: overshoot, interp: "bezier" },
+              { time: round6(clipStart + rampIn), value: peak, interp: "bezier" },
+              { time: round6(clipEnd - rampOut), value: peak, interp: "bezier" },
+              { time: midOut, value: round6(100 - strength * 0.1), interp: "bezier" },
+              { time: clipEnd, value: 100, interp: "bezier" }
+            ];
+          } else {
+            keys = [
+              { time: clipStart, value: 100, interp },
+              { time: round6(clipStart + rampIn), value: peak, interp },
+              { time: round6(clipEnd - rampOut), value: peak, interp },
+              { time: clipEnd, value: 100, interp }
+            ];
+          }
         }
         return {
           effectId: effect.id,
@@ -4776,7 +4825,10 @@
           clipEnd,
           keys,
           anchor: opts.anchor || null,
-          clipNodeId: clip.nodeId || ""
+          clipNodeId: clip.nodeId || "",
+          ...flashSteps !== void 0 ? { steps: flashSteps, duty: flashDuty } : {},
+          ...shakeFreq !== void 0 ? { freq: shakeFreq } : {},
+          ...easeMode !== void 0 ? { ease: easeMode } : {}
         };
       }
       function readZooms(storage2 = globalThis.localStorage) {
@@ -4814,10 +4866,21 @@
         saveZooms(items, storage2);
         return items;
       }
+      function updateZoomRecord(id, patch, storage2 = globalThis.localStorage) {
+        const items = readZooms(storage2).map((z) => z.id === id ? { ...z, ...patch } : z);
+        saveZooms(items, storage2);
+        return items;
+      }
       function readPrefs(storage2 = globalThis.localStorage) {
         const defaults = {};
         for (const e of EFFECTS) {
-          defaults[e.id] = { strength: e.strength, duration: e.duration };
+          defaults[e.id] = {
+            strength: e.strength,
+            duration: e.duration,
+            ...e.id === "flash-pulse" ? { steps: e.steps || 3, duty: e.duty || 55 } : {},
+            ...e.mode === "shake" ? { freq: 24 } : {},
+            ...e.mode === "smooth" ? { ease: "smooth" } : {}
+          };
         }
         if (!storage2) return defaults;
         try {
@@ -4832,9 +4895,23 @@
             try {
               const clean = validateParams(e.id, entry.strength, entry.duration);
               defaults[e.id] = {
+                ...defaults[e.id],
                 strength: clean.strength,
                 duration: clean.duration
               };
+              if (e.id === "flash-pulse") {
+                const st = Math.round(Number(entry.steps));
+                if (st >= 2 && st <= 6) defaults[e.id].steps = st;
+                const du = Math.round(Number(entry.duty));
+                if (du >= 20 && du <= 85) defaults[e.id].duty = du;
+              }
+              if (e.mode === "shake") {
+                const fq = Math.round(Number(entry.freq));
+                if (fq >= 8 && fq <= 40) defaults[e.id].freq = fq;
+              }
+              if (e.mode === "smooth" && ["linear", "smooth", "bounce"].includes(entry.ease)) {
+                defaults[e.id].ease = entry.ease;
+              }
             } catch (ignore) {
             }
           }
@@ -4846,13 +4923,117 @@
         if (!storage2) return;
         storage2.setItem(PREFS_KEY, JSON.stringify({ version: 1, values: prefs }));
       }
+      function readTargetPrefs(storage2 = globalThis.localStorage) {
+        const def = { target: "auto", keepGameplay: false, anchor: "auto" };
+        if (!storage2) return def;
+        try {
+          const raw = storage2.getItem(TARGET_PREFS_KEY);
+          if (!raw) return def;
+          const p = JSON.parse(raw);
+          return {
+            target: ["auto", "game", "face", "overlay", "all"].includes(p.target) ? p.target : "auto",
+            keepGameplay: !!p.keepGameplay,
+            anchor: ["auto", "center", "facecam"].includes(p.anchor) ? p.anchor : "auto"
+          };
+        } catch (_) {
+          return def;
+        }
+      }
+      function saveTargetPrefs(t, storage2 = globalThis.localStorage) {
+        if (!storage2) return;
+        storage2.setItem(TARGET_PREFS_KEY, JSON.stringify(t));
+      }
+      function sanitizePresetValues(values) {
+        const out = {};
+        for (const e of EFFECTS) {
+          const entry = values && values[e.id];
+          if (!entry || typeof entry !== "object") continue;
+          try {
+            const clean = validateParams(e.id, entry.strength, entry.duration);
+            out[e.id] = { strength: clean.strength, duration: clean.duration };
+            if (e.id === "flash-pulse") {
+              const st = Math.round(Number(entry.steps));
+              if (st >= 2 && st <= 6) out[e.id].steps = st;
+              const du = Math.round(Number(entry.duty));
+              if (du >= 20 && du <= 85) out[e.id].duty = du;
+            }
+            if (e.mode === "shake") {
+              const fq = Math.round(Number(entry.freq));
+              if (fq >= 8 && fq <= 40) out[e.id].freq = fq;
+            }
+            if (e.mode === "smooth" && ["linear", "smooth", "bounce"].includes(entry.ease)) {
+              out[e.id].ease = entry.ease;
+            }
+          } catch (_) {
+          }
+        }
+        return out;
+      }
+      function readEffectPresets(storage2 = globalThis.localStorage) {
+        if (!storage2) return [];
+        try {
+          const raw = storage2.getItem(EFFECT_PRESETS_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          const list = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.items) ? parsed.items : [];
+          return list.filter((x) => x && typeof x.name === "string" && x.name.trim() && x.values && typeof x.values === "object").map((x) => ({
+            name: x.name.trim().slice(0, 60),
+            values: sanitizePresetValues(x.values),
+            target: x.target && typeof x.target === "object" ? {
+              target: ["auto", "game", "face", "overlay", "all"].includes(x.target.target) ? x.target.target : "auto",
+              keepGameplay: !!x.target.keepGameplay,
+              anchor: ["auto", "center", "facecam"].includes(x.target.anchor) ? x.target.anchor : "auto"
+            } : void 0
+          }));
+        } catch (_) {
+          return [];
+        }
+      }
+      function saveEffectPresets(items, storage2 = globalThis.localStorage) {
+        if (!storage2) return;
+        storage2.setItem(EFFECT_PRESETS_KEY, JSON.stringify({ version: 1, items }));
+      }
+      function exportEffectPreset(name, values, target) {
+        const cleanName = String(name || "").trim().slice(0, 60);
+        if (!cleanName) throw Error("Preset-Namen eingeben.");
+        return JSON.stringify({
+          format: "trippy-effect-preset",
+          version: 1,
+          name: cleanName,
+          values: sanitizePresetValues(values),
+          target: target || { target: "auto", keepGameplay: false, anchor: "auto" }
+        }, null, 2);
+      }
+      function parseEffectPreset(raw) {
+        let doc;
+        try {
+          doc = typeof raw === "string" ? JSON.parse(raw) : raw;
+        } catch (_) {
+          throw Error("Effekt-Preset JSON ist besch\xE4digt.");
+        }
+        if (!doc || doc.format !== "trippy-effect-preset" || !doc.name || !doc.values || typeof doc.values !== "object") {
+          throw Error("Ung\xFCltiges Effekt-Preset-Format (erwartet trippy-effect-preset).");
+        }
+        const values = sanitizePresetValues(doc.values);
+        if (!Object.keys(values).length) throw Error("Effekt-Preset enth\xE4lt keine g\xFCltigen Effektwerte.");
+        return {
+          name: String(doc.name).trim().slice(0, 60),
+          values,
+          target: doc.target && typeof doc.target === "object" ? {
+            target: ["auto", "game", "face", "overlay", "all"].includes(doc.target.target) ? doc.target.target : "auto",
+            keepGameplay: !!doc.target.keepGameplay,
+            anchor: ["auto", "center", "facecam"].includes(doc.target.anchor) ? doc.target.anchor : "auto"
+          } : void 0
+        };
+      }
       module.exports = {
         limitsOf,
         paramOf,
         shakeKeys,
         ZOOMS_KEY,
         PREFS_KEY,
-        LIMITS,
+        EFFECT_PRESETS_KEY,
+        TARGET_PREFS_KEY,
         EFFECTS,
         getEffect,
         validateParams,
@@ -4865,8 +5046,15 @@
         zoomsForSequence,
         addZoomRecord,
         removeZoomRecord,
+        updateZoomRecord,
         readPrefs,
-        savePrefs
+        savePrefs,
+        readTargetPrefs,
+        saveTargetPrefs,
+        readEffectPresets,
+        saveEffectPresets,
+        exportEffectPreset,
+        parseEffectPreset
       };
     }
   });
@@ -4997,12 +5185,59 @@
         } };
         let current = null;
         let prefs = zoom.readPrefs();
+        let targetPrefs = zoom.readTargetPrefs();
         const bar = createEl("div", root, null, "effects-bar");
         const contextText = createEl("span", bar, "Noch nicht abgefragt", "effects-context");
         contextText.id = "effectsContext";
         const refreshBtn = createEl("button", bar, "Aktualisieren", "small");
         refreshBtn.id = "effectsRefresh";
         refreshBtn.type = "button";
+        const targetBar = createEl("div", root, null, "effects-target-bar");
+        const targetWrap = createEl("label", targetBar, null, "effects-inline-field");
+        createEl("span", targetWrap, "Ziel-Ebene");
+        const targetSel = createEl("select", targetWrap);
+        targetSel.id = "effectTarget";
+        targetSel.setAttribute("aria-label", "Ziel-Ebene f\xFCr Effekte");
+        for (const [val, txt] of [
+          ["auto", "Standard (je Effekt)"],
+          ["game", "Gameplay"],
+          ["face", "Kamera"],
+          ["overlay", "Overlay"],
+          ["all", "Ganzer Clip"]
+        ]) {
+          targetSel.add(new Option(txt, val));
+        }
+        targetSel.value = targetPrefs.target;
+        const anchorWrap = createEl("label", targetBar, null, "effects-inline-field");
+        createEl("span", anchorWrap, "Ankerpunkt");
+        const anchorSel = createEl("select", anchorWrap);
+        anchorSel.id = "effectAnchor";
+        anchorSel.setAttribute("aria-label", "Ankerpunkt f\xFCr Zoom");
+        for (const [val, txt] of [
+          ["auto", "Auto"],
+          ["center", "Bildmitte"],
+          ["facecam", "Facecam"]
+        ]) {
+          anchorSel.add(new Option(txt, val));
+        }
+        anchorSel.value = targetPrefs.anchor;
+        const keepWrap = createEl("label", targetBar, null, "check effects-keep-game");
+        const keepGameCheck = createEl("input", keepWrap);
+        keepGameCheck.type = "checkbox";
+        keepGameCheck.id = "effectKeepGameplay";
+        keepGameCheck.checked = !!targetPrefs.keepGameplay;
+        keepWrap.appendChild(document.createTextNode(" Gameplay bleibt gleich gro\xDF"));
+        const persistTarget = () => {
+          targetPrefs = {
+            target: targetSel.value,
+            keepGameplay: !!keepGameCheck.checked,
+            anchor: anchorSel.value
+          };
+          zoom.saveTargetPrefs(targetPrefs);
+        };
+        targetSel.addEventListener("change", persistTarget);
+        anchorSel.addEventListener("change", persistTarget);
+        keepGameCheck.addEventListener("change", persistTarget);
         const sectionsHost = createEl("div", root, null, "effects-sections");
         const inputs = /* @__PURE__ */ new Map();
         const confirmTimers = /* @__PURE__ */ new Map();
@@ -5073,6 +5308,87 @@
           dInput.dataset.param = "duration";
           dInput.setAttribute("aria-label", eff.name + " Zeit (s)");
           createEl("span", dValWrap, "s", "zoom-unit");
+          const extraInputs = {};
+          if (eff.id === "flash-pulse") {
+            const stRow = createEl("div", controls, null, "zoom-param-row");
+            createEl("span", stRow, "Stufen", "zoom-param-label");
+            const stRange = createEl("input", stRow, null, "zoom-slider");
+            stRange.type = "range";
+            stRange.min = "2";
+            stRange.max = "6";
+            stRange.step = "1";
+            stRange.value = String(prefs[eff.id].steps || 3);
+            stRange.dataset.param = "steps";
+            stRange.setAttribute("aria-label", eff.name + " Stufen Regler");
+            const stValWrap = createEl("span", stRow, null, "zoom-num-wrap");
+            const stInput = createEl("input", stValWrap, null, "zoom-num");
+            stInput.type = "number";
+            stInput.min = "2";
+            stInput.max = "6";
+            stInput.step = "1";
+            stInput.value = String(prefs[eff.id].steps || 3);
+            stInput.dataset.param = "steps";
+            stInput.setAttribute("aria-label", eff.name + " Anzahl Stufen");
+            createEl("span", stValWrap, "\xD7", "zoom-unit");
+            const duRow = createEl("div", controls, null, "zoom-param-row");
+            createEl("span", duRow, "Timing", "zoom-param-label");
+            const duRange = createEl("input", duRow, null, "zoom-slider");
+            duRange.type = "range";
+            duRange.min = "20";
+            duRange.max = "85";
+            duRange.step = "5";
+            duRange.value = String(prefs[eff.id].duty || 55);
+            duRange.dataset.param = "duty";
+            duRange.setAttribute("aria-label", eff.name + " Timing Regler");
+            const duValWrap = createEl("span", duRow, null, "zoom-num-wrap");
+            const duInput = createEl("input", duValWrap, null, "zoom-num");
+            duInput.type = "number";
+            duInput.min = "20";
+            duInput.max = "85";
+            duInput.step = "5";
+            duInput.value = String(prefs[eff.id].duty || 55);
+            duInput.dataset.param = "duty";
+            duInput.setAttribute("aria-label", eff.name + " Impulsanteil (%)");
+            createEl("span", duValWrap, "%", "zoom-unit");
+            extraInputs.stInput = stInput;
+            extraInputs.stRange = stRange;
+            extraInputs.duInput = duInput;
+            extraInputs.duRange = duRange;
+          } else if (eff.mode === "shake") {
+            const fqRow = createEl("div", controls, null, "zoom-param-row");
+            createEl("span", fqRow, "Frequenz", "zoom-param-label");
+            const fqRange = createEl("input", fqRow, null, "zoom-slider");
+            fqRange.type = "range";
+            fqRange.min = "8";
+            fqRange.max = "40";
+            fqRange.step = "1";
+            fqRange.value = String(prefs[eff.id].freq || 24);
+            fqRange.dataset.param = "freq";
+            fqRange.setAttribute("aria-label", eff.name + " Frequenz Regler");
+            const fqValWrap = createEl("span", fqRow, null, "zoom-num-wrap");
+            const fqInput = createEl("input", fqValWrap, null, "zoom-num");
+            fqInput.type = "number";
+            fqInput.min = "8";
+            fqInput.max = "40";
+            fqInput.step = "1";
+            fqInput.value = String(prefs[eff.id].freq || 24);
+            fqInput.dataset.param = "freq";
+            fqInput.setAttribute("aria-label", eff.name + " Frequenz (Hz)");
+            createEl("span", fqValWrap, "Hz", "zoom-unit");
+            extraInputs.fqInput = fqInput;
+            extraInputs.fqRange = fqRange;
+          } else if (eff.mode === "smooth") {
+            const eaRow = createEl("div", controls, null, "zoom-param-row");
+            createEl("span", eaRow, "Kurve", "zoom-param-label");
+            const eaSel = createEl("select", eaRow, null, "zoom-ease-select");
+            eaSel.dataset.param = "ease";
+            eaSel.setAttribute("aria-label", eff.name + " Ease-Kurve");
+            for (const [val, txt] of [["smooth", "Smooth"], ["linear", "Linear"], ["bounce", "Bounce"]]) {
+              eaSel.add(new Option(txt, val));
+            }
+            eaSel.value = prefs[eff.id].ease || "smooth";
+            extraInputs.eaSel = eaSel;
+          }
           const actions = createEl("div", body, null, "zoom-actions");
           const applyBtn = createEl("button", actions, "Anwenden", "zoom-apply");
           applyBtn.type = "button";
@@ -5084,11 +5400,49 @@
             const dv = Number(String(dInput.value).replace(",", "."));
             try {
               const clean = zoom.validateParams(eff.id, sv, dv);
-              prefs[eff.id] = { strength: clean.strength, duration: clean.duration };
+              const next = { strength: clean.strength, duration: clean.duration };
+              if (extraInputs.stInput) next.steps = Math.max(2, Math.min(6, Math.round(Number(extraInputs.stInput.value) || 3)));
+              if (extraInputs.duInput) next.duty = Math.max(20, Math.min(85, Math.round(Number(extraInputs.duInput.value) || 55)));
+              if (extraInputs.fqInput) next.freq = Math.max(8, Math.min(40, Math.round(Number(extraInputs.fqInput.value) || 24)));
+              if (extraInputs.eaSel) next.ease = extraInputs.eaSel.value;
+              prefs[eff.id] = next;
               zoom.savePrefs(prefs);
             } catch (ignore) {
             }
           };
+          if (extraInputs.stRange) {
+            extraInputs.stRange.addEventListener("input", () => {
+              extraInputs.stInput.value = extraInputs.stRange.value;
+              persistInput();
+            });
+            extraInputs.stInput.addEventListener("input", () => {
+              extraInputs.stRange.value = extraInputs.stInput.value;
+              persistInput();
+            });
+          }
+          if (extraInputs.duRange) {
+            extraInputs.duRange.addEventListener("input", () => {
+              extraInputs.duInput.value = extraInputs.duRange.value;
+              persistInput();
+            });
+            extraInputs.duInput.addEventListener("input", () => {
+              extraInputs.duRange.value = extraInputs.duInput.value;
+              persistInput();
+            });
+          }
+          if (extraInputs.fqRange) {
+            extraInputs.fqRange.addEventListener("input", () => {
+              extraInputs.fqInput.value = extraInputs.fqRange.value;
+              persistInput();
+            });
+            extraInputs.fqInput.addEventListener("input", () => {
+              extraInputs.fqRange.value = extraInputs.fqInput.value;
+              persistInput();
+            });
+          }
+          if (extraInputs.eaSel) {
+            extraInputs.eaSel.addEventListener("change", persistInput);
+          }
           sRange.addEventListener("input", () => {
             sInput.value = sRange.value;
             persistInput();
@@ -5144,8 +5498,143 @@
               close();
             });
           } else applyBtn.addEventListener("click", () => run2(() => applyEffect(eff.id)));
-          inputs.set(eff.id, { sInput, sRange, dInput, dRange, applyBtn, confirmEl });
+          inputs.set(eff.id, { sInput, sRange, dInput, dRange, applyBtn, confirmEl, ...extraInputs });
         }
+        const presetSection = createEl("section", sectionsHost, null, "effects-section");
+        presetSection.dataset.section = "effect-presets";
+        createEl("h2", presetSection, "Effekt-Presets");
+        const presetSaveRow = createEl("div", presetSection, null, "effects-preset-row");
+        const presetNameInput = createEl("input", presetSaveRow);
+        presetNameInput.type = "text";
+        presetNameInput.id = "effectPresetName";
+        presetNameInput.placeholder = "Preset-Name";
+        presetNameInput.setAttribute("aria-label", "Name f\xFCr Effekt-Preset");
+        const presetSaveBtn = createEl("button", presetSaveRow, "Speichern", "small");
+        presetSaveBtn.id = "effectPresetSave";
+        presetSaveBtn.type = "button";
+        const presetExportBtn = createEl("button", presetSaveRow, "Exportieren", "small");
+        presetExportBtn.id = "effectPresetExport";
+        presetExportBtn.type = "button";
+        const presetImportBtn = createEl("button", presetSaveRow, "Importieren", "small");
+        presetImportBtn.id = "effectPresetImport";
+        presetImportBtn.type = "button";
+        const presetFileInput = createEl("input", presetSaveRow);
+        presetFileInput.type = "file";
+        presetFileInput.id = "effectPresetFile";
+        presetFileInput.accept = ".json";
+        presetFileInput.hidden = true;
+        const presetLoadRow = createEl("div", presetSection, null, "effects-preset-row");
+        const presetSelect = createEl("select", presetLoadRow);
+        presetSelect.id = "effectPresetSelect";
+        presetSelect.setAttribute("aria-label", "Gespeichertes Effekt-Preset");
+        const presetLoadBtn = createEl("button", presetLoadRow, "Laden", "small");
+        presetLoadBtn.id = "effectPresetLoad";
+        presetLoadBtn.type = "button";
+        const presetDelBtn = createEl("button", presetLoadRow, "L\xF6schen", "small");
+        presetDelBtn.id = "effectPresetDelete";
+        presetDelBtn.type = "button";
+        function syncUIFromPrefs() {
+          for (const eff of zoom.EFFECTS) {
+            const pair = inputs.get(eff.id);
+            if (!pair || !prefs[eff.id]) continue;
+            pair.sInput.value = pair.sRange.value = String(prefs[eff.id].strength);
+            pair.dInput.value = pair.dRange.value = String(prefs[eff.id].duration);
+            if (pair.stInput && prefs[eff.id].steps) pair.stInput.value = pair.stRange.value = String(prefs[eff.id].steps);
+            if (pair.duInput && prefs[eff.id].duty) pair.duInput.value = pair.duRange.value = String(prefs[eff.id].duty);
+            if (pair.fqInput && prefs[eff.id].freq) pair.fqInput.value = pair.fqRange.value = String(prefs[eff.id].freq);
+            if (pair.eaSel && prefs[eff.id].ease) pair.eaSel.value = prefs[eff.id].ease;
+          }
+          targetSel.value = targetPrefs.target;
+          anchorSel.value = targetPrefs.anchor;
+          keepGameCheck.checked = !!targetPrefs.keepGameplay;
+        }
+        function renderPresetOptions() {
+          const list = zoom.readEffectPresets();
+          const prev = presetSelect.value;
+          presetSelect.replaceChildren();
+          if (!list.length) {
+            presetSelect.add(new Option("Noch keine Presets", ""));
+            presetLoadBtn.disabled = presetDelBtn.disabled = true;
+            return;
+          }
+          for (const p of list) presetSelect.add(new Option(p.name, p.name));
+          if (list.some((p) => p.name === prev)) presetSelect.value = prev;
+          presetLoadBtn.disabled = presetDelBtn.disabled = false;
+        }
+        renderPresetOptions();
+        presetSaveBtn.addEventListener("click", () => run2(async () => {
+          const name = presetNameInput.value.trim();
+          if (!name) throw Error("Bitte einen Preset-Namen eingeben.");
+          const list = zoom.readEffectPresets().filter((p) => p.name !== name);
+          list.push({ name, values: JSON.parse(JSON.stringify(prefs)), target: { ...targetPrefs } });
+          zoom.saveEffectPresets(list);
+          renderPresetOptions();
+          presetSelect.value = name;
+          status2(`Effekt-Preset \u201E${name}\u201C gespeichert.`);
+        }));
+        presetLoadBtn.addEventListener("click", () => run2(async () => {
+          const name = presetSelect.value;
+          const hit = zoom.readEffectPresets().find((p) => p.name === name);
+          if (!hit) throw Error("Effekt-Preset nicht gefunden.");
+          prefs = { ...zoom.readPrefs(), ...hit.values };
+          zoom.savePrefs(prefs);
+          if (hit.target) {
+            targetPrefs = { ...targetPrefs, ...hit.target };
+            zoom.saveTargetPrefs(targetPrefs);
+          }
+          syncUIFromPrefs();
+          presetNameInput.value = hit.name;
+          status2(`Effekt-Preset \u201E${hit.name}\u201C geladen.`);
+        }));
+        presetDelBtn.addEventListener("click", () => run2(async () => {
+          const name = presetSelect.value;
+          if (!name) return;
+          const list = zoom.readEffectPresets().filter((p) => p.name !== name);
+          zoom.saveEffectPresets(list);
+          renderPresetOptions();
+          status2(`Effekt-Preset \u201E${name}\u201C gel\xF6scht.`);
+        }));
+        presetExportBtn.addEventListener("click", () => run2(async () => {
+          const name = presetNameInput.value.trim() || presetSelect.value || "Effekt-Preset";
+          const json = zoom.exportEffectPreset(name, prefs, targetPrefs);
+          const { storage: storage2 } = require_bridge();
+          const targetFile = await storage2.localFileSystem.getFileForSaving(name.replace(/[^a-zA-Z0-9_-]+/g, "_") + ".json");
+          if (!targetFile) {
+            status2("Preset-Export abgebrochen.");
+            return;
+          }
+          await targetFile.write(json);
+          status2(`Effekt-Preset \u201E${name}\u201C exportiert: ${targetFile.nativePath}`);
+        }));
+        presetImportBtn.addEventListener("click", () => presetFileInput.click());
+        presetFileInput.addEventListener("change", (e) => {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = "";
+          if (!file) return;
+          run2(async () => {
+            const text = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ""));
+              reader.onerror = () => reject(Error("Preset-Datei nicht lesbar."));
+              reader.readAsText(file);
+            });
+            const parsed = zoom.parseEffectPreset(text);
+            const list = zoom.readEffectPresets().filter((p) => p.name !== parsed.name);
+            list.push(parsed);
+            zoom.saveEffectPresets(list);
+            prefs = { ...zoom.readPrefs(), ...parsed.values };
+            zoom.savePrefs(prefs);
+            if (parsed.target) {
+              targetPrefs = { ...targetPrefs, ...parsed.target };
+              zoom.saveTargetPrefs(targetPrefs);
+            }
+            syncUIFromPrefs();
+            renderPresetOptions();
+            presetSelect.value = parsed.name;
+            presetNameInput.value = parsed.name;
+            status2(`Effekt-Preset \u201E${parsed.name}\u201C importiert und geladen.`);
+          });
+        });
         const historySection = createEl("section", sectionsHost, null, "effects-section");
         historySection.dataset.section = "zoom-history";
         const histHead = createEl("div", historySection, null, "zoom-history-head");
@@ -5182,16 +5671,54 @@
           const fps = current && current.fps || 60;
           for (let i = items.length - 1; i >= 0; i--) {
             const z = items[i];
+            const effDef = zoom.getEffect(z.type);
+            const L = zoom.limitsOf(effDef);
             const li = createEl("li", listEl, null, "zoom-item");
+            li.dataset.recordId = z.id;
             const vis = EFFECT_VISUALS[z.type];
             if (vis) li.style.setProperty("--eff-accent", vis.color);
             const durText = Number(z.duration).toFixed(2).replace(".", ",");
-            createEl("strong", li, z.label);
+            const mainRow = createEl("div", li, null, "zoom-item-main");
+            createEl("strong", mainRow, z.label);
             createEl(
               "span",
-              li,
+              mainRow,
               `${z.trackName} \xB7 ${zoom.formatTimecode(z.timelineStart, fps)} \xB7 ${zoom.paramOf(z) === "scale" ? "+" : ""}${String(z.strength).replace(".", ",")} % (${durText} s)`
             );
+            const delBtn = createEl("button", mainRow, "\u2715", "small zoom-item-del");
+            delBtn.type = "button";
+            delBtn.dataset.deleteEffect = z.id;
+            delBtn.title = `Effekt entfernen: ${z.label}`;
+            delBtn.setAttribute("aria-label", `Effekt l\xF6schen: ${z.label} auf ${z.trackName}`);
+            delBtn.addEventListener("click", () => run2(() => removeEffectById(z.id)));
+            const durRow = createEl("div", li, null, "zoom-item-dur-row");
+            createEl("span", durRow, "Dauer (s)", "zoom-item-dur-label");
+            const durRange = createEl("input", durRow, null, "zoom-item-dur-range");
+            durRange.type = "range";
+            durRange.min = String(L.minDuration);
+            durRange.max = String(L.maxDuration);
+            durRange.step = "0.05";
+            durRange.value = String(z.duration);
+            durRange.setAttribute("aria-label", `${z.label} Dauer anpassen Regler`);
+            const durNum = createEl("input", durRow, null, "zoom-item-dur");
+            durNum.type = "number";
+            durNum.min = String(L.minDuration);
+            durNum.max = String(L.maxDuration);
+            durNum.step = "0.05";
+            durNum.value = String(z.duration);
+            durNum.dataset.editDur = z.id;
+            durNum.setAttribute("aria-label", `${z.label} Dauer (s)`);
+            durRange.addEventListener("input", () => {
+              durNum.value = durRange.value;
+            });
+            durNum.addEventListener("input", () => {
+              const v = Number(String(durNum.value).replace(",", "."));
+              if (Number.isFinite(v) && v >= L.minDuration && v <= L.maxDuration) durRange.value = String(v);
+            });
+            const durApply = createEl("button", durRow, "\xC4ndern", "small zoom-item-apply-dur");
+            durApply.type = "button";
+            durApply.dataset.applyDur = z.id;
+            durApply.addEventListener("click", () => run2(() => changeEffectDuration(z.id, Number(String(durNum.value).replace(",", ".")))));
           }
         }
         function showConfirmation(effectId, timecode) {
@@ -5217,19 +5744,67 @@
           try {
             const c = await update2.context({ id: info.projectId, seqId: info.seqId });
             const trackIndex = role === "face" ? c.T.face : role === "flash" ? FLASH_TRACK : c.T.game;
-            let anchor = null;
-            if (role === "face") {
-              const gameClip = c.clip("v" + (c.T.game + 1));
-              const faceClip = c.old.camSource === "Separater Clip" ? c.clip("v" + (c.T.face + 1)) : null;
-              if (gameClip) {
-                const g = model2.layout(c.old, gameClip, faceClip);
-                if (g && g.face && g.face.rect) anchor = zoom.cropAnchor(g.face.rect);
+            let faceAnchor = null;
+            const gameClip = c.clip("v" + (c.T.game + 1));
+            const faceClip = c.old.camSource === "Separater Clip" ? c.clip("v" + (c.T.face + 1)) : null;
+            if (gameClip) {
+              const g = model2.layout(c.old, gameClip, faceClip);
+              if (g && g.face && g.face.rect) faceAnchor = zoom.cropAnchor(g.face.rect);
+            }
+            return {
+              trackIndex,
+              anchor: role === "face" ? faceAnchor : null,
+              faceAnchor,
+              gameIndex: c.T.game,
+              faceIndex: c.T.face,
+              itemsIndex: c.T.items,
+              dir: c.dir
+            };
+          } catch (ignore) {
+            return { trackIndex: null, anchor: null, faceAnchor: null, gameIndex: null, faceIndex: null, itemsIndex: null, dir: null };
+          }
+        }
+        function resolveTargetList(info, eff, resolved) {
+          const fallbackGame = info.tracks && info.tracks[5] && info.tracks[5].clip ? 5 : 2;
+          const gameIdx = resolved.gameIndex !== null ? resolved.gameIndex : fallbackGame;
+          const faceIdx = resolved.faceIndex !== null ? resolved.faceIndex : 1;
+          const itemsIdx = resolved.itemsIndex !== null ? resolved.itemsIndex : 3;
+          const overlayIdx = info.tracks && info.tracks[itemsIdx] && info.tracks[itemsIdx].clip ? itemsIdx : info.tracks && info.tracks[10] && info.tracks[10].clip ? 10 : itemsIdx;
+          if (eff.role === "flash") {
+            return [{ trackIndex: FLASH_TRACK, refIndex: gameIdx, role: "flash" }];
+          }
+          const mode = targetPrefs.target || "auto";
+          let list;
+          if (mode === "game") list = [{ trackIndex: gameIdx, refIndex: gameIdx, role: "game" }];
+          else if (mode === "face") list = [{ trackIndex: faceIdx, refIndex: faceIdx, role: "face" }];
+          else if (mode === "overlay") list = [{ trackIndex: overlayIdx, refIndex: overlayIdx, role: "overlay" }];
+          else if (mode === "all") {
+            const seen = /* @__PURE__ */ new Set();
+            list = [];
+            for (const entry of [
+              { trackIndex: gameIdx, refIndex: gameIdx, role: "game" },
+              { trackIndex: faceIdx, refIndex: faceIdx, role: "face" },
+              { trackIndex: overlayIdx, refIndex: overlayIdx, role: "overlay" }
+            ]) {
+              if (seen.has(entry.trackIndex)) continue;
+              const tr = info.tracks && info.tracks[entry.trackIndex];
+              if (tr && tr.exists && tr.clipCount === 1 && tr.clip) {
+                seen.add(entry.trackIndex);
+                list.push(entry);
               }
             }
-            return { trackIndex, anchor, gameIndex: c.T.game, dir: c.dir };
-          } catch (ignore) {
-            return { trackIndex: null, anchor: null, gameIndex: null, dir: null };
+            if (!list.length) list = [{ trackIndex: gameIdx, refIndex: gameIdx, role: "game" }];
+          } else {
+            const idx = resolved.trackIndex !== null ? resolved.trackIndex : eff.role === "game" ? fallbackGame : eff.defaultTrack;
+            list = [{ trackIndex: idx, refIndex: idx, role: eff.role }];
           }
+          if (targetPrefs.keepGameplay) {
+            list = list.filter((x) => x.trackIndex !== gameIdx);
+            if (!list.length) {
+              throw Error("Option \u201EGameplay bleibt gleich gro\xDF\u201C ist aktiv. Ziel-Ebene auf Kamera oder Overlay stellen oder Option deaktivieren.");
+            }
+          }
+          return list;
         }
         async function refresh2(silent = false) {
           current = await call2("playhead");
@@ -5250,7 +5825,12 @@
           const strength = Number(String(pair.sInput.value).replace(",", "."));
           const duration = Number(String(pair.dInput.value).replace(",", "."));
           const clean = zoom.validateParams(effectId, strength, duration);
-          prefs[effectId] = { strength: clean.strength, duration: clean.duration };
+          const extraOpts = {};
+          if (pair.stInput) extraOpts.steps = Math.max(2, Math.min(6, Math.round(Number(pair.stInput.value) || 3)));
+          if (pair.duInput) extraOpts.duty = Math.max(20, Math.min(85, Math.round(Number(pair.duInput.value) || 55)));
+          if (pair.fqInput) extraOpts.freq = Math.max(8, Math.min(40, Math.round(Number(pair.fqInput.value) || 24)));
+          if (pair.eaSel) extraOpts.ease = pair.eaSel.value;
+          prefs[effectId] = { strength: clean.strength, duration: clean.duration, ...extraOpts };
           zoom.savePrefs(prefs);
           const info = await call2("playhead");
           current = info;
@@ -5261,82 +5841,197 @@
               `Aktive Sequenz \u201E${info.seqName}\u201C ist kein Short. Bitte eine SHORT_-Timeline \xF6ffnen.`
             );
           const resolved = await resolveShortLayout(info, eff.role);
-          const trackIndex = resolved.trackIndex !== null ? resolved.trackIndex : eff.defaultTrack;
-          const trackName = "V" + (trackIndex + 1);
+          const targets = resolveTargetList(info, eff, resolved);
           const isFlash = eff.role === "flash";
-          const refIndex = isFlash ? resolved.gameIndex !== null ? resolved.gameIndex : 2 : trackIndex;
-          const refName = "V" + (refIndex + 1);
-          const trackInfo = info.tracks && info.tracks[refIndex];
-          if (!trackInfo || !trackInfo.exists)
-            throw Error(`Bildspur ${refName} fehlt im aktiven Short.`);
-          if (!isFlash && trackInfo.locked)
-            throw Error(`Bildspur ${refName} ist gesperrt. Spur zuerst entsperren.`);
-          if (trackInfo.clipCount !== 1 || !trackInfo.clip)
-            throw Error(
-              `Auf ${refName} muss genau ein Clip liegen (gefunden: ${trackInfo.clipCount || 0}).`
+          const notes = [];
+          const appliedTracks = [];
+          let lastPlan = null;
+          for (const target of targets) {
+            const trackIndex = target.trackIndex;
+            const trackName = "V" + (trackIndex + 1);
+            const refIndex = target.refIndex;
+            const refName = "V" + (refIndex + 1);
+            const trackInfo = info.tracks && info.tracks[refIndex];
+            if (!trackInfo || !trackInfo.exists)
+              throw Error(`Bildspur ${refName} fehlt im aktiven Short.`);
+            if (!isFlash && trackInfo.locked)
+              throw Error(`Bildspur ${refName} ist gesperrt. Spur zuerst entsperren.`);
+            if (trackInfo.clipCount !== 1 || !trackInfo.clip)
+              throw Error(
+                `Auf ${refName} muss genau ein Clip liegen (gefunden: ${trackInfo.clipCount || 0}).`
+              );
+            const flashInfo = isFlash && info.tracks && info.tracks[trackIndex];
+            if (flashInfo && flashInfo.exists && flashInfo.locked)
+              throw Error(`Bildspur ${trackName} ist gesperrt. Spur zuerst entsperren.`);
+            const existing = zoom.zoomsForSequence(
+              zoom.readZooms(),
+              info.projectId,
+              info.seqId
             );
-          const flashInfo = isFlash && info.tracks && info.tracks[trackIndex];
-          if (flashInfo && flashInfo.exists && flashInfo.locked)
-            throw Error(`Bildspur ${trackName} ist gesperrt. Spur zuerst entsperren.`);
-          const existing = zoom.zoomsForSequence(
-            zoom.readZooms(),
-            info.projectId,
-            info.seqId
-          );
-          const plan = zoom.planZoom({
-            effectId,
-            strength: clean.strength,
-            duration: clean.duration,
-            playhead: info.playhead,
-            clip: trackInfo.clip,
-            fps: info.fps,
-            existing,
-            trackIndex,
-            anchor: resolved.anchor
-          });
-          let hostResult;
-          if (isFlash) {
-            if (!resolved.dir)
-              throw Error("Flash braucht einen mit TRIPPY STUDIO erstellten Short (Medienordner nicht gefunden).");
-            const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
-            hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
-          } else {
-            hostResult = await call2("zoom", info.projectId, info.seqId, plan);
+            let anchor = null;
+            if (targetPrefs.anchor === "center") anchor = [0.5, 0.5];
+            else if (targetPrefs.anchor === "facecam") anchor = resolved.faceAnchor || resolved.anchor;
+            else if (target.role === "face") anchor = resolved.faceAnchor || resolved.anchor;
+            const plan = zoom.planZoom({
+              effectId,
+              strength: clean.strength,
+              duration: clean.duration,
+              playhead: info.playhead,
+              clip: trackInfo.clip,
+              fps: info.fps,
+              existing,
+              trackIndex,
+              anchor,
+              ...extraOpts
+            });
+            let hostResult;
+            if (isFlash) {
+              if (!resolved.dir)
+                throw Error("Flash braucht einen mit TRIPPY STUDIO erstellten Short (Medienordner nicht gefunden).");
+              const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
+              hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
+            } else {
+              hostResult = await call2("zoom", info.projectId, info.seqId, Object.assign({}, plan, { role: target.role }));
+            }
+            const record = {
+              id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+              projectId: info.projectId,
+              seqId: info.seqId,
+              trackIndex: plan.trackIndex,
+              trackName: plan.trackName,
+              role: target.role,
+              clipNodeId: hostResult && hostResult.clipNodeId || plan.clipNodeId,
+              type: plan.effectId,
+              param: plan.param,
+              base: hostResult && hostResult.base || null,
+              anchor: plan.anchor || null,
+              label: plan.label,
+              strength: plan.strength,
+              duration: plan.duration,
+              timelineStart: plan.timelineStart,
+              timelineEnd: plan.timelineEnd,
+              clipStart: plan.clipStart,
+              clipEnd: plan.clipEnd,
+              keys: plan.keys.map((k) => k.time),
+              shortened: plan.shortened,
+              ...extraOpts
+            };
+            zoom.addZoomRecord(record);
+            appliedTracks.push(plan.trackName);
+            lastPlan = plan;
+            if (hostResult && hostResult.note) notes.push(hostResult.note);
           }
-          const record = {
-            id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
-            projectId: info.projectId,
-            seqId: info.seqId,
-            trackIndex: plan.trackIndex,
-            trackName: plan.trackName,
-            clipNodeId: hostResult && hostResult.clipNodeId || plan.clipNodeId,
-            type: plan.effectId,
-            param: plan.param,
-            base: hostResult && hostResult.base || null,
-            label: plan.label,
-            strength: plan.strength,
-            duration: plan.duration,
-            timelineStart: plan.timelineStart,
-            timelineEnd: plan.timelineEnd,
-            clipStart: plan.clipStart,
-            clipEnd: plan.clipEnd,
-            keys: plan.keys.map((k) => k.time),
-            shortened: plan.shortened
-          };
-          zoom.addZoomRecord(record);
           renderList();
-          const tc = zoom.formatTimecode(plan.timelineStart, info.fps);
+          const tc = zoom.formatTimecode(lastPlan.timelineStart, info.fps);
           showConfirmation(effectId, tc);
           const parts = [
-            `${plan.label} auf ${plan.trackName} bei ${tc} gesetzt.`
+            `${lastPlan.label} auf ${appliedTracks.join(", ")} bei ${tc} gesetzt.`
           ];
-          if (plan.shortened) {
+          if (lastPlan.shortened) {
             parts.push(
-              `Auf Clipende gek\xFCrzt (${plan.duration.toFixed(2).replace(".", ",")} s statt ${plan.requestedDuration.toFixed(2).replace(".", ",")} s).`
+              `Auf Clipende gek\xFCrzt (${lastPlan.duration.toFixed(2).replace(".", ",")} s statt ${lastPlan.requestedDuration.toFixed(2).replace(".", ",")} s).`
             );
           }
-          if (hostResult && hostResult.note) parts.push(hostResult.note);
+          if (notes.length) parts.push(notes.join(" "));
           status2(parts.join(" "));
+        }
+        async function removeEffectById(recordId) {
+          const info = await call2("playhead");
+          current = info;
+          renderContext();
+          if (!info.seqId) throw Error("Zuerst die SHORT_-Timeline \xF6ffnen.");
+          const items = zoom.zoomsForSequence(zoom.readZooms(), info.projectId, info.seqId);
+          const target = items.find((z) => z.id === recordId);
+          if (!target) throw Error("Effekt im Verlauf nicht mehr gefunden.");
+          const remainingOnTrack = items.filter(
+            (z) => z.id !== target.id && z.trackIndex === target.trackIndex && zoom.paramOf(z) === zoom.paramOf(target)
+          ).length;
+          const hostResult = zoom.paramOf(target) === "opacity" ? await call2("unflash", info.projectId, info.seqId, { trackIndex: target.trackIndex, clipNodeId: target.clipNodeId }) : await call2("unzoom", info.projectId, info.seqId, {
+            trackIndex: target.trackIndex,
+            clipNodeId: target.clipNodeId,
+            keys: target.keys,
+            remainingCount: remainingOnTrack,
+            param: zoom.paramOf(target),
+            base: target.base || null
+          });
+          zoom.removeZoomRecord(target.id);
+          renderList();
+          status2(
+            `Effekt entfernt: ${target.label} auf ${target.trackName}.` + (hostResult && hostResult.note ? " " + hostResult.note : "")
+          );
+        }
+        async function changeEffectDuration(recordId, newDuration) {
+          const info = await call2("playhead");
+          current = info;
+          renderContext();
+          if (!info.seqId) throw Error("Zuerst die SHORT_-Timeline \xF6ffnen.");
+          const items = zoom.zoomsForSequence(zoom.readZooms(), info.projectId, info.seqId);
+          const target = items.find((z) => z.id === recordId);
+          if (!target) throw Error("Effekt im Verlauf nicht mehr gefunden.");
+          const eff = zoom.getEffect(target.type);
+          const clean = zoom.validateParams(target.type, target.strength, newDuration);
+          const isFlash = zoom.paramOf(target) === "opacity";
+          const resolved = await resolveShortLayout(info, target.role || eff.role);
+          const fallbackGame = info.tracks && info.tracks[5] && info.tracks[5].clip ? 5 : 2;
+          const refIndex = isFlash ? resolved.gameIndex !== null ? resolved.gameIndex : fallbackGame : target.trackIndex;
+          const trackInfo = info.tracks && info.tracks[refIndex];
+          if (!trackInfo || !trackInfo.exists || trackInfo.clipCount !== 1 || !trackInfo.clip) {
+            throw Error(`Clip auf V${refIndex + 1} f\xFCr Dauer-\xC4nderung nicht gefunden.`);
+          }
+          const others = items.filter((z) => z.id !== target.id);
+          const newPlan = zoom.planZoom({
+            effectId: target.type,
+            strength: target.strength,
+            duration: clean.duration,
+            playhead: target.timelineStart,
+            clip: trackInfo.clip,
+            fps: info.fps,
+            existing: others,
+            trackIndex: target.trackIndex,
+            anchor: target.anchor || null,
+            steps: target.steps,
+            duty: target.duty,
+            freq: target.freq,
+            ease: target.ease
+          });
+          const remainingOnTrack = others.filter(
+            (z) => z.trackIndex === target.trackIndex && zoom.paramOf(z) === zoom.paramOf(target)
+          ).length;
+          if (isFlash) {
+            if (!resolved.dir) throw Error("Flash-Medienordner nicht gefunden.");
+            await call2("unflash", info.projectId, info.seqId, { trackIndex: target.trackIndex, clipNodeId: target.clipNodeId });
+            const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
+            const hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, newPlan, { file }));
+            zoom.updateZoomRecord(target.id, {
+              clipNodeId: hostResult && hostResult.clipNodeId || newPlan.clipNodeId,
+              duration: newPlan.duration,
+              timelineEnd: newPlan.timelineEnd,
+              clipEnd: newPlan.clipEnd,
+              keys: newPlan.keys.map((k) => k.time),
+              shortened: newPlan.shortened
+            });
+          } else {
+            await call2("unzoom", info.projectId, info.seqId, {
+              trackIndex: target.trackIndex,
+              clipNodeId: target.clipNodeId,
+              keys: target.keys,
+              remainingCount: remainingOnTrack,
+              param: zoom.paramOf(target),
+              base: target.base || null
+            });
+            const hostResult = await call2("zoom", info.projectId, info.seqId, Object.assign({}, newPlan, { role: target.role || eff.role }));
+            zoom.updateZoomRecord(target.id, {
+              clipNodeId: hostResult && hostResult.clipNodeId || newPlan.clipNodeId,
+              base: hostResult && hostResult.base || target.base || null,
+              duration: newPlan.duration,
+              timelineEnd: newPlan.timelineEnd,
+              clipEnd: newPlan.clipEnd,
+              keys: newPlan.keys.map((k) => k.time),
+              shortened: newPlan.shortened
+            });
+          }
+          renderList();
+          status2(`Dauer ge\xE4ndert: ${target.label} auf ${target.trackName} \u2192 ${newPlan.duration.toFixed(2).replace(".", ",")} s.`);
         }
         async function undoLast() {
           const info = await call2("playhead");
@@ -5350,21 +6045,9 @@
           );
           if (!items.length) throw Error("Kein eigener Effekt im aktiven Short vorhanden.");
           const last = items[items.length - 1];
-          const remainingOnTrack = items.filter(
-            (z) => z.id !== last.id && z.trackIndex === last.trackIndex && zoom.paramOf(z) === zoom.paramOf(last)
-          ).length;
-          const hostResult = zoom.paramOf(last) === "opacity" ? await call2("unflash", info.projectId, info.seqId, { trackIndex: last.trackIndex, clipNodeId: last.clipNodeId }) : await call2("unzoom", info.projectId, info.seqId, {
-            trackIndex: last.trackIndex,
-            clipNodeId: last.clipNodeId,
-            keys: last.keys,
-            remainingCount: remainingOnTrack,
-            param: zoom.paramOf(last),
-            base: last.base || null
-          });
-          zoom.removeZoomRecord(last.id);
-          renderList();
+          await removeEffectById(last.id);
           status2(
-            `Effekt r\xFCckg\xE4ngig gemacht: ${last.label} auf ${last.trackName}.` + (hostResult && hostResult.note ? " " + hostResult.note : "")
+            `Effekt r\xFCckg\xE4ngig gemacht: ${last.label} auf ${last.trackName}.`
           );
         }
         refreshBtn.addEventListener("click", () => run2(() => refresh2(false)));
@@ -5373,14 +6056,9 @@
         return {
           onShow() {
             prefs = zoom.readPrefs();
-            for (const eff of zoom.EFFECTS) {
-              const pair = inputs.get(eff.id);
-              if (!pair) continue;
-              pair.sInput.value = String(prefs[eff.id].strength);
-              pair.sRange.value = String(prefs[eff.id].strength);
-              pair.dInput.value = String(prefs[eff.id].duration);
-              pair.dRange.value = String(prefs[eff.id].duration);
-            }
+            targetPrefs = zoom.readTargetPrefs();
+            syncUIFromPrefs();
+            renderPresetOptions();
             renderList();
             run2(() => refresh2(true));
           },
@@ -5396,15 +6074,24 @@
     "src/overlay-scale.js"(exports, module) {
       var { call: call2 } = require_bridge();
       var { liveSync } = require_live_sync();
-      function bindScale(root, prefix, method, track, status2) {
+      function bindScale(root, prefix, method, track, status2, opts = {}) {
         const box = root.querySelector("#" + prefix + "Live");
+        const hasDur = !!opts.durationMethod;
         box.innerHTML = `
     <strong></strong>
     <div class="overlay-size">
-      <input id="${prefix}LiveRange" type="range" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe auf ${track} live \xE4ndern">
+      <span class="overlay-label">Gr\xF6\xDFe</span>
       <input id="${prefix}LiveScale" type="number" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe auf ${track} in Prozent"> %
-    </div>`;
-        const [range, number] = box.querySelectorAll("input");
+      <input id="${prefix}LiveRange" type="range" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe auf ${track} live \xE4ndern">
+    </div>
+    ${hasDur ? `
+    <div class="overlay-size">
+      <span class="overlay-label">Dauer</span>
+      <input id="${prefix}LiveDur" type="number" min="0.1" max="60" step="0.1" value="2" aria-label="Dauer auf ${track} in Sekunden"> s
+      <input id="${prefix}LiveDurRange" type="range" min="0.1" max="15" step="0.1" value="2" aria-label="Dauer auf ${track} live \xE4ndern">
+    </div>` : ""}`;
+        const range = box.querySelector("#" + prefix + "LiveRange");
+        const number = box.querySelector("#" + prefix + "LiveScale");
         const sync = liveSync(async (scale, target) => {
           await call2(method, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, scale });
           return target.name + " auf " + track + " \xB7 " + scale + " %";
@@ -5425,15 +6112,52 @@
         number.onchange = () => {
           number.value = range.value;
         };
+        let durRange = null, durNumber = null, durSync = null;
+        if (hasDur) {
+          durRange = box.querySelector("#" + prefix + "LiveDurRange");
+          durNumber = box.querySelector("#" + prefix + "LiveDur");
+          durSync = liveSync(async (duration, target) => {
+            await call2(opts.durationMethod, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, duration });
+            return target.name + " auf " + track + " \xB7 " + duration.toFixed(1).replace(".", ",") + " s";
+          }, status2);
+          const editDur = (value) => {
+            const duration = Number(String(value).replace(",", "."));
+            if (duration >= 0.1 && duration <= 60) durSync.edit(duration);
+          };
+          durRange.oninput = () => {
+            durNumber.value = durRange.value;
+            editDur(durRange.value);
+          };
+          durNumber.oninput = () => {
+            const d = Number(String(durNumber.value).replace(",", "."));
+            if (!(d >= 0.1 && d <= 60)) return;
+            durRange.value = String(Math.min(15, d));
+            editDur(d);
+          };
+          durNumber.onchange = () => {
+            const d = Number(String(durNumber.value).replace(",", "."));
+            if (!(d >= 0.1 && d <= 60)) durNumber.value = durRange.value;
+          };
+        }
         return {
-          flush: sync.flush,
-          attach(info, placed, name) {
+          async flush() {
+            await sync.flush();
+            if (durSync) await durSync.flush();
+          },
+          attach(info, placed, name, initialDuration) {
             var _a;
             box.hidden = true;
             if (!(placed == null ? void 0 : placed.clipNodeId)) throw Error("Clip eingef\xFCgt, aber nicht eindeutig erkannt. Gr\xF6\xDFe in Premiere \xE4ndern.");
-            sync.bind({ projectId: info.projectId, seqId: info.seqId, clipNodeId: placed.clipNodeId, name });
+            const target = { projectId: info.projectId, seqId: info.seqId, clipNodeId: placed.clipNodeId, name };
+            sync.bind(target);
             range.value = number.value = "100";
-            box.querySelector("strong").textContent = "Live-Gr\xF6\xDFe \xB7 " + track + " \xB7 " + name;
+            if (durSync) {
+              durSync.bind(target);
+              const d = Number(initialDuration || placed.duration || 2);
+              durNumber.value = String(d);
+              durRange.value = String(Math.min(15, Math.max(0.1, d)));
+            }
+            box.querySelector("strong").textContent = (hasDur ? "Live-Gr\xF6\xDFe & Dauer \xB7 " : "Live-Gr\xF6\xDFe \xB7 ") + track + " \xB7 " + name;
             box.hidden = false;
             (_a = box.scrollIntoView) == null ? void 0 : _a.call(box, { block: "nearest" });
           }
@@ -5788,9 +6512,13 @@
     <div id="mEmpty"><strong>Dein erstes Meme</strong><p>Dateien hierher ziehen oder ein Bild mit Strg+V einf\xFCgen.</p><button id="mChoose">Dateien ausw\xE4hlen</button></div>
     <div class="m-toolbar" id="mPages"><button id="mPrev" aria-label="Zur\xFCck">\u2039</button><small id="mCount"></small><button id="mNext" aria-label="Weiter">\u203A</button></div>
     <section id="mOptions" hidden>
-      <div class="m-toolbar"><strong id="mName"></strong><button id="mStar" aria-label="Favorit"></button></div>
+      <div class="m-toolbar"><strong id="mName"></strong><button id="mPreviewBtn" type="button" title="Gro\xDFe Vorschau \xF6ffnen">\u{1F50D} Vorschau</button><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
-      <label>Dauer (s)<input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2"></label>
+      <div class="m-dur-row">
+        <label for="mDuration">Dauer (s)</label>
+        <input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2">
+        <input type="range" id="mDurationRange" min="0.1" max="15" step="0.1" value="2" aria-label="Meme-Dauer in Sekunden">
+      </div>
       <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
       <label><input type="checkbox" id="mNextGap"> Bei belegter V11 n\xE4chste freie L\xFCcke nutzen</label>
       <button class="primary" id="mInsert">Am Abspielkopf auf V11 einf\xFCgen</button>
@@ -5831,7 +6559,77 @@
           };
           find("mQuick").appendChild(button);
         }
-        const liveScale = bindScale(root, "m", "memeScale", "V11", status2);
+        const liveScale = bindScale(root, "m", "memeScale", "V11", status2, { durationMethod: "memeDuration" });
+        const durNum = find("mDuration"), durRange = find("mDurationRange");
+        durRange.oninput = () => {
+          durNum.value = durRange.value;
+        };
+        durNum.oninput = () => {
+          const v = Number(String(durNum.value).replace(",", "."));
+          if (v >= 0.1 && v <= 60) durRange.value = String(Math.min(15, v));
+        };
+        let modal = document.getElementById("mPreviewModal");
+        if (!modal) {
+          modal = document.createElement("div");
+          modal.id = "mPreviewModal";
+          modal.className = "m-preview-modal";
+          modal.hidden = true;
+          modal.setAttribute("role", "dialog");
+          modal.setAttribute("aria-modal", "true");
+          modal.setAttribute("aria-label", "Meme-Vorschau");
+          modal.innerHTML = `
+      <div class="m-preview-dialog">
+        <div class="m-preview-head">
+          <strong id="mPreviewTitle"></strong>
+          <button type="button" id="mPreviewClose" aria-label="Vorschau schlie\xDFen">\u2715 Schlie\xDFen</button>
+        </div>
+        <div id="mPreviewStage" class="m-preview-stage"></div>
+        <small id="mPreviewMeta"></small>
+      </div>`;
+          document.body.appendChild(modal);
+        }
+        function closePreview() {
+          const vid = modal.querySelector("video");
+          if (vid) try {
+            vid.pause();
+          } catch (_) {
+          }
+          modal.hidden = true;
+        }
+        function openPreview(item) {
+          var _a, _b, _c;
+          if (!item || !disk.existsSync(item.file)) return;
+          const stage = modal.querySelector("#mPreviewStage");
+          stage.replaceChildren();
+          const isVideo = item.type === "Video";
+          const media = document.createElement(isVideo ? "video" : "img");
+          media.src = mediaURL(item.file);
+          if (isVideo) {
+            media.controls = true;
+            media.loop = true;
+            media.autoplay = true;
+            media.muted = true;
+            (_a = media.play) == null ? void 0 : _a.call(media).catch(() => {
+            });
+          } else {
+            media.alt = item.name;
+          }
+          stage.appendChild(media);
+          modal.querySelector("#mPreviewTitle").textContent = item.name;
+          const tagText = (_c = (_b = meta[item.id]) == null ? void 0 : _b.tags) != null ? _c : item.tags.join(", ");
+          modal.querySelector("#mPreviewMeta").textContent = [item.type, item.sources.join(", "), tagText].filter(Boolean).join(" \xB7 ");
+          modal.hidden = false;
+        }
+        modal.querySelector("#mPreviewClose").onclick = closePreview;
+        modal.onclick = (e) => {
+          if (e.target === modal) closePreview();
+        };
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && !modal.hidden) closePreview();
+        });
+        find("mPreviewBtn").onclick = () => {
+          if (selected) openPreview(selected);
+        };
         function refresh2(force = false, focusId) {
           var _a, _b;
           const file = path.join(folder2, "Katalog.json");
@@ -5961,8 +6759,21 @@
             preview2.src = mediaURL(item.file);
             const caption = document.createElement("span");
             caption.textContent = (((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 " : "") + item.name;
-            card.append(preview2, caption);
+            const zoomBtn = document.createElement("span");
+            zoomBtn.className = "m-zoom-badge";
+            zoomBtn.textContent = "\u{1F50D}";
+            zoomBtn.title = "Gro\xDFe Vorschau";
+            zoomBtn.onclick = (e) => {
+              e.stopPropagation();
+              choose(item);
+              openPreview(item);
+            };
+            card.append(preview2, caption, zoomBtn);
             card.onclick = () => choose(item);
+            card.ondblclick = () => {
+              choose(item);
+              openPreview(item);
+            };
             card.dataset.id = item.id;
             frag.appendChild(card);
           }
@@ -6143,7 +6954,7 @@
           });
           meta[item.id] = { ...meta[item.id], inserted: true };
           save2();
-          liveScale.attach(info, placed, item.name);
+          liveScale.attach(info, placed, item.name, duration);
           status2(item.name + " auf V11 eingef\xFCgt \xB7 " + ((_a = placed.start) != null ? _a : info.playhead).toFixed(2) + " s");
         });
         function normPath(p) {
@@ -6432,6 +7243,7 @@
       <button id="sAdd" class="importAction">Datei ausw\xE4hlen</button>
       <input id="sFiles" type="file" multiple hidden accept=".mp3,.wav,.json">
       <button id="sReload">\u21BB Aktualisieren</button>
+      <button id="sMyinstants" title="Instant Buttons (myinstants) im Browser \xF6ffnen">Instant Buttons \xF6ffnen</button>
       <small>Exporter-Liste (JSON), WAV oder MP3</small>
     </div>
     <div class="s-toolbar">
@@ -6442,7 +7254,7 @@
     <div id="sQuick" class="s-toolbar" role="group" aria-label="Kategorie"></div>
     <small id="sSync" aria-live="polite"></small>
     <div id="sList" role="listbox" aria-label="Sounds"></div>
-    <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit dem TRIPPY Exporter in Brave (Bereich Sounds) eine Liste exportieren und den Import starten.</p></div>
+    <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit \u201EInstant Buttons \xF6ffnen\u201C myinstants im Browser (Brave/Firefox) \xF6ffnen, \xFCber den TRIPPY Exporter (Bereich Sounds) exportieren und den Import starten.</p></div>
     <div class="s-toolbar" id="sPages"><button id="sPrev" aria-label="Zur\xFCck">\u2039</button><small id="sCount"></small><button id="sNext" aria-label="Weiter">\u203A</button></div>
     <section id="sOptions" hidden>
       <div class="s-toolbar"><button id="sListen" aria-label="Vorh\xF6ren">\u25B6</button><strong id="sName"></strong><button id="sStar" aria-label="Favorit"></button></div>
@@ -6462,13 +7274,14 @@
       </div>
       <input type="range" id="sGainRange" min="-48" max="6" step="0.5" value="0" aria-label="Lautst\xE4rke (dB)">
       <div class="s-toolbar"><button id="sSuggest" hidden></button></div>
-      <button class="primary" id="sInsert">Am Abspielkopf auf A3 einf\xFCgen</button>
+      <label class="check"><input type="checkbox" id="sStrictA3"> Nur A3 nutzen (bei Belegung abbrechen)</label>
+      <button class="primary" id="sInsert">Am Abspielkopf einf\xFCgen (ab A3)</button>
     </section>
     <div class="s-toolbar">
       <button id="sStart">Import starten</button>
       <button id="sOpen" title="Bibliotheksordner im Explorer \xF6ffnen">Ordner \xF6ffnen</button>
     </div>
-    <small>Sounds liegen immer auf A3. Ist die Stelle dort belegt, wird nichts eingef\xFCgt.</small>
+    <small>Sounds landen auf A3 oder automatisch auf der n\xE4chsten freien Tonspur (A4, A5 \u2026).</small>
     <small id="sPath"></small>`;
         const prefs = "trippy.sounds.v1";
         let folder2, items = [], selected, timer, stamp, page = 0, favorites = false, category = "", meta = {};
@@ -6583,6 +7396,8 @@
         };
         const savedGain = Number(localStorage.getItem("trippy.sounds.gain"));
         if (savedGain >= -48 && savedGain <= 6) find("sGain").value = find("sGainRange").value = String(savedGain);
+        find("sStrictA3").checked = localStorage.getItem("trippy.sounds.strictA3") === "1";
+        find("sStrictA3").onchange = () => localStorage.setItem("trippy.sounds.strictA3", find("sStrictA3").checked ? "1" : "0");
         const applyGain = () => {
           localStorage.setItem("trippy.sounds.gain", String(gain()));
           player.volume = Math.min(1, Math.pow(10, gain() / 20));
@@ -6660,7 +7475,7 @@
           const frag = document.createDocumentFragment();
           find("sEmpty").hidden = !!filtered.length;
           find("sEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Noch keine Sounds";
-          find("sEmpty").querySelector("p").textContent = items.length ? "Suche oder Kategorie \xE4ndern." : "Mit dem TRIPPY Exporter in Brave (Bereich Sounds) eine Liste exportieren und den Import starten.";
+          find("sEmpty").querySelector("p").textContent = items.length ? "Suche oder Kategorie \xE4ndern." : "Mit \u201EInstant Buttons \xF6ffnen\u201C myinstants im Browser (Brave/Firefox) \xF6ffnen, \xFCber den TRIPPY Exporter (Bereich Sounds) exportieren und den Import starten.";
           find("sPages").hidden = !filtered.length;
           find("sCount").textContent = filtered.length + " Sounds \xB7 Seite " + (page + 1) + " / " + Math.max(1, Math.ceil(filtered.length / PAGE));
           find("sPrev").disabled = page === 0;
@@ -6725,6 +7540,27 @@
         find("sReload").onclick = () => guard(() => {
           refresh2(true);
           status2("Sound-Bibliothek aktualisiert \xB7 " + items.length + " Sounds");
+        });
+        find("sMyinstants").onclick = () => guard(() => {
+          const url = "https://www.myinstants.com/de/index/de/";
+          const env = nativeRequire("process").env || {};
+          const brave = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter(Boolean).map((dir) => path.join(dir, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")).find((file) => disk.existsSync(file));
+          if (brave) {
+            const child2 = nativeRequire("child_process").spawn(brave, [url], { detached: true, stdio: "ignore" });
+            child2.on("error", (err) => status2("Browser konnte nicht starten: " + err.message, true));
+            child2.unref();
+            status2("Instant Buttons (myinstants) in Brave ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+            return;
+          }
+          if (window.cep && window.cep.util && typeof window.cep.util.openURLInDefaultBrowser === "function") {
+            window.cep.util.openURLInDefaultBrowser(url);
+            status2("Instant Buttons (myinstants) im Standardbrowser ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+            return;
+          }
+          const child = nativeRequire("child_process").spawn("cmd.exe", ["/c", "start", "", url], { detached: true, stdio: "ignore", windowsHide: true });
+          child.on("error", (err) => status2("Browser konnte nicht starten: " + err.message, true));
+          child.unref();
+          status2("Instant Buttons (myinstants) im Browser ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
         });
         function choose(item) {
           var _a;
@@ -6906,10 +7742,12 @@
           render2();
           const info = await call2("playhead");
           if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
-          const placed = await call2("sound", info.projectId, info.seqId, { file: item.file, at: info.playhead, duration, gain: db2, trim: duration < item.duration });
+          const strictA3 = !!find("sStrictA3").checked;
+          const placed = await call2("sound", info.projectId, info.seqId, { file: item.file, at: info.playhead, duration, gain: db2, trim: duration < item.duration, strictA3 });
           meta[item.id] = { ...meta[item.id], inserted: true };
           save2();
-          status2(item.name + " auf A3 eingef\xFCgt \xB7 " + placed.start.toFixed(2) + "\u2013" + placed.end.toFixed(2) + " s" + (db2 ? " \xB7 " + db2 + " dB" : ""));
+          const trackLabel = placed.trackLabel || "A3";
+          status2(item.name + " auf " + trackLabel + " eingef\xFCgt \xB7 " + placed.start.toFixed(2) + "\u2013" + placed.end.toFixed(2) + " s" + (db2 ? " \xB7 " + db2 + " dB" : ""));
         });
         let isVisible = false;
         function suspendAudio() {

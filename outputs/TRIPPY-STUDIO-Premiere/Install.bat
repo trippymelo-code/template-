@@ -14,7 +14,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install-Fonts.ps1"
 if errorlevel 1 goto failed
 echo TRIPPY STUDIO ist installiert.
 echo Premiere neu starten. Fenster - Erweiterungen - TRIPPY STUDIO.
-pause
+if /I not "%~1"=="--no-pause" pause
 exit /b 0
 :incomplete
 echo Bitte das ganze ZIP entpacken und Install.bat neben dem Ordner panel starten.
@@ -25,6 +25,6 @@ goto stop
 :failed
 echo Installation fehlgeschlagen. Bitte die Meldung oben pruefen.
 :stop
-pause
+if /I not "%~1"=="--no-pause" pause
 exit /b 1
 

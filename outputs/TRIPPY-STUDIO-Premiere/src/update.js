@@ -69,19 +69,22 @@ async function context(expected){
       start:Number(l.querySelector("in").textContent)/fps,end:Number(l.querySelector("out").textContent)/fps,
       channels:Number(val("channelcount"))||0};
   }
-  // 0.1.25: Shorts bis 0.1.24 haben das Gameplay auf V2 und die Facecam auf V3.
+  // 0.1.25: Shorts bis 0.1.24 haben das Gameplay auf V2 und die Facecam auf V3 (legacyCam).
+  // 0.2.20: Neue Shorts haben Gameplay auf V6 (Items darunter auf V4/V5). Ältere Shorts bis 0.2.19 haben Gameplay auf V3 (legacyItems).
   const itemName=id=>xml.querySelector('clipitem[id="'+id+'"] > name')?.textContent||"";
   const legacyCam=itemName("v2")==="Gameplay";
-  if(!clip(legacyCam?"v2":"v3"))throw Error("Die gespeicherte Vorlage enthält keine Gameplay-Spur.");
+  const legacyItems=legacyCam||itemName("v3")==="Gameplay";
   const idsFile=path.join(dir,"Textebenen.json");
   const textItems=disk.existsSync(idsFile)?parseJson(disk.readFileSync(idsFile,"utf8"),{}):{};
   // 0.1.24: Shorts bis 0.1.23 haben den Titel auf V4 und das Branding auf V5.
   const named=(id,re)=>{const v=clip(id);return !!v&&re.test(String(v.name||"")+" "+path.basename(String(v.path||"")));};
-  const legacy=clip("v5")?!named("v5",/hook/i):named("v4",/hook/i);
-  const opts={legacyTitles:legacy,legacyCam};
+  const legacy=legacyItems&&(clip("v5")?!named("v5",/hook/i):named("v4",/hook/i));
+  const opts={legacyTitles:legacy,legacyCam,legacyItems};
+  const T=videoTracks(opts);
+  if(!clip("v"+(T.game+1)))throw Error("Die gespeicherte Vorlage enthält keine Gameplay-Spur.");
   // 0.1.27: Spuren, deren Premiere-Textebene durch die Bild-Fassung ersetzt wurde (Index -> Bildpfad).
   const images=parseJson(localStorage.getItem(sequenceKey(p)+".images"),{});
-  return {p,dir,old,clip,hook,textItems,images,legacy,legacyCam,opts,T:videoTracks(opts)};
+  return {p,dir,old,clip,hook,textItems,images,legacy,legacyCam,legacyItems,opts,T};
 }
 const bitmap = artworkCache();
 function activePlan(settings,c){

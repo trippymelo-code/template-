@@ -40,10 +40,32 @@ function brandStyle(s) {
 // 0.1.24: Branding liegt unter dem Titel (V4), der Titel obenauf (V5). Shorts bis 0.1.23 hatten
 // Titel V4 und Branding V5; update.js erkennt sie und plant mit legacyTitles in der alten Reihenfolge.
 function titleTracks(legacy) { return legacy ? { hook: 3, brand: 4 } : { hook: 4, brand: 3 }; }
-// 0.1.25: Facecam liegt unter dem Gameplay (V2), das Gameplay darüber (V3). Shorts bis 0.1.24
-// hatten Gameplay V2 und Facecam V3 (legacyCam). Das Outro liegt immer auf V10.
+// 0.1.25: Facecam liegt unter dem Gameplay. Shorts bis 0.1.24 hatten Gameplay V2 und Facecam V3 (legacyCam).
+// 0.2.20: Items (V4) und Item-Rahmen (V5) liegen unter dem Gameplay (V6), damit Zoom auf Gameplay
+// nicht hinter statischen Items/Overlays abgeschnitten wirkt. Alte Shorts bis 0.2.19 (legacyItems)
+// behalten V2 Facecam, V3 Gameplay, V4 Branding, V5 Titel, V7 Facecam-Rahmen, V8 Items, V9 Item-Rahmen.
 function videoTracks(opts = {}) {
-  return { ...titleTracks(opts.legacyTitles), game: opts.legacyCam ? 1 : 2, face: opts.legacyCam ? 2 : 1, outro: 9 };
+  if (opts.legacyItems || opts.legacyCam || opts.legacyTitles) {
+    return {
+      ...titleTracks(opts.legacyTitles),
+      game: opts.legacyCam ? 1 : 2,
+      face: opts.legacyCam ? 2 : 1,
+      faceBorder: 6,
+      items: 7,
+      itemBorder: 8,
+      outro: 9,
+    };
+  }
+  return {
+    face: 1,
+    faceBorder: 2,
+    items: 3,
+    itemBorder: 4,
+    game: 5,
+    brand: 6,
+    hook: 7,
+    outro: 9,
+  };
 }
 const animation = (type, seconds) => (type && type !== "Aus" ? { type, seconds } : null);
 function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
@@ -53,7 +75,7 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
   if (s.cam && !g.face) throw Error("Separaten Facecam-Clip übernehmen.");
   const frames = Math.round((source.end - source.start) * fps);
   if (frames < 1) throw Error("Der Bereich ist kürzer als ein Ausgabeframe.");
-  const tracks = Array(6).fill(null),
+  const tracks = Array(Math.max(6, T.game + 1, T.brand + 1, T.hook + 1)).fill(null),
     assets = [],
     audio = [];
   function media(key, c, motion, framesLong = frames, opacity = 100, at = 0) {
@@ -114,25 +136,23 @@ function plan(s, source, cam, extra, bitmap = draw, opts = {}) {
       const b = Math.max(1, Math.round((s.border * g.W) / 1080));
       const w = Math.round(g.face.w) + 2 * b,
         h = Math.round(g.face.h) + 2 * b;
-      tracks.push(
-        art(
-          "Facecam-Rahmen",
-          bitmap("face", frameArt, w, h, b, s.borderColor),
-          g.face.x,
-          g.face.y,
-          w,
-        ),
+      while (tracks.length <= T.faceBorder) tracks.push(null);
+      tracks[T.faceBorder] = art(
+        "Facecam-Rahmen",
+        bitmap("face", frameArt, w, h, b, s.borderColor),
+        g.face.x,
+        g.face.y,
+        w,
       );
     }
   }
   if(g.item){
-    // V7 is reserved for the optional facecam border.
-    if(tracks.length===6)tracks.push(null);
+    while (tracks.length <= T.itemBorder) tracks.push(null);
     const item=g.item,edge=Math.round(s.itemBorder);
     const factor=(s.itemScale??100)/100;
     const w=Math.max(1,Math.round(item.w/factor))+2*edge,h=Math.max(1,Math.round(item.h/factor))+2*edge;
-    tracks.push(media("Items",source,item));
-    tracks.push(art("Item-Rahmen",bitmap("items", frameArt, w, h, edge, s.itemColor),item.x,item.y,w*factor));
+    tracks[T.items]=media("Items",source,item);
+    tracks[T.itemBorder]=art("Item-Rahmen",bitmap("items", frameArt, w, h, edge, s.itemColor),item.x,item.y,w*factor);
   }
   if (s.title) {
     const a = bitmap("hook", textArt, hookStyle(s, g.W));

@@ -19,6 +19,6 @@ test("Item-Skalierung vergrößert Ausschnitt und Rahmen am gleichen Mittelpunkt
   assert.deepEqual(b.g.item.rect,a.g.item.rect);
   assert.deepEqual([b.g.item.x,b.g.item.y],[a.g.item.x,a.g.item.y]);
   assert.equal(b.g.item.w,1.5*a.g.item.w);
-  assert.equal(b.tracks[8].motion.scale,a.tracks[8].motion.scale*1.5);
+  assert.equal(b.tracks[4].motion.scale,a.tracks[4].motion.scale*1.5);
   assert.deepEqual(a.g.game,b.g.game);assert.deepEqual(a.g.face,b.g.face);
 });

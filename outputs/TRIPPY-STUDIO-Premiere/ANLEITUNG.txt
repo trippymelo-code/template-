@@ -1,8 +1,17 @@
-TRIPPY STUDIO 0.2.19 – Schnellstart
+TRIPPY STUDIO 0.2.20 – Schnellstart
+Neu in 0.2.20 (Phase 4 · Vorbereitung stabile Veröffentlichung):
+- Sound-Spuren (P1): Sounds starten auf A3 und weichen bei Belegung oder Sperre automatisch auf A4, A5 … aus (legt bei Bedarf automatisch eine neue Tonspur an). Vorhandene Clips werden nie überschrieben. Abbruch bei belegter A3 ist optional per Häkchen („Nur A3 nutzen“).
+- Spurreihenfolge & Zoom (P1): Items (V4) und Item-Rahmen (V5) liegen unter dem Gameplay (V6), Facecam (V2) und Facecam-Rahmen (V3) ebenfalls darunter, Branding auf V7, Titel auf V8, Outro auf V10, Memes auf V11, Flash/Assets auf V12. Zoom wirkt gezielt auf die gewählte Ebene; ältere Shorts (legacyCam / legacyItems) werden automatisch erkannt.
+- Automatisierte Installation & Firefox: Install.bat im Komplettpaket richtet in einem Durchgang ohne Zwischenauswahl Panel, Schriften, Bibliotheken, Ordner, Start-JSONs sowie den TRIPPY Exporter für Brave/Chrome (trippy-exporter) und Firefox (trippy-exporter-firefox, laden über about:debugging#/runtime/this-firefox → Temporäres Add-on laden → manifest.json) ein.
+- Sounds-Tab: Button „Instant Buttons öffnen“ öffnet myinstants direkt im Browser für den Sound-Export.
+- Effekte-Tab: Ziel-Ebene (Standard, Gameplay, Kamera, Overlay, Ganzer Clip), Option „Gameplay bleibt gleich groß“, Ankerpunkt (Auto/Bildmitte/Facecam), überarbeiteter Dreifach-Flash (Intensität, Stufen 2–6, Timing 20–85 %), Ease-Kurve (Smooth/Linear/Bounce), Shake-Frequenz (Hz), Effekt-Presets (speichern, laden, löschen, exportieren, importieren), individueller Lösch-Button (✕) und nachträglicher Dauer-Regler (s) je Effekt im Verlauf.
+- Memes-Tab: Große Vorschau als Modal (🔍 Vorschau oder Doppelklick auf Meme-Karte) sowie zweiter Regler für die Dauer in Sekunden vor dem Einfügen und live für bereits auf V11 liegende Memes (mit Kollisionsschutz).
+- Bekannte Einschränkungen: Geschlossene .prproj-Projekte können bei der Duplikatprüfung technisch nicht durch Premiere geprüft werden; Firefox-Add-ons ohne Mozilla-Signatur müssen nach Browser-Neustart als temporäres Add-on neu geladen werden. Weitere Effekt-Ideen (Motion Blur, RGB-Split, Speed-Ramp, Vignette-Puls, Glow, Beat-Sync) sind für spätere Versionen dokumentiert.
+
 ↺ stellt den gespeicherten Wert des aktiven Presets wieder her. Ohne aktives Preset gelten die Layout- und Stilstandards.
 Im Short-Setup Text und Schriftgröße anpassen, die gestrichelte Safe Zone prüfen und „Titel übernehmen“ drücken. Die Vorschau ist schematisch.
 Zoom mit „Anwenden“ öffnen, Dauer wählen und „Zoom einfügen“ bestätigen. Der optionale Dreifach-Flash enthält blinkendes Licht.
-Bei Sounds die Dauer ab Anfang wählen oder „Ganze Datei“ verwenden. A3 bleibt vor Überschreiben geschützt.
+Bei Sounds die Dauer ab Anfang wählen oder „Ganze Datei“ verwenden. Vorhandene Clips auf A3/A4/… bleiben vor Überschreiben geschützt.
 Bei belegter V11 kann die nächste freie Lücke per Häkchen gewählt werden. Die Statuszeile zeigt die tatsächliche Position.
 Fokus: Bereiche an der gepunkteten Kopfzeile verschieben. Am unteren Griff die Höhe, zwischen zwei Spalten die Breite ändern. „UI zurücksetzen“ stellt die Anordnung der jeweiligen Seite wieder her und lässt Videowerte unverändert.
 Im Tab „Einstellungen“ findest du Quelle und Sequenz, Ausgabe einschließlich Bildformat und Preset-Verwaltung. Bei schmalem Panel heißt dieser Tab „Setup“. Die Preset-Auswahl bleibt im Short-Setup.

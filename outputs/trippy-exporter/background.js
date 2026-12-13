@@ -1,5 +1,8 @@
 // TRIPPY Exporter 2.0.0: Discord-Export (Meme Library) und Sound-Export (Sound Library) in einer Erweiterung.
-importScripts('parse.js');
+// Unterstützt Brave/Chrome (Service Worker via importScripts) und Firefox (Background Scripts).
+if (typeof importScripts === 'function' && typeof TrippySounds === 'undefined') {
+  importScripts('parse.js');
+}
 
 // ---- Discord ----------------------------------------------------------------
 // Übernimmt alle Downloads, damit Exportdateien und Anhänge im selben Unterordner landen.
@@ -48,13 +51,20 @@ async function fetchPage(url) {
 function save(result) {
   const json = JSON.stringify(result, null, 2);
   const filename = 'TrippySounds/sounds_' + stamp(new Date()) + '.json';
+  const useBlob = typeof Blob === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+  const url = useBlob
+    ? URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8' }))
+    : 'data:application/json;charset=utf-8,' + encodeURIComponent(json);
   return new Promise((resolve, reject) => {
     chrome.downloads.download({
-      url: 'data:application/json;charset=utf-8,' + encodeURIComponent(json),
+      url,
       filename,
       conflictAction: 'uniquify',
       saveAs: false
     }, id => {
+      if (useBlob && typeof URL.revokeObjectURL === 'function') {
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
       const err = chrome.runtime.lastError;
       if (err || id === undefined) reject(Error(err ? err.message : 'Download fehlgeschlagen'));
       else resolve(filename);

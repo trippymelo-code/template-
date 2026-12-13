@@ -12,6 +12,7 @@ function init(root, status, run) {
       <button id="sAdd" class="importAction">Datei auswählen</button>
       <input id="sFiles" type="file" multiple hidden accept=".mp3,.wav,.json">
       <button id="sReload">↻ Aktualisieren</button>
+      <button id="sMyinstants" title="Instant Buttons (myinstants) im Browser öffnen">Instant Buttons öffnen</button>
       <small>Exporter-Liste (JSON), WAV oder MP3</small>
     </div>
     <div class="s-toolbar">
@@ -22,7 +23,7 @@ function init(root, status, run) {
     <div id="sQuick" class="s-toolbar" role="group" aria-label="Kategorie"></div>
     <small id="sSync" aria-live="polite"></small>
     <div id="sList" role="listbox" aria-label="Sounds"></div>
-    <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit dem TRIPPY Exporter in Brave (Bereich Sounds) eine Liste exportieren und den Import starten.</p></div>
+    <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit „Instant Buttons öffnen“ myinstants im Browser (Brave/Firefox) öffnen, über den TRIPPY Exporter (Bereich Sounds) exportieren und den Import starten.</p></div>
     <div class="s-toolbar" id="sPages"><button id="sPrev" aria-label="Zurück">‹</button><small id="sCount"></small><button id="sNext" aria-label="Weiter">›</button></div>
     <section id="sOptions" hidden>
       <div class="s-toolbar"><button id="sListen" aria-label="Vorhören">▶</button><strong id="sName"></strong><button id="sStar" aria-label="Favorit"></button></div>
@@ -42,13 +43,14 @@ function init(root, status, run) {
       </div>
       <input type="range" id="sGainRange" min="-48" max="6" step="0.5" value="0" aria-label="Lautstärke (dB)">
       <div class="s-toolbar"><button id="sSuggest" hidden></button></div>
-      <button class="primary" id="sInsert">Am Abspielkopf auf A3 einfügen</button>
+      <label class="check"><input type="checkbox" id="sStrictA3"> Nur A3 nutzen (bei Belegung abbrechen)</label>
+      <button class="primary" id="sInsert">Am Abspielkopf einfügen (ab A3)</button>
     </section>
     <div class="s-toolbar">
       <button id="sStart">Import starten</button>
       <button id="sOpen" title="Bibliotheksordner im Explorer öffnen">Ordner öffnen</button>
     </div>
-    <small>Sounds liegen immer auf A3. Ist die Stelle dort belegt, wird nichts eingefügt.</small>
+    <small>Sounds landen auf A3 oder automatisch auf der nächsten freien Tonspur (A4, A5 …).</small>
     <small id="sPath"></small>`;
 
   const prefs = "trippy.sounds.v1";
@@ -137,6 +139,8 @@ function init(root, status, run) {
   };
   const savedGain = Number(localStorage.getItem("trippy.sounds.gain"));
   if (savedGain >= -48 && savedGain <= 6) find("sGain").value = find("sGainRange").value = String(savedGain);
+  find("sStrictA3").checked = localStorage.getItem("trippy.sounds.strictA3") === "1";
+  find("sStrictA3").onchange = () => localStorage.setItem("trippy.sounds.strictA3", find("sStrictA3").checked ? "1" : "0");
   const applyGain = () => {
     localStorage.setItem("trippy.sounds.gain", String(gain()));
     player.volume = Math.min(1, Math.pow(10, gain() / 20));
@@ -202,7 +206,7 @@ function init(root, status, run) {
     find("sEmpty").hidden = !!filtered.length;
     find("sEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Noch keine Sounds";
     find("sEmpty").querySelector("p").textContent = items.length ? "Suche oder Kategorie ändern."
-      : "Mit dem TRIPPY Exporter in Brave (Bereich Sounds) eine Liste exportieren und den Import starten.";
+      : "Mit „Instant Buttons öffnen“ myinstants im Browser (Brave/Firefox) öffnen, über den TRIPPY Exporter (Bereich Sounds) exportieren und den Import starten.";
     find("sPages").hidden = !filtered.length;
     find("sCount").textContent = filtered.length + " Sounds · Seite " + (page + 1) + " / " + Math.max(1, Math.ceil(filtered.length / PAGE));
     find("sPrev").disabled = page === 0;
@@ -260,6 +264,30 @@ function init(root, status, run) {
   };
   find("sListen").onclick=()=>{if(selected)toggle(selected);};
   find("sReload").onclick=()=>guard(()=>{refresh(true);status("Sound-Bibliothek aktualisiert · "+items.length+" Sounds");});
+  find("sMyinstants").onclick=()=>guard(()=>{
+    const url="https://www.myinstants.com/de/index/de/";
+    const env=nativeRequire("process").env||{};
+    const brave=[env.ProgramFiles,env["ProgramFiles(x86)"],env.LOCALAPPDATA]
+      .filter(Boolean)
+      .map(dir=>path.join(dir,"BraveSoftware","Brave-Browser","Application","brave.exe"))
+      .find(file=>disk.existsSync(file));
+    if(brave){
+      const child=nativeRequire("child_process").spawn(brave,[url],{detached:true,stdio:"ignore"});
+      child.on("error",err=>status("Browser konnte nicht starten: "+err.message,true));
+      child.unref();
+      status("Instant Buttons (myinstants) in Brave geöffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+      return;
+    }
+    if(window.cep&&window.cep.util&&typeof window.cep.util.openURLInDefaultBrowser==="function"){
+      window.cep.util.openURLInDefaultBrowser(url);
+      status("Instant Buttons (myinstants) im Standardbrowser geöffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+      return;
+    }
+    const child=nativeRequire("child_process").spawn("cmd.exe",["/c","start","",url],{detached:true,stdio:"ignore",windowsHide:true});
+    child.on("error",err=>status("Browser konnte nicht starten: "+err.message,true));
+    child.unref();
+    status("Instant Buttons (myinstants) im Browser geöffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+  });
   function choose(item) {
     if(playing && playing!==item?.id)stop();
     const changed = selected?.id !== item?.id;
@@ -403,10 +431,12 @@ function init(root, status, run) {
     render();
     const info = await call("playhead");
     if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz öffnen.");
-    const placed = await call("sound", info.projectId, info.seqId, { file: item.file, at: info.playhead, duration, gain: db, trim: duration < item.duration });
+    const strictA3 = !!find("sStrictA3").checked;
+    const placed = await call("sound", info.projectId, info.seqId, { file: item.file, at: info.playhead, duration, gain: db, trim: duration < item.duration, strictA3 });
     meta[item.id] = { ...meta[item.id], inserted: true };
     save();
-    status(item.name + " auf A3 eingefügt · " + placed.start.toFixed(2) + "–" + placed.end.toFixed(2) + " s" + (db ? " · " + db + " dB" : ""));
+    const trackLabel = placed.trackLabel || "A3";
+    status(item.name + " auf " + trackLabel + " eingefügt · " + placed.start.toFixed(2) + "–" + placed.end.toFixed(2) + " s" + (db ? " · " + db + " dB" : ""));
   });
 
   let isVisible = false;

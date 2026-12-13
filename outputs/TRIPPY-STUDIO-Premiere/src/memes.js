@@ -29,9 +29,13 @@ function init(root, status, run) {
     <div id="mEmpty"><strong>Dein erstes Meme</strong><p>Dateien hierher ziehen oder ein Bild mit Strg+V einfügen.</p><button id="mChoose">Dateien auswählen</button></div>
     <div class="m-toolbar" id="mPages"><button id="mPrev" aria-label="Zurück">‹</button><small id="mCount"></small><button id="mNext" aria-label="Weiter">›</button></div>
     <section id="mOptions" hidden>
-      <div class="m-toolbar"><strong id="mName"></strong><button id="mStar" aria-label="Favorit"></button></div>
+      <div class="m-toolbar"><strong id="mName"></strong><button id="mPreviewBtn" type="button" title="Große Vorschau öffnen">🔍 Vorschau</button><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
-      <label>Dauer (s)<input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2"></label>
+      <div class="m-dur-row">
+        <label for="mDuration">Dauer (s)</label>
+        <input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2">
+        <input type="range" id="mDurationRange" min="0.1" max="15" step="0.1" value="2" aria-label="Meme-Dauer in Sekunden">
+      </div>
       <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
       <label><input type="checkbox" id="mNextGap"> Bei belegter V11 nächste freie Lücke nutzen</label>
       <button class="primary" id="mInsert">Am Abspielkopf auf V11 einfügen</button>
@@ -70,7 +74,68 @@ function init(root, status, run) {
     };
     find("mQuick").appendChild(button);
   }
-  const liveScale = bindScale(root, "m", "memeScale", "V11", status);
+  const liveScale = bindScale(root, "m", "memeScale", "V11", status, { durationMethod: "memeDuration" });
+
+  // 0.2.20: Dauer-Regler vor dem Einfügen mit Zahlenfeld synchronisieren
+  const durNum = find("mDuration"), durRange = find("mDurationRange");
+  durRange.oninput = () => { durNum.value = durRange.value; };
+  durNum.oninput = () => {
+    const v = Number(String(durNum.value).replace(",", "."));
+    if (v >= 0.1 && v <= 60) durRange.value = String(Math.min(15, v));
+  };
+
+  // 0.2.20: Große Vorschau (Modal) für Memes
+  let modal = document.getElementById("mPreviewModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "mPreviewModal";
+    modal.className = "m-preview-modal";
+    modal.hidden = true;
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "Meme-Vorschau");
+    modal.innerHTML = `
+      <div class="m-preview-dialog">
+        <div class="m-preview-head">
+          <strong id="mPreviewTitle"></strong>
+          <button type="button" id="mPreviewClose" aria-label="Vorschau schließen">✕ Schließen</button>
+        </div>
+        <div id="mPreviewStage" class="m-preview-stage"></div>
+        <small id="mPreviewMeta"></small>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+  function closePreview() {
+    const vid = modal.querySelector("video");
+    if (vid) try { vid.pause(); } catch (_) {}
+    modal.hidden = true;
+  }
+  function openPreview(item) {
+    if (!item || !disk.existsSync(item.file)) return;
+    const stage = modal.querySelector("#mPreviewStage");
+    stage.replaceChildren();
+    const isVideo = item.type === "Video";
+    const media = document.createElement(isVideo ? "video" : "img");
+    media.src = mediaURL(item.file);
+    if (isVideo) {
+      media.controls = true;
+      media.loop = true;
+      media.autoplay = true;
+      media.muted = true;
+      media.play?.().catch(() => {});
+    } else {
+      media.alt = item.name;
+    }
+    stage.appendChild(media);
+    modal.querySelector("#mPreviewTitle").textContent = item.name;
+    const tagText = meta[item.id]?.tags ?? item.tags.join(", ");
+    modal.querySelector("#mPreviewMeta").textContent = [item.type, item.sources.join(", "), tagText].filter(Boolean).join(" · ");
+    modal.hidden = false;
+  }
+  modal.querySelector("#mPreviewClose").onclick = closePreview;
+  modal.onclick = e => { if (e.target === modal) closePreview(); };
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !modal.hidden) closePreview(); });
+  find("mPreviewBtn").onclick = () => { if (selected) openPreview(selected); };
 
   function refresh(force = false, focusId) {
     const file = path.join(folder, "Katalog.json");
@@ -179,8 +244,14 @@ function init(root, status, run) {
       preview.src = mediaURL(item.file);
       const caption = document.createElement("span");
       caption.textContent = (meta[item.id]?.favorite ? "★ " : "") + item.name;
-      card.append(preview, caption);
+      const zoomBtn = document.createElement("span");
+      zoomBtn.className = "m-zoom-badge";
+      zoomBtn.textContent = "🔍";
+      zoomBtn.title = "Große Vorschau";
+      zoomBtn.onclick = e => { e.stopPropagation(); choose(item); openPreview(item); };
+      card.append(preview, caption, zoomBtn);
       card.onclick = () => choose(item);
+      card.ondblclick = () => { choose(item); openPreview(item); };
       card.dataset.id = item.id;
       frag.appendChild(card);
     }
@@ -324,7 +395,7 @@ function init(root, status, run) {
     });
     meta[item.id] = {...meta[item.id], inserted:true};
     save();
-    liveScale.attach(info, placed, item.name);
+    liveScale.attach(info, placed, item.name, duration);
     status(item.name + " auf V11 eingefügt · " + (placed.start ?? info.playhead).toFixed(2) + " s");
   });
   function normPath(p) {

@@ -4,6 +4,8 @@
 // "opacity" = Deckkraft des Flash-Standbilds auf eigener Spur). Überschneidungen gelten je Spur und param.
 const ZOOMS_KEY = "trippy.zooms.v1";
 const PREFS_KEY = "trippy.effects.prefs.v1";
+const EFFECT_PRESETS_KEY = "trippy.effects.presets.v1";
+const TARGET_PREFS_KEY = "trippy.effects.target.v1";
 
 const LIMITS = {
   minStrength: 5,
@@ -104,9 +106,9 @@ const EFFECTS = [
   {
     id: "flash-pulse", name: "Dreifach-Flash", role: "flash", defaultTrack: 11,
     trackLabel: "V12 (Flash)", group: "effect", param: "opacity", mode: "flash",
-    strength: 55, duration: 1.5, strengthLabel: "Helligkeit (%)",
-    limits: { minStrength: 10, maxStrength: 100, minDuration: 1.2, maxDuration: 5 },
-    description: "Drei Lichtimpulse mit dunklen Pausen. Enthält blinkendes Licht.",
+    strength: 55, duration: 1.5, steps: 3, duty: 55, strengthLabel: "Helligkeit (%)",
+    limits: { minStrength: 10, maxStrength: 100, minDuration: 0.3, maxDuration: 5 },
+    description: "Mehrstufige Lichtimpulse mit einstellbarer Anzahl, Intensität und Timing. Enthält blinkendes Licht.",
   },
 ];
 
@@ -174,8 +176,9 @@ function formatTimecode(sec, fps = 60) {
 // abklingend, letzter Keyframe wieder exakt auf der Ausgangsposition. Feste Folge statt Zufall (gleiches Ergebnis
 // bei gleichem Aufruf, testbar).
 const SHAKE_PATTERN = [[1, 0.35], [-0.8, -0.6], [0.55, 0.9], [-1, 0.15], [0.3, -0.95], [-0.45, 0.7], [0.9, -0.3], [-0.6, -0.8]];
-function shakeKeys(start, duration, strength) {
-  const steps = Math.max(3, Math.round(duration * 24));
+function shakeKeys(start, duration, strength, freq = 24) {
+  const hz = Number.isFinite(Number(freq)) ? Math.max(8, Math.min(40, Math.round(Number(freq)))) : 24;
+  const steps = Math.max(3, Math.round(duration * hz));
   const amp = strength / 100;
   const keys = [{ time: start, value: [0, 0], interp: "linear" }];
   for (let i = 1; i < steps; i++) {
@@ -250,9 +253,21 @@ function planZoom(opts) {
   const clipEnd = round6(clipStart + actualDuration);
   const peak = round6(100 + strength);
   let keys;
+  const flashSteps = effect.id === "flash-pulse"
+    ? Math.max(2, Math.min(6, Math.round(Number(opts.steps) || effect.steps || 3)))
+    : undefined;
+  const flashDuty = effect.id === "flash-pulse"
+    ? Math.max(20, Math.min(85, Math.round(Number(opts.duty) || effect.duty || 55)))
+    : undefined;
+  const shakeFreq = effect.mode === "shake"
+    ? Math.max(8, Math.min(40, Math.round(Number(opts.freq) || 24)))
+    : undefined;
+  const easeMode = effect.mode === "smooth"
+    ? (["linear", "smooth", "bounce"].includes(opts.ease) ? opts.ease : "smooth")
+    : undefined;
 
   if (effect.mode === "shake") {
-    keys = shakeKeys(clipStart, actualDuration, strength);
+    keys = shakeKeys(clipStart, actualDuration, strength, shakeFreq);
   } else if (effect.mode === "pop") {
     const under = round6(100 - strength * 0.25);
     keys = [
@@ -262,11 +277,14 @@ function planZoom(opts) {
       { time: clipEnd, value: 100, interp: "bezier" },
     ];
   } else if (effect.id === "flash-pulse") {
-    if (shortened) throw Error("Für drei Impulse die Dauer verkürzen oder den Abspielkopf früher setzen.");
-    keys = [{time:0,value:0,interp:"linear"}];
-    for (let i=0;i<3;i++) {
-      for (const [phase,value] of [[0.15,strength],[0.68,0],[1,0]]) {
-        keys.push({time:round6((i+phase)*actualDuration/3),value,interp:"linear"});
+    if (shortened) throw Error(`Für ${flashSteps} Impulse die Dauer verkürzen oder den Abspielkopf früher setzen.`);
+    const dutyFrac = flashDuty / 100;
+    const riseFrac = round6(Math.max(0.05, dutyFrac * 0.27));
+    const fallFrac = round6(Math.min(0.95, dutyFrac));
+    keys = [{ time: 0, value: 0, interp: "linear" }];
+    for (let i = 0; i < flashSteps; i++) {
+      for (const [phase, value] of [[riseFrac, strength], [fallFrac, 0], [1, 0]]) {
+        keys.push({ time: round6(((i + phase) * actualDuration) / flashSteps), value, interp: "linear" });
       }
     }
   } else if (effect.mode === "flash") {
@@ -286,12 +304,27 @@ function planZoom(opts) {
   } else {
     const rampIn = round6(actualDuration * effect.rampInRatio);
     const rampOut = round6(actualDuration * effect.rampOutRatio);
-    keys = [
-      { time: clipStart, value: 100, interp: "bezier" },
-      { time: round6(clipStart + rampIn), value: peak, interp: "bezier" },
-      { time: round6(clipEnd - rampOut), value: peak, interp: "bezier" },
-      { time: clipEnd, value: 100, interp: "bezier" },
-    ];
+    const interp = easeMode === "linear" ? "linear" : "bezier";
+    if (easeMode === "bounce") {
+      const overshoot = round6(100 + strength * 1.18);
+      const midIn = round6(clipStart + rampIn * 0.7);
+      const midOut = round6(clipEnd - rampOut * 0.3);
+      keys = [
+        { time: clipStart, value: 100, interp: "bezier" },
+        { time: midIn, value: overshoot, interp: "bezier" },
+        { time: round6(clipStart + rampIn), value: peak, interp: "bezier" },
+        { time: round6(clipEnd - rampOut), value: peak, interp: "bezier" },
+        { time: midOut, value: round6(100 - strength * 0.1), interp: "bezier" },
+        { time: clipEnd, value: 100, interp: "bezier" },
+      ];
+    } else {
+      keys = [
+        { time: clipStart, value: 100, interp },
+        { time: round6(clipStart + rampIn), value: peak, interp },
+        { time: round6(clipEnd - rampOut), value: peak, interp },
+        { time: clipEnd, value: 100, interp },
+      ];
+    }
   }
 
   return {
@@ -313,6 +346,9 @@ function planZoom(opts) {
     keys,
     anchor: opts.anchor || null,
     clipNodeId: clip.nodeId || "",
+    ...(flashSteps !== undefined ? { steps: flashSteps, duty: flashDuty } : {}),
+    ...(shakeFreq !== undefined ? { freq: shakeFreq } : {}),
+    ...(easeMode !== undefined ? { ease: easeMode } : {}),
   };
 }
 
@@ -356,10 +392,22 @@ function removeZoomRecord(id, storage = globalThis.localStorage) {
   return items;
 }
 
+function updateZoomRecord(id, patch, storage = globalThis.localStorage) {
+  const items = readZooms(storage).map((z) => (z.id === id ? { ...z, ...patch } : z));
+  saveZooms(items, storage);
+  return items;
+}
+
 function readPrefs(storage = globalThis.localStorage) {
   const defaults = {};
   for (const e of EFFECTS) {
-    defaults[e.id] = { strength: e.strength, duration: e.duration };
+    defaults[e.id] = {
+      strength: e.strength,
+      duration: e.duration,
+      ...(e.id === "flash-pulse" ? { steps: e.steps || 3, duty: e.duty || 55 } : {}),
+      ...(e.mode === "shake" ? { freq: 24 } : {}),
+      ...(e.mode === "smooth" ? { ease: "smooth" } : {}),
+    };
   }
   if (!storage) return defaults;
   try {
@@ -374,9 +422,23 @@ function readPrefs(storage = globalThis.localStorage) {
       try {
         const clean = validateParams(e.id, entry.strength, entry.duration);
         defaults[e.id] = {
+          ...defaults[e.id],
           strength: clean.strength,
           duration: clean.duration,
         };
+        if (e.id === "flash-pulse") {
+          const st = Math.round(Number(entry.steps));
+          if (st >= 2 && st <= 6) defaults[e.id].steps = st;
+          const du = Math.round(Number(entry.duty));
+          if (du >= 20 && du <= 85) defaults[e.id].duty = du;
+        }
+        if (e.mode === "shake") {
+          const fq = Math.round(Number(entry.freq));
+          if (fq >= 8 && fq <= 40) defaults[e.id].freq = fq;
+        }
+        if (e.mode === "smooth" && ["linear", "smooth", "bounce"].includes(entry.ease)) {
+          defaults[e.id].ease = entry.ease;
+        }
       } catch (ignore) {}
     }
   } catch (ignore) {}
@@ -388,13 +450,123 @@ function savePrefs(prefs, storage = globalThis.localStorage) {
   storage.setItem(PREFS_KEY, JSON.stringify({ version: 1, values: prefs }));
 }
 
+function readTargetPrefs(storage = globalThis.localStorage) {
+  const def = { target: "auto", keepGameplay: false, anchor: "auto" };
+  if (!storage) return def;
+  try {
+    const raw = storage.getItem(TARGET_PREFS_KEY);
+    if (!raw) return def;
+    const p = JSON.parse(raw);
+    return {
+      target: ["auto", "game", "face", "overlay", "all"].includes(p.target) ? p.target : "auto",
+      keepGameplay: !!p.keepGameplay,
+      anchor: ["auto", "center", "facecam"].includes(p.anchor) ? p.anchor : "auto",
+    };
+  } catch (_) {
+    return def;
+  }
+}
+
+function saveTargetPrefs(t, storage = globalThis.localStorage) {
+  if (!storage) return;
+  storage.setItem(TARGET_PREFS_KEY, JSON.stringify(t));
+}
+
+function sanitizePresetValues(values) {
+  const out = {};
+  for (const e of EFFECTS) {
+    const entry = values && values[e.id];
+    if (!entry || typeof entry !== "object") continue;
+    try {
+      const clean = validateParams(e.id, entry.strength, entry.duration);
+      out[e.id] = { strength: clean.strength, duration: clean.duration };
+      if (e.id === "flash-pulse") {
+        const st = Math.round(Number(entry.steps));
+        if (st >= 2 && st <= 6) out[e.id].steps = st;
+        const du = Math.round(Number(entry.duty));
+        if (du >= 20 && du <= 85) out[e.id].duty = du;
+      }
+      if (e.mode === "shake") {
+        const fq = Math.round(Number(entry.freq));
+        if (fq >= 8 && fq <= 40) out[e.id].freq = fq;
+      }
+      if (e.mode === "smooth" && ["linear", "smooth", "bounce"].includes(entry.ease)) {
+        out[e.id].ease = entry.ease;
+      }
+    } catch (_) {}
+  }
+  return out;
+}
+
+function readEffectPresets(storage = globalThis.localStorage) {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(EFFECT_PRESETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.items) ? parsed.items : [];
+    return list
+      .filter((x) => x && typeof x.name === "string" && x.name.trim() && x.values && typeof x.values === "object")
+      .map((x) => ({
+        name: x.name.trim().slice(0, 60),
+        values: sanitizePresetValues(x.values),
+        target: x.target && typeof x.target === "object" ? {
+          target: ["auto", "game", "face", "overlay", "all"].includes(x.target.target) ? x.target.target : "auto",
+          keepGameplay: !!x.target.keepGameplay,
+          anchor: ["auto", "center", "facecam"].includes(x.target.anchor) ? x.target.anchor : "auto",
+        } : undefined,
+      }));
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveEffectPresets(items, storage = globalThis.localStorage) {
+  if (!storage) return;
+  storage.setItem(EFFECT_PRESETS_KEY, JSON.stringify({ version: 1, items }));
+}
+
+function exportEffectPreset(name, values, target) {
+  const cleanName = String(name || "").trim().slice(0, 60);
+  if (!cleanName) throw Error("Preset-Namen eingeben.");
+  return JSON.stringify({
+    format: "trippy-effect-preset",
+    version: 1,
+    name: cleanName,
+    values: sanitizePresetValues(values),
+    target: target || { target: "auto", keepGameplay: false, anchor: "auto" },
+  }, null, 2);
+}
+
+function parseEffectPreset(raw) {
+  let doc;
+  try { doc = typeof raw === "string" ? JSON.parse(raw) : raw; } catch (_) {
+    throw Error("Effekt-Preset JSON ist beschädigt.");
+  }
+  if (!doc || doc.format !== "trippy-effect-preset" || !doc.name || !doc.values || typeof doc.values !== "object") {
+    throw Error("Ungültiges Effekt-Preset-Format (erwartet trippy-effect-preset).");
+  }
+  const values = sanitizePresetValues(doc.values);
+  if (!Object.keys(values).length) throw Error("Effekt-Preset enthält keine gültigen Effektwerte.");
+  return {
+    name: String(doc.name).trim().slice(0, 60),
+    values,
+    target: doc.target && typeof doc.target === "object" ? {
+      target: ["auto", "game", "face", "overlay", "all"].includes(doc.target.target) ? doc.target.target : "auto",
+      keepGameplay: !!doc.target.keepGameplay,
+      anchor: ["auto", "center", "facecam"].includes(doc.target.anchor) ? doc.target.anchor : "auto",
+    } : undefined,
+  };
+}
+
 module.exports = {
   limitsOf,
   paramOf,
   shakeKeys,
   ZOOMS_KEY,
   PREFS_KEY,
-  LIMITS,
+  EFFECT_PRESETS_KEY,
+  TARGET_PREFS_KEY,
   EFFECTS,
   getEffect,
   validateParams,
@@ -407,6 +579,13 @@ module.exports = {
   zoomsForSequence,
   addZoomRecord,
   removeZoomRecord,
+  updateZoomRecord,
   readPrefs,
   savePrefs,
+  readTargetPrefs,
+  saveTargetPrefs,
+  readEffectPresets,
+  saveEffectPresets,
+  exportEffectPreset,
+  parseEffectPreset,
 };

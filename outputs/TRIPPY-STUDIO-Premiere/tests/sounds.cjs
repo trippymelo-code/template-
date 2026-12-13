@@ -48,9 +48,9 @@ test("Sound: wird am Abspielkopf auf A3 eingefügt, Lautstärke in dB", () => {
   assert.equal(r.value.start, 2);
 });
 
-test("Sound: belegtes A3 meldet sich und weicht nicht auf andere Spuren aus", () => {
+test("Sound: belegtes A3 meldet sich bei strictA3=true und weicht nicht auf andere Spuren aus", () => {
   const h = host({ audioTracks: 4, existing: [[2.5, 4]] });
-  const r = h.call(job);
+  const r = h.call({ ...job, strictA3: true });
   assert.equal(r.ok, false);
   assert.match(r.error, /A3 ist hier schon belegt \(2\.50–4\.00 s\)/);
   assert.equal(h.tracks.reduce((n, t) => n + t.inserted.length, 0), 0);
@@ -230,6 +230,15 @@ test("Sounds-Tab: Wellenform, Vorschlag und Dateien über den Explorer hinzufüg
   assert.deepEqual(spawns.at(-1), ["node", path.join(dir, "import.cjs"), "--watch"], "Import wird gestartet, weil keiner läuft");
   by("sOpen").click();
   assert.deepEqual(spawns.at(-1), ["explorer.exe", dir]);
+  const openedUrls = [];
+  w.cep = { util: { openURLInDefaultBrowser: u => openedUrls.push(u) } };
+  by("sMyinstants").click();
+  assert.ok(
+    openedUrls.includes("https://www.myinstants.com/de/index/de/") ||
+    spawns.some(s => s.includes("https://www.myinstants.com/de/index/de/")),
+    "Instant Buttons URL wird geöffnet"
+  );
+  assert.match(by("status").textContent, /Instant Buttons \(myinstants\)/);
 });
 
 test("A3 verwendet die echte Länge und schützt auch bei falschen Metadaten spätere Clips",()=>{
@@ -237,7 +246,7 @@ test("A3 verwendet die echte Länge und schützt auch bei falschen Metadaten sp�
   assert.equal(free.call(job).value.end,5);
   const h=host({existing:[[4,5]],length:3});
   const old=h.tracks[2].clips[0];
-  assert.match(h.call(job).error,/Platz/);
+  assert.match(h.call({...job,strictA3:true}).error,/Platz/);
   assert.deepEqual(h.tracks[2].inserted,[5]);
   assert.deepEqual(h.tracks[2].clips,[old]);
   const result=h.call({...job,trim:true,duration:1});

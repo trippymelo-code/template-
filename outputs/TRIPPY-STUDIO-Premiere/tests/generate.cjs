@@ -63,7 +63,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      // 0.1.23: Standard ist der Bild-Titel; die Premiere-Textebene ist eine Option.
      el("generate").click();await settle();
      assert.ok(imports[0],el("status").textContent);
-     for(const index of [3,4]){const layer=imports[0][3][index];assert.equal(layer.nativeText,false);assert.match(layer.path,/\.tga$/);}
+     for(const index of [6,7]){const layer=imports[0][3][index];assert.equal(layer.nativeText,false);assert.match(layer.path,/\.tga$/);}
      imports.length=0;
      // Titel und Branding haben je einen eigenen Schalter.
      const natives=[...w.document.querySelectorAll('input[aria-label="Als Premiere-Textebene einfügen"]')];
@@ -73,16 +73,16 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      el("hookText").value="l · Grüße!";el("hookText").dispatchEvent(new w.Event("input"));
      el("generate").click();await settle();
      assert.ok(imports[0],el("status").textContent);
-     for(const index of [3,4]){
+     for(const index of [6,7]){
        const layer=imports[0][3][index];assert.equal(layer.nativeText,true);assert.match(layer.path,/\.mogrt$/);
        const outer=unzipSync(fs.readFileSync(layer.path)), inner=unzipSync(outer["project.prgraphic"]);
        const xml=Buffer.from(gunzipSync(inner[Object.keys(inner).find(n=>n.endsWith(".prproj"))])).toString();
        const encoded=xml.match(/<StartKeyframeValue Encoding="base64"[^>]*>([^<]+)/)[1];
        const blob=Buffer.from(encoded,"base64");assert.equal(blob.readUInt32LE(0),blob.length-8);
        const sheet=JSON.parse(blob.subarray(8).toString("utf16le")).mTextParam.mStyleSheet;
-       // 0.1.24: Branding V4 (Kontur an), Titel V5 obenauf (Kontur aus).
-       assert.equal(sheet.mStrokeVisible.mParamValues[0][1],index===3);
-       if(index===4)assert.equal(sheet.mText,"l · Grüße!");
+       // 0.2.20: Branding V7 (Kontur an), Titel V8 obenauf (Kontur aus).
+       assert.equal(sheet.mStrokeVisible.mParamValues[0][1],index===6);
+       if(index===7)assert.equal(sheet.mText,"l · Grüße!");
      }
      return;
    }
@@ -124,7 +124,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      button("Gaming kräftig").click();await settle();
      el("generate").click();await settle();
      const args=imports[0];assert.ok(args,el("status").textContent);
-     assert.equal(args[3][2].lumetri.contrast,15);assert.equal(args[3][1].lumetri,null);assert.equal(args[3][0].lumetri.saturation,110);assert.equal(args[3][3].lumetri,null);
+     assert.equal(args[3][5].lumetri.contrast,15);assert.equal(args[3][1].lumetri,null);assert.equal(args[3][0].lumetri.saturation,110);assert.equal(args[3][6].lumetri,null);
      assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(args[2]),"Einstellungen.json"))).settings.font,"Impact");
      return;
    }
@@ -148,8 +148,8 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
        const config=JSON.parse(w.localStorage.getItem("trippy.library.v1")).last;
        assert.deepEqual([config.cx,config.cy,config.cw,config.ch],[.6,.7,.2,.1]);
        el("generate").click();await settle();assert.ok(imports[0],el("status").textContent);
-       // 0.1.25: Facecam auf V2 unter dem Gameplay (V3).
-       assert.equal(imports[0][3][1].path,selectedPath);assert.equal(imports[0][3][2].label,"Gameplay");
+       // 0.2.20: Facecam auf V2, Items auf V4/V5, Gameplay darüber auf V6.
+       assert.equal(imports[0][3][1].path,selectedPath);assert.equal(imports[0][3][5].label,"Gameplay");
        return;
      }
      el("hudName").value="Mein HUD";el("saveHud").click();await settle();
@@ -157,9 +157,9 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      assert.deepEqual([entry.settings.itemLeft,entry.settings.itemTop,entry.settings.itemRight,entry.settings.itemBottom],[60,70,20,20]);
      assert.ok(w.document.querySelector(".item-drag"));
      el("generate").click();await settle();const call=imports[0];assert.ok(call,el("status").textContent);
-     assert.equal(call[3][7].path,sourcePath);assert.deepEqual(call[3][7].crop,[.6,.7,.2,.1]);
-     assert.equal(call[3][8].label,"Item-Rahmen");assert.equal(call[4].length,1);
-     const bytes=fs.readFileSync(call[3][8].path);assert.deepEqual([...bytes.subarray(18,22)],[255,255,255,255]);
+     assert.equal(call[3][3].path,sourcePath);assert.deepEqual(call[3][3].crop,[.6,.7,.2,.1]);
+     assert.equal(call[3][4].label,"Item-Rahmen");assert.equal(call[4].length,1);
+     const bytes=fs.readFileSync(call[3][4].path);assert.deepEqual([...bytes.subarray(18,22)],[255,255,255,255]);
      const saved=JSON.parse(fs.readFileSync(path.join(path.dirname(call[2]),"Einstellungen.json"))).settings;
      assert.equal(saved.itemOn,true);return;
    }
@@ -260,7 +260,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      const [a,b]=variant.split(" ")[0].split(":").map(Number);
      assert.equal(imports[0][5]*b,imports[0][6]*a);
      assert.equal(el("aspect").value,variant.split(" ")[0]);
-     assert.equal(!!imports[0][3][4],!variant.includes("ohne"),"Titel auf V5 über dem Branding");
+     assert.equal(!!imports[0][3][7],!variant.includes("ohne"),"Titel auf V8 über dem Branding");
      if(!variant.includes("ohne"))assert.match(fs.readFileSync(path.join(path.dirname(writes[0]),"Hook.srt"),"utf8"),/Mein Hook/);
    }
    assert.equal(xml.querySelectorAll("sequence > media > audio clipitem").length,1);
