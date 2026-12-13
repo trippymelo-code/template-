@@ -384,8 +384,7 @@ function init(root, status, run) {
     clearInterval(timer);
     if (!active) return;
     guard(() => {
-      folder = localStorage.getItem("trippy.memeFolder") || path.join(nativeRequire("os").homedir(),
-        "Desktop", "TRIPPY STUDIO - Lokale Daten", "07 Meme Library");
+      folder = require("./studio-paths").library("07 Meme Library","trippy.memeFolder");
       meta = JSON.parse(localStorage.getItem(prefs) || "{}");
       refresh(true);
       timer = setInterval(() => guard(() => refresh()), 5000);

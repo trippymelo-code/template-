@@ -11,7 +11,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
   const project={name:"Test",documentID:"A",path:variant==="Ungespeichert"?"":path.join(tmp,"film.prproj"),sequences:{numSequences:0},rootItem:{}};
   const sandbox=vm.createContext({app:{project},Folder:{startup:{fsName:process.env.TRIPPY_PREMIERE_DIR || "C:/Program Files/Adobe/Adobe Premiere Pro 2026"},myDocuments:{fsName:tmp}}});
   vm.runInContext(fs.readFileSync(path.join(root,"jsx/host.jsx"),"utf8"),sandbox);
-  w.cep_node={require};
+  w.cep_node={require:n=>n==="os"?{...os,homedir:()=>tmp}:require(n)};
   w.cep={fs:{showOpenDialog(){calls.push("dialog");return {err:0,data:variant==="Videodatei"?[sourcePath]:[]};}}};
   w.__adobe_cep__={evalScript(code,cb){
    const method=code.match(/^TrippyStudioCEP\.(\w+)/)[1];calls.push(method);
@@ -245,7 +245,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
    }
    assert.match(el("status").textContent,variant==="Nur Replay"?/Erstellt: REPLAY_fixture_Gameplay Only_001/:/Erstellt: SHORT_fixture_Gameplay Only_001/);
    assert.equal(calls.includes("dialog"),variant==="Videodatei");assert.ok(!calls.includes("pick"));assert.equal(writes.length,1);
-   const base=variant==="Eigener Ordner"?tmp:path.join(tmp,"TRIPPY STUDIO Medien");
+   const base=variant==="Eigener Ordner"?tmp:path.join(tmp,"Desktop","TRIPPY STUDIO - Lokale Daten","01 Studio","Short-Medien","Projekt-c40bf6cc");
    assert.equal(path.dirname(path.dirname(writes[0])),base);
    const xml=new w.DOMParser().parseFromString(fs.readFileSync(writes[0],"utf8"),"application/xml");
    assert.equal(xml.querySelector("sequence > name").textContent,(variant==="Nur Replay"?"REPLAY":"SHORT")+"_fixture_Gameplay Only_001");

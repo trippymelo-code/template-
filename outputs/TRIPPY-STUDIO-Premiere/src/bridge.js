@@ -66,7 +66,7 @@ const storage = {
     getFolder: async () => {
       const chooser = window.cep && window.cep.fs;
       if (!chooser || typeof chooser.showOpenDialog !== "function")
-        throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar. Beim Generieren wird der Projektordner verwendet.");
+        throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar. Beim Generieren wird der zentrale Short-Medienordner verwendet.");
       const result = chooser.showOpenDialog(false,true,"Medienordner für TRIPPY STUDIO wählen","",[]);
       if (result.err) throw Error("CEP-Ordnerdialog meldet Fehler " + result.err);
       const p = result.data && result.data[0];

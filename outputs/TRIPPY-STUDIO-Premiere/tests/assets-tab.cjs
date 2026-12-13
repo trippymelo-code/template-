@@ -10,7 +10,7 @@ test("Assets: lazy catalog, filters, favorites, packages, V12",async t=>{
   const w=dom.window, by=id=>w.document.getElementById(id);
   const home=fs.mkdtempSync(path.join(os.tmpdir(),"assets-"));
   t.after(()=>{w.close();fs.rmSync(home,{recursive:true,force:true});});
-  const base=path.join(home,"Desktop","TRIPPY STUDIO - Lokale Daten","08 Deadlock Essentials");
+  const base=path.join(home,"Desktop","TRIPPY STUDIO - Lokale Daten","01 Studio","08 Deadlock Essentials");
   fs.mkdirSync(path.join(base,"Tools"),{recursive:true});
   fs.writeFileSync(path.join(base,"Tools","panel_sync.py"),"");
   const rows=[

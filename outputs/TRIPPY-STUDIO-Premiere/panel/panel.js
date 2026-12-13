@@ -76,7 +76,7 @@
           getFolder: async () => {
             const chooser = window.cep && window.cep.fs;
             if (!chooser || typeof chooser.showOpenDialog !== "function")
-              throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar. Beim Generieren wird der Projektordner verwendet.");
+              throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar. Beim Generieren wird der zentrale Short-Medienordner verwendet.");
             const result = chooser.showOpenDialog(false, true, "Medienordner f\xFCr TRIPPY STUDIO w\xE4hlen", "", []);
             if (result.err) throw Error("CEP-Ordnerdialog meldet Fehler " + result.err);
             const p = result.data && result.data[0];
@@ -2750,6 +2750,32 @@
     }
   });
 
+  // src/studio-paths.js
+  var require_studio_paths = __commonJS({
+    "src/studio-paths.js"(exports, module) {
+      var { nativeRequire, path } = require_bridge();
+      function studio(...parts) {
+        return path.join(nativeRequire("os").homedir(), "Desktop", "TRIPPY STUDIO - Lokale Daten", "01 Studio", ...parts);
+      }
+      function library2(name, key) {
+        const saved = localStorage.getItem(key);
+        const target = studio(name);
+        if (!saved) return target;
+        const normalize = (s2) => s2.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+        if (normalize(saved) !== normalize(path.join(path.dirname(studio()), name))) return saved;
+        localStorage.setItem(key, target);
+        return target;
+      }
+      function media(project) {
+        const id = String(project.id);
+        let hash = 2166136261;
+        for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+        return studio("Short-Medien", "Projekt-" + (hash >>> 0).toString(16));
+      }
+      module.exports = { studio, library: library2, media };
+    }
+  });
+
   // src/cleanup.js
   var require_cleanup = __commonJS({
     "src/cleanup.js"(exports, module) {
@@ -2867,10 +2893,17 @@
         let dir = localStorage.getItem(sequenceKey(p)) || hook && path.dirname(hook.path);
         if (!dir) {
           if (!p.seqName.startsWith("SHORT_")) throw Error("Bitte die erzeugte SHORT_-Timeline \xF6ffnen.");
-          const root = localStorage.getItem("trippy.assets.token") || path.join(p.projectPath ? path.dirname(p.projectPath) : p.documents, "TRIPPY STUDIO Medien");
-          const dirs = disk.existsSync(root) ? disk.readdirSync(root).filter((n) => n.startsWith(p.seqName + "_") && disk.existsSync(path.join(root, n, "Einstellungen.json"))).map((n) => ({ n, t: disk.statSync(path.join(root, n, "Einstellungen.json")).mtimeMs })).sort((a, b) => b.t - a.t).map((d) => d.n) : [];
-          if (!dirs.length) throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den urspr\xFCnglichen Medienordner w\xE4hlen.");
-          dir = path.join(root, dirs[0]);
+          const legacy2 = path.join(p.projectPath ? path.dirname(p.projectPath) : p.documents, "TRIPPY STUDIO Medien");
+          const chosen2 = localStorage.getItem("trippy.assets.token");
+          const roots = chosen2 ? [chosen2] : [require_studio_paths().media(p), legacy2];
+          for (const root of roots) {
+            const dirs = disk.existsSync(root) ? disk.readdirSync(root).filter((n) => n.startsWith(p.seqName + "_") && disk.existsSync(path.join(root, n, "Einstellungen.json"))).map((n) => ({ n, t: disk.statSync(path.join(root, n, "Einstellungen.json")).mtimeMs })).sort((a, b) => b.t - a.t).map((d) => d.n) : [];
+            if (dirs.length) {
+              dir = path.join(root, dirs[0]);
+              break;
+            }
+          }
+          if (!dir) throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den urspr\xFCnglichen Medienordner w\xE4hlen.");
         }
         const saved = disk.readFileSync(path.join(dir, "Einstellungen.json"), "utf8"), old = unpack(saved);
         const known = JSON.parse(saved).settings || {};
@@ -3098,8 +3131,7 @@
       async function defaultFolder(projectId) {
         const project = await call2("project");
         if (project.id !== projectId) throw Error("Projekt hat gewechselt. Quellclip erneut \xFCbernehmen.");
-        const base = project.projectPath && path.isAbsolute(project.projectPath) ? path.dirname(project.projectPath) : project.documents;
-        const nativePath = path.join(base, "TRIPPY STUDIO Medien");
+        const nativePath = require_studio_paths().media(project);
         try {
           disk.mkdirSync(nativePath, { recursive: true });
         } catch (e) {
@@ -3325,7 +3357,7 @@
       }
       async function cleanMedia() {
         const p = await call2("project");
-        const root = localStorage.getItem("trippy.assets.token") || path.join(p.projectPath && path.isAbsolute(p.projectPath) ? path.dirname(p.projectPath) : p.documents, "TRIPPY STUDIO Medien");
+        const root = localStorage.getItem("trippy.assets.token") || require_studio_paths().media(p);
         if (!disk.existsSync(root)) return "Kein Medienordner gefunden: " + root;
         const used = await call2("mediaPaths");
         const cleanup = require_cleanup();
@@ -3371,8 +3403,35 @@
           return validate(preset());
         }
       }
+      var timer;
+      var pending;
+      function presetFile() {
+        var _a;
+        if (typeof window === "undefined" || ((_a = window.location) == null ? void 0 : _a.protocol) !== "file:" || !window.__adobe_cep__ || !window.cep_node) return;
+        const { disk, path } = require_bridge();
+        const dir = require_studio_paths().studio("Presets");
+        if (!path.isAbsolute(dir)) return;
+        return { disk, dir, file: path.join(dir, "Bibliothek.json") };
+      }
+      function flush() {
+        if (!pending) return;
+        const { disk, dir, file, raw } = pending;
+        try {
+          disk.mkdirSync(dir, { recursive: true });
+          disk.writeFileSync(file + ".tmp", raw, "utf8");
+          disk.renameSync(file + ".tmp", file);
+          pending = null;
+        } catch (e) {
+          console.warn("Preset-Sicherung fehlgeschlagen", e);
+        }
+      }
       function read() {
-        const raw = localStorage.getItem(key);
+        const target = presetFile();
+        let raw = localStorage.getItem(key);
+        if (target) {
+          window.addEventListener("pagehide", flush);
+          if (!raw && target.disk.existsSync(target.file)) raw = target.disk.readFileSync(target.file, "utf8");
+        }
         if (!raw) return styles(empty());
         let data;
         try {
@@ -3401,6 +3460,13 @@
           return true;
         });
         styles(data, changed);
+        if (target && !changed.n) {
+          if (!localStorage.getItem(key)) localStorage.setItem(key, raw);
+          if (!target.disk.existsSync(target.file)) {
+            pending = { ...target, raw };
+            flush();
+          }
+        }
         if (changed.n) data.notice = "Gespeicherte Presets enthielten ung\xFCltige Werte und wurden angepasst (" + changed.n + ").";
         return data;
       }
@@ -3431,7 +3497,14 @@
         return settings;
       }
       function persist(data) {
-        localStorage.setItem(key, JSON.stringify(data));
+        const raw = JSON.stringify(data);
+        localStorage.setItem(key, raw);
+        const target = presetFile();
+        if (target) {
+          pending = { ...target, raw };
+          clearTimeout(timer);
+          timer = setTimeout(flush, 450);
+        }
       }
       function nameOf(name) {
         name = String(name).trim();
@@ -5482,7 +5555,7 @@
         });
         return { show() {
           if (!base) {
-            base = path.join(nativeRequire("os").homedir(), "Desktop", "TRIPPY STUDIO - Lokale Daten", "08 Deadlock Essentials");
+            base = require_studio_paths().studio("08 Deadlock Essentials");
             folder2 = localStorage.getItem(prefs + "folder") || base;
             try {
               fav = new Set(JSON.parse(localStorage.getItem(prefs + "favorites") || "[]"));
@@ -6003,12 +6076,7 @@
           clearInterval(timer);
           if (!active) return;
           guard(() => {
-            folder2 = localStorage.getItem("trippy.memeFolder") || path.join(
-              nativeRequire("os").homedir(),
-              "Desktop",
-              "TRIPPY STUDIO - Lokale Daten",
-              "07 Meme Library"
-            );
+            folder2 = require_studio_paths().library("07 Meme Library", "trippy.memeFolder");
             meta = JSON.parse(localStorage.getItem(prefs) || "{}");
             refresh2(true);
             timer = setInterval(() => guard(() => refresh2()), 5e3);
@@ -6599,12 +6667,7 @@
               return;
             }
             guard(() => {
-              folder2 = localStorage.getItem("trippy.soundFolder") || path.join(
-                nativeRequire("os").homedir(),
-                "Desktop",
-                "TRIPPY STUDIO - Lokale Daten",
-                "09 Sound Library"
-              );
+              folder2 = require_studio_paths().library("09 Sound Library", "trippy.soundFolder");
               meta = JSON.parse(localStorage.getItem(prefs) || "{}");
               refresh2(true);
               timer = setInterval(() => guard(() => refresh2()), 5e3);

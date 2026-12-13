@@ -15,16 +15,20 @@ async function context(expected){
   let dir=localStorage.getItem(sequenceKey(p))||(hook&&path.dirname(hook.path));
   if(!dir){
     if(!p.seqName.startsWith("SHORT_"))throw Error("Bitte die erzeugte SHORT_-Timeline öffnen.");
-    const root=localStorage.getItem("trippy.assets.token")||path.join(p.projectPath?path.dirname(p.projectPath):p.documents,"TRIPPY STUDIO Medien");
+    const legacy=path.join(p.projectPath?path.dirname(p.projectPath):p.documents,"TRIPPY STUDIO Medien");
+    const chosen=localStorage.getItem("trippy.assets.token");
+    const roots=chosen?[chosen]:[require("./studio-paths").media(p),legacy];
     // 0.1.9: Abgebrochene Erstellversuche hinterlassen Ordner mit demselben Sequenznamen
     // (z. B. drei Mal „…_Classic_002_…“). Statt abzubrechen wird der jüngste passende Ordner
     // gewählt und für diese Timeline gemerkt.
-    const dirs=disk.existsSync(root)?disk.readdirSync(root)
+    for (const root of roots) {
+      const dirs=disk.existsSync(root)?disk.readdirSync(root)
       .filter(n=>n.startsWith(p.seqName+"_")&&disk.existsSync(path.join(root,n,"Einstellungen.json")))
       .map(n=>({n,t:disk.statSync(path.join(root,n,"Einstellungen.json")).mtimeMs}))
       .sort((a,b)=>b.t-a.t).map(d=>d.n):[];
-    if(!dirs.length)throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den ursprünglichen Medienordner wählen.");
-    dir=path.join(root,dirs[0]);
+    if(dirs.length){dir=path.join(root,dirs[0]);break;}
+    }
+    if(!dir)throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den ursprünglichen Medienordner wählen.");
   }
   const saved=disk.readFileSync(path.join(dir,"Einstellungen.json"),"utf8"),old=unpack(saved);
   // 0.1.25: Shorts aus älteren Versionen haben weder Outro noch Einblend-Effekt.

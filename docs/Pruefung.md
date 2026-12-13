@@ -2,7 +2,9 @@
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Technik](Technik.md) · [Release](Release.md)
 
-**13.12.2026 · [v0.2.15](https://github.com/trippymelo-code/template-/tree/v0.2.15)** — 153 automatisierte Tests bestanden. Mit leerer Projektkopie in Premiere wurden Panelstart, Titelregler und die Zoom-Dauerwahl bis zum Abbrechen geprüft. Der Durchlauf mit einem echten Schnitt ist verschoben.
+**13.12.2026 · [v0.2.16](https://github.com/trippymelo-code/template-/tree/v0.2.16)** — 154 automatisierte Tests bestanden. Premiere hat das Panel und alle drei Bibliotheken geladen. Der anschließende Nutzertest verlief ohne Auffälligkeiten. Sporadische Hänger bleiben unter Beobachtung. Der genaue Umfang des Nutzertests ist nicht dokumentiert.
+
+**13.12.2026 · [v0.2.15](https://github.com/trippymelo-code/template-/tree/v0.2.15)** — 153 automatisierte Tests bestanden. Mit leerer Projektkopie in Premiere wurden Panelstart, Titelregler und die Zoom-Dauerwahl bis zum Abbrechen geprüft. Der Durchlauf mit einem echten Schnitt war damals verschoben.
 
 ## Premiere hängt oder die Timeline ruckelt
 

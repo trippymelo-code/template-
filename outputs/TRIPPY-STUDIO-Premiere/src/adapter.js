@@ -14,9 +14,7 @@ async function active() {
 async function defaultFolder(projectId) {
   const project = await call("project");
   if (project.id !== projectId) throw Error("Projekt hat gewechselt. Quellclip erneut übernehmen.");
-  const base = project.projectPath && path.isAbsolute(project.projectPath)
-    ? path.dirname(project.projectPath) : project.documents;
-  const nativePath = path.join(base, "TRIPPY STUDIO Medien");
+  const nativePath = require("./studio-paths").media(project);
   try { disk.mkdirSync(nativePath, {recursive:true}); }
   catch(e) { throw Error("Medienordner konnte nicht angelegt werden: "+nativePath+". Unter Ausgabe einen beschreibbaren Ordner wählen."); }
   return {nativePath};
@@ -273,7 +271,7 @@ async function updateHook(s) {
 async function cleanMedia() {
   const p = await call("project");
   const root = localStorage.getItem("trippy.assets.token") ||
-    path.join(p.projectPath && path.isAbsolute(p.projectPath) ? path.dirname(p.projectPath) : p.documents, "TRIPPY STUDIO Medien");
+    require("./studio-paths").media(p);
   if (!disk.existsSync(root)) return "Kein Medienordner gefunden: " + root;
   const used = await call("mediaPaths");
   const cleanup = require("./cleanup");

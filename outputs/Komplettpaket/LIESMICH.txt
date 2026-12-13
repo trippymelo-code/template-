@@ -10,12 +10,12 @@ TRIPPY STUDIO | Windows | Premiere Pro 26
 Optionaler Discord-Import
 3. In Brave brave://extensions oeffnen, Entwicklermodus einschalten und
    "Entpackte Erweiterung laden" waehlen. Diesen dauerhaften Ordner nutzen:
-   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\trippy-exporter
+   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\trippy-exporter
    Ab 0.2.12 ist das EINE Erweiterung fuer Discord und Sounds (TRIPPY Exporter).
    Alte Erweiterungen "Discord Chat Exporter" und "TRIPPY Sound Exporter"
    in Brave entfernen. Bei Updates hier neu laden. Den Ordner behalten.
 4. Node.js ab 20 installieren (https://nodejs.org/). Unter
-   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\07 Meme Library
+   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\07 Meme Library
    Start.cmd ausfuehren. Nach Windows-Neustart erneut starten.
    Stopp.cmd beendet die Ueberwachung. Vor einem Update stoppen.
 5. In Brave bei Discord anmelden. Im Panel unter Memes den Kanal waehlen,
@@ -34,7 +34,7 @@ visuelle JPG-, PNG- und WebP-Dubletten direkt in den Windows-Papierkorb
 (Medien im offenen Projekt bleiben geschuetzt) und uebernimmt Quellen, Tags
 und Favoriten. Mit --check-images lassen sich Dubletten vorab nur anzeigen.
 
-Version 0.2.15 mit Fokus-Oberflaeche
+Version 0.2.16 mit Fokus-Oberflaeche
 Das Ruecksetz-Symbol am Feld verwendet das aktive Preset. Titeltext und
 Groesse gemeinsam bestaetigen. Zoomdauer vor dem Einfuegen auswaehlen.
 Der optionale Dreifach-Flash enthaelt blinkendes Licht.
@@ -68,3 +68,12 @@ Deadlock Essentials (optional, Windows x64)
 4. Eine SHORT_-Sequenz oeffnen. Dauer und Position waehlen, dann einfuegen.
    Assets teilen V12 mit Flash. Memes nutzen V11. Live-Groesse aendert den
    zuletzt im jeweiligen Tab eingefuegten Clip. Startwert 100 Prozent.
+
+Speicherorte ab 0.2.16
+Vor der Installation Premiere und laufende Importe beenden und die Daten sichern.
+Unter Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio liegen die drei Bibliotheken,
+der Exporter, Premiere-Panel, Presets und Short-Medien. Eigene Ordner bleiben aktiv.
+Bestehende Standardordner werden verschoben. Alte Pfade bleiben als Verweise
+erreichbar. Bei zwei vorhandenen Datenordnern stoppt das Setup ohne Zusammenlegen.
+Neue Shorts erhalten pro Projekt einen eigenen Ordner. Alte projektbezogene
+Medien bleiben erreichbar. Die Verweise fuer Premiere und Brave behalten.

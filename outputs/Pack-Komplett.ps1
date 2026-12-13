@@ -12,7 +12,7 @@ foreach ($folder in 'Premiere','07 Meme Library','09 Sound Library','trippy-expo
     New-Item -ItemType Directory -Path "$root/$folder" -Force | Out-Null
 }
 foreach ($file in 'Install.bat','LIESMICH.txt') { Copy-Item "$PSScriptRoot/Komplettpaket/$file" $root }
-foreach ($file in 'Install.bat','Install-Fonts.ps1','ANLEITUNG.txt','panel') { Copy-Item "$panel/$file" "$root/Premiere" -Recurse }
+foreach ($file in 'Install.bat','Install-Fonts.ps1','Studio-Pfade.ps1','ANLEITUNG.txt','panel') { Copy-Item "$panel/$file" "$root/Premiere" -Recurse }
 foreach ($file in 'import.cjs','Start.cmd','Stopp.cmd') { Copy-Item "$PSScriptRoot/07 Meme Library/$file" "$root/07 Meme Library" }
 # 0.2.12: eine Brave-Erweiterung fuer Discord und Sounds
 foreach ($file in 'manifest.json','background.js','content.js','launch.js','parse.js','popup.html','popup.js','README.md') {

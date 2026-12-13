@@ -1,4 +1,4 @@
-# Aufbau und Datenhaltung · 0.2.15
+# Aufbau und Datenhaltung · 0.2.16
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Diagnose](Pruefung.md) · [Release](Release.md)
 
@@ -38,7 +38,8 @@
 | Ort | Inhalt |
 | --- | --- |
 | Premiere-Projekt und Auto-Saves | Schnitt, Sequenzen und Verweise auf die Medien. |
-| Quellmedien und `TRIPPY STUDIO Medien` bzw. gewählter Ausgabeordner | XML, `Einstellungen.json`, Grafiken und ggf. `Textebenen.json`. Zusammen mit dem Projekt sichern. |
+| `01 Studio/Presets/Bibliothek.json` | Das Panel spiegelt die CEP-Bibliothek nach einer Eingabepause und liest die Kopie bei leerem CEP-Speicher. |
+| Quellmedien und `01 Studio/Short-Medien/Projekt-…` (früher `TRIPPY STUDIO Medien`) bzw. gewählter Ausgabeordner | XML, `Einstellungen.json`, Grafiken und ggf. `Textebenen.json`. Zusammen mit dem Projekt sichern. |
 | CEP-Speicher des Benutzers | Presets und letzte Werte in `trippy.library.v1`, Anordnung, Effektverlauf und Zuordnungen zu Shorts. Benannte Presets zusätzlich als JSON exportieren. |
 | Lokale Bibliotheken 07, 08 und 09 | Medien, Kataloge und Werkzeuge. Für die Wiederherstellung verwendete Dateien samt Pfaden erhalten. |
 | Premiere-Profil | Arbeitsbereiche und Tastenkürzel. Ein Reset der Panel-Anordnung stellt diese nicht wieder her. |

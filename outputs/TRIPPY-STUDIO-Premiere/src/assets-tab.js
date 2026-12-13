@@ -188,7 +188,7 @@ function init(root, status, run) {
   });
   return {show(){
     if(!base){
-      base=path.join(nativeRequire("os").homedir(),"Desktop","TRIPPY STUDIO - Lokale Daten","08 Deadlock Essentials");
+      base=require("./studio-paths").studio("08 Deadlock Essentials");
       folder=localStorage.getItem(prefs+"folder")||base;
       try{fav=new Set(JSON.parse(localStorage.getItem(prefs+"favorites")||"[]"));}catch(e){}
       $("Size").value=localStorage.getItem(prefs+"size")||90;

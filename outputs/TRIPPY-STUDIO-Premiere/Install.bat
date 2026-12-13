@@ -1,8 +1,11 @@
 @echo off
 setlocal
-set "TRIPPY_DEST=%APPDATA%\Adobe\CEP\extensions\TrippyStudio"
+set "TRIPPY_DEST=%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\Premiere-Panel"
 if not exist "%~dp0panel\CSXS\manifest.xml" goto incomplete
 if exist "%TRIPPY_DEST%\" if not exist "%TRIPPY_DEST%\TrippyStudio.id" goto occupied
+if not exist "%~dp0Studio-Pfade.ps1" goto incomplete
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Studio-Pfade.ps1"
+if errorlevel 1 goto failed
 robocopy "%~dp0panel" "%TRIPPY_DEST%" /E /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS
 if errorlevel 8 goto failed
 reg add "HKCU\Software\Adobe\CSXS.12" /v PlayerDebugMode /t REG_SZ /d 1 /f >nul

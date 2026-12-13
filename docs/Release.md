@@ -39,7 +39,7 @@ Beim ersten Fehler anhalten. Der Build kommt vor den Tests, weil die Oberfläche
 
 ## 3. Beide Downloads erstellen
 
-- **Panel** — `npm run pack` im Panelordner ersetzt `outputs/TRIPPY-STUDIO-Premiere.zip`. Das aktuelle Skript enthält Panel, Quellen, Tests, Installation und Anleitungen. Das veröffentlichte Panel-ZIP 0.2.15 enthält zusätzlich beide npm-Dateien sowie `preview.cjs` und `preview-host.js`. Für dieselbe Ausstattung diese vier Dateien vor der Hashprüfung im ZIP-Stamm ergänzen. Für das Original den veröffentlichten Download verwenden.
+- **Panel** — `npm run pack` ersetzt `outputs/TRIPPY-STUDIO-Premiere.zip`. Seit 0.2.16 enthält das Paket auch die npm-Dateien, die Vorschau und `Studio-Pfade.ps1`. Das Komplettpaket benötigt dasselbe Pfadskript unter `Premiere`.
 - **Komplett** — [Pack-Komplett.ps1](../outputs/Pack-Komplett.ps1) aus dem Repository mit einem frischen Ziel aufrufen. Das Skript liest die Version aus dem Panel und prüft das CLI-Archiv. Es bündelt Panel, Bibliothekswerkzeuge, gemeinsamen Browser-Exporter und CLI. Lokale Kataloge, Projekte, Downloads, Zugangsdaten und extrahierte Spielgrafiken ausschließen.
 
 ```powershell

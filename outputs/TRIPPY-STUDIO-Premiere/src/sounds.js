@@ -393,8 +393,7 @@ function init(root, status, run) {
       clearInterval(timer);
       if (!active) { stop(); return; }
       guard(() => {
-        folder = localStorage.getItem("trippy.soundFolder") || path.join(nativeRequire("os").homedir(),
-          "Desktop", "TRIPPY STUDIO - Lokale Daten", "09 Sound Library");
+        folder = require("./studio-paths").library("09 Sound Library","trippy.soundFolder");
         meta = JSON.parse(localStorage.getItem(prefs) || "{}");
         refresh(true);
         timer = setInterval(() => guard(() => refresh()), 5000);

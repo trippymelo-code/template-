@@ -2,7 +2,11 @@
 
 [Projektübersicht](../README.md) · [Technik](Technik.md) · [Fehlersuche und Abnahme](Pruefung.md) · [Veröffentlichung](Release.md)
 
-Diese Anleitung gilt für **0.2.15** unter Windows mit Premiere Pro 26. [Stabiler Stand 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) und [Vorabversion 0.2.15](https://github.com/trippymelo-code/template-/releases/tag/v0.2.15) haben unterschiedliche Funktionen.
+Diese Anleitung gilt für **0.2.16** unter Windows mit Premiere Pro 26. [Stabiler Stand 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) und [Vorabversion 0.2.16](https://github.com/trippymelo-code/template-/releases/tag/v0.2.16) haben unterschiedliche Funktionen.
+
+## Ablage und Update
+
+Unter `Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio` liegen das Panel, die drei Bibliotheken, der Brave-Exporter, Presets und Short-Medien. Vor dem Update Premiere schließen, Importe stoppen und die Daten sichern. Der Installer verschiebt vorhandene Standardordner und erhält frühere Pfade über Windows-Verzeichnisverweise. Bei zwei vorhandenen Ordnern zuerst die Inhalte vergleichen. Über die Verweise gelöschte Dateien verschwinden auch im Ziel. Eigene Ausgabeordner bleiben aktiv. Neue Shorts erhalten standardmäßig einen Unterordner pro Projekt.
 
 ## Welches Paket brauche ich?
 

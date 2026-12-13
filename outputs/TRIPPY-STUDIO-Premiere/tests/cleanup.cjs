@@ -90,13 +90,13 @@ test("Knopf „Medienordner aufräumen“ im ausgelieferten Panel",async()=>{
   const {JSDOM}=require("jsdom");
   const root=path.resolve(__dirname,"../panel");
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-panel-clean-"));
-  const media=path.join(tmp,"TRIPPY STUDIO Medien"),short=path.join(media,"SHORT_t_001_z");
+  const media=path.join(tmp,"Desktop","TRIPPY STUDIO - Lokale Daten","01 Studio","Short-Medien","Projekt-c40bf6cc"),short=path.join(media,"SHORT_t_001_z");
   fs.mkdirSync(short,{recursive:true});
   const names=[1,2,3,4,5].map(n=>stamp(n)+"_Hook.tga");
   for(const n of names)fs.writeFileSync(path.join(short,n),Buffer.alloc(1000));
   const dom=new JSDOM(fs.readFileSync(path.join(root,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
   const w=dom.window,calls=[];
-  w.cep_node={require};
+  w.cep_node={require:n=>n==="os"?{...os,homedir:()=>tmp}:require(n)};
   w.__adobe_cep__={evalScript(code,cb){
     const method=code.match(/^TrippyStudioCEP\.(\w+)/)[1];calls.push(method);
     if(method==="project")return cb(JSON.stringify({ok:true,value:{id:"A",name:"Test",projectPath:path.join(tmp,"film.prproj"),documents:tmp,seqId:null}}));

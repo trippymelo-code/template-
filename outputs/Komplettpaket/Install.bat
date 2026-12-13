@@ -1,23 +1,32 @@
 @echo off
 setlocal
-set "ROOT=%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten"
+set "BASE=%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten"
+set "ROOT=%BASE%\01 Studio"
 set "LIB=%ROOT%\07 Meme Library"
-set "OLDEXT=%ROOT%\discord-exporter"
+set "OLDEXT=%BASE%\discord-exporter"
 set "SND=%ROOT%\09 Sound Library"
-set "OLDSEXT=%ROOT%\sound-exporter"
+set "OLDSEXT=%BASE%\sound-exporter"
 set "EXT=%ROOT%\trippy-exporter"
-for %%F in ("08 Deadlock Essentials\Tools\panel_sync.py" "08 Deadlock Essentials\Tools\library.py" "08 Deadlock Essentials\Tools\manager.py" "08 Deadlock Essentials\Tools\export.py" "08 Deadlock Essentials\Start.html" "08 Deadlock Essentials\Paketmanager.cmd" "Premiere\Install.bat" "Premiere\Install-Fonts.ps1" "Premiere\panel\panel.js" "07 Meme Library\Start.cmd" "07 Meme Library\Stopp.cmd" "07 Meme Library\import.cjs" "09 Sound Library\import.cjs" "09 Sound Library\Start.cmd" "09 Sound Library\Stopp.cmd" "09 Sound Library\Einstellungen.json" "trippy-exporter\manifest.json" "trippy-exporter\background.js" "trippy-exporter\launch.js" "trippy-exporter\content.js" "trippy-exporter\parse.js" "trippy-exporter\popup.html" "trippy-exporter\popup.js") do if not exist "%~dp0%%~F" goto failed
+for %%F in ("Premiere\Studio-Pfade.ps1" "08 Deadlock Essentials\Tools\panel_sync.py" "08 Deadlock Essentials\Tools\library.py" "08 Deadlock Essentials\Tools\manager.py" "08 Deadlock Essentials\Tools\export.py" "08 Deadlock Essentials\Start.html" "08 Deadlock Essentials\Paketmanager.cmd" "Premiere\Install.bat" "Premiere\Install-Fonts.ps1" "Premiere\panel\panel.js" "07 Meme Library\Start.cmd" "07 Meme Library\Stopp.cmd" "07 Meme Library\import.cjs" "09 Sound Library\import.cjs" "09 Sound Library\Start.cmd" "09 Sound Library\Stopp.cmd" "09 Sound Library\Einstellungen.json" "trippy-exporter\manifest.json" "trippy-exporter\background.js" "trippy-exporter\launch.js" "trippy-exporter\content.js" "trippy-exporter\parse.js" "trippy-exporter\popup.html" "trippy-exporter\popup.js") do if not exist "%~dp0%%~F" goto failed
 if exist "%EXT%\" if not exist "%EXT%\.trippy-exporter" (
  echo Zielordner bereits belegt: "%EXT%"
  goto failed
 )
-if exist "%LIB%\import.cjs" (
+if exist "%BASE%\07 Meme Library\import.cjs" goto confirm
+if not exist "%LIB%\import.cjs" goto ready
+:confirm
+(
  echo Vor dem Update einen laufenden Import mit Stopp.cmd beenden.
  echo Die drei Library-Skripte werden aktualisiert. Medien und Katalog bleiben erhalten.
  choice /M "Fortfahren"
  if errorlevel 2 exit /b 1
 )
-if /I "%~1"=="--tools-only" goto copytools
+:ready
+if /I "%~1"=="--tools-only" (
+ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Premiere\Studio-Pfade.ps1" -ToolsOnly
+ if errorlevel 1 goto failed
+ goto copytools
+)
 call "%~dp0Premiere\Install.bat"
 if errorlevel 1 exit /b 1
 :copytools

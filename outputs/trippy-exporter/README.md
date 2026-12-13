@@ -10,7 +10,7 @@ Kein Login, kein Server, kein Discord-Token.
 ## Installation
 1. Brave → `brave://extensions` (Chrome: `chrome://extensions`) → oben rechts **Entwicklermodus** an.
 2. Falls vorhanden, die alten Erweiterungen **Discord Chat Exporter (lokal)** und **TRIPPY Sound Exporter (lokal)** entfernen.
-3. **Entpackte Erweiterung laden** → diesen Ordner `trippy-exporter` wählen (nach dem Komplettpaket-Setup: `Desktop\TRIPPY STUDIO - Lokale Daten\trippy-exporter`).
+3. **Entpackte Erweiterung laden** → diesen Ordner `trippy-exporter` wählen (nach dem Komplettpaket-Setup: `Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\trippy-exporter`).
 4. Optional: Erweiterung in der Toolbar anpinnen.
 
 Das Symbol öffnet auf discord.com den Bereich Discord, auf myinstants den Bereich Sounds und sonst den zuletzt benutzten Bereich.
