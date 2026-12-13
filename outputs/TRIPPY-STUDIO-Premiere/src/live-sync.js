@@ -26,6 +26,9 @@ function liveSync(apply, report, idle = () => {}) {
         if (!hinted) { hinted = true; idle(); }
         return;
       }
+      // Reglerbewegungen erst nach einer kurzen Pause an Premiere senden.
+      clearTimeout(timer);
+      timer = null;
       pending = settings;
       schedule();
     },

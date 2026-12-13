@@ -41,7 +41,7 @@ const EFFECT_VISUALS = {
     dots: [[17, 12]],
   },
   shake: {
-    color: "#f59e0b",
+    color: "#c7a6ff",
     paths: [
       { d: "M2 12 L6 4 L10 19 L14 6 L18 17 L22 9 L26 14 L30 11 L32 12", stroke: true, width: 1.8 },
     ],
@@ -53,6 +53,11 @@ const EFFECT_VISUALS = {
       { d: "M2 15 C6 15 8 4 13 4 C18 4 19 19 24 19 C27 19 29 15 32 15", stroke: true, width: 2 },
     ],
     dots: [[13, 4], [24, 19]],
+  },
+  "flash-pulse": {
+    color: "#f48aca",
+    paths: [{ d: "M2 18 L5 4 L9 18 H13 L16 4 L20 18 H24 L27 4 L32 18", stroke: true, width: 2 }],
+    dots: [[5,4],[16,4],[27,4]],
   },
   flash: {
     color: "#fde047",
@@ -260,7 +265,33 @@ function initEffectsTab({ root, status, run }) {
       persistInput();
     });
 
-    applyBtn.addEventListener("click", () => run(() => applyEffect(eff.id)));
+    if (eff.group === "zoom") {
+      const step = createEl("div", body, null, "durationStep");
+      step.hidden = true;
+      const label = createEl("strong", step, "Zoomdauer");
+      const quick = createEl("div", step, null, "durationChoices");
+      for (const seconds of [0.5, 1, 2]) {
+        const b = createEl("button", quick, String(seconds).replace(".", ",") + " s");
+        b.type = "button";
+        b.onclick = () => { dRange.value = dInput.value = String(seconds); persistInput(); };
+      }
+      const cancel = createEl("button", step, "Abbrechen");
+      const confirm = createEl("button", step, "Zoom einfügen", "primary");
+      cancel.type = confirm.type = "button";
+      const close = () => {
+        controls.append(dRow);
+        step.hidden = true;
+        actions.hidden = false;
+      };
+      applyBtn.onclick = () => {
+        label.after(dRow);
+        actions.hidden = true;
+        step.hidden = false;
+        dInput.focus();
+      };
+      cancel.onclick = close;
+      confirm.onclick = () => run(async () => { await applyEffect(eff.id); close(); });
+    } else applyBtn.addEventListener("click", () => run(() => applyEffect(eff.id)));
     inputs.set(eff.id, { sInput, sRange, dInput, dRange, applyBtn, confirmEl });
   }
 

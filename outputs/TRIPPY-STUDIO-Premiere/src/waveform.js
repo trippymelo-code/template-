@@ -66,34 +66,33 @@ function describe(stats, gainDb) {
   return { text: label + " · " + parts.join(" · "), level: v.level };
 }
 
-// Zeichnet die Wellenform mit der eingestellten Lautstärke. Rote Linie = 0 dBFS (Begrenzer),
-// gelbe Linie = -6 dBFS. Balken über 0 dBFS werden rot am Rand abgeschnitten.
-function draw(canvas, stats, gainDb) {
-  const ctx = canvas.getContext && canvas.getContext("2d");
-  if (!ctx) return false;
-  const w = canvas.width, h = canvas.height, mid = h / 2, top = 4, scale = mid - top;
-  const g = fromDb(gainDb);
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#101014";
-  ctx.fillRect(0, 0, w, h);
-  const line = (y, color, dash) => {
-    ctx.strokeStyle = color;
-    ctx.setLineDash ? ctx.setLineDash(dash || []) : null;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-  };
-  const six = fromDb(-6) * scale;
-  line(mid - six, "#a8862a", [3, 3]); line(mid + six, "#a8862a", [3, 3]);
-  line(top, "#d33", []); line(h - top, "#d33", []);
-  const n = stats.peaks.length, bw = w / Math.max(1, n);
-  for (let i = 0; i < n; i++) {
-    const p = stats.peaks[i] * g, r = stats.rmsCols[i] * g;
-    const pd = db(p);
-    ctx.fillStyle = p >= CLIP ? "#ff3b3b" : pd > -6 ? "#e6b422" : "#8b5cf6";
-    const ph = Math.min(1, p) * scale;
-    ctx.fillRect(i * bw, mid - ph, Math.max(1, bw - 0.5), ph * 2);
-    ctx.fillStyle = "rgba(255,255,255,.35)";
-    const rh = Math.min(1, r) * scale;
-    ctx.fillRect(i * bw, mid - rh, Math.max(1, bw - 0.5), rh * 2);
+// Square-root amplitude keeps quieter passages legible. Thresholds use the
+// same mapping, while the displayed measurements always use original samples.
+function draw(canvas,stats,gainDb){
+  const ctx=canvas.getContext?.("2d");
+  if(!ctx)return false;
+  const w=canvas.width,h=canvas.height,mid=h/2,scale=mid*.89,g=fromDb(gainDb);
+  ctx.fillStyle="#101116";ctx.fillRect(0,0,w,h);
+  const amplitude=v=>Math.sqrt(Math.min(1,v))*scale;
+  const line=(y,c)=>{ctx.fillStyle=c;ctx.fillRect(0,y,w,1);};
+  line(mid,"#56505a");
+  for(const sign of [-1,1]){
+    line(mid+sign*scale,"#773b40");
+    line(mid+sign*amplitude(fromDb(-6)),"#34283d");
+  }
+  const count=Math.max(1,Math.min(stats.peaks.length,Math.floor((canvas.clientWidth||w)/3)));
+  const step=w/count;
+  for(let i=0;i<count;i++){
+    const start=Math.floor(i*stats.peaks.length/count),end=Math.floor((i+1)*stats.peaks.length/count);
+    let p=0,r=0;
+    for(let j=start;j<end;j++){p=Math.max(p,stats.peaks[j]);r=Math.max(r,stats.rmsCols[j]);}
+    p*=g;r*=g;
+    const bar=(height,color)=>{
+      ctx.fillStyle=color;
+      ctx.fillRect((i+.12)*step,mid-height,step*.76,2*height);
+    };
+    bar(Math.max(1,amplitude(p)),p>=CLIP?"#ff3b3b":db(p)>-6?"#ffd378":"#ae47db");
+    bar(amplitude(r),p>=CLIP?"#ff8585":"#f193ff");
   }
   return true;
 }

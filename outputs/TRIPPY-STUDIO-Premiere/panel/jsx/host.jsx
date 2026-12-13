@@ -964,11 +964,20 @@ function animate(clip,v){
   ensureTracks(s,number);
   var track=s.videoTracks[number-1];
   if(isTrackLocked(track))throw Error(label+" ist gesperrt.");
+  var spans=[];
   for(i=0;i<track.clips.numItems;i++){
    var other=track.clips[i],a=Math.round(seconds(other.start)*fps),b=Math.round(seconds(other.end)*fps);
    if(!isFinite(a)||!isFinite(b)||b<=a)throw Error("Clipgrenzen auf "+label+" prüfen.");
-   if(start<b&&a<start+frames)throw Error(label+" ist in diesem Zeitraum belegt. Dauer kürzen oder Abspielkopf verschieben.");
+   spans.push({a:a,b:b});
    stage=Math.max(stage,b);
+  }
+  spans.sort(function(x,y){return x.a-y.a;});
+  for(i=0;i<spans.length;i++){
+   var span=spans[i];
+   if(start<span.b&&span.a<start+frames){
+    if(number===11&&job.nextGap===true)start=span.b;
+    else throw Error(label+" belegt von "+(span.a/fps).toFixed(2)+" bis "+(span.b/fps).toFixed(2)+" s. "+(number===11?"Nächste freie Lücke wählen oder Abspielkopf verschieben.":"Dauer kürzen oder Abspielkopf verschieben."));
+   }
   }
   var item=sourceItem(p,job.file),video=/\.(mp4|mov|webm)$/i.test(job.file);
   if(video)item=excerpt(item,"Meme",0,frames/fps,true,false);
@@ -993,7 +1002,7 @@ function animate(clip,v){
    try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. "+label+" prüfen.");}
    throw err;
   }
-  return {clipNodeId:String(clip.nodeId||""),scale:scale};
+  return {clipNodeId:String(clip.nodeId||""),scale:scale,start:start/fps};
  }
  function memeScale(pid,sid,job){return scaleOverlay(pid,sid,job,11);}
  // 0.2.11: Soundeffekte liegen nur auf A3 (kein Ausweichen auf andere Spuren). Belegt -> Meldung.
@@ -1024,23 +1033,37 @@ function animate(clip,v){
   ensureAudioTracks(s,3);
   var track=s.audioTracks[2];
   if(isTrackLocked(track))throw Error("A3 ist gesperrt.");
+  // Erst hinter allen vorhandenen Clips einfügen. Die tatsächliche Länge steht erst dann fest.
+  var stage=start,available=Infinity;
   for(i=0;i<track.clips.numItems;i++){
    var other=track.clips[i],a=Math.round(seconds(other.start)*fps),b=Math.round(seconds(other.end)*fps);
    if(!isFinite(a)||!isFinite(b)||b<=a)throw Error("Clipgrenzen auf A3 prüfen.");
+   stage=Math.max(stage,b);
+   if(a>start)available=Math.min(available,a-start);
    if(start<b&&a<start+frames)throw Error("A3 ist hier schon belegt ("+(a/fps).toFixed(2)+"–"+(b/fps).toFixed(2)+" s). Abspielkopf verschieben oder den Sound dort entfernen.");
   }
   var item=sourceItem(p,job.file);
-  var t=new Time();t.seconds=start/fps;
+  var t=new Time();t.seconds=stage/fps;
   var count=track.clips.numItems;
   track.overwriteClip(item,t);
   if(track.clips.numItems!==count+1)throw Error("Einfügen auf A3 konnte nicht bestätigt werden. Timeline prüfen.");
-  var clip=null;
-  for(i=0;i<track.clips.numItems;i++)if(Math.abs(seconds(track.clips[i].start)-t.seconds)<=.55/fps){clip=track.clips[i];break;}
-  if(!clip)throw Error("Position auf A3 prüfen und bei Bedarf Strg+Z verwenden.");
+  var clip=track.clips[count];
+  if(!clip||Math.abs(seconds(clip.start)-t.seconds)>.55/fps)throw Error("Position auf A3 prüfen und bei Bedarf Strg+Z verwenden.");
   try{
-   if(Math.abs(seconds(clip.end)-seconds(clip.start)-job.duration)>Math.max(.1,2/fps))
-    throw Error("Länge des Sounds auf A3 weicht ab. Datei prüfen.");
+   var actual=seconds(clip.end)-seconds(clip.start);
+   if(!(actual>0&&isFinite(actual)))throw Error("Premiere meldet keine gültige Sounddauer.");
+   if(job.trim===true&&actual>frames/fps){
+    var cut=new Time();cut.seconds=(stage+frames)/fps;clip.end=cut;
+    actual=seconds(clip.end)-seconds(clip.start);
+    if(!(actual>0&&Math.abs(actual-frames/fps)<=.55/fps))throw Error("Premiere konnte den Sound nicht kürzen.");
+   }
+   if(actual*fps>available+0.001)throw Error("A3 hat nur "+(available/fps).toFixed(2)+" s Platz. Sound kürzen.");
    if(db!==0)soundLevel(clip,db);
+   if(stage!==start){
+    var delta=new Time();delta.seconds=(start-stage)/fps;clip.move(delta);
+    if(Math.abs(seconds(clip.start)-start/fps)>.55/fps||Math.abs(seconds(clip.end)-start/fps-actual)>.55/fps)
+     throw Error("Sound konnte nicht in die Lücke auf A3 verschoben werden.");
+   }
   }catch(err){
    try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. A3 prüfen.");}
    throw err;

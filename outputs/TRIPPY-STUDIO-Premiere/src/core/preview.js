@@ -64,8 +64,17 @@ function preview(s, src, cam) {
     facecam.classList.add("facecam-drag");
     facecam.title="Facecam mit der Maus verschieben";
   }
+  const hint = document.getElementById("titleSafe");
+  if (hint) hint.textContent = "";
   if (s.title) {
     const style = hookStyle(s, g.W), m = textBox(style), k = 117 / g.W;
+    if (hint) {
+      // Gleiche Grenzen wie der gestrichelte Rahmen unten.
+      const fits = Math.abs(s.titleX/100 - .455) + m.w/(2*g.W) <= .395 &&
+                   Math.abs(s.titleY/100 - .46) + m.h/(2*g.H) <= .39;
+      hint.textContent = fits ? "Im sicheren Bereich" : "Außerhalb der Safe Zone · Größe oder Position anpassen";
+      hint.classList.toggle("outside", !fits);
+    }
     box(
       // 0.1.28: Vorschau zeigt den automatischen Zeilenumbruch wie die Grafik.
       m.lines ? m.lines.join("\n") : s.upper ? s.text.toUpperCase() : s.text,

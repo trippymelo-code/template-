@@ -101,6 +101,13 @@ const EFFECTS = [
     limits: { minStrength: 10, maxStrength: 100, minDuration: 0.1, maxDuration: 2.0 },
     description: "Weißer Blitz über dem ganzen Bild, blendet aus.",
   },
+  {
+    id: "flash-pulse", name: "Dreifach-Flash", role: "flash", defaultTrack: 11,
+    trackLabel: "V12 (Flash)", group: "effect", param: "opacity", mode: "flash",
+    strength: 55, duration: 1.5, strengthLabel: "Helligkeit (%)",
+    limits: { minStrength: 10, maxStrength: 100, minDuration: 1.2, maxDuration: 5 },
+    description: "Drei Lichtimpulse mit dunklen Pausen. Enthält blinkendes Licht.",
+  },
 ];
 
 const limitsOf = (effect) => Object.assign({}, LIMITS, (effect && effect.limits) || {});
@@ -254,6 +261,14 @@ function planZoom(opts) {
       { time: round6(clipStart + actualDuration * 0.7), value: under, interp: "bezier" },
       { time: clipEnd, value: 100, interp: "bezier" },
     ];
+  } else if (effect.id === "flash-pulse") {
+    if (shortened) throw Error("Für drei Impulse die Dauer verkürzen oder den Abspielkopf früher setzen.");
+    keys = [{time:0,value:0,interp:"linear"}];
+    for (let i=0;i<3;i++) {
+      for (const [phase,value] of [[0.15,strength],[0.68,0],[1,0]]) {
+        keys.push({time:round6((i+phase)*actualDuration/3),value,interp:"linear"});
+      }
+    }
   } else if (effect.mode === "flash") {
     keys = [
       { time: clipStart, value: 0, interp: "linear" },

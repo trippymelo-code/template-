@@ -8,6 +8,12 @@ const PAGE = 20;
 function init(root, status, run) {
   const find = id => root.querySelector("#" + id);
   root.innerHTML = `
+    <div class="s-toolbar" id="sFirst">
+      <button id="sAdd" class="importAction">Datei auswählen</button>
+      <input id="sFiles" type="file" multiple hidden accept=".mp3,.wav,.json">
+      <button id="sReload">↻ Aktualisieren</button>
+      <small>Exporter-Liste (JSON), WAV oder MP3</small>
+    </div>
     <div class="s-toolbar">
       <input id="sSearch" type="search" placeholder="Sound suchen" aria-label="Sounds suchen">
       <button id="sFav" aria-pressed="false" title="Nur Favoriten" aria-label="Nur Favoriten">☆</button>
@@ -19,20 +25,26 @@ function init(root, status, run) {
     <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit dem TRIPPY Exporter in Brave (Bereich Sounds) eine Liste exportieren und den Import starten.</p></div>
     <div class="s-toolbar" id="sPages"><button id="sPrev" aria-label="Zurück">‹</button><small id="sCount"></small><button id="sNext" aria-label="Weiter">›</button></div>
     <section id="sOptions" hidden>
-      <div class="s-toolbar"><strong id="sName"></strong><button id="sStar" aria-label="Favorit"></button></div>
-      <canvas id="sWave" width="480" height="96" aria-label="Wellenform mit Pegel"></canvas>
-      <small id="sLevel" aria-live="polite"></small>
-      <div class="s-toolbar"><button id="sSuggest" hidden></button></div>
-      <div class="field number-field">
-        <label for="sGain">Lautstärke (dB)</label>
-        <input type="text" id="sGain" inputmode="decimal" value="0">
-        <input type="range" id="sGainRange" min="-48" max="6" step="0.5" value="0" aria-label="Lautstärke (dB)">
+      <div class="s-toolbar"><button id="sListen" aria-label="Vorhören">▶</button><strong id="sName"></strong><button id="sStar" aria-label="Favorit"></button></div>
+      <div class="waveBox">
+        <canvas id="sWave" width="960" height="224" aria-label="Wellenform mit Pegel"></canvas>
+        <div id="sCut"></div><div id="sCursor" hidden></div>
       </div>
+      <div class="waveTime"><span id="sNow">0:00,0</span><span id="sFormat"></span><span id="sEnd"></span></div>
+      <div class="s-toolbar"><label for="sDuration">Dauer ab Anfang (s)</label>
+        <input id="sDuration" type="number" step="any" min="0.001">
+        <button id="sFull">Ganze Datei</button></div>
+      <input id="sTrim" type="range" min="0.001" step="0.001" aria-label="Sounddauer in Sekunden">
+      <div id="sLevel" aria-live="polite"></div>
+      <div class="field number-field">
+        <label for="sGain">Lautstärke</label>
+        <input type="text" id="sGain" inputmode="decimal" value="0"> dB
+      </div>
+      <input type="range" id="sGainRange" min="-48" max="6" step="0.5" value="0" aria-label="Lautstärke (dB)">
+      <div class="s-toolbar"><button id="sSuggest" hidden></button></div>
       <button class="primary" id="sInsert">Am Abspielkopf auf A3 einfügen</button>
     </section>
     <div class="s-toolbar">
-      <button id="sAdd" title="MP3, WAV oder eine Liste vom TRIPPY Exporter (sounds_….json) auswählen">＋ Dateien…</button>
-      <input id="sFiles" type="file" multiple hidden accept=".mp3,.wav,.json">
       <button id="sStart">Import starten</button>
       <button id="sOpen" title="Bibliotheksordner im Explorer öffnen">Ordner öffnen</button>
     </div>
@@ -72,7 +84,9 @@ function init(root, status, run) {
     try { db = gain(); } catch (_) { return; }
     wave.draw(canvas, stats, db);
     const info = wave.describe(stats, db);
-    find("sLevel").textContent = info.text;
+    find("sLevel").replaceChildren(...info.text.split(" · ").map(text=>{
+      const part=document.createElement("span");part.textContent=text;return part;
+    }));
     find("sLevel").dataset.level = info.level;
     const proposal = wave.suggestGain(stats);
     suggest.hidden = Math.abs(proposal - db) < 0.5;
@@ -200,12 +214,51 @@ function init(root, status, run) {
     choose(visible.find(item => item.id === selected?.id) || visible[0]);
   }
 
+  const clock=seconds=>{
+    const t=Math.round(seconds*10);
+    return Math.floor(t/600)+":"+String(Math.floor(t/10)%60).padStart(2,"0")+","+t%10;
+  };
+  function position(){
+    const active=!!playing&&playing===selected?.id;
+    const t=active?player.currentTime||0:0;
+    find("sCursor").hidden=!active;
+    find("sCursor").style.left=(active?Math.min(100,t/selected.duration*100):0)+"%";
+    find("sNow").textContent=clock(t);
+    find("sListen").textContent=active?"■":"▶";
+    find("sListen").setAttribute("aria-label",active?"Stoppen":"Vorhören");
+  }
+  function setDuration(value) {
+    if(!selected)return;
+    const length = Math.min(selected.duration,Math.max(0.001,value));
+    find("sTrim").value = find("sDuration").value = String(length);
+    find("sCut").style.left = (100*length/selected.duration)+"%";
+  }
+  find("sFull").onclick=()=>setDuration(selected.duration);
+  find("sTrim").oninput=()=>setDuration(Number(find("sTrim").value));
+  find("sDuration").onchange=()=>setDuration(Number(find("sDuration").value)||selected.duration);
+  player.ontimeupdate=()=>{
+    if(playing && player.currentTime>=Number(find("sDuration").value) && Number(find("sDuration").value)<selected.duration) {
+      stop(); render();
+    } else position();
+  };
+  find("sListen").onclick=()=>{if(selected)toggle(selected);};
+  find("sReload").onclick=()=>guard(()=>{refresh(true);status("Sound-Bibliothek aktualisiert · "+items.length+" Sounds");});
   function choose(item) {
+    if(playing && playing!==item?.id)stop();
+    const changed = selected?.id !== item?.id;
     selected = item;
+    if(item && changed){
+      find("sTrim").max = find("sDuration").max = String(item.duration);
+      setDuration(item.duration);
+    }
     find("sOptions").hidden = !item;
     if (!item) return;
     for (const row of find("sList").children) row.setAttribute("aria-selected", String(row.dataset.id === item.id));
-    find("sName").textContent = item.name + " · " + time(item.duration);
+    find("sName").textContent = item.name;
+    find("sName").title=item.name;
+    find("sFormat").textContent=item.file.split(".").pop().toUpperCase();
+    find("sEnd").textContent=clock(item.duration);
+    position();
     find("sStar").textContent = meta[item.id]?.favorite ? "★ Favorit" : "☆ Favorit";
     if (!shown || shown.id !== item.id) loadWave(item);
   }
@@ -213,6 +266,7 @@ function init(root, status, run) {
   function stop() {
     player.pause();
     playing = null;
+    position();
   }
   function toggle(item) {
     guard(() => {
@@ -292,6 +346,12 @@ function init(root, status, run) {
     e.target.value = "";
     if (files.length) run(() => addFiles(files));
   };
+  root.ondragover=e=>e.preventDefault();
+  root.ondrop=e=>{
+    e.preventDefault();
+    const files=Array.from(e.dataTransfer.files);
+    if(files.length)run(()=>addFiles(files));
+  };
   find("sOpen").onclick = () => guard(() => {
     if (!disk.existsSync(folder)) throw Error("Bibliotheksordner fehlt: " + folder);
     nativeRequire("child_process").spawn("explorer.exe", [folder], { detached: true, stdio: "ignore" }).unref();
@@ -316,12 +376,13 @@ function init(root, status, run) {
   find("sInsert").onclick = () => run(async () => {
     const item = selected;
     if (!item || !disk.existsSync(item.file)) throw Error("Sounddatei fehlt. Import prüfen.");
-    const db = gain();
+    const db = gain(), duration = Number(find("sDuration").value);
+    if(!(duration>0 && duration<=item.duration))throw Error("Gültige Sounddauer wählen.");
     stop();
     render();
     const info = await call("playhead");
     if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz öffnen.");
-    const placed = await call("sound", info.projectId, info.seqId, { file: item.file, at: info.playhead, duration: item.duration, gain: db });
+    const placed = await call("sound", info.projectId, info.seqId, { file: item.file, at: info.playhead, duration, gain: db, trim: duration < item.duration });
     meta[item.id] = { ...meta[item.id], inserted: true };
     save();
     status(item.name + " auf A3 eingefügt · " + placed.start.toFixed(2) + "–" + placed.end.toFixed(2) + " s" + (db ? " · " + db + " dB" : ""));

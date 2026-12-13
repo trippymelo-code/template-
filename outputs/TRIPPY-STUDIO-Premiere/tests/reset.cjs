@@ -11,7 +11,7 @@ function panel(last,extra={}){
   w.localStorage.setItem(key,JSON.stringify({version:1,last,entries:[],profiles:[],...extra}));
   w.eval(fs.readFileSync(path.join(root,"panel.js"),"utf8"));w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
   const saved=()=>JSON.parse(w.localStorage.getItem(key)).last;
-  const resetBtn=k=>w.document.querySelector('#settings button.reset-field[data-reset-key="'+k+'"]');
+  const resetBtn=k=>w.document.querySelector('#panel button.reset-field[data-reset-key="'+k+'"]');
   return {w,saved,resetBtn};
 }
 
@@ -86,6 +86,32 @@ test("Ungültiges Feldpaar beim Einzel-Reset meldet Fehler und zerstört weder Z
   assert.equal(b.disabled,false);
   b.click();
   assert.equal(saved().itemLeft,10,"Zustand bleibt unverändert gültig");
-  assert.equal(w.document.querySelectorAll("#settings .group").length,Object.keys(model.groups).length,"UI bleibt vollständig sichtbar");
+  assert.equal(w.document.querySelectorAll("#settings .group").length,Object.keys(model.groups).length-1,"Alle Feintuning-Gruppen bleiben erhalten");
+  assert.ok(w.document.querySelector('#preferences #outputSettings [data-reset-key="width"]'),"Ausgabe bleibt in Einstellungen verfügbar");
   assert.match(w.document.getElementById("status").textContent,/Item-Ausschnitt/);
+});
+
+test("↺ stellt die Kamera des geladenen Presets wieder her",()=>{
+  const base=model.preset(),settings={...base,camX:33};
+  const {w,saved,resetBtn}=panel({...base,camX:71},{activePreset:"Kamera",entries:[{name:"Kamera",settings}]});
+  resetBtn("camX").click();
+  assert.equal(saved().camX,33);
+  assert.ok(resetBtn("camX").disabled);
+  w.close();
+});
+test("Titel und Größe werden gemeinsam bestätigt",async()=>{
+  const base={...model.preset(),title:true};
+  const {w,saved}=panel(base);
+  const el=id=>w.document.getElementById(id);
+  el("hookText").value="Kurz";
+  el("titleSize").value="56";
+  el("titleSize").dispatchEvent(new w.Event("input"));
+  assert.equal(saved().text,base.text);
+  assert.equal(saved().size,base.size);
+  assert.ok(el("titleSafe").textContent);
+  el("applyTitle").click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(saved().size,56);
+  assert.equal(saved().text,"Kurz");
+  w.close();
 });

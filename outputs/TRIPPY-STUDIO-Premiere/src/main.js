@@ -57,8 +57,10 @@ let db,
   loadedSources,
   busy = false,
   initialized = false,
-  chosen = "",
-  open = new Set();
+  titleDraft = null,
+  chosen = "";
+const focusLayout = require("./focus");
+const open = focusLayout.sections;
 const update = require("./update");
 const live = require("./live-sync").liveSync(update.apply, status, () =>
   status("Im Panel gespeichert. Für Live-Bearbeitung die SHORT_-Timeline öffnen und „Werte aus aktivem Short laden“ wählen."));
@@ -110,13 +112,13 @@ function save() {
 function refresh(sync = true) {
   save();
   if (sync) live.edit(db.last);
-  preview(s, loadedSources?.game || main, cameraSource());
+  showLook();
   syncFieldResets();
 }
-// 0.2.12/0.2.13: Standardwerte = Layout-Preset plus die mit ★ markierten Stil-Presets (wie „Layout zurücksetzen“).
+// Der Feld-Reset folgt dem geladenen Preset. Layout zurücksetzen bleibt unabhängig.
 const resettableKeys = new Set(Object.keys(model.groups).flatMap((g) => model.resetKeys(g)));
 function standardValues() {
-  return store.withDefaults(db, model.preset(s.layout));
+  return db.entries.find(entry => entry.name === chosen)?.settings || store.withDefaults(db, model.preset(s.layout));
 }
 function same(a, b) {
   return typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
@@ -129,13 +131,18 @@ function fieldLabel(key) {
   const f = model.fields.find((x) => x[0] === key);
   return units.labels[key] || (f ? f[1] : key);
 }
-function syncFieldResets(root = by("settings")) {
+function syncFieldResets(root = by("panel")) {
   if (!s || !root) return;
   const standard = standardValues();
   for (const b of root.querySelectorAll("button.reset-field")) {
     const k = b.dataset.resetKey;
     const diff = !same(s[k], standard[k]);
     b.disabled = !diff;
+    if (chosen) {
+      b.title = fieldLabel(k) + " · " + chosen + " (" + shown(k, standard[k]) + ")";
+      b.setAttribute("aria-label", fieldLabel(k) + " auf " + chosen + " zurücksetzen");
+      continue;
+    }
     b.title = diff
       ? fieldLabel(k) + " auf Standard zurücksetzen (" + shown(k, standard[k]) + ")"
       : "Auf Standardwert (" + shown(k, standard[k]) + ")";
@@ -169,7 +176,7 @@ function attachFieldReset(r, key, applyUi) {
     try {
       refresh();
       if (switches.has(key) || key === "bg" || key === "brandType") render();
-      else status(label + " auf Standard zurückgesetzt (" + shown(key, s[key]) + ").");
+      else status(label + " auf " + (chosen || "Standard") + " zurückgesetzt (" + shown(key, s[key]) + ").");
     } catch (e) {
       status(e.message || String(e), true);
     }
@@ -178,17 +185,20 @@ function attachFieldReset(r, key, applyUi) {
 function fold(parent, name, draw) {
   const group = el("div", parent);
   group.className = "group";
+  group.dataset.dock=name;
   const header = el("button", group);
   header.className = "fold";
   const body = el("div", group);
   function toggle() {
     const yes = open.has(name);
+    header.setAttribute("aria-expanded",String(yes));
     header.textContent = (yes ? "▾  " : "▸  ") + name;
     body.style.display = yes ? "block" : "none";
   }
   header.addEventListener("click", () => {
     if (open.has(name)) open.delete(name);
     else open.add(name);
+    focusLayout.save();
     toggle();
   });
   draw(body);
@@ -542,7 +552,6 @@ function cameraCrop(body) {
   btn(body,"Ganzes Kamerabild verwenden",()=>{
     Object.assign(s,{cx:0,cy:0,cw:1,ch:1});refresh();render();
   });
-  el("h3",body,"Kamera im Short platzieren");
 }
 function pickProfile(body) {
   const r = row(body, "OBS-Profil"),
@@ -591,6 +600,7 @@ async function pickLogo() {
   render();
 }
 function saveNamedPreset(value) {
+  commitTitle();
   const name = store.nameOf(value), entry = store.find(db.entries, name);
   if (!entry) chosen = store.add(db.entries, name, s);
   else {
@@ -793,6 +803,7 @@ function candidate() {
     return {name: entry.name, settings: model.validate(entry.settings)};
   }
   if (value.startsWith("layout:")) {
+    commitTitle();
     const name = value.slice(7);
     const keep = [...model.styleKeys.Textstil, ...model.styleKeys.Farbkorrektur,
       ...model.groups.Branding.map(f => f[0]), ...model.groups.Ausgabe.map(f => f[0]), "title", "text"];
@@ -802,8 +813,20 @@ function candidate() {
   }
   return {name: chosen, settings: s};
 }
+function commitTitle() {
+  if (!titleDraft || titleDraft.owner !== s) return;
+  const {text,size} = titleDraft;
+  model.validate({...s,text,size});
+  Object.assign(s,{text,size});
+  titleDraft = null;
+}
 function showLook() {
-  const state = s;
+  if (titleDraft && titleDraft.owner !== s) titleDraft = null;
+  const state = titleDraft ? {...s,text:titleDraft.text,size:titleDraft.size} : s;
+  by("titlePixels").textContent = state.size + " px";
+  by("titleSize").value = state.size;
+  by("applyTitle").disabled = !s.title || !titleDraft;
+  by("titleSize").disabled = !s.title;
   preview(state, loadedSources?.game || main, state.camSource === "Separater Clip" ? (loadedSources?.camera || cam) : (loadedSources?.game || main));
 }
 function render() {
@@ -815,7 +838,7 @@ function render() {
   by("settings").hidden=!s.shortForm;
   by("aspect").value=s.aspect;
   by("withTitle").checked=s.title;
-  by("hookText").value=s.text;
+  by("hookText").value=titleDraft?.owner===s ? titleDraft.text : s.text;
   by("hookText").disabled=!s.title;
   lookOptions();
   by("look").value = chosen ? "preset:" + chosen : "";
@@ -828,9 +851,10 @@ function render() {
   const panelScroll = by("panel").scrollTop;
   const settingsFrag = document.createDocumentFragment();
   for (const [name, fields] of Object.entries(model.groups)) {
-    fold(settingsFrag, name, (body) => {
-      if(name==="Item-Box"||name==="Facecam")sourcePicker(body,name==="Facecam");
-      if(name==='Facecam')cameraCrop(body);
+    const drawFields = (body) => {
+      const crop = ["Gameplay","Item-Box","Facecam"].includes(name) ? focusLayout.crop(body,name) : null;
+      if(name==="Item-Box"||name==="Facecam")sourcePicker(crop,name==="Facecam");
+      if(name==="Facecam")cameraCrop(crop);
       if(name==="Farbkorrektur")colorIntro(body);
       fields
         .filter((f) => !["cx","cy","cw","ch","logo", "logoW", "logoH","aspect","shortForm","title","text"].includes(f[0]))
@@ -841,8 +865,10 @@ function render() {
         .filter((f) => !needs[f[0]] || s[needs[f[0]]])
         .forEach((f) => {
           if (headings[f[0]]) el("h3", body, headings[f[0]]);
-          textField(body, f);
+          const edge = /^(left|right|top|bottom|itemLeft|itemRight|itemTop|itemBottom)$/.test(f[0]);
+          textField(crop && edge ? crop : body, f);
         });
+      if(crop)body.appendChild(crop);
       if(name==="Textstil"||name==="Farbkorrektur")stylePresets(body,name);
       if (name === "Gameplay")
         btn(body, "Horizontal zentrieren", () => {
@@ -898,11 +924,17 @@ function render() {
         btn(body, "Text & Stil im aktiven Short aktualisieren", async () =>
           status(await host.updateHook(model.validate(s))),
         );
-    });
+    };
+    if(name==="Ausgabe"){
+      const output=document.createDocumentFragment();
+      drawFields(output);
+      by("outputSettings").replaceChildren(output);
+    }else fold(settingsFrag,name,drawFields);
   }
   by("settings").replaceChildren(settingsFrag);
+  require("./workspace").fineGroups(by("settings"));
   const presetsFrag = document.createDocumentFragment();
-  fold(presetsFrag, "Preset-Verwaltung", library);
+  library(presetsFrag);
   by("presets").replaceChildren(presetsFrag);
   by("fine").scrollTop = fineScroll;
   by("panel").scrollTop = panelScroll;
@@ -961,7 +993,17 @@ async function init() {
     by(id).onchange=()=>{s[key]=by(id).type==="checkbox"?by(id).checked:by(id).value;
       try{refresh();render();}catch(e){status(e.message,true);}};
   }
-  by("hookText").oninput=()=>{s.text=by("hookText").value;try{refresh();}catch(e){status(e.message,true);}};
+  by("hookText").oninput = by("titleSize").oninput = () => {
+    titleDraft = {owner:s,text:by("hookText").value,size:Number(by("titleSize").value)};
+    try { showLook(); } catch(e) { status(e.message,true); }
+  };
+  by("applyTitle").onclick=()=>run(async()=>{
+    commitTitle();
+    refresh();
+    render();
+    if(live.bound) await live.flush();
+    else status("Titel im Panel übernommen.");
+  });
   try {
     db = store.read();
     s = db.last;
@@ -981,7 +1023,7 @@ async function init() {
       save(); render(); by("hudName").value = "";
       status("UI-Bereiche als Preset gespeichert: " + chosen);
     });
-    by("fineButton").onclick = () => setFine(by("fine").hidden);
+    focusLayout.mount(setFine,render);
     render();
     // 0.1.29: Reparierte Preset-Bibliothek melden und gleich in der bereinigten Fassung speichern.
     if (db.notice) {
@@ -1025,10 +1067,11 @@ async function init() {
     const c=await update.context();
     loadedSources={game:c.clip("v2"),camera:c.old.camSource==="Separater Clip"?c.clip("v3"):null};
     live.bind(c.p);
-    s=c.old;chosen="";refresh(false);render();status("Einstellungen geladen: "+c.p.seqName);
+    s=c.old;chosen=db.entries.find(e=>e.name===localStorage.getItem("trippy.preset."+c.p.id+"."+c.p.seqId))?.name||"";refresh(false);render();status("Einstellungen geladen: "+c.p.seqName);
   });
   by("generate").addEventListener("click", () =>
     run(async () => {
+      commitTitle();
       if (!main || main.sequence) {
         status("Aktive Timeline aus Premiere übernehmen …");
         const current = await host.captureTimeline();
@@ -1044,6 +1087,7 @@ async function init() {
       live.bind(null);
       const result = await host.generate(settings, main, cam, audio, target, status, chosen);
       live.bind(result.target);
+      if(result.target) localStorage.setItem("trippy.preset."+result.target.id+"."+result.target.seqId,chosen);
       loadedSources = null;
       render();
       status(result.message);
@@ -1058,6 +1102,7 @@ async function init() {
   const assets = require("./assets-tab").init(by("assets"), status, run);
   const memes = require("./memes").init(by("memes"), status, run);
   const sounds = require("./sounds").init(by("sounds"), status, run);
+  require("./workspace").libraries();
   const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
   for (const tab of tabs) {
     tab.onclick = () => {

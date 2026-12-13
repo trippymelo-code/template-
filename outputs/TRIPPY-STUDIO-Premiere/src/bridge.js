@@ -3,6 +3,16 @@ const nativeRequire =
 const disk = nativeRequire("fs"),
   path = nativeRequire("path");
 const allowed = new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "mediaPaths", "sound"]);
+const slowCalls = [];
+function recordDelay(method, elapsed) {
+  if (elapsed < 1000 || method === "pick" || typeof document === "undefined") return;
+  const output = document.getElementById("hostTimes");
+  if (!output) return;
+  slowCalls.unshift(new Date().toLocaleTimeString() + " · " + method + " · " + (elapsed/1000).toFixed(1).replace(".",",") + " s");
+  slowCalls.length = Math.min(5,slowCalls.length);
+  output.textContent = slowCalls.join("\n");
+  output.style.whiteSpace = "pre-line";
+}
 async function call(method, ...args) {
   if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
   const literal = (v) =>
@@ -11,8 +21,10 @@ async function call(method, ...args) {
       .replace(/\u2029/g, "\\u2029");
   const code =
     "TrippyStudioCEP." + method + "(" + args.map(literal).join(",") + ")";
+  const started = Date.now();
   return new Promise((ok, fail) =>
     window.__adobe_cep__.evalScript(code, (result) => {
+      recordDelay(method, Date.now()-started);
       try {
         // 0.1.29: Leere oder fremde Antworten (Hostskript nicht geladen) verständlich melden
         // statt mit einer JSON-Fehlermeldung.

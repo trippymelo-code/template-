@@ -4,10 +4,14 @@ const { bindScale } = require("./overlay-scale");
 function init(root, status, run) {
   const find = id => root.querySelector("#" + id);
   root.innerHTML = `
+    <div class="m-toolbar" id="mFirst">
+      <button id="mImport" class="importAction">Datei auswählen</button>
+      <button id="mReload">↻ Aktualisieren</button>
+      <small>Discord-Export (chat.json) oder Medien</small>
+      <input id="mFiles" type="file" multiple hidden accept=".json,.jpg,.jpeg,.png,.gif,.webp,.mov,.mp4,.webm">
+    </div>
     <div class="m-toolbar">
       <input id="mSearch" type="search" placeholder="Name, Hero oder Tag suchen" aria-label="Memes suchen">
-      <button id="mImport">＋ Import</button>
-      <input id="mFiles" type="file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.mov,.mp4,.webm">
     </div>
     <div class="m-toolbar">
       <select id="mType" aria-label="Medientyp"><option value="">Alle Medien</option><option>Bild</option><option>GIF</option><option>Video</option></select>
@@ -29,6 +33,7 @@ function init(root, status, run) {
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
       <label>Dauer (s)<input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2"></label>
       <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
+      <label><input type="checkbox" id="mNextGap"> Bei belegter V11 nächste freie Lücke nutzen</label>
       <button class="primary" id="mInsert">Am Abspielkopf auf V11 einfügen</button>
     </section>
     <section id="mLive" hidden></section>
@@ -180,10 +185,28 @@ function init(root, status, run) {
   async function importFiles(files) {
     const dir = path.join(folder, "Import");
     disk.mkdirSync(dir, { recursive: true });
-    let count = 0, duplicates = 0, skipped = 0, focusId;
+    let count = 0, duplicates = 0, skipped = 0, focusId, lists=0;
     const known = new Set(items.map(item => item.id));
     for (const file of files) {
       const ext = file.name.split(".").pop().toLowerCase();
+      if(ext==="json"){
+        const script=path.join(folder,"import.cjs");
+        if(!disk.existsSync(script))throw Error("Meme-Importdienst fehlt im Bibliotheksordner.");
+        if(!file.size||file.size>50*1024*1024)throw Error("Discord-Export ist leer oder größer als 50 MB.");
+        const text=await file.text();
+        let data;
+        try{data=JSON.parse(text);}catch{throw Error("Ungültige JSON-Datei.");}
+        const channel=String(data?.url||"").replace(/^https:\/\/discord\.com\/channels\//,"");
+        if(!String(data?.url).startsWith("https://discord.com/channels/")||!Object.prototype.hasOwnProperty.call(channels,channel)||!Array.isArray(data.messages))
+          throw Error("Bitte chat.json aus einem unterstützten Discord-Kanal wählen.");
+        const hash=nativeRequire("crypto").createHash("sha256").update(text).digest("hex");
+        const inbox=path.join(folder,"Eingang","Export-"+hash);
+        disk.mkdirSync(inbox,{recursive:true});
+        const target=path.join(inbox,"chat.json");
+        if(!disk.existsSync(target))disk.writeFileSync(target,text,{flag:"wx"});
+        lists++;
+        continue;
+      }
       if (!Object.hasOwnProperty.call(types, ext) || !file.size) { skipped++; continue; }
       const hash = nativeRequire("crypto").createHash("sha256");
       const Buffer = nativeRequire("buffer").Buffer;
@@ -216,7 +239,9 @@ function init(root, status, run) {
     find("mFav").setAttribute("aria-pressed", "false");
     find("mSearch").value = find("mType").value = find("mSource").value = "";
     refresh(true, focusId);
-    status(count + " importiert · " + duplicates + " Duplikate · " + skipped + " übersprungen");
+    if(lists){
+      status(lists+" Discord-Exporte im Eingang. Falls der Import ruht, Start.cmd im Meme-Ordner starten.");
+    }else status(count + " importiert · " + duplicates + " Duplikate · " + skipped + " übersprungen");
   }
 
   function receive(files) {
@@ -229,6 +254,7 @@ function init(root, status, run) {
     });
   }
   find("mChoose").onclick = find("mImport").onclick = () => find("mFiles").click();
+  find("mReload").onclick=()=>guard(()=>{refresh(true);status("Meme-Bibliothek aktualisiert · "+items.length+" Medien");});
   find("mFiles").onchange = e => { receive(e.target.files); e.target.value = ""; };
   root.ondragover = e => e.preventDefault();
   root.ondrop = e => { e.preventDefault(); receive(e.dataTransfer.files); };
@@ -274,12 +300,12 @@ function init(root, status, run) {
     const info = await call("playhead");
     if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz öffnen.");
     const placed = await call("meme", info.projectId, info.seqId, {
-      file: item.file, scale: 100, duration, y: Number(find("mPosition").value), at: info.playhead
+      file: item.file, scale: 100, duration, y: Number(find("mPosition").value), at: info.playhead, ...(find("mNextGap").checked ? {nextGap:true} : {})
     });
     meta[item.id] = {...meta[item.id], inserted:true};
     save();
     liveScale.attach(info, placed, item.name);
-    status(item.name + " auf V11 eingefügt · " + info.playhead.toFixed(2) + " s");
+    status(item.name + " auf V11 eingefügt · " + (placed.start ?? info.playhead).toFixed(2) + " s");
   });
   async function tidy(restore) {
     const base = folder;

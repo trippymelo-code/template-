@@ -681,6 +681,9 @@ test("Tab Effekte (jsdom): Short ist Standard, Tab-Wechsel funktioniert, gespeic
 
   // Punch-In anwenden
   punchCard.querySelector("button.zoom-apply").click();
+  assert.equal(zoom.readZooms(w.localStorage).length,0);
+  punchCard.querySelector(".durationChoices button").click();
+  punchCard.querySelector(".durationStep .primary").click();
   await new Promise((r) => setTimeout(r, 30));
   assert.match(w.document.getElementById("status").textContent, /Punch-In auf V3/);
   const savedZooms = zoom.readZooms(w.localStorage);
@@ -764,7 +767,7 @@ const gameClip = { start: 0, end: 10, inPoint: 5, duration: 10, nodeId: "c3" };
 test("Effekte 0.2.2: Shake, Pop und Flash stehen im Modul mit eigenen Grenzen", () => {
   const ids = zoom.EFFECTS.map((e) => e.id);
   for (const id of ["punch-in", "smooth-zoom", "reaction-zoom", "shake", "pop", "flash"]) assert.ok(ids.includes(id), id);
-  assert.deepEqual(zoom.EFFECTS.filter((e) => e.group === "effect").map((e) => e.id), ["shake", "pop", "flash"]);
+  assert.deepEqual(zoom.EFFECTS.filter((e) => e.group === "effect").map((e) => e.id), ["shake", "pop", "flash", "flash-pulse"]);
   assert.equal(zoom.validateParams("shake", 0.5, 0.4).strength, 0.5, "Shake erlaubt kleine Ausschläge");
   assert.throws(() => zoom.validateParams("punch-in", 0.5, 0.5), /Punch-In: Stärke/);
   assert.throws(() => zoom.validateParams("flash", 120, 0.3), /Flash: Stärke/);
@@ -920,7 +923,7 @@ test("Tab Effekte 0.2.2 (jsdom): Abschnitt „Effekte“ mit Shake/Pop/Flash, Sh
   w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
   const section = w.document.querySelector('[data-section="effect"]');
   assert.ok(section, "Abschnitt Effekte vorhanden");
-  assert.deepEqual([...section.querySelectorAll("[data-effect]")].map((c) => c.dataset.effect), ["shake", "pop", "flash"]);
+  assert.deepEqual([...section.querySelectorAll("[data-effect]")].map((c) => c.dataset.effect), ["shake", "pop", "flash", "flash-pulse"]);
   assert.match(section.querySelector('[data-effect="flash"] .track-badge').textContent, /V12/);
   assert.match(section.querySelector('[data-effect="shake"]').textContent, /Ausschlag/);
   w.document.getElementById("tabEffects").click();
@@ -978,7 +981,7 @@ test("Tab Effekte 0.2.3 (jsdom): Regler für Stärke & Zeit (s), eigenes SVG-Ele
     assert.ok(card.querySelector(".zoom-actions button.zoom-apply"), `Anwenden-Knopf rechts für ${eff.id}`);
     assert.ok(card.querySelector(".zoom-actions .zoom-confirm"), `Bestätigungs-Element für ${eff.id}`);
   }
-  assert.equal(paths.size, zoom.EFFECTS.length, "Alle 6 Effekte haben unterschiedliche Kurven-Grafiken");
+  assert.equal(paths.size, zoom.EFFECTS.length, "Alle Effekte haben unterschiedliche Kurven-Grafiken");
 
   // Regler <-> Zahlenfeld Synchronisation & Persistenz für Stärke (%) und Zeit (s)
   const popCard = w.document.querySelector('[data-effect="pop"]');
@@ -1069,4 +1072,22 @@ test("Live-Größe bleibt auf der zuletzt eingefügten Clip-ID und der richtigen
   assert.equal(env.tracks[10].clips[0].components[1].properties[1].getValue(),55);
   clip.remove();
   assert.equal(resize("asset",asset,300).ok,false);
+});
+
+test("Dreifach-Flash hat drei getrennte Impulse und endet transparent",()=>{
+  const args={effectId:"flash-pulse",strength:55,duration:1.5,playhead:2,clip:gameClip,fps:60,trackIndex:11};
+  const p=zoom.planZoom(args);
+  assert.equal(p.keys.filter(k=>k.value===55).length,3);
+  assert.equal(p.keys.at(-1).value,0);
+  assert.equal(p.keys.at(-1).time,1.5);
+  const result=createHostEnv().callHost("flash","P1","S1",{...p,file:"C:/Medien/Flash.tga"});
+  assert.equal(result.ok,true,result.error);
+});
+test("V11 sucht nur auf Wunsch die nächste ausreichend große Lücke",()=>{
+  const env=createHostEnv();
+  const insert=(at,nextGap=false)=>env.callHost("meme","P1","S1",{file:"C:/Medien/test.png",at,duration:2,scale:100,y:.5,nextGap});
+  assert.ok(insert(4).ok && insert(1).ok);
+  assert.match(insert(2).error,/1\.00 bis 3\.00/);
+  assert.equal(insert(2,true).value.start,6);
+  assert.equal(env.tracks[10].clips.length,3);
 });

@@ -8,7 +8,7 @@ const { JSDOM } = require("jsdom");
 
 // ---------- Hostbefehl sound (echtes host.jsx, Premiere nachgebildet) ----------
 function list(key, items = []) { Object.defineProperty(items, key, { get() { return this.length; } }); return items; }
-function host({ audioTracks = 3, existing = [], rejectLevel = false } = {}) {
+function host({ audioTracks = 3, existing = [], length = 1.332, rejectLevel = false } = {}) {
   const ctx = vm.createContext({ Folder: {}, File: function () { this.exists = true; }, Time: function () {} });
   const level = { displayName: "Level", v: Math.pow(10, -15 / 20), setValue(x) { if (!rejectLevel) this.v = x; }, getValue() { return this.v; } };
   const tracks = [];
@@ -20,11 +20,12 @@ function host({ audioTracks = 3, existing = [], rejectLevel = false } = {}) {
     track.overwriteClip = (item, time) => {
       track.inserted.push(time.seconds);
       const c = clip(time.seconds, time.seconds + item.length);
+      c.move = delta => { c.start.seconds+=delta.seconds; c.end.seconds+=delta.seconds; };
       c.remove = () => { c.removed = true; track.clips.splice(track.clips.indexOf(c), 1); };
       track.clips.push(c);
     };
   }
-  const item = { length: 1.332 };
+  const item = { length };
   const seq = { sequenceID: "S1", name: "SHORT_test", timebase: String(254016000000 / 60), audioTracks: list("numTracks", tracks), videoTracks: list("numTracks", []) };
   const p = { documentID: "P1", activeSequence: seq, imported: [],
     rootItem: { findItemsMatchingMediaPath: () => (p.imported.length ? [item] : []) },
@@ -130,6 +131,13 @@ test("Sounds-Tab: Katalog, Kategorien, Favorit, Vorhören und Einfügen auf A3",
   assert.match(calls.at(-1), /TrippyStudioCEP\.sound\("P1","S1",/);
   assert.match(calls.at(-1), /"at":2,"duration":1\.332,"gain":-6/);
   assert.match(by("status").textContent, /auf A3 eingefügt · 2\.00–3\.33 s · -6 dB/);
+  input("sTrim","0.625");
+  assert.equal(by("sDuration").value,"0.625");
+  by("sInsert").click();
+  await new Promise(resolve => setTimeout(resolve,30));
+  assert.match(calls.at(-1), /"duration":0\.625,"gain":-6,"trim":true/);
+  by("sFull").click();
+  assert.equal(by("sDuration").value,"1.332");
   occupied = true;
   by("sInsert").click();
   await new Promise(resolve => setTimeout(resolve, 30));
@@ -222,4 +230,19 @@ test("Sounds-Tab: Wellenform, Vorschlag und Dateien über den Explorer hinzufüg
   assert.deepEqual(spawns.at(-1), ["node", path.join(dir, "import.cjs"), "--watch"], "Import wird gestartet, weil keiner läuft");
   by("sOpen").click();
   assert.deepEqual(spawns.at(-1), ["explorer.exe", dir]);
+});
+
+test("A3 verwendet die echte Länge und schützt auch bei falschen Metadaten spätere Clips",()=>{
+  const free=host({length:3});
+  assert.equal(free.call(job).value.end,5);
+  const h=host({existing:[[4,5]],length:3});
+  const old=h.tracks[2].clips[0];
+  assert.match(h.call(job).error,/Platz/);
+  assert.deepEqual(h.tracks[2].inserted,[5]);
+  assert.deepEqual(h.tracks[2].clips,[old]);
+  const result=h.call({...job,trim:true,duration:1});
+  assert.equal(result.ok,true,result.error);
+  assert.equal(result.value.start,2);
+  assert.equal(result.value.end,3);
+  assert.equal(old.start.seconds,4);
 });

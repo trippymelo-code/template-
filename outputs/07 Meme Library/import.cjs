@@ -500,8 +500,10 @@ async function scan() {
 
   processFolder(inbox, 'Manuell');
   for (const name of channels.values()) processFolder(join(inbox, name), name);
-  for (const folder of entries(exportsDir).filter(f => f.isDirectory() && /memes|general|deadlock-chat/i.test(f.name)).concat([{name:'Eingang',manual:true}])) {
-    const dir = folder.manual ? inbox : join(exportsDir, folder.name);
+  const manualExports = entries(inbox).filter(f=>f.isDirectory() && /^Export-[a-f0-9]{64}$/.test(f.name))
+    .map(f=>({name:f.name,manual:true,dir:join(inbox,f.name)}));
+  for (const folder of entries(exportsDir).filter(f => f.isDirectory() && /memes|general|deadlock-chat/i.test(f.name)).concat([{name:'Eingang',manual:true,dir:inbox}],manualExports)) {
+    const dir = folder.manual ? folder.dir : join(exportsDir, folder.name);
     const json = join(dir, 'chat.json');
     if (!fs.existsSync(json) || !fs.lstatSync(json).isFile()) continue;
     try {
