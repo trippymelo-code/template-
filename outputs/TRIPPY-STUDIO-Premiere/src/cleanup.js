@@ -17,9 +17,24 @@ function versionOf(name){
   return null;
 }
 const norm=p=>String(p).replace(/\//g,"\\").toLowerCase();
+function canonical(disk,path,p){
+  const resolved=path&&typeof path.resolve==="function"?path.resolve(String(p)):String(p);
+  if(disk&&typeof disk.realpathSync==="function"){
+    try{
+      const real=disk.realpathSync.native?disk.realpathSync.native(resolved):disk.realpathSync(resolved);
+      return norm(real);
+    }catch(e){}
+  }
+  return norm(resolved);
+}
 function prune(disk,path,dir,{keep=KEEP,protect=[]}={}){
   const result={files:0,bytes:0,failed:0};
-  const used=new Set(protect.filter(Boolean).map(norm));
+  const used=new Set();
+  for(const p of protect){
+    if(!p||typeof p!=="string")continue;
+    used.add(norm(p));
+    used.add(canonical(disk,path,p));
+  }
   let names;
   try{names=disk.readdirSync(dir);}catch(e){return result;}
   const groups=new Map();
@@ -33,7 +48,7 @@ function prune(disk,path,dir,{keep=KEEP,protect=[]}={}){
     list.sort((a,b)=>b.stamp-a.stamp);
     for(const v of list.slice(keep)){
       const file=path.join(dir,v.name);
-      if(used.has(norm(file)))continue;
+      if(used.has(norm(file))||used.has(canonical(disk,path,file)))continue;
       try{
         const st=disk.statSync(file);
         if(!st.isFile())continue;

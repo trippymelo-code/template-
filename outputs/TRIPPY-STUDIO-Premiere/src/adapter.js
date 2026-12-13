@@ -247,9 +247,10 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
 }
 async function updateHook(s) {
   const p = await call("project"),
-    key = "trippy.cep.hook." + p.id + "." + p.seqId,
-    old = JSON.parse(localStorage.getItem(key) || "null");
-  if (!old) throw Error("Den erzeugten Short mit Hook aktivieren.");
+    key = "trippy.cep.hook." + p.id + "." + p.seqId;
+  let old = null;
+  try { old = JSON.parse(localStorage.getItem(key) || "null"); } catch (_) { old = null; }
+  if (!old || typeof old !== "object" || typeof old.path !== "string") throw Error("Den erzeugten Short mit Hook aktivieren.");
   const W = old.width,
     native = /\.mogrt$/i.test(old.path);
   if(native) return require("./update").apply(s,{id:p.id,seqId:p.seqId});
@@ -259,7 +260,12 @@ async function updateHook(s) {
     "Hook_" + Date.now().toString(36) + ".tga",
   );
   disk.writeFileSync(target, a.bytes);
-  await call("relink", p.id, p.seqId, old.path, target);
+  try {
+    await call("relink", p.id, p.seqId, old.path, target);
+  } catch (err) {
+    try { if (disk.existsSync(target)) disk.unlinkSync(target); } catch (_) {}
+    throw err;
+  }
   old.path = target;
   localStorage.setItem(key, JSON.stringify(old));
   // 0.2.4: Alte Titel-Fassungen löschen (je Ebene bleiben die letzten 3 und das gerade benutzte Bild).
@@ -273,7 +279,14 @@ async function cleanMedia() {
   const root = localStorage.getItem("trippy.assets.token") ||
     require("./studio-paths").media(p);
   if (!disk.existsSync(root)) return "Kein Medienordner gefunden: " + root;
-  const used = await call("mediaPaths");
+  let used;
+  try {
+    used = await call("mediaPaths", true);
+  } catch (err) {
+    throw Error("Aufräumen abgebrochen: Projektmedien konnten nicht geprüft werden (" + (err.message || err) + "). Keine Dateien gelöscht.");
+  }
+  if (!Array.isArray(used) || used.some(f => typeof f !== "string" || !f.trim() || f.includes("\0")))
+    throw Error("Aufräumen abgebrochen: Projektmedien konnten nicht zuverlässig geprüft werden. Keine Dateien gelöscht.");
   const cleanup = require("./cleanup");
   return cleanup.summary(cleanup.cleanTree(disk, path, root, { protect: used }));
 }

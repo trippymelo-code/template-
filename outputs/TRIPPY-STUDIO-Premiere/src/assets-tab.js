@@ -158,7 +158,13 @@ function init(root, status, run) {
   };
   $("Group").onchange=$("Search").oninput=()=>{$("Grid").scrollTop=0;render();};
   $("Folder").onclick=()=>{
-    const choice=window.cep.fs.showOpenDialog(false,true,"Deadlock Essentials auswählen",folder,[]);
+    const chooser=window.cep&&window.cep.fs;
+    if(!chooser||typeof chooser.showOpenDialog!=="function"){
+      status("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar.",true);
+      return;
+    }
+    const choice=chooser.showOpenDialog(false,true,"Deadlock Essentials auswählen",folder,[]);
+    if(choice.err){status("CEP-Ordnerdialog meldet Fehler "+choice.err,true);return;}
     if(!choice.data?.[0])return;
     folder=path.normalize(choice.data[0]);
     localStorage.setItem(prefs+"folder",folder);

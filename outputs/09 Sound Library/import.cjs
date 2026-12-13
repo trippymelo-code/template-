@@ -207,8 +207,19 @@ function createLibrary(root, options) {
     return buf;
   }
 
+  const loadCatalog = () => {
+    if (!fs.existsSync(catalogFile)) return [];
+    let parsed;
+    try { parsed = JSON.parse(fs.readFileSync(catalogFile, 'utf8')); } catch {
+      throw Error('Sound-Katalog (Katalog.json) ist beschädigt. Import abgebrochen, bestehende Einträge bleiben unverändert.');
+    }
+    if (!Array.isArray(parsed)) {
+      throw Error('Sound-Katalog (Katalog.json) hat ein ungültiges Format. Import abgebrochen, bestehende Einträge bleiben unverändert.');
+    }
+    return parsed;
+  };
   async function scan() {
-    const items = load(catalogFile, []);
+    const items = loadCatalog();
     const done = load(stateFile, {});
     const errors = [];
     let changed = false, added = 0, duplicates = 0, pending = false, downloads = 0;

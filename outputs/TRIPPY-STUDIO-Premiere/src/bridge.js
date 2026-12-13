@@ -15,6 +15,8 @@ function recordDelay(method, elapsed) {
 }
 async function call(method, ...args) {
   if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
+  if (!window.__adobe_cep__ || typeof window.__adobe_cep__.evalScript !== "function")
+    throw Error("Premiere-Verbindung (CEP-Host) nicht verfügbar. Panel in Premiere neu öffnen.");
   const literal = (v) =>
     JSON.stringify(v)
       .replace(/\u2028/g, "\\u2028")

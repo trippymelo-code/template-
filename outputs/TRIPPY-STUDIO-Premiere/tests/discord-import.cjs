@@ -129,7 +129,9 @@ test("Bildvergleich: Rot-Kontrast ohne Grün, Papierkorb-Schutz und --dedupe-ima
   assert.throws(()=>execFileSync(process.execPath,["./import.cjs","--dedupe-images"],{cwd:home,stdio:"pipe"}));
   fs.unlinkSync(path.join(home,"Import.pid"));
 
-  const out=JSON.parse(execFileSync(process.execPath,["./import.cjs","--dedupe-images","--local-trash"],{cwd:home,encoding:"utf8"}));
+  const protectFile=path.join(home,"protect.json");
+  fs.writeFileSync(protectFile,JSON.stringify({version:1,verified:true,source:"test",paths:[]}));
+  const out=JSON.parse(execFileSync(process.execPath,["./import.cjs","--dedupe-images","--local-trash","--protect-file",protectFile],{cwd:home,encoding:"utf8"}));
   assert.equal(out.moved,1);
   assert.equal(out.matches.length,1);
   assert.equal(fs.readdirSync(path.join(home,"Medien")).length,1);

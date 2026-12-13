@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Vorabversion 0.2.16](https://github.com/trippymelo-code/template-/releases/tag/v0.2.16)** · [Roadmap](Roadmap.md)
+**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Vorabversion 0.2.17](https://github.com/trippymelo-code/template-/releases/tag/v0.2.17)** · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -14,11 +14,17 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 | Änderungen übernehmen oder ein Release vorbereiten | [Git, Build, Pakete und Übergabe](docs/Release.md) |
 | eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 
-**Offen** · Sporadische Hänger und der Schutz verwendeter Medien bei fehlgeschlagener Duplikatprüfung. Vor dem Verschieben von Duplikaten die [Hinweise zur Bereinigung](docs/Pruefung.md) lesen.
+**Offen** · Sporadische Hänger und Live-Abnahme von 0.2.17 an einer Projektkopie in Premiere. Hinweise zur Prüfung und zu den Grenzen bei geschlossenen Projekten stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-## Aktuelles Premiere-Panel · 0.2.16 (Vorabversion)
+## Aktuelles Premiere-Panel · 0.2.17 (Vorabversion)
 
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.16/TRIPPY-STUDIO-0.2.16-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.16/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.16)
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.17/TRIPPY-STUDIO-0.2.17-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.17/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.17)
+
+### Phase 1 · Bugfixes und Medienschutz (0.2.17)
+
+- **Duplikatbereinigung abgesichert:** Panel (`memes.js`) und Meme-Importer (`07 Meme Library/import.cjs`) brechen vor der ersten Dateioperation mit deutscher Meldung ab, wenn die Prüfung der Projektmedien fehlschlägt oder Schutzinformationen fehlen, beschädigt oder unbestätigt sind. Nachweislich leere Antworten werden von Abfragefehlern getrennt. `--check-images` bleibt schreibfrei nutzbar.
+- **Schutz über Windows-Verzeichnisverweise:** Meme-Bereinigung und „Medienordner aufräumen“ prüfen zusätzlich kanonische `realpathSync`-Pfade, damit aktive Projektmedien über alte und neue Pfade geschützt bleiben. `cleanMedia()` nutzt den strikten Medienabruf.
+- **Katalog- und Spurschutz:** Der Sound-Importer überschreibt keine beschädigte `Katalog.json`. Der ExtendScript-Host prüft gesperrte Spuren zusätzlich bei Live-Bearbeitung (`applyEdits`), Titel-Neuverknüpfung (`relink`) und Textebenen-Umwandlung (`toImage`). Beschädigte OBS-Profile und JSON-Einträge werden sicher abgefangen.
 
 ### Zentrale Ablage in 01 Studio
 
@@ -37,4 +43,4 @@ Bereiche lassen sich verschieben, skalieren und einklappen. Quelle, Sequenz, Aus
 
 Für die vollständige Einrichtung inklusive aktualisiertem Meme-Importer das **Komplettpaket** entpacken und bei geschlossenem Premiere die enthaltene Install.bat starten. Das kleinere Panel-ZIP enthält das Premiere-Panel mit Quellcode und Tests. Spielgrafiken sind separat lokal zu beziehen.
 
-154 automatisierte Tests bestanden. Premiere hat das Panel und alle drei Bibliotheken geladen. Der anschließende Nutzertest verlief ohne Auffälligkeiten. Sporadische Hänger bleiben unter Beobachtung.
+162 automatisierte Tests bestanden (inkl. 8 neuer Regressionstests für Medienschutz, Windows-Junctions, Katalogschutz und gesperrte Spuren). Für die vollständige Aktualisierung inklusive Meme- und Sound-Importer das **Komplettpaket** verwenden. Live-Prüfung in Premiere Pro 26 und Analyse sporadischer Hänger (Phase 2) stehen noch aus.

@@ -550,6 +550,7 @@ function animate(clip,v){
   }
   for(i=0;i<edits.length;i++){
    var e=edits[i],track=s.videoTracks[e.index],clip=track&&track.clips.numItems===1?track.clips[0]:null;
+   if(track&&isTrackLocked(track))throw Error("Bildspur V"+(e.index+1)+" ist gesperrt. Spur zuerst entsperren.");
    // 0.1.23: Textebenen haben in Premiere 26 kein projectItem; sie werden über ihre nodeId erkannt.
    if(!clip||(e.nativeId?String(clip.nodeId)!==e.nativeId:(!clip.projectItem||key(clip.projectItem)!==norm(e.path))))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
    var opt=e.optional||{},motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
@@ -601,11 +602,12 @@ function animate(clip,v){
   if(id(p)!==pid||!seq||String(seq.sequenceID)!==sid)throw Error("Der Short ist nicht aktiv. Den Short öffnen, der aktualisiert werden soll.");
   // 0.1.30: Der Titel liegt seit 0.1.24 auf V5 (davor V4). Gesucht wird die Spur mit der ursprünglichen
   // Titelgrafik; bisher war V4 fest vorgegeben, dort liegt inzwischen das Branding.
-  var item=null;
+  var item=null,foundTrack=null,foundIndex=-1;
   for(var i=0;i<seq.videoTracks.numTracks&&!item;i++){
    var clips=seq.videoTracks[i].clips;
-   if(clips.numItems===1&&clips[0].projectItem&&norm(clips[0].projectItem.getMediaPath())===norm(oldPath))item=clips[0].projectItem;
+   if(clips.numItems===1&&clips[0].projectItem&&norm(clips[0].projectItem.getMediaPath())===norm(oldPath)){item=clips[0].projectItem;foundTrack=seq.videoTracks[i];foundIndex=i;}
   }
+  if(foundTrack&&isTrackLocked(foundTrack))throw Error("Bildspur V"+(foundIndex+1)+" ist gesperrt. Spur zuerst entsperren.");
   if(!item||!item.canChangeMediaPath())throw Error("Titelgrafik nicht gefunden oder nicht neu verknüpfbar. Den Titel über die Live-Bearbeitung ändern.");
   item.changeMediaPath(newPath,true);if(norm(item.getMediaPath())!==norm(newPath))throw Error("Titeländerung fehlgeschlagen.");
   return true;
@@ -623,7 +625,7 @@ function animate(clip,v){
     return;
    }
    try{m=String(item.getMediaPath()||"");}catch(e){if(strict)throw Error("Medienpfad nicht lesbar.");m="";}
-   if(strict&&!m&&!(item.isSequence&&item.isSequence()))throw Error("Medienprüfung unvollständig. Keine Memes verschoben.");
+   if(strict&&!m&&!(item.isSequence&&item.isSequence()))throw Error("Medienprüfung unvollständig. Keine Dateien verändert.");
    if(m&&!nested(m)&&!seen[norm(m)]){seen[norm(m)]=true;out.push(m);}
   }
   walk(p.rootItem,0);
@@ -643,6 +645,8 @@ function animate(clip,v){
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt.");
   var track=s.videoTracks[i];
   if(!track||track.clips.numItems!==1)throw Error("V"+(i+1)+" wurde umgeschnitten.");
+  if(isTrackLocked(track))throw Error("Bildspur V"+(i+1)+" ist gesperrt. Spur zuerst entsperren.");
+  if(!(new File(file)).exists)throw Error("Ersatzgrafik fehlt: "+file);
   var old=track.clips[0];
   if(nativeId?String(old.nodeId)!==String(nativeId):(old.projectItem&&!/\.mogrt$/i.test(String(old.projectItem.getMediaPath()))))throw Error("V"+(i+1)+" enthält keine Textebene des Panels mehr.");
   old.remove(false,false);

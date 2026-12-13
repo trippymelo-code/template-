@@ -87,15 +87,22 @@ function init(root, status, run) {
     }
     find("mSync").textContent = sync;
     if (!force && updated === stamp) return;
-    const records = updated ? JSON.parse(disk.readFileSync(file, "utf8")) : [];
+    let records = [];
+    if (updated) {
+      try { records = JSON.parse(disk.readFileSync(file, "utf8")); }
+      catch (_) { throw Error("Meme-Katalog (Katalog.json) ist beschädigt."); }
+      if (!Array.isArray(records)) throw Error("Meme-Katalog (Katalog.json) hat ein ungültiges Format.");
+    }
     const unique = new Map();
     for (const row of records) {
+      if (!row || typeof row !== "object" || typeof row.file !== "string") continue;
       if (!/^[a-f0-9]{64}$/.test(row.sha256) || !row.file.startsWith("Medien/" + row.sha256 + ".")) continue;
       const ext = row.file.split(".").pop().toLowerCase();
       if (!types[ext] || row.file !== "Medien/" + row.sha256 + "." + ext) continue;
       if (!disk.existsSync(path.join(folder,row.file))) continue;
-      unique.set(row.sha256, { id: row.sha256, name: row.name, type: types[ext],
-        file: path.join(folder, row.file), sources: row.sources.map(s => s.channel), tags: row.tags || [] });
+      const rowSources = Array.isArray(row.sources) ? row.sources.map(s => s && typeof s.channel === "string" ? s.channel : "").filter(Boolean) : [];
+      unique.set(row.sha256, { id: row.sha256, name: String(row.name || row.sha256), type: types[ext],
+        file: path.join(folder, row.file), sources: rowSources, tags: Array.isArray(row.tags) ? row.tags.filter(t => typeof t === "string") : [] });
     }
     const manual = path.join(folder, "Import");
     if (disk.existsSync(manual)) {
@@ -264,7 +271,11 @@ function init(root, status, run) {
     receive(e.clipboardData.files);
   });
   find("mFolder").onclick = () => guard(() => {
-    const choice = window.cep.fs.showOpenDialog(false, true, "Meme-Bibliothek wählen", folder, []);
+    const chooser = window.cep && window.cep.fs;
+    if (!chooser || typeof chooser.showOpenDialog !== "function")
+      throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar.");
+    const choice = chooser.showOpenDialog(false, true, "Meme-Bibliothek wählen", folder, []);
+    if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
     if (choice.data?.[0]) {
       folder = choice.data[0];
       localStorage.setItem("trippy.memeFolder", folder);
@@ -307,12 +318,37 @@ function init(root, status, run) {
     liveScale.attach(info, placed, item.name);
     status(item.name + " auf V11 eingefügt · " + (placed.start ?? info.playhead).toFixed(2) + " s");
   });
+  function normPath(p) {
+    return path.resolve(String(p)).replace(/\//g, "\\").toLowerCase();
+  }
+  function canonicalPath(p) {
+    const full = path.resolve(String(p));
+    if (typeof disk.realpathSync === "function") {
+      try {
+        const real = disk.realpathSync.native ? disk.realpathSync.native(full) : disk.realpathSync(full);
+        return real.replace(/\//g, "\\").toLowerCase();
+      } catch (_) {}
+    }
+    return full.replace(/\//g, "\\").toLowerCase();
+  }
+  function verifiedMediaPaths(res) {
+    if (!Array.isArray(res) || res.some(f => typeof f !== "string" || !f.trim() || f.includes("\0")))
+      throw Error("Projektmedien konnten nicht zuverlässig geprüft werden (ungültige Antwort von Premiere). Keine Memes wurden verschoben oder gelöscht.");
+    return res;
+  }
   async function tidy(restore) {
     const base = folder;
-    const used = restore ? [] : await call("mediaPaths", true);
-    if (!Array.isArray(used) || used.some(f => typeof f !== "string") || base !== folder)
-      throw Error("Projektmedien konnten nicht geprüft werden.");
-    const protect = new Set(used.map(f => path.basename(f).split(".")[0].toLowerCase()));
+    let used = [];
+    if (!restore) {
+      let res;
+      try { res = await call("mediaPaths", true); }
+      catch (err) { throw Error("Aufräumen abgebrochen: Projektmedien konnten nicht geprüft werden (" + (err.message || err) + "). Keine Memes wurden verschoben."); }
+      used = verifiedMediaPaths(res);
+      if (base !== folder) throw Error("Aufräumen abgebrochen: Bibliotheksordner wurde während der Prüfung gewechselt.");
+    }
+    const protectIds = new Set(used.map(f => path.basename(f).split(".")[0].toLowerCase()));
+    const protectPaths = new Set();
+    for (const f of used) { protectPaths.add(normPath(f)); protectPaths.add(canonicalPath(f)); }
     const trash = path.join(base,"Papierkorb");
     const directory = dir => {
       if (!disk.existsSync(dir)) return false;
@@ -332,8 +368,9 @@ function init(root, status, run) {
           const match = /^([a-f0-9]{64})\.(png|jpe?g|gif|webp|mp4|mov|webm)$/.exec(name);
           if (!match) continue;
           const id = match[1], info = meta[id] || {};
-          if (!restore && (protect.has(id) || info.favorite || (kind === "Medien" && !info.inserted))) continue;
           const file = path.join(from,name), dest = path.join(to,name);
+          const isUsed = protectIds.has(id) || protectPaths.has(normPath(file)) || protectPaths.has(canonicalPath(file));
+          if (!restore && (isUsed || info.favorite || (kind === "Medien" && !info.inserted))) continue;
           if (!disk.lstatSync(file).isFile() || disk.existsSync(dest)) continue;
           disk.mkdirSync(to,{recursive:true});
           disk.renameSync(file,dest);
@@ -347,16 +384,21 @@ function init(root, status, run) {
     const base = folder;
     const script = path.join(base, "import.cjs");
     if (!disk.existsSync(script)) throw Error("import.cjs fehlt im Bibliotheksordner.");
-    let used = [];
+    let res;
     try {
-      const res = await call("mediaPaths", true);
-      if (Array.isArray(res)) used = res.filter(f => typeof f === "string");
-    } catch (_) {}
+      res = await call("mediaPaths", true);
+    } catch (err) {
+      throw Error("Duplikatbereinigung abgebrochen: Projektmedien konnten nicht geprüft werden (" + (err.message || err) + "). Keine Memes wurden verschoben oder gelöscht.");
+    }
+    const used = verifiedMediaPaths(res);
+    if (base !== folder)
+      throw Error("Duplikatbereinigung abgebrochen: Bibliotheksordner wurde während der Prüfung gewechselt. Keine Memes wurden verschoben.");
     const os = nativeRequire("os");
     const crypto = nativeRequire("crypto");
     const cp = nativeRequire("child_process");
     const protectFile = path.join(os.tmpdir(), "trippy-protect-" + crypto.randomBytes(6).toString("hex") + ".json");
-    disk.writeFileSync(protectFile, JSON.stringify(used));
+    const payload = { version: 1, verified: true, source: "premiere.mediaPaths", paths: used };
+    disk.writeFileSync(protectFile, JSON.stringify(payload), "utf8");
     try {
       status("Prüfe doppelte Memes …");
       const out = await new Promise((resolve, reject) => {
@@ -367,7 +409,8 @@ function init(root, status, run) {
             resolve(stdout);
           });
       });
-      const data = JSON.parse(out);
+      let data;
+      try { data = JSON.parse(out); } catch (_) { throw Error("Duplikatprüfung lieferte eine ungültige Antwort."); }
       refresh(true);
       if (data.moved > 0) {
         status(data.moved + " doppelte Memes in den Windows-Papierkorb verschoben (" + data.checked + " geprüft).");
@@ -385,7 +428,10 @@ function init(root, status, run) {
     if (!active) return;
     guard(() => {
       folder = require("./studio-paths").library("07 Meme Library","trippy.memeFolder");
-      meta = JSON.parse(localStorage.getItem(prefs) || "{}");
+      try {
+        const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
+        meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+      } catch (_) { meta = {}; }
       refresh(true);
       timer = setInterval(() => guard(() => refresh()), 5000);
     });

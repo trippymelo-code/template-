@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.2.16 – Schnellstart
+TRIPPY STUDIO 0.2.17 – Schnellstart
 ↺ stellt den gespeicherten Wert des aktiven Presets wieder her. Ohne aktives Preset gelten die Layout- und Stilstandards.
 Im Short-Setup Text und Schriftgröße anpassen, die gestrichelte Safe Zone prüfen und „Titel übernehmen“ drücken. Die Vorschau ist schematisch.
 Zoom mit „Anwenden“ öffnen, Dauer wählen und „Zoom einfügen“ bestätigen. Der optionale Dreifach-Flash enthält blinkendes Licht.

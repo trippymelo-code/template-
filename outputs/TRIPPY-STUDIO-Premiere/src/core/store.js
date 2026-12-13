@@ -42,7 +42,9 @@ function read() {
   let raw = localStorage.getItem(key);
   if(target) {
     window.addEventListener("pagehide",flush);
-    if(!raw && target.disk.existsSync(target.file)) raw=target.disk.readFileSync(target.file,"utf8");
+    if(!raw && target.disk.existsSync(target.file)) {
+      try { raw=target.disk.readFileSync(target.file,"utf8"); } catch (e) {}
+    }
   }
   if (!raw) return styles(empty());
   let data;
@@ -64,6 +66,12 @@ function read() {
     const settings = entry && typeof entry.name === "string" && repair(entry.settings, changed);
     if (!settings) { changed.n++; return false; }
     entry.settings = settings;
+    return true;
+  });
+  data.profiles = data.profiles.filter((profile) => {
+    const ok = profile && typeof profile === "object" && typeof profile.name === "string" && profile.name.trim() &&
+      Array.isArray(profile.rect) && profile.rect.length === 4 && profile.rect.every(n => typeof n === "number" && Number.isFinite(n));
+    if (!ok) { changed.n++; return false; }
     return true;
   });
   styles(data, changed);

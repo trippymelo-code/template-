@@ -33,6 +33,8 @@
       }
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
+        if (!window.__adobe_cep__ || typeof window.__adobe_cep__.evalScript !== "function")
+          throw Error("Premiere-Verbindung (CEP-Host) nicht verf\xFCgbar. Panel in Premiere neu \xF6ffnen.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
         const code = "TrippyStudioCEP." + method + "(" + args.map(literal).join(",") + ")";
         const started = Date.now();
@@ -2797,9 +2799,25 @@
         return null;
       }
       var norm = (p) => String(p).replace(/\//g, "\\").toLowerCase();
+      function canonical(disk, path, p) {
+        const resolved = path && typeof path.resolve === "function" ? path.resolve(String(p)) : String(p);
+        if (disk && typeof disk.realpathSync === "function") {
+          try {
+            const real = disk.realpathSync.native ? disk.realpathSync.native(resolved) : disk.realpathSync(resolved);
+            return norm(real);
+          } catch (e) {
+          }
+        }
+        return norm(resolved);
+      }
       function prune(disk, path, dir, { keep = KEEP, protect = [] } = {}) {
         const result = { files: 0, bytes: 0, failed: 0 };
-        const used = new Set(protect.filter(Boolean).map(norm));
+        const used = /* @__PURE__ */ new Set();
+        for (const p of protect) {
+          if (!p || typeof p !== "string") continue;
+          used.add(norm(p));
+          used.add(canonical(disk, path, p));
+        }
         let names;
         try {
           names = disk.readdirSync(dir);
@@ -2817,7 +2835,7 @@
           list.sort((a, b) => b.stamp - a.stamp);
           for (const v of list.slice(keep)) {
             const file = path.join(dir, v.name);
-            if (used.has(norm(file))) continue;
+            if (used.has(norm(file)) || used.has(canonical(disk, path, file))) continue;
             try {
               const st = disk.statSync(file);
               if (!st.isFile()) continue;
@@ -2880,6 +2898,15 @@
       var { pack, unpack, fields, neutralLumetri } = require_model();
       var { artworkCache, plan, hookSrt, videoTracks } = require_timeline();
       var sequenceKey = (p) => "trippy.short." + p.id + "." + p.seqId;
+      function parseJson(raw, fallback) {
+        if (!raw) return fallback;
+        try {
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === "object" ? parsed : fallback;
+        } catch (_) {
+          return fallback;
+        }
+      }
       function remember(projectId, seqId, dir) {
         localStorage.setItem(sequenceKey({ id: projectId, seqId }), dir);
       }
@@ -2889,7 +2916,7 @@
         if (expected && (p.id !== expected.id || p.seqId !== expected.seqId))
           throw Error("Der aktive Short hat gewechselt. Zum Bearbeiten den gew\xFCnschten Short \xF6ffnen und seine Werte laden.");
         if (!p.seqId) throw Error("Zuerst die erzeugte Short-Timeline \xF6ffnen.");
-        const hook = JSON.parse(localStorage.getItem("trippy.cep.hook." + p.id + "." + p.seqId) || "null");
+        const hook = parseJson(localStorage.getItem("trippy.cep.hook." + p.id + "." + p.seqId), null);
         let dir = localStorage.getItem(sequenceKey(p)) || hook && path.dirname(hook.path);
         if (!dir) {
           if (!p.seqName.startsWith("SHORT_")) throw Error("Bitte die erzeugte SHORT_-Timeline \xF6ffnen.");
@@ -2905,13 +2932,23 @@
           }
           if (!dir) throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den urspr\xFCnglichen Medienordner w\xE4hlen.");
         }
-        const saved = disk.readFileSync(path.join(dir, "Einstellungen.json"), "utf8"), old = unpack(saved);
-        const known = JSON.parse(saved).settings || {};
+        const settingsPath = path.join(dir, "Einstellungen.json");
+        if (!disk.existsSync(settingsPath)) throw Error("Einstellungen.json dieses Shorts fehlt im Medienordner.");
+        let saved;
+        try {
+          saved = disk.readFileSync(settingsPath, "utf8");
+        } catch (_) {
+          throw Error("Einstellungen.json dieses Shorts ist nicht lesbar.");
+        }
+        const old = unpack(saved);
+        const known = parseJson(saved, {}).settings || {};
         if (!("outro" in known)) old.outro = false;
         if (!("anim" in known)) old.anim = "Aus";
         if (!("outroAnim" in known)) old.outroAnim = "Aus";
         const xmlName = disk.readdirSync(dir).find((n) => /^SHORT_.*\.xml$/i.test(n)) || "Timeline.xml";
-        const xml = new DOMParser().parseFromString(disk.readFileSync(path.join(dir, xmlName), "utf8"), "application/xml");
+        const xmlPath = path.join(dir, xmlName);
+        if (!disk.existsSync(xmlPath)) throw Error("Vorlage (" + xmlName + ") dieses Shorts fehlt im Medienordner.");
+        const xml = new DOMParser().parseFromString(disk.readFileSync(xmlPath, "utf8"), "application/xml");
         if (!localStorage.getItem(sequenceKey(p))) {
           if (((_a = xml.querySelector("sequence > name")) == null ? void 0 : _a.textContent) !== p.seqName) throw Error("Sequenzname und gespeicherter Short stimmen nicht \xFCberein.");
           remember(p.id, p.seqId, dir);
@@ -2946,14 +2983,14 @@
         const legacyCam = itemName("v2") === "Gameplay";
         if (!clip(legacyCam ? "v2" : "v3")) throw Error("Die gespeicherte Vorlage enth\xE4lt keine Gameplay-Spur.");
         const idsFile = path.join(dir, "Textebenen.json");
-        const textItems = disk.existsSync(idsFile) ? JSON.parse(disk.readFileSync(idsFile, "utf8")) : {};
+        const textItems = disk.existsSync(idsFile) ? parseJson(disk.readFileSync(idsFile, "utf8"), {}) : {};
         const named = (id, re) => {
           const v = clip(id);
           return !!v && re.test(String(v.name || "") + " " + path.basename(String(v.path || "")));
         };
         const legacy = clip("v5") ? !named("v5", /hook/i) : named("v4", /hook/i);
         const opts = { legacyTitles: legacy, legacyCam };
-        const images = JSON.parse(localStorage.getItem(sequenceKey(p) + ".images") || "{}");
+        const images = parseJson(localStorage.getItem(sequenceKey(p) + ".images"), {});
         return { p, dir, old, clip, hook, textItems, images, legacy, legacyCam, opts, T: videoTracks(opts) };
       }
       var bitmap = artworkCache();
@@ -2996,7 +3033,7 @@
         if (Boolean(old.border) !== Boolean(settings.border)) blocked.push("border");
         if (blocked.length) throw Error("F\xFCr \xC4nderungen am Spuraufbau oder Format bitte neu erstellen. Betroffen: " + fields.filter((f) => blocked.includes(f[0])).map((f) => f[1]).join(", ") + ". Einzelne Regler nach \u201EWerte aus Short laden\u201C \xE4ndern.");
         const before = activePlan(old, c), after = activePlan(settings, c), edits = [], graphics = [];
-        const oldPaths = JSON.parse(localStorage.getItem(sequenceKey(c.p) + ".graphics") || "{}");
+        const oldPaths = parseJson(localStorage.getItem(sequenceKey(c.p) + ".graphics"), {});
         let hostResult;
         const swapNotes = [];
         for (let i = 0; i < after.tracks.length; i++) {
@@ -3104,7 +3141,7 @@
           disk.writeFileSync(tmp, pack(settings));
           disk.renameSync(tmp, file);
         }
-        const hookNow = JSON.parse(localStorage.getItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId) || "null");
+        const hookNow = parseJson(localStorage.getItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId), null);
         require_cleanup().pruneSafe(disk, path, c.dir, [...Object.values(oldPaths), ...Object.values(c.images), c.hook && c.hook.path, hookNow && hookNow.path]);
         return "Einstellungen in " + c.p.seqName + " \xFCbernommen." + (swapNotes.length ? " " + swapNotes.join(" ") : "") + ((hostResult == null ? void 0 : hostResult.note) ? " " + hostResult.note : "") + outroNote;
       }
@@ -3339,8 +3376,14 @@
         };
       }
       async function updateHook(s2) {
-        const p = await call2("project"), key = "trippy.cep.hook." + p.id + "." + p.seqId, old = JSON.parse(localStorage.getItem(key) || "null");
-        if (!old) throw Error("Den erzeugten Short mit Hook aktivieren.");
+        const p = await call2("project"), key = "trippy.cep.hook." + p.id + "." + p.seqId;
+        let old = null;
+        try {
+          old = JSON.parse(localStorage.getItem(key) || "null");
+        } catch (_) {
+          old = null;
+        }
+        if (!old || typeof old !== "object" || typeof old.path !== "string") throw Error("Den erzeugten Short mit Hook aktivieren.");
         const W = old.width, native = /\.mogrt$/i.test(old.path);
         if (native) return require_update().apply(s2, { id: p.id, seqId: p.seqId });
         const a = textArt(hookStyle(s2, W));
@@ -3349,7 +3392,15 @@
           "Hook_" + Date.now().toString(36) + ".tga"
         );
         disk.writeFileSync(target, a.bytes);
-        await call2("relink", p.id, p.seqId, old.path, target);
+        try {
+          await call2("relink", p.id, p.seqId, old.path, target);
+        } catch (err) {
+          try {
+            if (disk.existsSync(target)) disk.unlinkSync(target);
+          } catch (_) {
+          }
+          throw err;
+        }
         old.path = target;
         localStorage.setItem(key, JSON.stringify(old));
         require_cleanup().pruneSafe(disk, path, path.dirname(target), [target]);
@@ -3359,7 +3410,14 @@
         const p = await call2("project");
         const root = localStorage.getItem("trippy.assets.token") || require_studio_paths().media(p);
         if (!disk.existsSync(root)) return "Kein Medienordner gefunden: " + root;
-        const used = await call2("mediaPaths");
+        let used;
+        try {
+          used = await call2("mediaPaths", true);
+        } catch (err) {
+          throw Error("Aufr\xE4umen abgebrochen: Projektmedien konnten nicht gepr\xFCft werden (" + (err.message || err) + "). Keine Dateien gel\xF6scht.");
+        }
+        if (!Array.isArray(used) || used.some((f) => typeof f !== "string" || !f.trim() || f.includes("\0")))
+          throw Error("Aufr\xE4umen abgebrochen: Projektmedien konnten nicht zuverl\xE4ssig gepr\xFCft werden. Keine Dateien gel\xF6scht.");
         const cleanup = require_cleanup();
         return cleanup.summary(cleanup.cleanTree(disk, path, root, { protect: used }));
       }
@@ -3430,7 +3488,12 @@
         let raw = localStorage.getItem(key);
         if (target) {
           window.addEventListener("pagehide", flush);
-          if (!raw && target.disk.existsSync(target.file)) raw = target.disk.readFileSync(target.file, "utf8");
+          if (!raw && target.disk.existsSync(target.file)) {
+            try {
+              raw = target.disk.readFileSync(target.file, "utf8");
+            } catch (e) {
+            }
+          }
         }
         if (!raw) return styles(empty());
         let data;
@@ -3457,6 +3520,14 @@
             return false;
           }
           entry.settings = settings;
+          return true;
+        });
+        data.profiles = data.profiles.filter((profile) => {
+          const ok = profile && typeof profile === "object" && typeof profile.name === "string" && profile.name.trim() && Array.isArray(profile.rect) && profile.rect.length === 4 && profile.rect.every((n) => typeof n === "number" && Number.isFinite(n));
+          if (!ok) {
+            changed.n++;
+            return false;
+          }
           return true;
         });
         styles(data, changed);
@@ -5523,7 +5594,16 @@
         };
         $("Folder").onclick = () => {
           var _a;
-          const choice = window.cep.fs.showOpenDialog(false, true, "Deadlock Essentials ausw\xE4hlen", folder2, []);
+          const chooser = window.cep && window.cep.fs;
+          if (!chooser || typeof chooser.showOpenDialog !== "function") {
+            status2("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.", true);
+            return;
+          }
+          const choice = chooser.showOpenDialog(false, true, "Deadlock Essentials ausw\xE4hlen", folder2, []);
+          if (choice.err) {
+            status2("CEP-Ordnerdialog meldet Fehler " + choice.err, true);
+            return;
+          }
           if (!((_a = choice.data) == null ? void 0 : _a[0])) return;
           folder2 = path.normalize(choice.data[0]);
           localStorage.setItem(prefs + "folder", folder2);
@@ -5718,20 +5798,30 @@
           }
           find("mSync").textContent = sync;
           if (!force && updated === stamp) return;
-          const records = updated ? JSON.parse(disk.readFileSync(file, "utf8")) : [];
+          let records = [];
+          if (updated) {
+            try {
+              records = JSON.parse(disk.readFileSync(file, "utf8"));
+            } catch (_) {
+              throw Error("Meme-Katalog (Katalog.json) ist besch\xE4digt.");
+            }
+            if (!Array.isArray(records)) throw Error("Meme-Katalog (Katalog.json) hat ein ung\xFCltiges Format.");
+          }
           const unique = /* @__PURE__ */ new Map();
           for (const row2 of records) {
+            if (!row2 || typeof row2 !== "object" || typeof row2.file !== "string") continue;
             if (!/^[a-f0-9]{64}$/.test(row2.sha256) || !row2.file.startsWith("Medien/" + row2.sha256 + ".")) continue;
             const ext = row2.file.split(".").pop().toLowerCase();
             if (!types[ext] || row2.file !== "Medien/" + row2.sha256 + "." + ext) continue;
             if (!disk.existsSync(path.join(folder2, row2.file))) continue;
+            const rowSources = Array.isArray(row2.sources) ? row2.sources.map((s2) => s2 && typeof s2.channel === "string" ? s2.channel : "").filter(Boolean) : [];
             unique.set(row2.sha256, {
               id: row2.sha256,
-              name: row2.name,
+              name: String(row2.name || row2.sha256),
               type: types[ext],
               file: path.join(folder2, row2.file),
-              sources: row2.sources.map((s2) => s2.channel),
-              tags: row2.tags || []
+              sources: rowSources,
+              tags: Array.isArray(row2.tags) ? row2.tags.filter((t) => typeof t === "string") : []
             });
           }
           const manual = path.join(folder2, "Import");
@@ -5932,7 +6022,11 @@
         });
         find("mFolder").onclick = () => guard(() => {
           var _a;
-          const choice = window.cep.fs.showOpenDialog(false, true, "Meme-Bibliothek w\xE4hlen", folder2, []);
+          const chooser = window.cep && window.cep.fs;
+          if (!chooser || typeof chooser.showOpenDialog !== "function")
+            throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
+          const choice = chooser.showOpenDialog(false, true, "Meme-Bibliothek w\xE4hlen", folder2, []);
+          if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
           if ((_a = choice.data) == null ? void 0 : _a[0]) {
             folder2 = choice.data[0];
             localStorage.setItem("trippy.memeFolder", folder2);
@@ -5990,12 +6084,44 @@
           liveScale.attach(info, placed, item.name);
           status2(item.name + " auf V11 eingef\xFCgt \xB7 " + ((_a = placed.start) != null ? _a : info.playhead).toFixed(2) + " s");
         });
+        function normPath(p) {
+          return path.resolve(String(p)).replace(/\//g, "\\").toLowerCase();
+        }
+        function canonicalPath(p) {
+          const full = path.resolve(String(p));
+          if (typeof disk.realpathSync === "function") {
+            try {
+              const real = disk.realpathSync.native ? disk.realpathSync.native(full) : disk.realpathSync(full);
+              return real.replace(/\//g, "\\").toLowerCase();
+            } catch (_) {
+            }
+          }
+          return full.replace(/\//g, "\\").toLowerCase();
+        }
+        function verifiedMediaPaths(res) {
+          if (!Array.isArray(res) || res.some((f) => typeof f !== "string" || !f.trim() || f.includes("\0")))
+            throw Error("Projektmedien konnten nicht zuverl\xE4ssig gepr\xFCft werden (ung\xFCltige Antwort von Premiere). Keine Memes wurden verschoben oder gel\xF6scht.");
+          return res;
+        }
         async function tidy(restore) {
           const base = folder2;
-          const used = restore ? [] : await call2("mediaPaths", true);
-          if (!Array.isArray(used) || used.some((f) => typeof f !== "string") || base !== folder2)
-            throw Error("Projektmedien konnten nicht gepr\xFCft werden.");
-          const protect = new Set(used.map((f) => path.basename(f).split(".")[0].toLowerCase()));
+          let used = [];
+          if (!restore) {
+            let res;
+            try {
+              res = await call2("mediaPaths", true);
+            } catch (err) {
+              throw Error("Aufr\xE4umen abgebrochen: Projektmedien konnten nicht gepr\xFCft werden (" + (err.message || err) + "). Keine Memes wurden verschoben.");
+            }
+            used = verifiedMediaPaths(res);
+            if (base !== folder2) throw Error("Aufr\xE4umen abgebrochen: Bibliotheksordner wurde w\xE4hrend der Pr\xFCfung gewechselt.");
+          }
+          const protectIds = new Set(used.map((f) => path.basename(f).split(".")[0].toLowerCase()));
+          const protectPaths = /* @__PURE__ */ new Set();
+          for (const f of used) {
+            protectPaths.add(normPath(f));
+            protectPaths.add(canonicalPath(f));
+          }
           const trash = path.join(base, "Papierkorb");
           const directory = (dir) => {
             if (!disk.existsSync(dir)) return false;
@@ -6015,8 +6141,9 @@
                 const match = /^([a-f0-9]{64})\.(png|jpe?g|gif|webp|mp4|mov|webm)$/.exec(name);
                 if (!match) continue;
                 const id = match[1], info = meta[id] || {};
-                if (!restore && (protect.has(id) || info.favorite || kind === "Medien" && !info.inserted)) continue;
                 const file = path.join(from, name), dest = path.join(to, name);
+                const isUsed = protectIds.has(id) || protectPaths.has(normPath(file)) || protectPaths.has(canonicalPath(file));
+                if (!restore && (isUsed || info.favorite || kind === "Medien" && !info.inserted)) continue;
                 if (!disk.lstatSync(file).isFile() || disk.existsSync(dest)) continue;
                 disk.mkdirSync(to, { recursive: true });
                 disk.renameSync(file, dest);
@@ -6032,17 +6159,21 @@
           const base = folder2;
           const script = path.join(base, "import.cjs");
           if (!disk.existsSync(script)) throw Error("import.cjs fehlt im Bibliotheksordner.");
-          let used = [];
+          let res;
           try {
-            const res = await call2("mediaPaths", true);
-            if (Array.isArray(res)) used = res.filter((f) => typeof f === "string");
-          } catch (_) {
+            res = await call2("mediaPaths", true);
+          } catch (err) {
+            throw Error("Duplikatbereinigung abgebrochen: Projektmedien konnten nicht gepr\xFCft werden (" + (err.message || err) + "). Keine Memes wurden verschoben oder gel\xF6scht.");
           }
+          const used = verifiedMediaPaths(res);
+          if (base !== folder2)
+            throw Error("Duplikatbereinigung abgebrochen: Bibliotheksordner wurde w\xE4hrend der Pr\xFCfung gewechselt. Keine Memes wurden verschoben.");
           const os = nativeRequire("os");
           const crypto = nativeRequire("crypto");
           const cp = nativeRequire("child_process");
           const protectFile = path.join(os.tmpdir(), "trippy-protect-" + crypto.randomBytes(6).toString("hex") + ".json");
-          disk.writeFileSync(protectFile, JSON.stringify(used));
+          const payload = { version: 1, verified: true, source: "premiere.mediaPaths", paths: used };
+          disk.writeFileSync(protectFile, JSON.stringify(payload), "utf8");
           try {
             status2("Pr\xFCfe doppelte Memes \u2026");
             const out = await new Promise((resolve, reject) => {
@@ -6056,7 +6187,12 @@
                 }
               );
             });
-            const data = JSON.parse(out);
+            let data;
+            try {
+              data = JSON.parse(out);
+            } catch (_) {
+              throw Error("Duplikatpr\xFCfung lieferte eine ung\xFCltige Antwort.");
+            }
             refresh2(true);
             if (data.moved > 0) {
               status2(data.moved + " doppelte Memes in den Windows-Papierkorb verschoben (" + data.checked + " gepr\xFCft).");
@@ -6077,7 +6213,12 @@
           if (!active) return;
           guard(() => {
             folder2 = require_studio_paths().library("07 Meme Library", "trippy.memeFolder");
-            meta = JSON.parse(localStorage.getItem(prefs) || "{}");
+            try {
+              const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
+              meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+            } catch (_) {
+              meta = {};
+            }
             refresh2(true);
             timer = setInterval(() => guard(() => refresh2()), 5e3);
           });
@@ -6379,8 +6520,16 @@
           find("sSync").textContent = sync;
           find("sPath").textContent = folder2;
           if (!force && updated === stamp) return;
+          let records = [];
+          if (updated) {
+            try {
+              records = JSON.parse(disk.readFileSync(file, "utf8"));
+            } catch (_) {
+              throw Error("Sound-Katalog (Katalog.json) ist besch\xE4digt.");
+            }
+            if (!Array.isArray(records)) throw Error("Sound-Katalog (Katalog.json) hat ein ung\xFCltiges Format.");
+          }
           stamp = updated;
-          const records = updated ? JSON.parse(disk.readFileSync(file, "utf8")) : [];
           const unique = /* @__PURE__ */ new Map();
           for (const row2 of Array.isArray(records) ? records : []) {
             if (!row2 || !/^[a-f0-9]{64}$/.test(row2.sha256)) continue;
@@ -6561,7 +6710,11 @@
         });
         find("sFolder").onclick = () => guard(() => {
           var _a;
-          const choice = window.cep.fs.showOpenDialog(false, true, "Sound-Bibliothek w\xE4hlen", folder2, []);
+          const chooser = window.cep && window.cep.fs;
+          if (!chooser || typeof chooser.showOpenDialog !== "function")
+            throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
+          const choice = chooser.showOpenDialog(false, true, "Sound-Bibliothek w\xE4hlen", folder2, []);
+          if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
           if ((_a = choice.data) == null ? void 0 : _a[0]) {
             folder2 = choice.data[0];
             localStorage.setItem("trippy.soundFolder", folder2);
@@ -6668,7 +6821,12 @@
             }
             guard(() => {
               folder2 = require_studio_paths().library("09 Sound Library", "trippy.soundFolder");
-              meta = JSON.parse(localStorage.getItem(prefs) || "{}");
+              try {
+                const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
+                meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+              } catch (_) {
+                meta = {};
+              }
               refresh2(true);
               timer = setInterval(() => guard(() => refresh2()), 5e3);
             });

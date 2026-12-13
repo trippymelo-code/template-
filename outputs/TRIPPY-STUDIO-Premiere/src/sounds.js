@@ -156,8 +156,13 @@ function init(root, status, run) {
     find("sSync").textContent = sync;
     find("sPath").textContent = folder;
     if (!force && updated === stamp) return;
+    let records = [];
+    if (updated) {
+      try { records = JSON.parse(disk.readFileSync(file, "utf8")); }
+      catch (_) { throw Error("Sound-Katalog (Katalog.json) ist beschädigt."); }
+      if (!Array.isArray(records)) throw Error("Sound-Katalog (Katalog.json) hat ein ungültiges Format.");
+    }
     stamp = updated;
-    const records = updated ? JSON.parse(disk.readFileSync(file, "utf8")) : [];
     const unique = new Map();
     for (const row of Array.isArray(records) ? records : []) {
       if (!row || !/^[a-f0-9]{64}$/.test(row.sha256)) continue;
@@ -303,7 +308,11 @@ function init(root, status, run) {
     render();
   });
   find("sFolder").onclick = () => guard(() => {
-    const choice = window.cep.fs.showOpenDialog(false, true, "Sound-Bibliothek wählen", folder, []);
+    const chooser = window.cep && window.cep.fs;
+    if (!chooser || typeof chooser.showOpenDialog !== "function")
+      throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar.");
+    const choice = chooser.showOpenDialog(false, true, "Sound-Bibliothek wählen", folder, []);
+    if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
     if (choice.data?.[0]) {
       folder = choice.data[0];
       localStorage.setItem("trippy.soundFolder", folder);
@@ -394,7 +403,10 @@ function init(root, status, run) {
       if (!active) { stop(); return; }
       guard(() => {
         folder = require("./studio-paths").library("09 Sound Library","trippy.soundFolder");
-        meta = JSON.parse(localStorage.getItem(prefs) || "{}");
+        try {
+          const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
+          meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+        } catch (_) { meta = {}; }
         refresh(true);
         timer = setInterval(() => guard(() => refresh()), 5000);
       });

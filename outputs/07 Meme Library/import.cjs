@@ -33,7 +33,13 @@ async function hydrate(messages, channel, data, dir, errors, known) {
   fs.mkdirSync(dest, {recursive:true});
   if (!fs.lstatSync(dest).isDirectory()) throw Error('Ungültiger Anhangordner');
   const stateFile = join(dir, '.trippy-import.json');
-  const done = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile,'utf8')) : {};
+  let done = {};
+  if (fs.existsSync(stateFile)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) done = parsed;
+    } catch { done = {}; }
+  }
   let failures = 0, dirty = false, downloaded = 0, pending = false;
   for (const m of data.messages) {
     if (!messages.has(String(m.id)) || !/^\d{1,24}$/.test(m.id) || !Array.isArray(m.attachments)) continue;
@@ -321,7 +327,66 @@ while ($null -ne ($line=[Console]::ReadLine())) {
   });
   return { ok: errs.length === 0, moved, error: errs.length ? errs.join('; ') : null };
 }
-loadPreviewCache();
+function normalizeMediaPath(p) {
+  return path.resolve(String(p)).replace(/\//g, '\\').toLowerCase();
+}
+function canonicalMediaPath(p) {
+  const full = path.resolve(String(p));
+  try {
+    const real = fs.realpathSync.native ? fs.realpathSync.native(full) : fs.realpathSync(full);
+    return real.replace(/\//g, '\\').toLowerCase();
+  } catch {
+    return full.replace(/\//g, '\\').toLowerCase();
+  }
+}
+function loadProtectionFile(protectPath) {
+  if (!protectPath || protectPath.startsWith('--')) {
+    throw Error('Duplikatbereinigung abgebrochen: Schutzdatei (--protect-file) fehlt. Ohne geprüfte Projektmedien werden keine Dateien verschoben oder gelöscht.');
+  }
+  let stat;
+  try { stat = fs.lstatSync(protectPath); } catch {
+    throw Error('Duplikatbereinigung abgebrochen: Schutzdatei fehlt oder ist nicht lesbar.');
+  }
+  if (!stat.isFile()) {
+    throw Error('Duplikatbereinigung abgebrochen: Schutzdatei ist keine reguläre Datei.');
+  }
+  let data;
+  try { data = JSON.parse(fs.readFileSync(protectPath, 'utf8')); } catch {
+    throw Error('Duplikatbereinigung abgebrochen: Schutzdatei ist beschädigt (ungültiges JSON).');
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data) || data.version !== 1 || data.verified !== true || !Array.isArray(data.paths)) {
+    throw Error('Duplikatbereinigung abgebrochen: Schutzinformationen sind unvollständig oder nicht bestätigt.');
+  }
+  const protectedIds = new Set();
+  const protectedPaths = new Set();
+  for (const entry of data.paths) {
+    if (typeof entry !== 'string' || !entry.trim() || entry.includes('\0')) {
+      throw Error('Duplikatbereinigung abgebrochen: Schutzdatei enthält ungültige Einträge.');
+    }
+    const base = path.basename(entry).split('.')[0].toLowerCase();
+    if (/^[a-f0-9]{64}$/.test(base)) protectedIds.add(base);
+    protectedPaths.add(normalizeMediaPath(entry));
+    protectedPaths.add(canonicalMediaPath(entry));
+  }
+  return {
+    isProtected(item) {
+      if (protectedIds.has(item.sha256.toLowerCase())) return true;
+      const full = join(root, item.file);
+      return protectedPaths.has(normalizeMediaPath(full)) || protectedPaths.has(canonicalMediaPath(full));
+    }
+  };
+}
+function readCatalogSafe() {
+  if (!fs.existsSync(catalog)) return [];
+  let parsed;
+  try { parsed = JSON.parse(fs.readFileSync(catalog, 'utf8')); } catch {
+    throw Error('Meme-Katalog (Katalog.json) ist beschädigt (ungültiges JSON). Keine Dateien verändert.');
+  }
+  if (!Array.isArray(parsed)) {
+    throw Error('Meme-Katalog (Katalog.json) hat ein ungültiges Format. Keine Dateien verändert.');
+  }
+  return parsed;
+}
 if (process.argv.includes('--check-images') || process.argv.includes('--dedupe-images')) {
   const dedupe = process.argv.includes('--dedupe-images');
   const localTrash = process.argv.includes('--local-trash');
@@ -332,18 +397,26 @@ if (process.argv.includes('--check-images') || process.argv.includes('--dedupe-i
     return;
   }
   const protectIdx = process.argv.indexOf('--protect-file');
-  const protectedIds = new Set();
-  if (protectIdx !== -1 && process.argv[protectIdx + 1]) {
+  let protection = { isProtected: () => false };
+  if (dedupe || protectIdx !== -1) {
     try {
-      const list = JSON.parse(fs.readFileSync(process.argv[protectIdx + 1], 'utf8'));
-      if (Array.isArray(list)) {
-        for (const p of list) {
-          if (typeof p === 'string') protectedIds.add(path.basename(p).split('.')[0].toLowerCase());
-        }
-      }
-    } catch {}
+      const protectPath = protectIdx !== -1 ? process.argv[protectIdx + 1] : null;
+      protection = loadProtectionFile(protectPath);
+    } catch (err) {
+      console.error(err.message);
+      process.exitCode = 1;
+      return;
+    }
   }
-  const items = fs.existsSync(catalog) ? JSON.parse(fs.readFileSync(catalog, 'utf8')) : [];
+  let items;
+  try {
+    items = readCatalogSafe();
+  } catch (err) {
+    console.error(err.message);
+    process.exitCode = 1;
+    return;
+  }
+  loadPreviewCache();
   const images = available(items);
   const errors = [], matches = [];
   const keepKeys = new Set(items.filter(i => diskPath(i)).map(i => i.sha256));
@@ -354,8 +427,8 @@ if (process.argv.includes('--check-images') || process.argv.includes('--dedupe-i
     const otherIdx = kept.findIndex(i => similar(previews.get(item.sha256), previews.get(i.sha256)));
     if (otherIdx !== -1) {
       let keep = kept[otherIdx], dup = item;
-      const keepProt = protectedIds.has(keep.sha256.toLowerCase());
-      const dupProt = protectedIds.has(dup.sha256.toLowerCase());
+      const keepProt = protection.isProtected(keep);
+      const dupProt = protection.isProtected(dup);
       if (keepProt && dupProt) continue;
       if (dupProt && !keepProt) {
         kept[otherIdx] = item;
@@ -363,7 +436,7 @@ if (process.argv.includes('--check-images') || process.argv.includes('--dedupe-i
         keep = item;
       }
       matches.push([keep.name, dup.name]);
-      if (dedupe) toDelete.push({ keep, dup, src: join(root, dup.file) });
+      if (dedupe && !errors.length) toDelete.push({ keep, dup, src: join(root, dup.file) });
     } else {
       kept.push(item);
     }
@@ -410,7 +483,7 @@ if (process.argv.includes('--check-images') || process.argv.includes('--dedupe-i
 }
 
 async function scan() {
-  const items = fs.existsSync(catalog) ? JSON.parse(fs.readFileSync(catalog, 'utf8')) : [];
+  const items = readCatalogSafe();
   const index = new Map(items.map(item => [item.sha256, item]));
   let pending = false;
   const known = new Set(items.flatMap(item => item.sources.filter(s=>s.attachmentKey &&
@@ -546,6 +619,7 @@ async function scan() {
   return pending;
 }
 
+loadPreviewCache();
 for (const dir of [library, inbox, ...Array.from(channels.values(), name => join(inbox, name))]) {
   fs.mkdirSync(dir, { recursive: true });
 }
@@ -554,12 +628,14 @@ if (checkLock()) {
   process.exit(0);
 }
 fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
-process.on('exit', () => fs.unlinkSync(lock));
+process.on('exit', () => { try { fs.unlinkSync(lock); } catch {} });
 fs.rmSync(stop, { force: true });
 async function tick() {
   if (fs.existsSync(stop)) {
     const file = join(root,'Status.json');
-    if (fs.existsSync(file)) fs.writeFileSync(file,JSON.stringify({...JSON.parse(fs.readFileSync(file)),watching:false}));
+    try {
+      if (fs.existsSync(file)) fs.writeFileSync(file,JSON.stringify({...JSON.parse(fs.readFileSync(file,'utf8')),watching:false}));
+    } catch {}
     return;
   }
   let pending;
