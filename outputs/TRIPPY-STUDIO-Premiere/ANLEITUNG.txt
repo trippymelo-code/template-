@@ -1,4 +1,7 @@
-TRIPPY STUDIO 0.2.20 – Schnellstart
+TRIPPY STUDIO 0.2.21 – Schnellstart
+Neu in 0.2.21:
+- Auto-Import im Panel (kein Start.cmd / Stopp.cmd mehr nötig): Im Memes- und Sounds-Tab gibt es oben neben „Datei auswählen“ und „↻ Aktualisieren“ den Button „▶ Import (90 s)“. Sowohl „▶ Import (90 s)“ als auch „↻ Aktualisieren“ oder das Auswählen einer Export-JSON starten den jeweiligen Importdienst automatisch für 90 Sekunden, aktualisieren den Katalog laufend und beenden den Prozess danach selbstständig.
+
 Neu in 0.2.20 (Phase 4 · Vorbereitung stabile Veröffentlichung):
 - Sound-Spuren (P1): Sounds starten auf A3 und weichen bei Belegung oder Sperre automatisch auf A4, A5 … aus (legt bei Bedarf automatisch eine neue Tonspur an). Vorhandene Clips werden nie überschrieben. Abbruch bei belegter A3 ist optional per Häkchen („Nur A3 nutzen“).
 - Spurreihenfolge & Zoom (P1): Items (V4) und Item-Rahmen (V5) liegen unter dem Gameplay (V6), Facecam (V2) und Facecam-Rahmen (V3) ebenfalls darunter, Branding auf V7, Titel auf V8, Outro auf V10, Memes auf V11, Flash/Assets auf V12. Zoom wirkt gezielt auf die gewählte Ebene; ältere Shorts (legacyCam / legacyItems) werden automatisch erkannt.

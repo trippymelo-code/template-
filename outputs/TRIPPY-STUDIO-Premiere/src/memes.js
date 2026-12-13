@@ -7,6 +7,7 @@ function init(root, status, run) {
     <div class="m-toolbar" id="mFirst">
       <button id="mImport" class="importAction">Datei auswählen</button>
       <button id="mReload">↻ Aktualisieren</button>
+      <button id="mStartImport" title="Importdienst für 90 Sekunden starten (beendet sich automatisch)">▶ Import (90 s)</button>
       <small>Discord-Export (chat.json) oder Medien</small>
       <input id="mFiles" type="file" multiple hidden accept=".json,.jpg,.jpeg,.png,.gif,.webp,.mov,.mp4,.webm">
     </div>
@@ -145,9 +146,9 @@ function init(root, status, run) {
     if (disk.existsSync(state)) {
       try {
         const data = JSON.parse(disk.readFileSync(state,"utf8"));
-        if (!data.watching || Date.now()-Date.parse(data.time)>600000) sync = "Import prüfen · Start.cmd im Bibliotheksordner";
+        if (!data.watching || Date.now()-Date.parse(data.time)>600000) sync = "Import ruht · „▶ Import (90 s)“ oder „Aktualisieren“ drücken";
         else if (data.errors?.length) sync = "Import unvollständig · Status.json prüfen, ggf. neu exportieren";
-        else sync = data.pending ? "Anhänge werden geladen …" : "JSON-Import aktiv";
+        else sync = data.pending ? "Anhänge werden geladen …" : "Import aktiv (endet automatisch)";
       } catch (_) { sync = "Importstatus wird aktualisiert …"; }
     }
     find("mSync").textContent = sync;
@@ -327,8 +328,30 @@ function init(root, status, run) {
     find("mSearch").value = find("mType").value = find("mSource").value = "";
     refresh(true, focusId);
     if(lists){
-      status(lists+" Discord-Exporte im Eingang. Falls der Import ruht, Start.cmd im Meme-Ordner starten.");
+      try{startImport(false);}catch(_){}
+      status(lists+" Discord-Exporte im Eingang · Import läuft automatisch (90 s) und aktualisiert den Katalog.");
     }else status(count + " importiert · " + duplicates + " Duplikate · " + skipped + " übersprungen");
+  }
+
+  function importRunning() {
+    try {
+      const data = JSON.parse(disk.readFileSync(path.join(folder, "Status.json"), "utf8"));
+      return data.watching && Date.now() - Date.parse(data.time) < 60000;
+    } catch (_) { return false; }
+  }
+  function startImport(loud) {
+    if (!loud && importRunning()) return false;
+    const script = path.join(folder, "import.cjs");
+    if (!disk.existsSync(script)) {
+      if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
+      return false;
+    }
+    const child = nativeRequire("child_process").spawn("node", [script, "--watch", "--duration", "90"],
+      { cwd: folder, detached: true, stdio: "ignore", windowsHide: true });
+    child.on("error", () => status("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausführen.", true));
+    child.unref();
+    if (loud) status("Meme-Import gestartet (90 s, beendet sich automatisch). Neue Exporte aus Downloads\\DiscordExport und Eingang werden geladen.");
+    return true;
   }
 
   function receive(files) {
@@ -341,7 +364,12 @@ function init(root, status, run) {
     });
   }
   find("mChoose").onclick = find("mImport").onclick = () => find("mFiles").click();
-  find("mReload").onclick=()=>guard(()=>{refresh(true);status("Meme-Bibliothek aktualisiert · "+items.length+" Medien");});
+  find("mStartImport").onclick = () => guard(() => startImport(true));
+  find("mReload").onclick = () => guard(() => {
+    const started = startImport(false);
+    refresh(true);
+    status("Meme-Bibliothek aktualisiert · " + items.length + " Medien" + (started ? " · Import läuft 90 s" : ""));
+  });
   find("mFiles").onchange = e => { receive(e.target.files); e.target.value = ""; };
   root.ondragover = e => e.preventDefault();
   root.ondrop = e => { e.preventDefault(); receive(e.dataTransfer.files); };

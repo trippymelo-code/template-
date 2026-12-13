@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Release Candidate 0.2.20](https://github.com/trippymelo-code/template-/releases/tag/v0.2.20)** · [Roadmap](Roadmap.md)
+**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Release Candidate 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -16,9 +16,11 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 **Offen** · Live-Abnahme direkt in Premiere Pro 26 (Sound-Spurwahl A3→A4/A5, Spurreihenfolge mit Zoom, Effekte-Tab, Memes-Vorschau/Live-Dauer, Vergleichsmessung Projektöffnen/Timeline-Clip) sowie Neuinstallation auf einem frischen Windows-PC und Firefox-Export vor dem stabilen Merge nach `main`. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-## Aktuelles Premiere-Panel · 0.2.20 (Phase 4 · Release Candidate)
+## Aktuelles Premiere-Panel · 0.2.21 (Auto-Import im Panel + Phase 4 RC)
 
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.20/TRIPPY-STUDIO-0.2.20-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.20/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.20)
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.21/TRIPPY-STUDIO-0.2.21-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.21/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)
+
+- **Auto-Import (90 s) ohne Start.cmd/Stopp.cmd (0.2.21):** Neuer Button **„▶ Import (90 s)“** direkt im Import-Menü von Memes und Sounds; auch **„↻ Aktualisieren“** und die Dateiauswahl starten den jeweiligen Importer automatisch mit `--watch --duration 90`, aktualisieren die Bibliothek laufend und beenden den Hintergrundprozess nach Ablauf selbstständig.
 
 ### Phase 4 · Stabile Veröffentlichung vorbereiten & Nutzertest-Ergänzungen (0.2.20)
 

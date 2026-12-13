@@ -12,6 +12,7 @@ function init(root, status, run) {
       <button id="sAdd" class="importAction">Datei auswählen</button>
       <input id="sFiles" type="file" multiple hidden accept=".mp3,.wav,.json">
       <button id="sReload">↻ Aktualisieren</button>
+      <button id="sStartImport" title="Sound-Import für 90 Sekunden starten (beendet sich automatisch)">▶ Import (90 s)</button>
       <button id="sMyinstants" title="Instant Buttons (myinstants) im Browser öffnen">Instant Buttons öffnen</button>
       <small>Exporter-Liste (JSON), WAV oder MP3</small>
     </div>
@@ -263,7 +264,8 @@ function init(root, status, run) {
     } else position();
   };
   find("sListen").onclick=()=>{if(selected)toggle(selected);};
-  find("sReload").onclick=()=>guard(()=>{refresh(true);status("Sound-Bibliothek aktualisiert · "+items.length+" Sounds");});
+  find("sReload").onclick=()=>guard(()=>{const started=startImport(false);refresh(true);status("Sound-Bibliothek aktualisiert · "+items.length+" Sounds"+(started?" · Import läuft 90 s":""));});
+  find("sStartImport").onclick=()=>guard(()=>startImport(true));
   find("sMyinstants").onclick=()=>guard(()=>{
     const url="https://www.myinstants.com/de/index/de/";
     const env=nativeRequire("process").env||{};
@@ -412,14 +414,18 @@ function init(root, status, run) {
     } catch (_) { return false; }
   }
   function startImport(loud) {
-    if (!loud && importRunning()) return;
+    if (!loud && importRunning()) return false;
     const script = path.join(folder, "import.cjs");
-    if (!disk.existsSync(script)) throw Error("import.cjs fehlt im Bibliotheksordner.");
-    const child = nativeRequire("child_process").spawn("node", [script, "--watch"],
+    if (!disk.existsSync(script)) {
+      if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
+      return false;
+    }
+    const child = nativeRequire("child_process").spawn("node", [script, "--watch", "--duration", "90"],
       { cwd: folder, detached: true, stdio: "ignore", windowsHide: true });
     child.on("error", () => status("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausführen.", true));
     child.unref();
-    if (loud) status("Sound-Import gestartet. Neue Listen aus Downloads\\TrippySounds und Desktop\\TrippySounds werden geladen.");
+    if (loud) status("Sound-Import gestartet (90 s, beendet sich automatisch). Neue Listen aus Downloads\\TrippySounds und Desktop\\TrippySounds werden geladen.");
+    return true;
   }
   find("sStart").onclick = () => guard(() => startImport(true));
   find("sInsert").onclick = () => run(async () => {

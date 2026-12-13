@@ -6490,6 +6490,7 @@
     <div class="m-toolbar" id="mFirst">
       <button id="mImport" class="importAction">Datei ausw\xE4hlen</button>
       <button id="mReload">\u21BB Aktualisieren</button>
+      <button id="mStartImport" title="Importdienst f\xFCr 90 Sekunden starten (beendet sich automatisch)">\u25B6 Import (90 s)</button>
       <small>Discord-Export (chat.json) oder Medien</small>
       <input id="mFiles" type="file" multiple hidden accept=".json,.jpg,.jpeg,.png,.gif,.webp,.mov,.mp4,.webm">
     </div>
@@ -6639,9 +6640,9 @@
           if (disk.existsSync(state)) {
             try {
               const data = JSON.parse(disk.readFileSync(state, "utf8"));
-              if (!data.watching || Date.now() - Date.parse(data.time) > 6e5) sync = "Import pr\xFCfen \xB7 Start.cmd im Bibliotheksordner";
+              if (!data.watching || Date.now() - Date.parse(data.time) > 6e5) sync = "Import ruht \xB7 \u201E\u25B6 Import (90 s)\u201C oder \u201EAktualisieren\u201C dr\xFCcken";
               else if ((_a = data.errors) == null ? void 0 : _a.length) sync = "Import unvollst\xE4ndig \xB7 Status.json pr\xFCfen, ggf. neu exportieren";
-              else sync = data.pending ? "Anh\xE4nge werden geladen \u2026" : "JSON-Import aktiv";
+              else sync = data.pending ? "Anh\xE4nge werden geladen \u2026" : "Import aktiv (endet automatisch)";
             } catch (_) {
               sync = "Importstatus wird aktualisiert \u2026";
             }
@@ -6859,8 +6860,37 @@
           find("mSearch").value = find("mType").value = find("mSource").value = "";
           refresh2(true, focusId);
           if (lists) {
-            status2(lists + " Discord-Exporte im Eingang. Falls der Import ruht, Start.cmd im Meme-Ordner starten.");
+            try {
+              startImport(false);
+            } catch (_) {
+            }
+            status2(lists + " Discord-Exporte im Eingang \xB7 Import l\xE4uft automatisch (90 s) und aktualisiert den Katalog.");
           } else status2(count + " importiert \xB7 " + duplicates + " Duplikate \xB7 " + skipped + " \xFCbersprungen");
+        }
+        function importRunning() {
+          try {
+            const data = JSON.parse(disk.readFileSync(path.join(folder2, "Status.json"), "utf8"));
+            return data.watching && Date.now() - Date.parse(data.time) < 6e4;
+          } catch (_) {
+            return false;
+          }
+        }
+        function startImport(loud) {
+          if (!loud && importRunning()) return false;
+          const script = path.join(folder2, "import.cjs");
+          if (!disk.existsSync(script)) {
+            if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
+            return false;
+          }
+          const child = nativeRequire("child_process").spawn(
+            "node",
+            [script, "--watch", "--duration", "90"],
+            { cwd: folder2, detached: true, stdio: "ignore", windowsHide: true }
+          );
+          child.on("error", () => status2("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausf\xFChren.", true));
+          child.unref();
+          if (loud) status2("Meme-Import gestartet (90 s, beendet sich automatisch). Neue Exporte aus Downloads\\DiscordExport und Eingang werden geladen.");
+          return true;
         }
         function receive(files) {
           const list = Array.from(files);
@@ -6874,9 +6904,11 @@
           });
         }
         find("mChoose").onclick = find("mImport").onclick = () => find("mFiles").click();
+        find("mStartImport").onclick = () => guard(() => startImport(true));
         find("mReload").onclick = () => guard(() => {
+          const started = startImport(false);
           refresh2(true);
-          status2("Meme-Bibliothek aktualisiert \xB7 " + items.length + " Medien");
+          status2("Meme-Bibliothek aktualisiert \xB7 " + items.length + " Medien" + (started ? " \xB7 Import l\xE4uft 90 s" : ""));
         });
         find("mFiles").onchange = (e) => {
           receive(e.target.files);
@@ -7243,6 +7275,7 @@
       <button id="sAdd" class="importAction">Datei ausw\xE4hlen</button>
       <input id="sFiles" type="file" multiple hidden accept=".mp3,.wav,.json">
       <button id="sReload">\u21BB Aktualisieren</button>
+      <button id="sStartImport" title="Sound-Import f\xFCr 90 Sekunden starten (beendet sich automatisch)">\u25B6 Import (90 s)</button>
       <button id="sMyinstants" title="Instant Buttons (myinstants) im Browser \xF6ffnen">Instant Buttons \xF6ffnen</button>
       <small>Exporter-Liste (JSON), WAV oder MP3</small>
     </div>
@@ -7538,9 +7571,11 @@
           if (selected) toggle(selected);
         };
         find("sReload").onclick = () => guard(() => {
+          const started = startImport(false);
           refresh2(true);
-          status2("Sound-Bibliothek aktualisiert \xB7 " + items.length + " Sounds");
+          status2("Sound-Bibliothek aktualisiert \xB7 " + items.length + " Sounds" + (started ? " \xB7 Import l\xE4uft 90 s" : ""));
         });
+        find("sStartImport").onclick = () => guard(() => startImport(true));
         find("sMyinstants").onclick = () => guard(() => {
           const url = "https://www.myinstants.com/de/index/de/";
           const env = nativeRequire("process").env || {};
@@ -7720,17 +7755,21 @@
           }
         }
         function startImport(loud) {
-          if (!loud && importRunning()) return;
+          if (!loud && importRunning()) return false;
           const script = path.join(folder2, "import.cjs");
-          if (!disk.existsSync(script)) throw Error("import.cjs fehlt im Bibliotheksordner.");
+          if (!disk.existsSync(script)) {
+            if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
+            return false;
+          }
           const child = nativeRequire("child_process").spawn(
             "node",
-            [script, "--watch"],
+            [script, "--watch", "--duration", "90"],
             { cwd: folder2, detached: true, stdio: "ignore", windowsHide: true }
           );
           child.on("error", () => status2("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausf\xFChren.", true));
           child.unref();
-          if (loud) status2("Sound-Import gestartet. Neue Listen aus Downloads\\TrippySounds und Desktop\\TrippySounds werden geladen.");
+          if (loud) status2("Sound-Import gestartet (90 s, beendet sich automatisch). Neue Listen aus Downloads\\TrippySounds und Desktop\\TrippySounds werden geladen.");
+          return true;
         }
         find("sStart").onclick = () => guard(() => startImport(true));
         find("sInsert").onclick = () => run2(async () => {

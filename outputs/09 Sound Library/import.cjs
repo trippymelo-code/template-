@@ -300,6 +300,9 @@ module.exports = { readMp3, readWav, readAudio, safeSound, readList, limitPerCat
 if (require.main === module) {
   const root = __dirname;
   const watch = process.argv.includes('--watch');
+  const durIdx = process.argv.indexOf('--duration');
+  const durationSec = durIdx > 0 ? Math.max(1, Math.min(600, parseInt(process.argv[durIdx + 1], 10) || 0)) : 0;
+  const deadline = durationSec ? Date.now() + durationSec * 1000 : 0;
   const maxIdx = process.argv.indexOf('--max');
   // Ohne --max gilt Einstellungen.json, z. B. {"maxPerCategory": 10} fuer einen ersten Test.
   let max = maxIdx > 0 ? parseInt(process.argv[maxIdx + 1], 10) : 0;
@@ -333,7 +336,14 @@ if (require.main === module) {
       if (!watch) process.exitCode = 1;
     }
     if (!watch) console.log(JSON.stringify(status, null, 2));
-    if (watch || status.pending) setTimeout(tick, status.pending ? 300 : 10000);
+    if (deadline && ((Date.now() >= deadline && !status.pending) || Date.now() >= deadline + 30000)) {
+      const file = join(root, 'Status.json');
+      try { fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), watching: false }, null, 2)); } catch { /* egal */ }
+      return;
+    }
+    if ((watch && (!deadline || Date.now() < deadline)) || status.pending) {
+      setTimeout(tick, status.pending ? 300 : (deadline ? 2500 : 10000));
+    }
   };
   tick();
 }

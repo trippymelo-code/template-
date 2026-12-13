@@ -14,6 +14,9 @@ const channels = new Map([
   ['1231286446472691825/1231286447131328544', 'Deadlock - deadlock-chat']
 ]);
 const watch = process.argv.includes('--watch');
+const durIdx = process.argv.indexOf('--duration');
+const durationSec = durIdx > 0 ? Math.max(1, Math.min(600, parseInt(process.argv[durIdx + 1], 10) || 0)) : 0;
+const deadline = durationSec ? Date.now() + durationSec * 1000 : 0;
 const seen = new Map();
 const lock = join(root, 'Import.pid');
 const stop = join(root, 'Import.stop');
@@ -631,6 +634,7 @@ fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
 process.on('exit', () => { try { fs.unlinkSync(lock); } catch {} });
 fs.rmSync(stop, { force: true });
 async function tick() {
+  const expired = deadline && Date.now() >= deadline;
   if (fs.existsSync(stop)) {
     const file = join(root,'Status.json');
     try {
@@ -645,6 +649,13 @@ async function tick() {
     fs.writeFileSync(join(root,'Status.json'),JSON.stringify({time:new Date(),watching:watch,errors:[error.message]}));
     if (!watch) process.exitCode = 1;
   }
-  if (watch || pending) setTimeout(tick, pending ? 300 : 10000);
+  if (deadline && ((Date.now() >= deadline && !pending) || Date.now() >= deadline + 30000)) {
+    const file = join(root, 'Status.json');
+    try {
+      if (fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), watching: false }));
+    } catch {}
+    return;
+  }
+  if ((watch && !expired) || pending) setTimeout(tick, pending ? 300 : (deadline ? 2500 : 10000));
 }
 tick();

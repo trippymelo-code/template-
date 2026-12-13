@@ -145,7 +145,7 @@ test("Sounds-Tab: Katalog, Kategorien, Favorit, Vorhören und Einfügen auf A3",
   input("sGain", "99", "change");
   assert.match(by("status").textContent, /-60 bis \+15 dB/);
   by("sStart").click();
-  assert.deepEqual(JSON.parse(JSON.stringify(spawns)), [["node", [path.join(dir, "import.cjs"), "--watch"], dir]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(spawns)), [["node", [path.join(dir, "import.cjs"), "--watch", "--duration", "90"], dir]]);
   assert.equal(JSON.parse(w.localStorage.getItem("trippy.sounds.v1"))[a].favorite, true);
 });
 
@@ -227,7 +227,7 @@ test("Sounds-Tab: Wellenform, Vorschlag und Dateien über den Explorer hinzufüg
   assert.equal(inbox.length, 2);
   assert.ok(inbox.includes("Mein Boom.mp3"));
   assert.ok(inbox.some(n => /^sounds_\d+_liste\.json$/.test(n)));
-  assert.deepEqual(spawns.at(-1), ["node", path.join(dir, "import.cjs"), "--watch"], "Import wird gestartet, weil keiner läuft");
+  assert.deepEqual(spawns.at(-1), ["node", path.join(dir, "import.cjs"), "--watch", "--duration", "90"], "Import wird gestartet, weil keiner läuft");
   by("sOpen").click();
   assert.deepEqual(spawns.at(-1), ["explorer.exe", dir]);
   const openedUrls = [];
