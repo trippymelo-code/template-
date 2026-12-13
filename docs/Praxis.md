@@ -1,0 +1,45 @@
+# Vom Replay zum Short
+
+[Projektübersicht](../README.md) · [Technik](Technik.md) · [Fehlersuche und Abnahme](Pruefung.md) · [Veröffentlichung](Release.md)
+
+Diese Anleitung gilt für **0.2.15** unter Windows mit Premiere Pro 26. [Stabiler Stand 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) und [Vorabversion 0.2.15](https://github.com/trippymelo-code/template-/releases/tag/v0.2.15) haben unterschiedliche Funktionen.
+
+## Welches Paket brauche ich?
+
+| Ziel | Wahl |
+| --- | --- |
+| Neue Einrichtung oder Update der Importe | Komplettpaket. Es enthält auch die aktualisierte Verarbeitung von `chat.json`. |
+| Nur Panel aktualisieren | Panel-ZIP. Die vorhandenen Importdienste behalten dabei ihren Stand. |
+| Quellcode prüfen | Testbranch für den laufenden Stand, Tag für eine bestimmte Auslieferung. |
+
+1. Projekt speichern und Premiere schließen. Laufende Bibliotheksimporte mit der jeweiligen `Stopp.cmd` beenden. Presets als JSON sichern, Projekt und Medien zusammen behalten.
+2. ZIP vollständig entpacken und die oberste `Install.bat` starten. Das Setup kopiert das CEP-Panel, aktiviert den CEP-Debugmodus für CSXS.12 im Benutzerkonto und installiert Schriften. Beim Komplettpaket nach der Panelinstallation fortfahren, damit die Zusatzwerkzeuge mitkopiert werden.
+3. Premiere öffnen, **Fenster → Erweiterungen → TRIPPY STUDIO** wählen. Version im Kopf kontrollieren. Für den ersten Versuch eine Projektkopie verwenden.
+
+[Installer](../outputs/Komplettpaket/Install.bat) · [Einrichtung der Zusatzwerkzeuge](../outputs/Komplettpaket/LIESMICH.txt)
+
+## Einmal einrichten, dann nachjustieren
+
+1. **Einstellungen** (schmal im Panel „Setup“) → Quelle und Sequenz. Für fertige Schnitte die Timeline aktivieren und den Bereich mit In/Out eingrenzen. Für Einzelclips eine Datei oder den markierten Clip wählen. Bei Bedarf „Zusätzlich Short bei Einzelclip erstellen“ aktivieren. Ausgabeformat und Medienordner prüfen.
+2. **Short** → Layout oder Preset auswählen und laden. Im Feintuning den Zuschnitt von Gameplay und Item-Box einmal setzen und einklappen. Größe und Mitte bleiben erreichbar. Die Griffe ändern Position und Höhe der Bereiche. „UI zurücksetzen“ betrifft die Anordnung.
+3. Titeltext und Größe im Short-Setup bearbeiten. Die gestrichelte Safe Zone dient als Orientierung. Mit „Titel übernehmen“ bestätigen und den tatsächlichen Umbruch im Programmmonitor prüfen.
+4. Short erstellen. Für spätere Korrekturen die zugehörige `SHORT_`-Sequenz öffnen und unter Einstellungen **Werte aus aktivem Short laden**. Das aktive Preset kontrollieren, besonders nach dem Laden älterer Shorts. ↺ je Feld verwendet das gespeicherte aktive Preset, sonst Layout und Standardstile. „Layout zurücksetzen“ hebt die Preset-Auswahl auf.
+5. Regler für Position, Größe und Ausschnitt aktualisieren den verbundenen Short. Für Spuraufbau und Format siehe [Grenzen der Live-Bearbeitung](Technik.md). Vor dem Export Bild, Ton und das letzte Bild des Outros prüfen.
+
+## Am Abspielkopf ergänzen
+
+| Tab | Ablauf | Bei einer Kollision |
+| --- | --- | --- |
+| Effekte | Zoom wählen → Anwenden → 0,5 / 1 / 2 Sekunden oder eigene Dauer → Zoom einfügen. Abbrechen setzt keinen Effekt. | Überlappungen desselben Parameters prüfen. Ein Zoom kann am Clipende kürzer ausfallen. |
+| Memes | Datei auswählen, Katalog aktualisieren, Dauer und Position wählen. V11 startet bei 100 %. | Die nächste passende Lücke ausdrücklich aktivieren oder den Abspielkopf versetzen. Die Statuszeile zeigt die tatsächliche Position. |
+| Sounds | Wellenform und Pegel prüfen, leise vorhören. Dauer ab Dateianfang oder ganze Datei wählen. Lautstärke einstellen und auf A3 einfügen. | Kürzen oder freie Stelle wählen. Die Datei kann über das Bildende hinausreichen. Endpunkt vor dem Export prüfen. |
+| Assets | Lokales Paket wählen und PNG auf V12 einsetzen. | V12 ist auch die Flash-Spur. Beide brauchen freie Zeit. |
+
+Die Live-Größe bei Memes und Assets greift auf den zuletzt im jeweiligen Tab eingefügten Clip zu. Der optionale Dreifach-Flash enthält blinkendes Licht. Seine drei Impulse brauchen die volle eingestellte Dauer von 1,2 bis 5 Sekunden.
+
+## Wo kommen Medien her?
+
+- **Discord und Sounds** nutzen gemeinsam den [TRIPPY Exporter](../outputs/trippy-exporter/README.md). In Brave oder Chrome den dauerhaft installierten Ordner `trippy-exporter` als entpackte Erweiterung laden. Für den lokalen Import Node.js ab 20 bereitstellen.
+- **Discord** erzeugt für unterstützte Kanäle `chat.json`. Der Meme-Importer lädt die Anhänge. Das Zeitfenster beträgt 72 Stunden. Bei manueller Übergabe die passende Datei auswählen, Dienst und Katalog prüfen.
+- **Sounds** liefert eine JSON-Liste unter `Downloads/TrippySounds`. Erst „Import starten“ lädt die MP3s. Eigene WAV/MP3 sind ebenfalls möglich. Der Pegelvorschlag kann bereits verzerrtes Material nicht reparieren.
+- **Deadlock Essentials** benötigt die lokale Steam-Installation, Python ab 3.10 und Windows x64. Über Assets → Pakete oder `Paketmanager.cmd` die Grafiken lokal erzeugen. Das Komplettpaket enthält die geprüfte Source 2 Viewer CLI 21.2. Spielgrafiken, persönliche Kataloge und heruntergeladene Sounds bleiben lokal.

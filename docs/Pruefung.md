@@ -1,0 +1,41 @@
+# Abnahme und Fehlersuche
+
+[Übersicht](../README.md) · [Bedienung](Praxis.md) · [Technik](Technik.md) · [Release](Release.md)
+
+**13.12.2026 · [v0.2.15](https://github.com/trippymelo-code/template-/tree/v0.2.15)** — 153 automatisierte Tests bestanden. Mit leerer Projektkopie in Premiere wurden Panelstart, Titelregler und die Zoom-Dauerwahl bis zum Abbrechen geprüft. Der Durchlauf mit einem echten Schnitt ist verschoben.
+
+## Premiere hängt oder die Timeline ruckelt
+
+Bei den bisherigen Versuchen reagierte Premiere zweimal erst nach mehreren Minuten wieder. Ein Hänger trat auch ohne geladenes Panel auf. Ein frisches Profil und später das Standardlayout von Essentials öffneten eine leere Kopie zügig. Eine Kopie mit Schnitt hing auch unter Essentials. Damit bleiben Ursache und dauerhafte Lösung offen.
+
+1. Original, Auto-Save und Medien sichern. Die Kopie eindeutig benennen. Prüfen, ob die erwarteten Sequenzen vorhanden sind. Eine wiederhergestellte Fassung separat speichern.
+2. Startzeit, Premiere-Version, Panelversion, Arbeitsbereich und Zeitpunkt der ersten Bedienbarkeit notieren. Prozessende, „Keine Rückmeldung“ und langsames Scrubbing getrennt erfassen.
+3. Dieselbe Projektkopie und Stelle vergleichen. Erst mit geschlossenem Panel, dann mit sichtbarem Panel. Arbeitsbereich, Medien und Wiedergabeauflösung konstant halten. Das Schließen der Registerkarte belegt nicht, dass die Erweiterung entladen ist.
+4. Unter Einstellungen → Quelle und Sequenz → Langsame Premiere-Aufrufe nachsehen. Die letzten fünf Antworten ab 1 s dieser Sitzung sind sichtbar, Dateiauswahl ausgenommen. Ein noch unbeantworteter Aufruf erscheint dort nicht. Fehlende Einträge schließen einen Hänger nicht aus.
+5. Als eigenen Vergleich ein leeres Projekt öffnen. Änderungen am Premiere-Profil nur separat und nach Sicherung testen. Bei ungespeicherten Änderungen keinen Neustart erzwingen.
+
+## Testplan für eine Kopie
+
+| Fall | Durchführung und erwartetes Ergebnis |
+| --- | --- |
+| Quelle und Ton | Einzelclip und geschnittene Timeline mit In/Out testen. Ausschnitt, Länge und fehlende Tonverdopplung im Export prüfen. |
+| Preset | Benutzerdefinierten Kamera-X-Wert laden, ändern und ↺ drücken. Erwartet wird der gespeicherte Wert. Nach Neustart und Laden des Shorts wiederholen. |
+| Titel und Outro | Mehrzeiligen Text verkleinern, übernehmen und im Programmmonitor prüfen. Branding bleibt darunter. Das Outro darf nicht über die ganze Länge sichtbar sein. |
+| Zoom | Abbrechen lässt die Timeline unverändert. 1 s und 2 s einfügen, am Clipende Kürzung prüfen, letzten Effekt zurücknehmen. |
+| V12 | Asset und Flash nacheinander einsetzen. Überschneidung muss abgewehrt werden. Dreifach-Flash nur bewusst testen, er enthält blinkendes Licht. |
+| V11 | PNG auf belegtem Zeitraum testen. Ohne Option erfolgt ein Hinweis, mit Option Platzierung in der ersten ausreichenden Lücke. Bestehende Clips bleiben unverändert. |
+| A3 | WAV und MP3 ganz sowie gekürzt einfügen. Start, tatsächliche Länge, dB und Exportende kontrollieren. Späteren Clip und A1/A2 vergleichen. |
+| Import | Discord- und Sound-Export getrennt durchlaufen. Katalog aktualisieren, erneut importieren und auf Duplikate prüfen. |
+| Zweiter Rechner | Entpacktes Komplettpaket, CLI-Einrichtung, Schriften und lokale Bibliotheken mit frischem Profil prüfen. |
+
+**Alte Fehlermeldungen einordnen.** „Länge des Sounds auf A3 weicht ab“ entstand in 0.2.14 beim Vergleich mit der Katalogdauer. 0.2.15 prüft nach dem Einfügen die tatsächliche Dauer. Die Vorprüfung auf belegte Zeiträume verwendet weiterhin die angeforderte Dauer. „V11 belegt“ betrifft das Zeitfenster, auch wenn am Abspielkopf selbst noch Platz ist.
+
+## Vorsicht bei der Meme-Bereinigung
+
+- Die reguläre Bereinigung in [memes.js](../outputs/TRIPPY-STUDIO-Premiere/src/memes.js) nutzt den Bibliotheksordner `Papierkorb` und berücksichtigt unter anderem Favoriten und Referenzen im geöffneten Projekt.
+- „Doppelte Memes entfernen“ verwendet den **Windows-Papierkorb**. Die [visuelle Prüfung](../outputs/07%20Meme%20Library/import.cjs) vergleicht Bildvorschauen. Zum Anzeigen der Treffer im eingerichteten Ordner `07 Meme Library` zuerst `node import.cjs --check-images` verwenden. Der Anzeigemodus verschiebt keine Bilder.
+- **Offener Fehler in 0.2.15** — schlägt der Abruf von `mediaPaths` in der Duplikatfunktion fehl, kann die Verarbeitung mit einer leeren Schutzliste fortfahren. Vor einer Bereinigung alle betroffenen Projektmedien sichern. Andere Projekte werden nicht umfassend erfasst. Empfohlener Regressionstest für die Korrektur: Fehler beim Abruf simulieren und prüfen, dass keine Datei verschoben wird.
+
+## Befund festhalten
+
+Version und Commit · Premiere-Build · Arbeitsbereich · Projektart · Panel sichtbar/geschlossen · Spur und Zeitbereich · Schritte · erwartetes und tatsächliches Ergebnis · Zeit bis zur Reaktion · gekürzte Fehlermeldung · erneuter Test. Persönliche Dateipfade, Medien und vollständige Protokolle vor öffentlicher Weitergabe entfernen.
