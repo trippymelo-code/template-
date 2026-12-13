@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Vorabversion 0.2.18](https://github.com/trippymelo-code/template-/releases/tag/v0.2.18)** · [Roadmap](Roadmap.md)
+**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Release Candidate 0.2.19](https://github.com/trippymelo-code/template-/releases/tag/v0.2.19)** · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -14,11 +14,18 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 | Änderungen übernehmen oder ein Release vorbereiten | [Git, Build, Pakete und Übergabe](docs/Release.md) |
 | eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 
-**Offen** · Live-Vergleichsmessung (Projektöffnen, Wiederherstellen, erster Clip) und Schnitt-Abnahme in Premiere Pro 26 (Phase 3). Hinweise zur Prüfung stehen in [Diagnose und Testplan](docs/Pruefung.md).
+**Offen** · Live-Abnahme direkt in Premiere Pro 26 (inkl. Vergleichsmessung Projektöffnen/Timeline-Clip und Schnitt-Checkliste) sowie Zweit-PC-Prüfung vor Phase 4. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-## Aktuelles Premiere-Panel · 0.2.18 (Vorabversion)
+## Aktuelles Premiere-Panel · 0.2.19 (Release Candidate)
 
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.18/TRIPPY-STUDIO-0.2.18-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.18/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.18)
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.19/TRIPPY-STUDIO-0.2.19-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.19/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.19)
+
+### Phase 3 · Vollständige Qualitätssicherung (0.2.19)
+
+- **Deadlock Essentials Pfadschutz (P1):** `08 Deadlock Essentials/Tools/library.py` (`media_path`) löst jetzt beide Pfadseiten via `.resolve()` auf, sodass der Paketmanager auch über Windows-Verzeichnisverweise (Junctions) und 8.3-Kurzpfade fehlerfrei funktioniert (`test_manager.py`: 509/509 Assets geprüft).
+- **Emoji-Fallback im Bild-Titel (P2):** `src/core/artwork.js` (`textArt`) fällt bei fehlenden Glyphen im `TRIPPY Standard`-Font wie `textBox` auf `canvas2d()` zurück, damit Emojis im Titel nicht mehr beim Übernehmen abbrechen.
+- **Installer-Pfadnormalisierung (P2):** `Studio-Pfade.ps1` normalisiert `$base` und `$studio` über `[IO.Path]::GetFullPath`, sodass Neuinstallationen und Migrationen auch bei 8.3-Kurzpfaden, Umlauten und Leerzeichen im Benutzerprofil zuverlässig durchlaufen.
+- **Dokumentation & Tests:** `ANLEITUNG.txt`, `README.md`, `Roadmap.md` und `docs/*.md` auf 0.2.19 abgeglichen; 5 neue Phase-3-Regressionstests (`tests/qa-phase3.cjs`).
 
 ### Phase 2 · Performance und Premiere-Stabilität (0.2.18)
 
@@ -49,4 +56,4 @@ Bereiche lassen sich verschieben, skalieren und einklappen. Quelle, Sequenz, Aus
 
 Für die vollständige Einrichtung inklusive aktualisiertem Meme-Importer das **Komplettpaket** entpacken und bei geschlossenem Premiere die enthaltene Install.bat starten. Das kleinere Panel-ZIP enthält das Premiere-Panel mit Quellcode und Tests. Spielgrafiken sind separat lokal zu beziehen.
 
-166 automatisierte Tests bestanden (inkl. 8 Medienschutz-Tests aus 0.2.17 und 4 neuer Stabilitäts-/Performance-Tests in 0.2.18). Für die vollständige Aktualisierung inklusive Meme- und Sound-Importer das **Komplettpaket** verwenden. Live-Vergleichsmessung und Schnitt-Abnahme in Premiere Pro 26 (Phase 3) stehen noch aus.
+171 automatisierte Node-Tests (`npm test`) plus Python-Tests für Deadlock Essentials (`test_cli.py`, `test_manager.py`: 509/509 Assets) bestanden. Für die vollständige Aktualisierung inklusive Meme-, Sound- und Deadlock-Werkzeugen das **Komplettpaket** verwenden. Live-Abnahme in Premiere Pro 26 und Zweit-PC-Test stehen vor der stabilen Freigabe (Phase 4) noch aus.

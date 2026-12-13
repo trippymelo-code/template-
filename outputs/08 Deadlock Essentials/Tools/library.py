@@ -244,5 +244,6 @@ def identity(row):
     return row['id'],row.get('token',row['source'])
 
 def media_path(path):
-    return any(path.is_relative_to(ROOT/name) for name in ('Helden','Items'))
+    resolved = path.resolve()
+    return any(resolved.is_relative_to((ROOT / name).resolve()) for name in ('Helden', 'Items'))
 

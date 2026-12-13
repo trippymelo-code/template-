@@ -806,7 +806,16 @@
       }
       function textArt(text, size, ink, outline, stroke, plate, maxWidth) {
         const o = normalize(typeof text === "object" ? text : { text, size, ink, outline, stroke, plate, maxWidth });
-        const c = core(o), off = o.pad + o.sp, w = c.w + 2 * off, h = c.h + 2 * off;
+        let c;
+        try {
+          c = core(o);
+        } catch (e) {
+          if (!String(e.message).startsWith("Zeichen im Titelfont fehlt")) throw e;
+          const ctx = canvas2d2();
+          if (!ctx) throw e;
+          c = core(o, ctx);
+        }
+        const off = o.pad + o.sp, w = c.w + 2 * off, h = c.h + 2 * off;
         let mask = new Uint8Array(w * h);
         if (c.kind === "glyph") {
           c.lines.forEach((line2, li) => {

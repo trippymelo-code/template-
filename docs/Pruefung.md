@@ -2,6 +2,8 @@
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Technik](Technik.md) · [Release](Release.md)
 
+**13.12.2026 · v0.2.19 (Release Candidate, Phase 3)** — 171/171 automatisierte Node-Tests sowie Python-Tests (`test_cli.py`, `test_manager.py`: 509/509 Assets) bestanden. Behoben: `library.py` (`media_path` über Junctions/Kurzpfade), `artwork.js` (Emoji-Fallback in `textArt`), `Studio-Pfade.ps1` (8.3-Kurzpfade). Live-Abnahme in Premiere Pro 26 und Zweit-PC-Test stehen vor Phase 4 noch aus.
+
 **13.12.2026 · [v0.2.16](https://github.com/trippymelo-code/template-/tree/v0.2.16)** — 154 automatisierte Tests bestanden. Premiere hat das Panel und alle drei Bibliotheken geladen. Der anschließende Nutzertest verlief ohne Auffälligkeiten. Sporadische Hänger bleiben unter Beobachtung. Der genaue Umfang des Nutzertests ist nicht dokumentiert.
 
 **13.12.2026 · [v0.2.15](https://github.com/trippymelo-code/template-/tree/v0.2.15)** — 153 automatisierte Tests bestanden. Mit leerer Projektkopie in Premiere wurden Panelstart, Titelregler und die Zoom-Dauerwahl bis zum Abbrechen geprüft. Der Durchlauf mit einem echten Schnitt war damals verschoben.
@@ -36,7 +38,7 @@ Bei den bisherigen Versuchen reagierte Premiere zweimal erst nach mehreren Minut
 
 - Die reguläre Bereinigung in [memes.js](../outputs/TRIPPY-STUDIO-Premiere/src/memes.js) nutzt den Bibliotheksordner `Papierkorb` und berücksichtigt unter anderem Favoriten und Referenzen im geöffneten Projekt.
 - „Doppelte Memes entfernen“ verwendet den **Windows-Papierkorb**. Die [visuelle Prüfung](../outputs/07%20Meme%20Library/import.cjs) vergleicht Bildvorschauen. Zum Anzeigen der Treffer im eingerichteten Ordner `07 Meme Library` zuerst `node import.cjs --check-images` verwenden. Der Anzeigemodus verschiebt keine Bilder.
-- **Offener Fehler in 0.2.15** — schlägt der Abruf von `mediaPaths` in der Duplikatfunktion fehl, kann die Verarbeitung mit einer leeren Schutzliste fortfahren. Vor einer Bereinigung alle betroffenen Projektmedien sichern. Andere Projekte werden nicht umfassend erfasst. Empfohlener Regressionstest für die Korrektur: Fehler beim Abruf simulieren und prüfen, dass keine Datei verschoben wird.
+- **Seit 0.2.17 behoben** — schlägt der Abruf von `mediaPaths` in der Duplikatfunktion fehl oder ist die Schutzdatei unvollständig, brechen Panel und Importer vor jeder Dateioperation mit deutscher Fehlermeldung ab (automatisiert abgesichert in `tests/media-protection.cjs`). Andere, aktuell geschlossene Projekte können technisch weiterhin nicht geprüft werden; vor einer Bereinigung daher betroffene Projektmedien sichern.
 
 ## Befund festhalten
 

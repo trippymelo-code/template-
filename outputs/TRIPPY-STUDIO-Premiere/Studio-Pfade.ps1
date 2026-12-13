@@ -1,7 +1,7 @@
 ﻿param([switch]$ToolsOnly)
 $ErrorActionPreference='Stop'
-$base=Join-Path $env:USERPROFILE 'Desktop\TRIPPY STUDIO - Lokale Daten'
-$studio=Join-Path $base '01 Studio'
+$base=[IO.Path]::GetFullPath((Join-Path $env:USERPROFILE 'Desktop\TRIPPY STUDIO - Lokale Daten'))
+$studio=[IO.Path]::GetFullPath((Join-Path $base '01 Studio'))
 function Assert-StudioDirectory([string]$folder) {
     if (Test-Path -LiteralPath $folder) {
         $item=Get-Item -LiteralPath $folder -Force
