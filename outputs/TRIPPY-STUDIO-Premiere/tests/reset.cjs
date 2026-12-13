@@ -1,4 +1,4 @@
-// 0.2.12: „↺ Bereich auf Standard“ je Bereich und ↺ je Feld im ausgelieferten Panel.
+// 0.2.13: Kleiner, schlichter ↺-Knopf links neben der Feldbeschriftung mit sofortiger Live-Aktualisierung.
 const {test}=require("node:test"),assert=require("node:assert/strict");
 const {JSDOM}=require("jsdom"),fs=require("fs"),path=require("path");
 const model=require("../src/core/model");
@@ -11,55 +11,81 @@ function panel(last,extra={}){
   w.localStorage.setItem(key,JSON.stringify({version:1,last,entries:[],profiles:[],...extra}));
   w.eval(fs.readFileSync(path.join(root,"panel.js"),"utf8"));w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
   const saved=()=>JSON.parse(w.localStorage.getItem(key)).last;
-  const buttons=()=>[...w.document.querySelectorAll("#settings button")];
-  const group=name=>buttons().find(b=>b.textContent==="↺ "+name+" auf Standard");
-  const field=label=>buttons().find(b=>b.getAttribute("aria-label")===label+" auf Standard zurücksetzen");
-  const press=async b=>{b.click();for(let i=0;i<20;i++)await new Promise(r=>setTimeout(r,5));};
-  return {w,saved,group,field,press};
+  const resetBtn=k=>w.document.querySelector('#settings button.reset-field[data-reset-key="'+k+'"]');
+  return {w,saved,resetBtn};
 }
 
-test("Jeder Bereich hat oben einen Zurücksetzen-Knopf, der nur bei Abweichungen aktiv ist",()=>{
-  const {group}=panel(model.preset());
-  for(const name of Object.keys(model.groups)){
-    const b=group(name);
-    assert.ok(b,"Knopf fehlt: "+name);
-    assert.equal(b.disabled,true,name+" ist schon auf Standard");
-  }
+test("Kleiner ↺-Knopf steht links vor dem Text jedes Felds, keine Bereichs-Reset-Knöpfe",()=>{
+  const {w,resetBtn}=panel(model.preset());
+  assert.equal(w.document.querySelectorAll("#settings button.reset-group").length,0,"keine Bereichs-Reset-Knöpfe");
+  const b=resetBtn("zoom");
+  assert.ok(b,"↺-Knopf für Zoom vorhanden");
+  assert.equal(b.textContent,"↺");
+  assert.equal(b.parentElement.firstElementChild,b,"Knopf steht links vor dem Label");
+  assert.equal(b.nextElementSibling.tagName,"LABEL","direkt rechts daneben steht der Feldtext");
+  assert.equal(b.disabled,true,"auf Standardwert ausgegraut");
 });
-test("Gameplay auf Standard: Zoom, Mitte und Crop zurück, andere Bereiche bleiben",async()=>{
+
+test("Änderung am Regler/Eingabefeld aktiviert den linken ↺-Knopf sofort und Klick setzt direkt zurück",()=>{
   const base=model.preset();
-  const {group,saved,press}=panel({...base,zoom:250,gameX:10,gameY:80,left:12,camSize:40,text:"MEIN TITEL"});
-  const b=group("Gameplay");
-  assert.equal(b.disabled,false);
-  await press(b);
-  const s=saved();
-  assert.equal(s.zoom,base.zoom);assert.equal(s.gameX,base.gameX);assert.equal(s.gameY,base.gameY);assert.equal(s.left,base.left);
-  assert.equal(s.camSize,40,"Facecam bleibt");assert.equal(s.text,"MEIN TITEL","Titeltext bleibt");
-  assert.equal(group("Gameplay").disabled,true,"danach nichts mehr abweichend");
+  const {w,saved,resetBtn}=panel(base);
+  const b=resetBtn("zoom");
+  const zoomInput=w.document.querySelector('[data-setting="zoom"]');
+  const zoomRange=zoomInput.nextElementSibling;
+  assert.equal(b.disabled,true);
+
+  zoomInput.value="250";
+  zoomInput.dispatchEvent(new w.Event("input"));
+  assert.equal(b.disabled,false,"↺-Knopf wird sofort aktiv");
+  assert.equal(saved().zoom,250);
+
+  // Klick setzt sofort im selben DOM-Element zurück (kein Neuaufbau, kein UI-Verschwinden)
+  const settingsNodeBefore=w.document.querySelector("#settings .group");
+  b.click();
+  assert.equal(saved().zoom,base.zoom,"Standardwert gespeichert");
+  assert.equal(zoomInput.value,String(base.zoom),"Zahlenfeld sofort zurückgesetzt");
+  assert.equal(zoomRange.value,String(base.zoom),"Schieberegler sofort zurückgesetzt");
+  assert.equal(b.disabled,true,"↺-Knopf wieder deaktiviert");
+  assert.equal(w.document.querySelector("#settings .group"),settingsNodeBefore,"DOM wurde nicht zerstört/neu gebaut");
 });
-test("↺ an einem Feld setzt nur dieses Feld zurück und erscheint nur bei Abweichung",async()=>{
+
+test("Farb-, Schrift- und Auswahlfeld setzen direkt über den linken ↺-Knopf zurück",()=>{
   const base=model.preset();
-  const {field,saved,press}=panel({...base,zoom:250,gameY:80});
-  const zoomLabel=model.groups.Gameplay.find(f=>f[0]==="zoom")[1];
-  const b=field(zoomLabel);
-  assert.ok(b,"↺ beim Zoom");
-  assert.match(b.title,new RegExp("\\("+base.zoom+"\\)"));
-  assert.equal(field(model.groups.Gameplay.find(f=>f[0]==="right")[1]),undefined,"kein ↺ bei Standardwert");
-  await press(b);
-  assert.equal(saved().zoom,base.zoom);assert.equal(saved().gameY,80,"anderes Feld bleibt");
-  assert.equal(field(zoomLabel),undefined,"↺ verschwindet nach dem Zurücksetzen");
+  const {w,saved,resetBtn}=panel({...base,ink:"#FF0000",fps:"30",gameY:80});
+  const inkBtn=resetBtn("ink");
+  const fpsBtn=resetBtn("fps");
+  assert.equal(inkBtn.disabled,false);
+  assert.equal(fpsBtn.disabled,false);
+
+  inkBtn.click();
+  assert.equal(saved().ink,base.ink);
+  assert.equal(inkBtn.disabled,true);
+  assert.equal(saved().gameY,80,"andere Felder bleiben unberührt");
+
+  fpsBtn.click();
+  assert.equal(saved().fps,base.fps);
+  assert.equal(fpsBtn.disabled,true);
 });
-test("Textstil auf Standard nimmt das ★-Standard-Preset statt der Werkswerte",async()=>{
+
+test("Textstil-Reset nimmt das ★-Standard-Preset statt der Werkswerte",()=>{
   const base=model.preset(),values=Object.fromEntries(model.styleKeys.Textstil.map(k=>[k,base[k]]));
   values.size=base.size+20;
-  const {group,saved,press}=panel({...base,size:base.size+50},{styles:{Textstil:[{name:"Mein Stil",values}],Farbkorrektur:[]},defaults:{Textstil:"Mein Stil"}});
-  await press(group("Textstil"));
+  const {saved,resetBtn}=panel({...base,size:base.size+50},{styles:{Textstil:[{name:"Mein Stil",values}],Farbkorrektur:[]},defaults:{Textstil:"Mein Stil"}});
+  const b=resetBtn("size");
+  assert.equal(b.disabled,false);
+  b.click();
   assert.equal(saved().size,base.size+20);
+  assert.equal(b.disabled,true);
 });
-test("Ausgabe auf Standard lässt Bildformat und Short-Schalter in Ruhe",async()=>{
+
+test("Ungültiges Feldpaar beim Einzel-Reset meldet Fehler und zerstört weder Zustand noch UI",()=>{
   const base=model.preset();
-  const {group,saved,press}=panel({...base,aspect:"1:1",fps:"30"});
-  await press(group("Ausgabe"));
-  assert.equal(saved().fps,base.fps);assert.equal(saved().aspect,"1:1");
-  assert.ok(!model.resetKeys("Branding").includes("logo"),"gewähltes Logo bleibt");
+  // Standard itemLeft=60; mit itemLeft=10, itemRight=50 ist 60+50=110 > 99.9 ungültig
+  const {w,saved,resetBtn}=panel({...base,itemOn:true,itemLeft:10,itemRight:50});
+  const b=resetBtn("itemLeft");
+  assert.equal(b.disabled,false);
+  b.click();
+  assert.equal(saved().itemLeft,10,"Zustand bleibt unverändert gültig");
+  assert.equal(w.document.querySelectorAll("#settings .group").length,Object.keys(model.groups).length,"UI bleibt vollständig sichtbar");
+  assert.match(w.document.getElementById("status").textContent,/Item-Ausschnitt/);
 });

@@ -111,8 +111,10 @@ function refresh(sync = true) {
   save();
   if (sync) live.edit(db.last);
   preview(s, loadedSources?.game || main, cameraSource());
+  syncFieldResets();
 }
-// 0.2.12: Standardwerte = Layout-Preset plus die mit ★ markierten Stil-Presets (wie „Layout zurücksetzen“).
+// 0.2.12/0.2.13: Standardwerte = Layout-Preset plus die mit ★ markierten Stil-Presets (wie „Layout zurücksetzen“).
+const resettableKeys = new Set(Object.keys(model.groups).flatMap((g) => model.resetKeys(g)));
 function standardValues() {
   return store.withDefaults(db, model.preset(s.layout));
 }
@@ -122,6 +124,56 @@ function same(a, b) {
 function shown(key, v) {
   if (typeof v === "number" && units.axes[key]) return units.toDisplay(key, v, dims()) + " px";
   return typeof v === "boolean" ? (v ? "Ein" : "Aus") : String(v);
+}
+function fieldLabel(key) {
+  const f = model.fields.find((x) => x[0] === key);
+  return units.labels[key] || (f ? f[1] : key);
+}
+function syncFieldResets(root = by("settings")) {
+  if (!s || !root) return;
+  const standard = standardValues();
+  for (const b of root.querySelectorAll("button.reset-field")) {
+    const k = b.dataset.resetKey;
+    const diff = !same(s[k], standard[k]);
+    b.disabled = !diff;
+    b.title = diff
+      ? fieldLabel(k) + " auf Standard zurücksetzen (" + shown(k, standard[k]) + ")"
+      : "Auf Standardwert (" + shown(k, standard[k]) + ")";
+  }
+}
+// 0.2.13: Kleiner, schlichter ↺-Knopf links neben dem Feldtext; setzt sofort auf Standard zurück
+// und aktualisiert den verbundenen Short direkt über refresh() (wie beim Regler), ohne das UI neu zu bauen.
+function attachFieldReset(r, key, applyUi) {
+  if (!resettableKeys.has(key)) return;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "reset-field";
+  b.textContent = "↺";
+  b.dataset.resetKey = key;
+  const label = fieldLabel(key);
+  b.setAttribute("aria-label", label + " auf Standard zurücksetzen");
+  r.insertBefore(b, r.firstChild);
+  b.addEventListener("click", () => {
+    if (busy || b.disabled) return;
+    const standard = standardValues();
+    if (same(s[key], standard[key])) return;
+    const next = { ...s, [key]: standard[key] };
+    try {
+      model.validate(next);
+    } catch (e) {
+      status(e.message || String(e), true);
+      return;
+    }
+    s[key] = standard[key];
+    if (applyUi) applyUi(s[key]);
+    try {
+      refresh();
+      if (switches.has(key) || key === "bg" || key === "brandType") render();
+      else status(label + " auf Standard zurückgesetzt (" + shown(key, s[key]) + ").");
+    } catch (e) {
+      status(e.message || String(e), true);
+    }
+  });
 }
 function fold(parent, name, draw) {
   const group = el("div", parent);
@@ -203,6 +255,10 @@ function fontField(parent, f) {
     explain();
     try { refresh(); } catch (e) { status(e.message, true); }
   });
+  attachFieldReset(r, f[0], (v) => {
+    select.value = v;
+    explain();
+  });
 }
 function textField(parent, f) {
   if (f[0] === "font" || f[0] === "brandTextFont" || f[0] === "outroFont") return fontField(parent, f);
@@ -220,6 +276,7 @@ function textField(parent, f) {
       refresh();
       if (switches.has(key) || key === "bg" || key === "brandType") render();
     };
+    attachFieldReset(r, key, (v) => { toggle.checked = v; });
   } else if (Array.isArray(options)) {
     const list = Array.isArray(options) ? options : [true, false],
       show = (v) => (typeof v === "boolean" ? (v ? "Ein" : "Aus") : String(v));
@@ -239,6 +296,10 @@ function textField(parent, f) {
         refresh();
         if (switches.has(key) || key === "bg" || key === "brandType") render();
       });
+    attachFieldReset(r, key, (v) => {
+      toggle.textContent = show(v) + " ▾";
+      choices.style.display = "none";
+    });
   } else {
     const px = typeof base === "number" && units.axes[key];
     const show = (v) => (px ? units.toDisplay(key, v, dims()) : v);
@@ -284,6 +345,10 @@ function textField(parent, f) {
       } catch (e) {
         by("status").textContent = e.message;
       }
+    });
+    attachFieldReset(r, key, (v) => {
+      i.value = String(show(v));
+      if (range) range.value = String(show(v));
     });
   }
 }
@@ -363,6 +428,7 @@ function colorField(parent, f) {
     box.hidden = !box.hidden;
   });
   set(s[key]);
+  attachFieldReset(r, key, (v) => { set(v); });
 }
 function sourceInfo(c) {
   return (
@@ -754,24 +820,15 @@ function render() {
   lookOptions();
   by("look").value = chosen ? "preset:" + chosen : "";
   by("hudName").placeholder = chosen || "Neues Preset";
-  by("hudPickers").innerHTML = "";
-  sourcePicker(by("hudPickers"),true);
-  sourcePicker(by("hudPickers"),false);
-  by("settings").innerHTML = "";
+  if (!by("hudPickers").children.length) {
+    sourcePicker(by("hudPickers"),true);
+    sourcePicker(by("hudPickers"),false);
+  }
+  const fineScroll = by("fine").scrollTop;
+  const panelScroll = by("panel").scrollTop;
+  const settingsFrag = document.createDocumentFragment();
   for (const [name, fields] of Object.entries(model.groups)) {
-    fold(by("settings"), name, (body) => {
-      // 0.2.12: Jeder Bereich lässt sich oben mit einem Klick auf seine Standardwerte zurücksetzen.
-      const standard = standardValues();
-      const keys = model.resetKeys(name);
-      const changed = keys.filter((k) => !same(s[k], standard[k]));
-      const reset = btn(body, "↺ " + name + " auf Standard", () => {
-        for (const k of keys) s[k] = standard[k];
-        refresh();
-        render();
-        status(name + " auf Standardwerte zurückgesetzt.");
-      }, "small reset-group");
-      reset.disabled = !changed.length;
-      reset.title = changed.length ? changed.length + " Wert(e) weichen vom Standard ab." : "Alle Werte sind auf Standard.";
+    fold(settingsFrag, name, (body) => {
       if(name==="Item-Box"||name==="Facecam")sourcePicker(body,name==="Facecam");
       if(name==='Facecam')cameraCrop(body);
       if(name==="Farbkorrektur")colorIntro(body);
@@ -784,20 +841,7 @@ function render() {
         .filter((f) => !needs[f[0]] || s[needs[f[0]]])
         .forEach((f) => {
           if (headings[f[0]]) el("h3", body, headings[f[0]]);
-          const before = body.children.length;
           textField(body, f);
-          // 0.2.12: ↺ an jedem Feld, das vom Standard abweicht.
-          const r = [...body.children].slice(before).find((c) => c.classList.contains("field"));
-          if (r && keys.includes(f[0]) && !same(s[f[0]], standard[f[0]])) {
-            const one = btn(r, "↺", () => {
-              s[f[0]] = standard[f[0]];
-              refresh();
-              render();
-              status((units.labels[f[0]] || f[1]) + " auf Standard zurückgesetzt.");
-            }, "small reset-field");
-            one.title = "Auf Standard zurücksetzen (" + shown(f[0], standard[f[0]]) + ")";
-            one.setAttribute("aria-label", (units.labels[f[0]] || f[1]) + " auf Standard zurücksetzen");
-          }
         });
       if(name==="Textstil"||name==="Farbkorrektur")stylePresets(body,name);
       if (name === "Gameplay")
@@ -856,8 +900,13 @@ function render() {
         );
     });
   }
-  by("presets").innerHTML = "";
-  fold(by("presets"), "Preset-Verwaltung", library);
+  by("settings").replaceChildren(settingsFrag);
+  const presetsFrag = document.createDocumentFragment();
+  fold(presetsFrag, "Preset-Verwaltung", library);
+  by("presets").replaceChildren(presetsFrag);
+  by("fine").scrollTop = fineScroll;
+  by("panel").scrollTop = panelScroll;
+  syncFieldResets();
   showLook();
 }
 function setFine(expanded) {

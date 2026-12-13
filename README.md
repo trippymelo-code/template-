@@ -4,9 +4,13 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.2.12 (Auf Standard zurücksetzen, eine Brave-Erweiterung)
+## Aktuelles Premiere-Panel · 0.2.13 (Schlichter ↺-Knopf links je Feld mit Live-Aktualisierung)
 
-Jeder Bereich im Feintuning (Ausgabe, Gameplay, Facecam, Hintergrund, Titel, Branding usw.) hat oben **↺ <Bereich> auf Standard**. Der Knopf ist ausgegraut, solange alles auf Standard steht. Bildformat, Titeltext und gewähltes Logo bleiben dabei unverändert. Einzelne Felder, die vom Standard abweichen, haben rechts ein **↺**, und der Tooltip zeigt den Standardwert. Als Standard gelten das Layout und die mit ★ markierten Textstil- und Farbkorrektur-Presets.
+Im Feintuning sitzt links neben jeder Feldbeschriftung ein kleiner, schlichter **↺**-Knopf (die 10 großen Bereichs-Knöpfe aus 0.2.12 entfallen). Sobald ein Wert per Regler oder Eingabefeld geändert wird, wird der Knopf sofort aktiv. Ein Klick setzt den Wert auf Standard zurück und aktualisiert den verbundenen Short **sofort live** (genau wie beim Regler), ohne das Panel-UI neu aufzubauen oder zurückzuspringen. Als Standard gelten das Layout und die mit ★ markierten Textstil- und Farbkorrektur-Presets; Bildformat, Titeltext und gewähltes Logo samt Maßen bleiben unverändert.
+
+**[Komplettpaket 0.2.13 für Windows herunterladen](https://github.com/trippymelo-code/template-/releases/download/v0.2.13/TRIPPY-STUDIO-0.2.13-Komplett.zip)**
+
+### 0.2.12 (Eine Brave-Erweiterung)
 
 Discord- und Sound-Export sind jetzt **eine** Brave-Erweiterung: `outputs/trippy-exporter` (TRIPPY Exporter 2.0.0) mit den Bereichen „Discord · Memes“ und „Sounds“. Sie ersetzt `discord-exporter` und `sound-exporter`. In `brave://extensions` die beiden alten Erweiterungen entfernen und `Desktop\TRIPPY STUDIO - Lokale Daten\trippy-exporter` als entpackte Erweiterung laden.
 

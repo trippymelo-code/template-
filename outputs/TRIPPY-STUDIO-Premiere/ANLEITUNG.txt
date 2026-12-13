@@ -1,4 +1,4 @@
-TRIPPY STUDIO 0.2.12 – Schnellstart
+TRIPPY STUDIO 0.2.13 – Schnellstart
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
@@ -143,6 +143,9 @@ Kanalbuttons filtern die Bibliothek und wählen den Kanal für Brave. Nach dem E
 0.2.10 – Deadlock Essentials
 Im Tab Assets den lokalen Ordner 08 Deadlock Essentials mit catalog.json auswählen. Eigene Ordner lassen sich durchsuchen. Der integrierte Paketmanager benötigt den Standardordner auf dem Desktop mit Tools/panel_sync.py, library.py, Source2Viewer-CLI und Python. Die Grafiken bleiben lokal.
 Im aktiven SHORT_ eine Grafik auswählen, Dauer und Position einstellen und auf V12 einfügen. Der Live-Regler ändert anschließend die Größe des zuletzt eingefügten Assets. Neue Assets und Memes starten bei 100 %. Diese Spur wird mit Flash geteilt. Bei Überschneidungen den Abspielkopf verschieben oder die Dauer kürzen.
+
+0.2.13 – Schlichter ↺-Knopf links je Feld mit sofortiger Live-Aktualisierung
+Im Feintuning sitzt links neben jeder Feldbeschriftung ein kleiner, unauffälliger ↺-Knopf (ohne die großen Bereichs-Reset-Knöpfe). Sobald ein Wert vom Standard abweicht, wird der Knopf sofort aktiv; ein Klick setzt das Feld direkt auf den Standardwert zurück und aktualisiert den verbundenen Short sofort live (wie beim Ziehen eines Reglers), ohne das UI neu aufzubauen. Offene UI-Auswahl und Scrollposition bleiben erhalten, ungültige Feldpaare werden vorab abgefangen.
 
 0.2.12 – Auf Standard zurücksetzen und eine Brave-Erweiterung
 Jeder Bereich im Feintuning (Ausgabe, Gameplay, Facecam, Hintergrund, Titel, Branding usw.) hat oben den Knopf „↺ <Bereich> auf Standard“. Er setzt nur diesen Bereich zurück und ist ausgegraut, wenn schon alles auf Standard steht. Bildformat, Titeltext und gewähltes Logo bleiben. Weicht ein einzelnes Feld vom Standard ab, steht rechts daneben ein ↺. Der Tooltip zeigt den Standardwert. Als Standard gelten die Werte des Layouts und die mit ★ markierten Textstil- und Farbkorrektur-Presets.
