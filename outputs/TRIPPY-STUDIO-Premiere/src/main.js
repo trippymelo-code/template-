@@ -11,8 +11,24 @@ const { STANDARD, canvas2d, fonts: featured } = require("./core/artwork");
 // 0.2.5: Deadlock-Schriften aus panel/fonts/deadlock (Install-Fonts.ps1 installiert sie), eigene Gruppe oben.
 const deadlockFonts = require("./assets/deadlock-fonts.json");
 // 0.1.25: Alle installierten Schriften; ohne Node-Zugriff bleibt die kuratierte Liste.
-function systemFonts() {
-  try { return require("./fonts").installedFonts(); } catch (e) { return new Map(); }
+// 0.2.18: Erst bei Bedarf (Öffnen einer Schriftauswahl) scannen, damit der Panelstart nicht
+// synchron hunderte Windows-Schriftdateien einliest.
+let systemFontsLoaded = false;
+let sortedInstalledFonts = null;
+function systemFonts(loadNow = false) {
+  if (!systemFontsLoaded && !loadNow) return new Map();
+  try {
+    const map = require("./fonts").installedFonts();
+    systemFontsLoaded = true;
+    return map;
+  } catch (e) { return new Map(); }
+}
+function sortedSystemFonts() {
+  if (!systemFontsLoaded) return [];
+  if (!sortedInstalledFonts) {
+    sortedInstalledFonts = [...systemFonts(true).keys()].sort((a, b) => a.localeCompare(b, "de"));
+  }
+  return sortedInstalledFonts;
 }
 // 0.1.16: Felder, die nur bei aktivem Schalter erscheinen, und Zwischenüberschriften.
 const needs = {
@@ -109,11 +125,11 @@ function save() {
   db.activePreset = chosen;
   store.persist(db);
 }
-function refresh(sync = true) {
+function refresh(sync = true, onlyKey = null) {
   save();
   if (sync) live.edit(db.last);
   showLook();
-  syncFieldResets();
+  syncFieldResets(by("panel"), onlyKey);
 }
 // Der Feld-Reset folgt dem geladenen Preset. Layout zurücksetzen bleibt unabhängig.
 const resettableKeys = new Set(Object.keys(model.groups).flatMap((g) => model.resetKeys(g)));
@@ -131,10 +147,11 @@ function fieldLabel(key) {
   const f = model.fields.find((x) => x[0] === key);
   return units.labels[key] || (f ? f[1] : key);
 }
-function syncFieldResets(root = by("panel")) {
+function syncFieldResets(root = by("panel"), onlyKey = null) {
   if (!s || !root) return;
   const standard = standardValues();
-  for (const b of root.querySelectorAll("button.reset-field")) {
+  const selector = onlyKey ? 'button.reset-field[data-reset-key="' + onlyKey + '"]' : "button.reset-field";
+  for (const b of root.querySelectorAll(selector)) {
     const k = b.dataset.resetKey;
     const diff = !same(s[k], standard[k]);
     b.disabled = !diff;
@@ -230,22 +247,40 @@ function fontField(parent, f) {
   select.className = "font-select";
   select.setAttribute("aria-label", f[1]);
   const option = (parent, name) => {
-    const o = el("option", parent, name + (fontInstalled(name) === false ? " (nicht installiert)" : ""));
-    o.disabled = fontInstalled(name) === false;
+    const known = fontInstalled(name);
+    const o = el("option", parent, name + (known === false ? " (nicht installiert)" : ""));
+    o.disabled = known === false;
     o.value = name;
     if (name !== STANDARD) o.style.fontFamily = '"' + name + '", Arial';
   };
-  const installed = [...systemFonts().keys()].sort((a, b) => a.localeCompare(b, "de"));
   const deadlock = el("optgroup", select);
   deadlock.label = "Deadlock";
   for (const name of deadlockFonts) option(deadlock, name);
   const top = el("optgroup", select);
   top.label = "Empfohlen";
   for (const name of featured) option(top, name);
-  if (installed.length) {
-    const all = el("optgroup", select);
-    all.label = "Alle installierten Schriften";
-    for (const name of installed) if (!featured.includes(name) && !deadlockFonts.includes(name)) option(all, name);
+  let allGroup = null;
+  function populateAllFonts() {
+    if (allGroup) return;
+    systemFonts(true);
+    const installed = sortedSystemFonts();
+    if (!installed.length) return;
+    allGroup = el("optgroup", select);
+    allGroup.label = "Alle installierten Schriften";
+    const frag = document.createDocumentFragment();
+    for (const name of installed) if (!featured.includes(name) && !deadlockFonts.includes(name)) option(frag, name);
+    allGroup.appendChild(frag);
+    select.value = s[f[0]];
+  }
+  if (systemFontsLoaded) populateAllFonts();
+  else {
+    const loadOnce = () => {
+      populateAllFonts();
+      select.removeEventListener("focus", loadOnce);
+      select.removeEventListener("pointerdown", loadOnce);
+    };
+    select.addEventListener("focus", loadOnce);
+    select.addEventListener("pointerdown", loadOnce);
   }
   if (![...select.options].some((o) => o.value === s[f[0]])) option(select, s[f[0]]);
   select.value = s[f[0]];
@@ -340,7 +375,7 @@ function textField(parent, f) {
         const v = Number(range.value);
         s[key] = px ? units.fromDisplay(key, v, dims()) : v;
         i.value = String(px ? show(s[key]) : v);
-        try { refresh(); } catch (e) { by("status").textContent = e.message; }
+        try { refresh(true, key); } catch (e) { by("status").textContent = e.message; }
       });
     }
     i.addEventListener("input", () => {
@@ -351,7 +386,7 @@ function textField(parent, f) {
           : i.value;
       if (range && Number.isFinite(n)) range.value = String(n);
       try {
-        refresh();
+        refresh(true, key);
       } catch (e) {
         by("status").textContent = e.message;
       }

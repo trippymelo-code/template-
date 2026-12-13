@@ -21,6 +21,8 @@
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
       var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "mediaPaths", "sound"]);
+      var HOST_TIMEOUTS = { pick: 0, finish: 6e4, mediaPaths: 6e4 };
+      var DEFAULT_HOST_TIMEOUT = 25e3;
       var slowCalls = [];
       function recordDelay(method, elapsed) {
         if (elapsed < 1e3 || method === "pick" || typeof document === "undefined") return;
@@ -38,8 +40,23 @@
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
         const code = "TrippyStudioCEP." + method + "(" + args.map(literal).join(",") + ")";
         const started = Date.now();
-        return new Promise(
-          (ok, fail) => window.__adobe_cep__.evalScript(code, (result) => {
+        const timeoutMs = Object.prototype.hasOwnProperty.call(HOST_TIMEOUTS, method) ? HOST_TIMEOUTS[method] : DEFAULT_HOST_TIMEOUT;
+        return new Promise((ok, fail) => {
+          let settled = false;
+          let timer = null;
+          if (timeoutMs > 0) {
+            timer = setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              recordDelay(method + " (Timeout)", Date.now() - started);
+              fail(Error("Premiere antwortet nicht rechtzeitig (" + method + "). Vorgang abgebrochen; bitte Premiere pr\xFCfen und erneut versuchen."));
+            }, timeoutMs);
+            if (timer && typeof timer.unref === "function") timer.unref();
+          }
+          window.__adobe_cep__.evalScript(code, (result) => {
+            if (settled) return;
+            settled = true;
+            if (timer) clearTimeout(timer);
             recordDelay(method, Date.now() - started);
             try {
               let r;
@@ -59,8 +76,8 @@
                 )
               );
             }
-          })
-        );
+          });
+        });
       }
       function file(p) {
         return {
@@ -3463,6 +3480,7 @@
       }
       var timer;
       var pending;
+      var pagehideBound = false;
       function presetFile() {
         var _a;
         if (typeof window === "undefined" || ((_a = window.location) == null ? void 0 : _a.protocol) !== "file:" || !window.__adobe_cep__ || !window.cep_node) return;
@@ -3487,7 +3505,10 @@
         const target = presetFile();
         let raw = localStorage.getItem(key);
         if (target) {
-          window.addEventListener("pagehide", flush);
+          if (!pagehideBound) {
+            pagehideBound = true;
+            window.addEventListener("pagehide", flush);
+          }
           if (!raw && target.disk.existsSync(target.file)) {
             try {
               raw = target.disk.readFileSync(target.file, "utf8");
@@ -4394,7 +4415,7 @@
       var INTERVAL_MS = 60;
       function liveSync(apply, report, idle = () => {
       }) {
-        let target = null, pending = null, timer = null, active = null, hinted = false;
+        let target = null, pending = null, timer = null, active = null, hinted = false, epoch = 0;
         function schedule() {
           if (pending && !active && timer === null) timer = setTimeout(start, INTERVAL_MS);
         }
@@ -4403,16 +4424,24 @@
           timer = null;
           if (!pending || active) return;
           const settings = pending;
+          const runEpoch = epoch;
+          const runTarget = target;
           pending = null;
-          active = apply(settings, target).then((message) => {
-            if (!pending) report(message);
-          }).catch((error) => report(error.message, true)).finally(() => {
+          active = apply(settings, runTarget).then((message) => {
+            if (runEpoch === epoch && !pending) report(message);
+          }).catch((error) => {
+            if (runEpoch === epoch) report(error.message, true);
+          }).finally(() => {
             active = null;
             schedule();
           });
         }
         return {
           bind(sequence) {
+            epoch++;
+            clearTimeout(timer);
+            timer = null;
+            pending = null;
             target = sequence;
             hinted = false;
           },
@@ -5413,7 +5442,12 @@
       function readAssets(folder2) {
         const rows = JSON.parse(disk.readFileSync(path.join(folder2, "catalog.json"), "utf8"));
         if (!Array.isArray(rows)) throw Error("Ung\xFCltiger Asset-Katalog.");
-        return rows.filter((a) => a && typeof a.file === "string" && /^(Helden|Items)\/(?:[^/\\:]+\/)+[^/\\:]+\.png$/i.test(a.file) && !a.file.split("/").some((part) => /^\.+ *$/.test(part)) && [a.name, a.hero, a.id, a.group, a.source].every((v) => typeof v === "string")).map((a) => ({ ...a, key: a.token || a.id + ":" + a.source, file: path.join(folder2, a.file) }));
+        return rows.filter((a) => a && typeof a.file === "string" && /^(Helden|Items)\/(?:[^/\\:]+\/)+[^/\\:]+\.png$/i.test(a.file) && !a.file.split("/").some((part) => /^\.+ *$/.test(part)) && [a.name, a.hero, a.id, a.group, a.source].every((v) => typeof v === "string")).map((a) => ({
+          ...a,
+          key: a.token || a.id + ":" + a.source,
+          file: path.join(folder2, a.file),
+          _search: [a.hero, a.group, a.name, a.slot, a.brawl ? "Street Brawl" : "", a.tier ? "Tier " + a.tier : ""].join(" ").toLowerCase()
+        }));
       }
       function init2(root, status2, run2) {
         const $ = (id) => root.querySelector("#a" + id);
@@ -5443,7 +5477,7 @@
     </div>
     <div class="a-row"><button id="aFolder">Ordner w\xE4hlen\u2026</button><button id="aReload">Neu laden</button></div>
     <small id="aPath"></small>`;
-        let folder2, base, list = [], selected, type = "Alle", onlyFav = false, fav = /* @__PURE__ */ new Set(), busy2 = false;
+        let folder2, base, list = [], selected, type = "Alle", onlyFav = false, fav = /* @__PURE__ */ new Set(), busy2 = false, catalogStamp = -1, loadedFolder = "";
         const types = Array.from($("Types").querySelectorAll("button:not(#aFav)"));
         const prefs = "trippy.assets.";
         function chooseType(next) {
@@ -5468,16 +5502,17 @@
           $("Star").setAttribute("aria-pressed", String(fav.has(item.key)));
         }
         function render2() {
-          const grid = $("Grid"), words = $("Search").value.toLowerCase().trim().split(/\s+/);
+          const grid = $("Grid"), words = $("Search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
           const top = grid.scrollTop;
-          grid.textContent = "";
+          const frag = document.createDocumentFragment();
+          const groupIdx = $("Group").selectedIndex, groupVal = $("Group").value;
           let count = 0, found = false;
           for (const a of list) {
             if (type !== "Alle" && a.kind === "item" !== (type === "Items")) continue;
-            if ($("Group").selectedIndex > 0 && a.group !== $("Group").value) continue;
+            if (groupIdx > 0 && a.group !== groupVal) continue;
             if (onlyFav && !fav.has(a.key)) continue;
-            const tags = [a.hero, a.group, a.name, a.slot, a.brawl ? "Street Brawl" : "", a.tier ? "Tier " + a.tier : ""].join(" ").toLowerCase();
-            if (!words.every((w) => tags.includes(w))) continue;
+            const tags = a._search || [a.hero, a.group, a.name, a.slot, a.brawl ? "Street Brawl" : "", a.tier ? "Tier " + a.tier : ""].join(" ").toLowerCase();
+            if (words.length && !words.every((w) => tags.includes(w))) continue;
             const btn2 = document.createElement("button"), img = new Image(), label = document.createElement("span");
             btn2.title = a.hero + " \xB7 " + a.name;
             img.alt = "";
@@ -5497,20 +5532,28 @@
               btn2.setAttribute("aria-pressed", "true");
               detail(a);
             };
-            grid.append(btn2);
+            frag.append(btn2);
             count++;
           }
+          grid.replaceChildren(frag);
           if (!found) detail(null);
           grid.scrollTop = top;
           $("Count").textContent = count ? count + " von " + list.length : "Keine Treffer";
         }
-        function reload() {
+        function reload(force = true) {
+          const catFile = path.join(folder2, "catalog.json");
+          const updated = disk.existsSync(catFile) ? disk.statSync(catFile).mtimeMs : 0;
+          if (!force && loadedFolder === folder2 && updated === catalogStamp) return;
           detail(null);
           $("Path").textContent = folder2;
           try {
             list = readAssets(folder2);
+            loadedFolder = folder2;
+            catalogStamp = updated;
           } catch (e) {
             list = [];
+            loadedFolder = "";
+            catalogStamp = -1;
             status2("Katalog fehlt oder ist ung\xFCltig. Ordner mit catalog.json ausw\xE4hlen oder Pakete pr\xFCfen.", true);
           }
           render2();
@@ -5645,7 +5688,7 @@
             $("Size").oninput();
             chooseType("Alle");
           }
-          reload();
+          reload(false);
         } };
       }
       module.exports = { init: init2, readAssets };
@@ -5815,13 +5858,17 @@
             if (!types[ext] || row2.file !== "Medien/" + row2.sha256 + "." + ext) continue;
             if (!disk.existsSync(path.join(folder2, row2.file))) continue;
             const rowSources = Array.isArray(row2.sources) ? row2.sources.map((s2) => s2 && typeof s2.channel === "string" ? s2.channel : "").filter(Boolean) : [];
+            const rowTags = Array.isArray(row2.tags) ? row2.tags.filter((t) => typeof t === "string") : [];
+            const rowName = String(row2.name || row2.sha256);
             unique.set(row2.sha256, {
               id: row2.sha256,
-              name: String(row2.name || row2.sha256),
+              name: rowName,
               type: types[ext],
               file: path.join(folder2, row2.file),
               sources: rowSources,
-              tags: Array.isArray(row2.tags) ? row2.tags.filter((t) => typeof t === "string") : []
+              tags: rowTags,
+              _baseSearch: [rowName, ...rowSources].join(" ").toLowerCase(),
+              _defaultTags: rowTags.join(" ").toLowerCase()
             });
           }
           const manual = path.join(folder2, "Import");
@@ -5830,13 +5877,16 @@
               const match = /^([a-f0-9]{64})\.(\w+)$/.exec(name);
               if (!match || !types[match[2]] || unique.has(match[1])) continue;
               const id = match[1];
+              const displayName = ((_b = meta[id]) == null ? void 0 : _b.name) || name;
               unique.set(id, {
                 id,
-                name: ((_b = meta[id]) == null ? void 0 : _b.name) || name,
+                name: displayName,
                 file: path.join(manual, name),
                 type: types[match[2]],
                 sources: ["Panel"],
-                tags: []
+                tags: [],
+                _baseSearch: (displayName + " panel").toLowerCase(),
+                _defaultTags: ""
               });
             }
           }
@@ -5858,21 +5908,23 @@
         }
         function render2() {
           var _a;
-          const query = find("mSearch").value.trim().toLowerCase().split(/\s+/);
+          const query = find("mSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
           const type = find("mType").value;
           const source = find("mSource").value;
           for (const button of find("mQuick").children)
             button.setAttribute("aria-pressed", String(source === button.dataset.source));
           const filtered = items.filter((item) => {
-            var _a2;
             const info = meta[item.id] || {};
-            const text = [item.name, (_a2 = info.tags) != null ? _a2 : item.tags.join(" "), ...item.sources].join(" ").toLowerCase();
-            return (!type || item.type === type) && (!source || item.sources.includes(source)) && (!favorites || info.favorite) && query.every((word) => text.includes(word));
+            if (type && item.type !== type || source && !item.sources.includes(source) || favorites && !info.favorite) return false;
+            if (!query.length) return true;
+            const tags = info.tags !== void 0 ? String(info.tags).toLowerCase() : item._defaultTags;
+            const text = item._baseSearch + " " + tags;
+            return query.every((word) => text.includes(word));
           });
           page = Math.max(0, Math.min(page, Math.ceil(filtered.length / pageSize) - 1));
           const visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
           const grid = find("mGrid");
-          grid.innerHTML = "";
+          const frag = document.createDocumentFragment();
           find("mEmpty").hidden = !!filtered.length;
           find("mEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Dein erstes Meme";
           find("mEmpty").querySelector("p").textContent = items.length ? "Suche oder Filter \xE4ndern." : "Dateien hierher ziehen oder ein Bild mit Strg+V einf\xFCgen.";
@@ -5903,8 +5955,9 @@
             card.append(preview2, caption);
             card.onclick = () => choose(item);
             card.dataset.id = item.id;
-            grid.appendChild(card);
+            frag.appendChild(card);
           }
+          grid.replaceChildren(frag);
           choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)) || visible[0]);
         }
         function choose(item) {
@@ -6208,19 +6261,42 @@
         });
         find("mClean").onclick = () => run2(() => tidy(false));
         find("mRestore").onclick = () => run2(() => tidy(true));
-        return { setVisible(active) {
+        let isVisible = false;
+        function stopVideos() {
+          for (const v of find("mGrid").querySelectorAll("video")) try {
+            v.pause();
+          } catch (_) {
+          }
+        }
+        document.addEventListener("visibilitychange", () => {
+          if (!isVisible) return;
           clearInterval(timer);
-          if (!active) return;
+          if (document.hidden) {
+            stopVideos();
+            return;
+          }
+          guard(() => refresh2());
+          timer = setInterval(() => guard(() => refresh2()), 5e3);
+        });
+        return { setVisible(active) {
+          isVisible = !!active;
+          clearInterval(timer);
+          if (!active) {
+            stopVideos();
+            return;
+          }
           guard(() => {
-            folder2 = require_studio_paths().library("07 Meme Library", "trippy.memeFolder");
+            const nextFolder = require_studio_paths().library("07 Meme Library", "trippy.memeFolder");
+            const folderChanged = nextFolder !== folder2;
+            folder2 = nextFolder;
             try {
               const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
               meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
             } catch (_) {
               meta = {};
             }
-            refresh2(true);
-            timer = setInterval(() => guard(() => refresh2()), 5e3);
+            refresh2(folderChanged || stamp === void 0);
+            if (!document.hidden) timer = setInterval(() => guard(() => refresh2()), 5e3);
           });
         } };
       }
@@ -6389,13 +6465,23 @@
         let folder2, items = [], selected, timer, stamp, page = 0, favorites = false, category = "", meta = {};
         const player = new Audio();
         const analyses = /* @__PURE__ */ new Map();
+        const MAX_ANALYSES = 64;
         let audioContext = null, shown2 = null;
         function decode(item) {
-          if (analyses.has(item.id)) return analyses.get(item.id);
+          if (analyses.has(item.id)) {
+            const hit = analyses.get(item.id);
+            analyses.delete(item.id);
+            analyses.set(item.id, hit);
+            return hit;
+          }
           const job = new Promise((resolve, reject) => {
             const Context = window.AudioContext || window.webkitAudioContext;
             if (!Context) throw Error("Wellenform braucht Web Audio.");
             audioContext = audioContext || new Context();
+            if (audioContext.state === "suspended" && typeof audioContext.resume === "function") {
+              audioContext.resume().catch(() => {
+              });
+            }
             const raw = disk.readFileSync(item.file);
             const bytes = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
             const done = (buffer) => {
@@ -6410,6 +6496,7 @@
           });
           job.catch(() => analyses.delete(item.id));
           analyses.set(item.id, job);
+          while (analyses.size > MAX_ANALYSES) analyses.delete(analyses.keys().next().value);
           return job;
         }
         function showLevel() {
@@ -6537,9 +6624,11 @@
             if (!match || match[1] !== row2.sha256 || !(row2.duration > 0)) continue;
             const full = path.join(folder2, row2.file);
             if (!disk.existsSync(full)) continue;
+            const displayName = String(row2.name || row2.sha256).slice(0, 120);
             unique.set(row2.sha256, {
               id: row2.sha256,
-              name: String(row2.name || row2.sha256).slice(0, 120),
+              name: displayName,
+              _search: displayName.toLowerCase(),
               file: full,
               duration: Number(row2.duration),
               categories: Array.isArray(row2.categories) ? row2.categories.filter((c) => typeof c === "string") : []
@@ -6554,12 +6643,12 @@
           for (const button of find("sQuick").children) button.setAttribute("aria-pressed", String(button.dataset.category === category));
           const filtered = items.filter((item) => {
             var _a2;
-            return (!category || item.categories.includes(category)) && (!favorites || ((_a2 = meta[item.id]) == null ? void 0 : _a2.favorite)) && words.every((w) => item.name.toLowerCase().includes(w));
+            return (!category || item.categories.includes(category)) && (!favorites || ((_a2 = meta[item.id]) == null ? void 0 : _a2.favorite)) && (!words.length || words.every((w) => item._search.includes(w)));
           });
           page = Math.max(0, Math.min(page, Math.ceil(filtered.length / PAGE) - 1));
           const visible = filtered.slice(page * PAGE, (page + 1) * PAGE);
           const list = find("sList");
-          list.innerHTML = "";
+          const frag = document.createDocumentFragment();
           find("sEmpty").hidden = !!filtered.length;
           find("sEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Noch keine Sounds";
           find("sEmpty").querySelector("p").textContent = items.length ? "Suche oder Kategorie \xE4ndern." : "Mit dem TRIPPY Exporter in Brave (Bereich Sounds) eine Liste exportieren und den Import starten.";
@@ -6588,8 +6677,9 @@
             length.textContent = time(item.duration);
             row2.append(play, name, length);
             row2.onclick = () => choose(item);
-            list.appendChild(row2);
+            frag.appendChild(row2);
           }
+          list.replaceChildren(frag);
           choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)) || visible[0]);
         }
         const clock = (seconds) => {
@@ -6812,23 +6902,45 @@
           save2();
           status2(item.name + " auf A3 eingef\xFCgt \xB7 " + placed.start.toFixed(2) + "\u2013" + placed.end.toFixed(2) + " s" + (db2 ? " \xB7 " + db2 + " dB" : ""));
         });
+        let isVisible = false;
+        function suspendAudio() {
+          if (audioContext && audioContext.state === "running" && typeof audioContext.suspend === "function") {
+            audioContext.suspend().catch(() => {
+            });
+          }
+        }
+        document.addEventListener("visibilitychange", () => {
+          if (!isVisible) return;
+          clearInterval(timer);
+          if (document.hidden) {
+            stop();
+            suspendAudio();
+            return;
+          }
+          guard(() => refresh2());
+          timer = setInterval(() => guard(() => refresh2()), 5e3);
+        });
         return {
           setVisible(active) {
+            isVisible = !!active;
             clearInterval(timer);
             if (!active) {
               stop();
+              suspendAudio();
               return;
             }
             guard(() => {
-              folder2 = require_studio_paths().library("09 Sound Library", "trippy.soundFolder");
+              const nextFolder = require_studio_paths().library("09 Sound Library", "trippy.soundFolder");
+              const folderChanged = nextFolder !== folder2;
+              folder2 = nextFolder;
               try {
                 const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
                 meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
               } catch (_) {
                 meta = {};
               }
-              refresh2(true);
-              timer = setInterval(() => guard(() => refresh2()), 5e3);
+              refresh2(folderChanged || stamp === void 0);
+              if (!document.hidden) timer = setInterval(() => guard(() => refresh2()), 5e3);
             });
           }
         };
@@ -6849,12 +6961,24 @@
   var color = require_color();
   var { STANDARD, canvas2d, fonts: featured } = require_artwork();
   var deadlockFonts = require_deadlock_fonts();
-  function systemFonts() {
+  var systemFontsLoaded = false;
+  var sortedInstalledFonts = null;
+  function systemFonts(loadNow = false) {
+    if (!systemFontsLoaded && !loadNow) return /* @__PURE__ */ new Map();
     try {
-      return require_fonts().installedFonts();
+      const map = require_fonts().installedFonts();
+      systemFontsLoaded = true;
+      return map;
     } catch (e) {
       return /* @__PURE__ */ new Map();
     }
+  }
+  function sortedSystemFonts() {
+    if (!systemFontsLoaded) return [];
+    if (!sortedInstalledFonts) {
+      sortedInstalledFonts = [...systemFonts(true).keys()].sort((a, b) => a.localeCompare(b, "de"));
+    }
+    return sortedInstalledFonts;
   }
   var needs = {
     stroke: "strokeOn",
@@ -6960,11 +7084,11 @@
     db.activePreset = chosen;
     store.persist(db);
   }
-  function refresh(sync = true) {
+  function refresh(sync = true, onlyKey = null) {
     save();
     if (sync) live.edit(db.last);
     showLook();
-    syncFieldResets();
+    syncFieldResets(by("panel"), onlyKey);
   }
   var resettableKeys = new Set(Object.keys(model.groups).flatMap((g) => model.resetKeys(g)));
   function standardValues() {
@@ -6982,10 +7106,11 @@
     const f = model.fields.find((x) => x[0] === key);
     return units.labels[key] || (f ? f[1] : key);
   }
-  function syncFieldResets(root = by("panel")) {
+  function syncFieldResets(root = by("panel"), onlyKey = null) {
     if (!s || !root) return;
     const standard = standardValues();
-    for (const b of root.querySelectorAll("button.reset-field")) {
+    const selector = onlyKey ? 'button.reset-field[data-reset-key="' + onlyKey + '"]' : "button.reset-field";
+    for (const b of root.querySelectorAll(selector)) {
       const k = b.dataset.resetKey;
       const diff = !same(s[k], standard[k]);
       b.disabled = !diff;
@@ -7076,22 +7201,40 @@
     select.className = "font-select";
     select.setAttribute("aria-label", f[1]);
     const option = (parent2, name) => {
-      const o = el("option", parent2, name + (fontInstalled(name) === false ? " (nicht installiert)" : ""));
-      o.disabled = fontInstalled(name) === false;
+      const known = fontInstalled(name);
+      const o = el("option", parent2, name + (known === false ? " (nicht installiert)" : ""));
+      o.disabled = known === false;
       o.value = name;
       if (name !== STANDARD) o.style.fontFamily = '"' + name + '", Arial';
     };
-    const installed = [...systemFonts().keys()].sort((a, b) => a.localeCompare(b, "de"));
     const deadlock = el("optgroup", select);
     deadlock.label = "Deadlock";
     for (const name of deadlockFonts) option(deadlock, name);
     const top = el("optgroup", select);
     top.label = "Empfohlen";
     for (const name of featured) option(top, name);
-    if (installed.length) {
-      const all = el("optgroup", select);
-      all.label = "Alle installierten Schriften";
-      for (const name of installed) if (!featured.includes(name) && !deadlockFonts.includes(name)) option(all, name);
+    let allGroup = null;
+    function populateAllFonts() {
+      if (allGroup) return;
+      systemFonts(true);
+      const installed = sortedSystemFonts();
+      if (!installed.length) return;
+      allGroup = el("optgroup", select);
+      allGroup.label = "Alle installierten Schriften";
+      const frag = document.createDocumentFragment();
+      for (const name of installed) if (!featured.includes(name) && !deadlockFonts.includes(name)) option(frag, name);
+      allGroup.appendChild(frag);
+      select.value = s[f[0]];
+    }
+    if (systemFontsLoaded) populateAllFonts();
+    else {
+      const loadOnce = () => {
+        populateAllFonts();
+        select.removeEventListener("focus", loadOnce);
+        select.removeEventListener("pointerdown", loadOnce);
+      };
+      select.addEventListener("focus", loadOnce);
+      select.addEventListener("pointerdown", loadOnce);
     }
     if (![...select.options].some((o) => o.value === s[f[0]])) option(select, s[f[0]]);
     select.value = s[f[0]];
@@ -7189,7 +7332,7 @@
           s[key] = px ? units.fromDisplay(key, v, dims()) : v;
           i.value = String(px ? show(s[key]) : v);
           try {
-            refresh();
+            refresh(true, key);
           } catch (e) {
             by("status").textContent = e.message;
           }
@@ -7200,7 +7343,7 @@
         s[key] = typeof base === "number" ? px ? units.fromDisplay(key, n, dims()) : n : i.value;
         if (range && Number.isFinite(n)) range.value = String(n);
         try {
-          refresh();
+          refresh(true, key);
         } catch (e) {
           by("status").textContent = e.message;
         }

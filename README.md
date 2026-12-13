@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Vorabversion 0.2.17](https://github.com/trippymelo-code/template-/releases/tag/v0.2.17)** · [Roadmap](Roadmap.md)
+**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Vorabversion 0.2.18](https://github.com/trippymelo-code/template-/releases/tag/v0.2.18)** · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -14,11 +14,17 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 | Änderungen übernehmen oder ein Release vorbereiten | [Git, Build, Pakete und Übergabe](docs/Release.md) |
 | eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 
-**Offen** · Sporadische Hänger und Live-Abnahme von 0.2.17 an einer Projektkopie in Premiere. Hinweise zur Prüfung und zu den Grenzen bei geschlossenen Projekten stehen in [Diagnose und Testplan](docs/Pruefung.md).
+**Offen** · Live-Vergleichsmessung (Projektöffnen, Wiederherstellen, erster Clip) und Schnitt-Abnahme in Premiere Pro 26 (Phase 3). Hinweise zur Prüfung stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-## Aktuelles Premiere-Panel · 0.2.17 (Vorabversion)
+## Aktuelles Premiere-Panel · 0.2.18 (Vorabversion)
 
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.17/TRIPPY-STUDIO-0.2.17-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.17/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.17)
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.18/TRIPPY-STUDIO-0.2.18-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.18/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.18)
+
+### Phase 2 · Performance und Premiere-Stabilität (0.2.18)
+
+- **Schnellerer Panelstart & Live-Regler:** Systemschriften werden erst beim Öffnen einer Schriftauswahl gescannt und gecacht (−54,5 % Startzeit, −67 % Font-DOM-Knoten). Reglerbewegungen aktualisieren gezielt nur den betroffenen Reset-Knopf (−33 % Zeit bei 100 Eingaben).
+- **Robuste Premiere-Kommunikation:** ExtendScript-Aufrufe erhalten Timeouts (25 s Standard, 60 s für `finish`/`mediaPaths`, kein Timeout für `pick`) inkl. Schutz vor verspäteten Callbacks. `liveSync` verwirft veraltete Antworten nach Sequenzwechsel.
+- **Bibliotheken & Ressourcen:** Tabwechsel prüft `mtimeMs` statt unveränderte Kataloge (452 Memes, 582 Sounds, 509 Assets) neu zu laden (−98,3 % Zeit bei 30 Tabwechseln; −99,7 % beim erneuten Öffnen von Assets). `DocumentFragment`, vorkompilierte Suchtexte, begrenzter Wellenform-Cache (max. 64 LRU), `AudioContext.suspend()` und Pause von Hintergrund-Timern bei verstecktem Panel.
 
 ### Phase 1 · Bugfixes und Medienschutz (0.2.17)
 
@@ -43,4 +49,4 @@ Bereiche lassen sich verschieben, skalieren und einklappen. Quelle, Sequenz, Aus
 
 Für die vollständige Einrichtung inklusive aktualisiertem Meme-Importer das **Komplettpaket** entpacken und bei geschlossenem Premiere die enthaltene Install.bat starten. Das kleinere Panel-ZIP enthält das Premiere-Panel mit Quellcode und Tests. Spielgrafiken sind separat lokal zu beziehen.
 
-162 automatisierte Tests bestanden (inkl. 8 neuer Regressionstests für Medienschutz, Windows-Junctions, Katalogschutz und gesperrte Spuren). Für die vollständige Aktualisierung inklusive Meme- und Sound-Importer das **Komplettpaket** verwenden. Live-Prüfung in Premiere Pro 26 und Analyse sporadischer Hänger (Phase 2) stehen noch aus.
+166 automatisierte Tests bestanden (inkl. 8 Medienschutz-Tests aus 0.2.17 und 4 neuer Stabilitäts-/Performance-Tests in 0.2.18). Für die vollständige Aktualisierung inklusive Meme- und Sound-Importer das **Komplettpaket** verwenden. Live-Vergleichsmessung und Schnitt-Abnahme in Premiere Pro 26 (Phase 3) stehen noch aus.

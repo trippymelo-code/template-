@@ -101,8 +101,12 @@ function init(root, status, run) {
       if (!types[ext] || row.file !== "Medien/" + row.sha256 + "." + ext) continue;
       if (!disk.existsSync(path.join(folder,row.file))) continue;
       const rowSources = Array.isArray(row.sources) ? row.sources.map(s => s && typeof s.channel === "string" ? s.channel : "").filter(Boolean) : [];
-      unique.set(row.sha256, { id: row.sha256, name: String(row.name || row.sha256), type: types[ext],
-        file: path.join(folder, row.file), sources: rowSources, tags: Array.isArray(row.tags) ? row.tags.filter(t => typeof t === "string") : [] });
+      const rowTags = Array.isArray(row.tags) ? row.tags.filter(t => typeof t === "string") : [];
+      const rowName = String(row.name || row.sha256);
+      unique.set(row.sha256, { id: row.sha256, name: rowName, type: types[ext],
+        file: path.join(folder, row.file), sources: rowSources, tags: rowTags,
+        _baseSearch: [rowName, ...rowSources].join(" ").toLowerCase(),
+        _defaultTags: rowTags.join(" ").toLowerCase() });
     }
     const manual = path.join(folder, "Import");
     if (disk.existsSync(manual)) {
@@ -110,8 +114,10 @@ function init(root, status, run) {
         const match = /^([a-f0-9]{64})\.(\w+)$/.exec(name);
         if (!match || !types[match[2]] || unique.has(match[1])) continue;
         const id = match[1];
-        unique.set(id, { id, name: meta[id]?.name || name, file: path.join(manual, name),
-          type: types[match[2]], sources: ["Panel"], tags: [] });
+        const displayName = meta[id]?.name || name;
+        unique.set(id, { id, name: displayName, file: path.join(manual, name),
+          type: types[match[2]], sources: ["Panel"], tags: [],
+          _baseSearch: (displayName + " panel").toLowerCase(), _defaultTags: "" });
       }
     }
     items = Array.from(unique.values()).reverse();
@@ -132,21 +138,23 @@ function init(root, status, run) {
   }
 
   function render() {
-    const query = find("mSearch").value.trim().toLowerCase().split(/\s+/);
+    const query = find("mSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const type = find("mType").value;
     const source = find("mSource").value;
     for (const button of find("mQuick").children)
       button.setAttribute("aria-pressed",String(source === button.dataset.source));
     const filtered = items.filter(item => {
       const info = meta[item.id] || {};
-      const text = [item.name, info.tags ?? item.tags.join(" "), ...item.sources].join(" ").toLowerCase();
-      return (!type || item.type === type) && (!source || item.sources.includes(source)) &&
-        (!favorites || info.favorite) && query.every(word => text.includes(word));
+      if ((type && item.type !== type) || (source && !item.sources.includes(source)) || (favorites && !info.favorite)) return false;
+      if (!query.length) return true;
+      const tags = info.tags !== undefined ? String(info.tags).toLowerCase() : item._defaultTags;
+      const text = item._baseSearch + " " + tags;
+      return query.every(word => text.includes(word));
     });
     page = Math.max(0, Math.min(page, Math.ceil(filtered.length / pageSize) - 1));
     const visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
     const grid = find("mGrid");
-    grid.innerHTML = "";
+    const frag = document.createDocumentFragment();
     find("mEmpty").hidden = !!filtered.length;
     find("mEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Dein erstes Meme";
     find("mEmpty").querySelector("p").textContent = items.length ? "Suche oder Filter ändern." : "Dateien hierher ziehen oder ein Bild mit Strg+V einfügen.";
@@ -174,8 +182,9 @@ function init(root, status, run) {
       card.append(preview, caption);
       card.onclick = () => choose(item);
       card.dataset.id = item.id;
-      grid.appendChild(card);
+      frag.appendChild(card);
     }
+    grid.replaceChildren(frag);
     choose(visible.find(item => item.id === selected?.id) || visible[0]);
   }
 
@@ -423,17 +432,31 @@ function init(root, status, run) {
   });
   find("mClean").onclick = () => run(() => tidy(false));
   find("mRestore").onclick = () => run(() => tidy(true));
-  return { setVisible(active) {
+  let isVisible = false;
+  function stopVideos() {
+    for (const v of find("mGrid").querySelectorAll("video")) try { v.pause(); } catch (_) {}
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!isVisible) return;
     clearInterval(timer);
-    if (!active) return;
+    if (document.hidden) { stopVideos(); return; }
+    guard(() => refresh());
+    timer = setInterval(() => guard(() => refresh()), 5000);
+  });
+  return { setVisible(active) {
+    isVisible = !!active;
+    clearInterval(timer);
+    if (!active) { stopVideos(); return; }
     guard(() => {
-      folder = require("./studio-paths").library("07 Meme Library","trippy.memeFolder");
+      const nextFolder = require("./studio-paths").library("07 Meme Library","trippy.memeFolder");
+      const folderChanged = nextFolder !== folder;
+      folder = nextFolder;
       try {
         const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
         meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
       } catch (_) { meta = {}; }
-      refresh(true);
-      timer = setInterval(() => guard(() => refresh()), 5000);
+      refresh(folderChanged || stamp === undefined);
+      if (!document.hidden) timer = setInterval(() => guard(() => refresh()), 5000);
     });
   }};
 }

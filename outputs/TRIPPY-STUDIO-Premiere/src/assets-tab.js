@@ -8,7 +8,12 @@ function readAssets(folder) {
     /^(Helden|Items)\/(?:[^/\\:]+\/)+[^/\\:]+\.png$/i.test(a.file) &&
     !a.file.split("/").some(part => /^\.+ *$/.test(part)) &&
     [a.name,a.hero,a.id,a.group,a.source].every(v => typeof v === "string"))
-    .map(a => ({...a, key:a.token || a.id + ":" + a.source, file:path.join(folder,a.file)}));
+    .map(a => ({
+      ...a,
+      key: a.token || a.id + ":" + a.source,
+      file: path.join(folder, a.file),
+      _search: [a.hero, a.group, a.name, a.slot, a.brawl ? "Street Brawl" : "", a.tier ? "Tier " + a.tier : ""].join(" ").toLowerCase()
+    }));
 }
 
 function init(root, status, run) {
@@ -39,7 +44,7 @@ function init(root, status, run) {
     </div>
     <div class="a-row"><button id="aFolder">Ordner wählen…</button><button id="aReload">Neu laden</button></div>
     <small id="aPath"></small>`;
-  let folder, base, list=[], selected, type="Alle", onlyFav=false, fav=new Set(), busy=false;
+  let folder, base, list=[], selected, type="Alle", onlyFav=false, fav=new Set(), busy=false, catalogStamp=-1, loadedFolder="";
   const types = Array.from($("Types").querySelectorAll("button:not(#aFav)"));
   const prefs="trippy.assets.";
   function chooseType(next) {
@@ -64,16 +69,17 @@ function init(root, status, run) {
     $("Star").setAttribute("aria-pressed",String(fav.has(item.key)));
   }
   function render() {
-    const grid=$("Grid"), words=$("Search").value.toLowerCase().trim().split(/\s+/);
+    const grid=$("Grid"), words=$("Search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
     const top=grid.scrollTop;
-    grid.textContent="";
+    const frag=document.createDocumentFragment();
+    const groupIdx=$("Group").selectedIndex, groupVal=$("Group").value;
     let count=0, found=false;
     for(const a of list) {
       if(type!=="Alle" && (a.kind==="item")!==(type==="Items")) continue;
-      if($("Group").selectedIndex>0 && a.group!==$("Group").value) continue;
+      if(groupIdx>0 && a.group!==groupVal) continue;
       if(onlyFav&&!fav.has(a.key)) continue;
-      const tags=[a.hero,a.group,a.name,a.slot,a.brawl?"Street Brawl":"",a.tier?"Tier "+a.tier:""].join(" ").toLowerCase();
-      if(!words.every(w=>tags.includes(w))) continue;
+      const tags=a._search || [a.hero,a.group,a.name,a.slot,a.brawl?"Street Brawl":"",a.tier?"Tier "+a.tier:""].join(" ").toLowerCase();
+      if(words.length && !words.every(w=>tags.includes(w))) continue;
       const btn=document.createElement("button"), img=new Image(), label=document.createElement("span");
       btn.title=a.hero+" · "+a.name;
       img.alt=""; img.loading="lazy";
@@ -89,17 +95,21 @@ function init(root, status, run) {
         btn.setAttribute("aria-pressed","true");
         detail(a);
       };
-      grid.append(btn); count++;
+      frag.append(btn); count++;
     }
+    grid.replaceChildren(frag);
     if(!found) detail(null);
     grid.scrollTop=top;
     $("Count").textContent=count?count+" von "+list.length:"Keine Treffer";
   }
-  function reload() {
+  function reload(force=true) {
+    const catFile=path.join(folder,"catalog.json");
+    const updated=disk.existsSync(catFile)?disk.statSync(catFile).mtimeMs:0;
+    if(!force && loadedFolder===folder && updated===catalogStamp) return;
     detail(null);
     $("Path").textContent=folder;
-    try { list=readAssets(folder); }
-    catch(e) { list=[]; status("Katalog fehlt oder ist ungültig. Ordner mit catalog.json auswählen oder Pakete prüfen.",true); }
+    try { list=readAssets(folder); loadedFolder=folder; catalogStamp=updated; }
+    catch(e) { list=[]; loadedFolder=""; catalogStamp=-1; status("Katalog fehlt oder ist ungültig. Ordner mit catalog.json auswählen oder Pakete prüfen.",true); }
     render();
   }
   function sync(action) {
@@ -200,7 +210,7 @@ function init(root, status, run) {
       $("Size").value=localStorage.getItem(prefs+"size")||90;
       $("Size").oninput();chooseType("Alle");
     }
-    reload();
+    reload(false);
   }};
 }
 module.exports={init,readAssets};

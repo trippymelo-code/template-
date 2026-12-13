@@ -18,7 +18,7 @@ function repair(s, changed) {
   try { return validate(clean); } catch (e) { return validate(preset()); }
 }
 // CEP bleibt der schnelle Speicher beim Ziehen. Nur ruhende Werte spiegeln.
-let timer, pending;
+let timer, pending, pagehideBound = false;
 function presetFile() {
   if (typeof window==="undefined" || window.location?.protocol!=="file:" ||
       !window.__adobe_cep__ || !window.cep_node) return;
@@ -41,7 +41,10 @@ function read() {
   const target=presetFile();
   let raw = localStorage.getItem(key);
   if(target) {
-    window.addEventListener("pagehide",flush);
+    if (!pagehideBound) {
+      pagehideBound = true;
+      window.addEventListener("pagehide",flush);
+    }
     if(!raw && target.disk.existsSync(target.file)) {
       try { raw=target.disk.readFileSync(target.file,"utf8"); } catch (e) {}
     }

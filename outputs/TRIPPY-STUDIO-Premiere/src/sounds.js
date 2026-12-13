@@ -55,13 +55,22 @@ function init(root, status, run) {
   let folder, items = [], selected, timer, stamp, page = 0, favorites = false, category = "", meta = {};
   const player = new Audio();
   const analyses = new Map();
+  const MAX_ANALYSES = 64;
   let audioContext = null, shown = null;
   function decode(item) {
-    if (analyses.has(item.id)) return analyses.get(item.id);
+    if (analyses.has(item.id)) {
+      const hit = analyses.get(item.id);
+      analyses.delete(item.id);
+      analyses.set(item.id, hit);
+      return hit;
+    }
     const job = new Promise((resolve, reject) => {
       const Context = window.AudioContext || window.webkitAudioContext;
       if (!Context) throw Error("Wellenform braucht Web Audio.");
       audioContext = audioContext || new Context();
+      if (audioContext.state === "suspended" && typeof audioContext.resume === "function") {
+        audioContext.resume().catch(() => {});
+      }
       const raw = disk.readFileSync(item.file);
       const bytes = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
       const done = buffer => {
@@ -74,6 +83,7 @@ function init(root, status, run) {
     });
     job.catch(() => analyses.delete(item.id));
     analyses.set(item.id, job);
+    while (analyses.size > MAX_ANALYSES) analyses.delete(analyses.keys().next().value);
     return job;
   }
   function showLevel() {
@@ -170,8 +180,9 @@ function init(root, status, run) {
       if (!match || match[1] !== row.sha256 || !(row.duration > 0)) continue;
       const full = path.join(folder, row.file);
       if (!disk.existsSync(full)) continue;
+      const displayName = String(row.name || row.sha256).slice(0, 120);
       unique.set(row.sha256, {
-        id: row.sha256, name: String(row.name || row.sha256).slice(0, 120), file: full, duration: Number(row.duration),
+        id: row.sha256, name: displayName, _search: displayName.toLowerCase(), file: full, duration: Number(row.duration),
         categories: Array.isArray(row.categories) ? row.categories.filter(c => typeof c === "string") : []
       });
     }
@@ -183,11 +194,11 @@ function init(root, status, run) {
     const words = find("sSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     for (const button of find("sQuick").children) button.setAttribute("aria-pressed", String(button.dataset.category === category));
     const filtered = items.filter(item => (!category || item.categories.includes(category)) &&
-      (!favorites || meta[item.id]?.favorite) && words.every(w => item.name.toLowerCase().includes(w)));
+      (!favorites || meta[item.id]?.favorite) && (!words.length || words.every(w => item._search.includes(w))));
     page = Math.max(0, Math.min(page, Math.ceil(filtered.length / PAGE) - 1));
     const visible = filtered.slice(page * PAGE, (page + 1) * PAGE);
     const list = find("sList");
-    list.innerHTML = "";
+    const frag = document.createDocumentFragment();
     find("sEmpty").hidden = !!filtered.length;
     find("sEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Noch keine Sounds";
     find("sEmpty").querySelector("p").textContent = items.length ? "Suche oder Kategorie ändern."
@@ -214,8 +225,9 @@ function init(root, status, run) {
       length.textContent = time(item.duration);
       row.append(play, name, length);
       row.onclick = () => choose(item);
-      list.appendChild(row);
+      frag.appendChild(row);
     }
+    list.replaceChildren(frag);
     choose(visible.find(item => item.id === selected?.id) || visible[0]);
   }
 
@@ -397,18 +409,34 @@ function init(root, status, run) {
     status(item.name + " auf A3 eingefügt · " + placed.start.toFixed(2) + "–" + placed.end.toFixed(2) + " s" + (db ? " · " + db + " dB" : ""));
   });
 
+  let isVisible = false;
+  function suspendAudio() {
+    if (audioContext && audioContext.state === "running" && typeof audioContext.suspend === "function") {
+      audioContext.suspend().catch(() => {});
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!isVisible) return;
+    clearInterval(timer);
+    if (document.hidden) { stop(); suspendAudio(); return; }
+    guard(() => refresh());
+    timer = setInterval(() => guard(() => refresh()), 5000);
+  });
   return {
     setVisible(active) {
+      isVisible = !!active;
       clearInterval(timer);
-      if (!active) { stop(); return; }
+      if (!active) { stop(); suspendAudio(); return; }
       guard(() => {
-        folder = require("./studio-paths").library("09 Sound Library","trippy.soundFolder");
+        const nextFolder = require("./studio-paths").library("09 Sound Library","trippy.soundFolder");
+        const folderChanged = nextFolder !== folder;
+        folder = nextFolder;
         try {
           const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
           meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
         } catch (_) { meta = {}; }
-        refresh(true);
-        timer = setInterval(() => guard(() => refresh()), 5000);
+        refresh(folderChanged || stamp === undefined);
+        if (!document.hidden) timer = setInterval(() => guard(() => refresh()), 5000);
       });
     }
   };

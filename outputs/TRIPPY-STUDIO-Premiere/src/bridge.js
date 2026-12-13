@@ -3,6 +3,8 @@ const nativeRequire =
 const disk = nativeRequire("fs"),
   path = nativeRequire("path");
 const allowed = new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "mediaPaths", "sound"]);
+const HOST_TIMEOUTS = { pick: 0, finish: 60000, mediaPaths: 60000 };
+const DEFAULT_HOST_TIMEOUT = 25000;
 const slowCalls = [];
 function recordDelay(method, elapsed) {
   if (elapsed < 1000 || method === "pick" || typeof document === "undefined") return;
@@ -24,8 +26,25 @@ async function call(method, ...args) {
   const code =
     "TrippyStudioCEP." + method + "(" + args.map(literal).join(",") + ")";
   const started = Date.now();
-  return new Promise((ok, fail) =>
+  const timeoutMs = Object.prototype.hasOwnProperty.call(HOST_TIMEOUTS, method)
+    ? HOST_TIMEOUTS[method]
+    : DEFAULT_HOST_TIMEOUT;
+  return new Promise((ok, fail) => {
+    let settled = false;
+    let timer = null;
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        recordDelay(method + " (Timeout)", Date.now() - started);
+        fail(Error("Premiere antwortet nicht rechtzeitig (" + method + "). Vorgang abgebrochen; bitte Premiere prüfen und erneut versuchen."));
+      }, timeoutMs);
+      if (timer && typeof timer.unref === "function") timer.unref();
+    }
     window.__adobe_cep__.evalScript(code, (result) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
       recordDelay(method, Date.now()-started);
       try {
         // 0.1.29: Leere oder fremde Antworten (Hostskript nicht geladen) verständlich melden
@@ -47,8 +66,8 @@ async function call(method, ...args) {
           ),
         );
       }
-    }),
-  );
+    });
+  });
 }
 function file(p) {
   return {
