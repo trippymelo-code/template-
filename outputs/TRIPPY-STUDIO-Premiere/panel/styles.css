@@ -335,6 +335,31 @@ summary {cursor:pointer}
 #mQuick {display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}
 #mQuick button {flex:1 0 auto;font-size:11px;padding:5px 7px;border-radius:12px}
 #mQuick button[aria-pressed=true] {background:#4149ab;border-color:#8993ff;color:white}
-.m-size {display:grid;grid-template-columns:minmax(58px,1fr) 64px;gap:9px;align-items:center}
-#mRange {min-width:0;border:0;background:transparent;accent-color:#8993ff;cursor:pointer;padding:0}
+.overlay-size {display:grid;grid-template-columns:minmax(0,1fr) 65px auto;align-items:center;gap:6px;margin-top:8px}
+.overlay-size input {width:100%}
+#mLive strong,#aLive strong {overflow-wrap:anywhere}
+#mLiveRange,#aLiveRange {min-width:0;border:0;background:transparent;accent-color:#8993ff;cursor:pointer;padding:0}
 #mClean {flex:1}
+
+/* Deadlock Essentials */
+#tabs .tab {min-width:0;padding:6px 3px}
+#assets .a-row {display:flex;align-items:center;gap:6px;margin:8px 0;flex-wrap:wrap}
+#assets button {margin:0;min-height:31px}
+#assets button[aria-pressed=true] {background:#392759;border-color:#b592ff}
+#aTypes button {flex:1;padding:4px}
+#aManage,#aStar,#aRows button{margin-left:auto}
+#assets select {background:#24242d;border:1px solid #454550;border-radius:5px;color:#eee;padding:6px;min-width:0}
+#aSearch {flex:1 1 112px;min-width:0;height:32px}
+#aCount {margin-right:auto}
+#aSize {width:88px;vertical-align:middle}
+#aPath,#aName {overflow-wrap:anywhere}
+#aGrid {display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--thumb),1fr));gap:5px;max-height:37vh;overflow-y:auto}
+#aGrid button {min-width:0;background:#1a1a22;padding:5px}
+#aGrid img {display:block;width:100%;height:calc(var(--thumb) * .8);object-fit:contain}
+#aGrid span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px}
+#aDetail label,#aDetail .a-row div {flex:1;min-width:0}
+#aDetail input,#aDetail select,#aInsert {display:block;width:100%;margin-top:4px}
+#aImage {width:66px;height:66px;object-fit:contain}
+#aMeta,#aDetail small {display:block;margin-top:5px}
+#aStar {font-size:20px;color:#ffd675}
+#aRows .a-row {border-bottom:1px solid #30303a;padding:6px 0}

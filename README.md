@@ -4,13 +4,17 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.2.9 (Live-Meme-Skalierung & Windows-Papierkorb)
+## Aktuelles Premiere-Panel · 0.2.10 (Deadlock Essentials und Live-Skalierung)
+
+Im Tab **Assets** lassen sich Helden, Fähigkeiten, Minimap-Icons und Items inklusive Legendary suchen, filtern und als Favoriten speichern. Im aktiven Short Dauer und Position wählen. Neue Assets auf V12 und Memes auf V11 starten bei 100 %. Der Live-Regler (1–1000 %) steuert den zuletzt im jeweiligen Tab eingefügten Clip per Clip-ID. V12 wird mit Flash geteilt. Die Live-Abnahme in Premiere steht aus.
+
+Das Komplettpaket installiert die lokalen Skripte für Deadlock Essentials. Zusätzlich werden eine lokale Steam-Installation von Deadlock, Python ab 3.10 im PATH und [Source 2 Viewer CLI 21.2](https://github.com/ValveResourceFormat/ValveResourceFormat/releases/download/21.2/cli-windows-x64.zip) benötigt. Das CLI-Archiv vollständig in den Unterordner `Tools` von `08 Deadlock Essentials` auf dem Desktop unter `TRIPPY STUDIO - Lokale Daten` entpacken. Dann unter **Assets → Pakete** installieren und nach Patches erneut prüfen. Spielgrafiken, Katalog und CLI sind nicht enthalten. Die Panel-ZIP allein setzt für Paketupdates die vorhandenen Skripte voraus.
 
 Im Tab „Memes“ öffnet „Discord & Exporter öffnen“ einen von drei Deadlock-Kanälen in Brave. Die lokale Erweiterung unter `outputs/discord-exporter` öffnet ihre Exportoptionen. Der Export beginnt nach Bestätigung. Für die Übernahme aus Downloads/DiscordExport muss der lokale Importdienst laufen.
 
 Version 0.2.9 erweitert den Memes-Tab um einen Live-Größenregler (`1–1000 %`) für bereits auf V11 eingefügte Memes (über `TrippyStudioCEP.memeScale`, ohne erneutes Einfügen) sowie den Button „Doppelte Memes entfernen“, der erkannte visuelle JPG/PNG/WebP-Dubletten direkt in den Windows-Papierkorb verschiebt (Medien im offenen Projekt bleiben geschützt).
 
-**[Komplettpaket für Windows herunterladen](https://github.com/trippymelo-code/template-/releases/download/v0.2.9/TRIPPY-STUDIO-0.2.9-Komplett.zip)**. ZIP entpacken, Premiere schließen und die oberste `Install.bat` ausführen. Für den optionalen Discord-Import in Brave unter `brave://extensions` im Entwicklermodus den installierten Ordner `%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\discord-exporter` als entpackte Erweiterung laden. Mit Node.js ab 20 in der benachbarten `07 Meme Library` die `Start.cmd` ausführen. Vor Updates den Dienst mit `Stopp.cmd` beenden. Medien und Katalog bleiben erhalten.
+**[Komplettpaket für Windows herunterladen](https://github.com/trippymelo-code/template-/releases/download/v0.2.10/TRIPPY-STUDIO-0.2.10-Komplett.zip)**. ZIP entpacken, Premiere schließen und die oberste `Install.bat` ausführen. Für den optionalen Discord-Import in Brave unter `brave://extensions` im Entwicklermodus den installierten Ordner `%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\discord-exporter` als entpackte Erweiterung laden. Mit Node.js ab 20 in der benachbarten `07 Meme Library` die `Start.cmd` ausführen. Vor Updates den Dienst mit `Stopp.cmd` beenden. Medien und Katalog bleiben erhalten.
 
 Zum Paketieren nach dem Panel-Build im Repository `powershell -NoProfile -File outputs/Pack-Komplett.ps1` ausführen. Das Skript erzeugt Ordner und ZIP unter `../Releases`. Für einen weiteren Build derselben Version ein neues Ziel mit `-Destination` angeben.
 

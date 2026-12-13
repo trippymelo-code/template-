@@ -906,7 +906,7 @@ function animate(clip,v){
   var before=[];
   for(i=0;i<track.clips.numItems;i++){
    var c=track.clips[i],cs=seconds(c.start),ce=seconds(c.end);
-   if(at<ce-0.001&&cs<at+dur-0.001)throw Error("Auf "+label+" liegt an dieser Stelle schon ein Flash. Playhead versetzen.");
+   if(at<ce-0.001&&cs<at+dur-0.001)throw Error("Auf "+label+" liegt an dieser Stelle schon ein Flash oder Asset. Playhead versetzen.");
    before.push(String(c.nodeId));
   }
   var item=sourceItem(p,auftrag.file);
@@ -948,20 +948,26 @@ function animate(clip,v){
   return {cleared:true,remaining:0,note:"Flash auf "+label+" war schon entfernt."};
  }
  // Erst hinter allen vorhandenen Clips platzieren, dann auf die geprüfte Lücke verschieben.
- function meme(pid,sid,job){
+ function meme(pid,sid,job){return overlay(pid,sid,job,11);}
+ function asset(pid,sid,job){
+  if(!job||!/[.]png$/i.test(job.file)||nested(job.file))throw Error("PNG-Datei auswählen.");
+  return overlay(pid,sid,job,12);
+ }
+ function overlay(pid,sid,job,number){
+  var label="V"+number,kind=number===12?"Asset":"Meme";
   var p=project(),s=p.activeSequence,i;
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
   var fps=254016000000/Number(s.timebase),scale=Number(job.scale),y=Number(job.y);
   if(!(fps>0&&isFinite(fps)&&job.at>=0&&isFinite(job.at)&&job.duration>=0.1&&job.duration<=60&&scale>=1&&scale<=1000&&y>=0&&y<=1))
-   throw Error("Ungültige Meme-Einstellungen.");
+   throw Error("Ungültige Einfügewerte.");
   var start=Math.round(job.at*fps),frames=Math.max(1,Math.round(job.duration*fps)),stage=start;
-  ensureTracks(s,11);
-  var track=s.videoTracks[10];
-  if(isTrackLocked(track))throw Error("V11 ist gesperrt.");
+  ensureTracks(s,number);
+  var track=s.videoTracks[number-1];
+  if(isTrackLocked(track))throw Error(label+" ist gesperrt.");
   for(i=0;i<track.clips.numItems;i++){
    var other=track.clips[i],a=Math.round(seconds(other.start)*fps),b=Math.round(seconds(other.end)*fps);
-   if(!isFinite(a)||!isFinite(b)||b<=a)throw Error("Clipgrenzen auf V11 prüfen.");
-   if(start<b&&a<start+frames)throw Error("V11 ist in diesem Zeitraum belegt. Dauer kürzen oder Abspielkopf verschieben.");
+   if(!isFinite(a)||!isFinite(b)||b<=a)throw Error("Clipgrenzen auf "+label+" prüfen.");
+   if(start<b&&a<start+frames)throw Error(label+" ist in diesem Zeitraum belegt. Dauer kürzen oder Abspielkopf verschieben.");
    stage=Math.max(stage,b);
   }
   var item=sourceItem(p,job.file),video=/\.(mp4|mov|webm)$/i.test(job.file);
@@ -969,11 +975,11 @@ function animate(clip,v){
   var t=new Time();t.seconds=stage/fps;
   var count=track.clips.numItems;
   track.overwriteClip(item,t);
-  if(track.clips.numItems!==count+1)throw Error("Einfügen auf V11 konnte nicht bestätigt werden. Timeline prüfen.");
+  if(track.clips.numItems!==count+1)throw Error("Einfügen auf "+label+" konnte nicht bestätigt werden. Timeline prüfen.");
   var clip=track.clips[count];
-  if(Math.abs(seconds(clip.start)-t.seconds)>.55/fps)throw Error("Position auf V11 prüfen und bei Bedarf Strg+Z verwenden.");
+  if(Math.abs(seconds(clip.start)-t.seconds)>.55/fps)throw Error("Position auf "+label+" prüfen und bei Bedarf Strg+Z verwenden.");
   try{
-   placeStill(clip,stage,frames,fps,"Meme");
+   placeStill(clip,stage,frames,fps,kind);
    var motion=component(clip,MOTION);
    setValue(prop(motion,SCALE),scale,"Skalierung");
    setValue(prop(motion,/^Position$/i),[0.5,y],"Position");
@@ -981,37 +987,30 @@ function animate(clip,v){
     var delta=new Time();delta.seconds=(start-stage)/fps;
     clip.move(delta);
     if(Math.abs(seconds(clip.start)-start/fps)>.55/fps||Math.abs(seconds(clip.end)-(start+frames)/fps)>.55/fps)
-     throw Error("Premiere konnte das Meme nicht in die Lücke auf V11 verschieben.");
+     throw Error("Premiere konnte das "+kind+" nicht in die Lücke auf "+label+" verschieben.");
    }
   }catch(err){
-   try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. V11 prüfen.");}
+   try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. "+label+" prüfen.");}
    throw err;
   }
   return {clipNodeId:String(clip.nodeId||""),scale:scale};
  }
- function memeScale(pid,sid,job){
-  var p=project(),s=p.activeSequence,i;
+ function memeScale(pid,sid,job){return scaleOverlay(pid,sid,job,11);}
+ function assetScale(pid,sid,job){return scaleOverlay(pid,sid,job,12);}
+ function scaleOverlay(pid,sid,job,number){
+  var p=project(),s=p.activeSequence,i,label="V"+number;
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
   var scale=Number(job.scale);
   if(!(scale>=1&&scale<=1000))throw Error("Größe 1–1000 % wählen.");
-  var track=s.videoTracks[10];
-  if(!track||!track.clips||!track.clips.numItems)throw Error("Kein Meme auf V11 gefunden.");
-  if(isTrackLocked(track))throw Error("V11 ist gesperrt.");
-  var clip=null;
-  if(job.clipNodeId){
+  var track=s.videoTracks[number-1],clip=null;
+  if(track&&track.clips&&job.clipNodeId){
    for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===String(job.clipNodeId)){clip=track.clips[i];break;}
   }
-  if(!clip){
-   var ph=seconds(s.getPlayerPosition());
-   for(i=0;i<track.clips.numItems;i++){
-    var c=track.clips[i],a=seconds(c.start),b=seconds(c.end);
-    if(ph>=a-0.02&&ph<=b+0.02){clip=c;break;}
-   }
-  }
-  if(!clip)throw Error("Kein Meme auf V11 am Abspielkopf gefunden. Zuerst ein Meme einfügen oder Abspielkopf darauf setzen.");
+  if(!clip)throw Error("Der eingefügte Clip ist nicht mehr auf "+label+".");
+  if(isTrackLocked(track))throw Error(label+" ist gesperrt.");
   var motion=component(clip,MOTION);
   setValue(prop(motion,SCALE),scale,"Skalierung");
   return {clipNodeId:String(clip.nodeId||""),scale:scale,name:String(clip.name||"")};
  }
- return {meme:wrap(meme),memeScale:wrap(memeScale),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
+ return {asset:wrap(asset),assetScale:wrap(assetScale),meme:wrap(meme),memeScale:wrap(memeScale),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
 })();

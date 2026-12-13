@@ -1,5 +1,5 @@
 const { disk, path, nativeRequire, call, mediaURL } = require("./bridge");
-const { liveSync } = require("./live-sync");
+const { bindScale } = require("./overlay-scale");
 
 function init(root, status, run) {
   const find = id => root.querySelector("#" + id);
@@ -27,12 +27,11 @@ function init(root, status, run) {
     <section id="mOptions" hidden>
       <div class="m-toolbar"><strong id="mName"></strong><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
-      <label>Größe (%)<span class="m-size"><input type="range" id="mRange" min="1" max="1000" value="100" aria-label="Meme-Größe vor dem Einfügen"><input type="number" id="mScale" min="1" max="1000" value="100" aria-label="Größe in Prozent"></span></label>
       <label>Dauer (s)<input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2"></label>
       <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
       <button class="primary" id="mInsert">Am Abspielkopf auf V11 einfügen</button>
-      <label>Eingefügtes Meme live skalieren (%)<span class="m-size"><input type="range" id="mLiveRange" min="1" max="1000" value="100" aria-label="Eingefügtes Meme auf V11 live skalieren"><input type="number" id="mLiveScale" min="1" max="1000" value="100" aria-label="Live-Größe in Prozent"></span></label>
     </section>
+    <section id="mLive" hidden></section>
     <div class="m-toolbar"><button id="mDedupe">Doppelte Memes entfernen</button><button id="mClean">Ungenutzte Memes aufräumen</button><button id="mRestore">Zurückholen</button></div>
     <small>Doppelte Memes gehen direkt in den Windows-Papierkorb (Projektmedien bleiben geschützt). Ungenutzte Memes landen im Bibliotheks-Papierkorb und lassen sich zurückholen.</small>
     <small id="mPath"></small>`;
@@ -66,30 +65,7 @@ function init(root, status, run) {
     };
     find("mQuick").appendChild(button);
   }
-  find("mRange").oninput = e => { find("mScale").value = e.target.value; };
-  find("mScale").oninput = e => { find("mRange").value = e.target.value; };
-  let lastInserted = null;
-  const liveScale = liveSync(async scale => {
-    let target = lastInserted;
-    if (!target) {
-      const info = await call("playhead");
-      if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz öffnen.");
-      target = { projectId: info.projectId, seqId: info.seqId, clipNodeId: "" };
-    }
-    const res = await call("memeScale", target.projectId, target.seqId, {
-      clipNodeId: target.clipNodeId || "", scale
-    });
-    lastInserted = { projectId: target.projectId, seqId: target.seqId, clipNodeId: res.clipNodeId || target.clipNodeId };
-    return "Meme auf V11: " + Math.round(scale) + " %";
-  }, (msg, err) => status(msg, err));
-  liveScale.bind(true);
-  function onLiveScale(val) {
-    const scale = Number(val);
-    if (!(scale >= 1 && scale <= 1000)) return;
-    liveScale.edit(scale);
-  }
-  find("mLiveRange").oninput = e => { find("mLiveScale").value = e.target.value; onLiveScale(e.target.value); };
-  find("mLiveScale").oninput = e => { find("mLiveRange").value = e.target.value; onLiveScale(e.target.value); };
+  const liveScale = bindScale(root, "m", "memeScale", "V11", status);
 
   function refresh(force = false, focusId) {
     const file = path.join(folder, "Katalog.json");
@@ -291,19 +267,18 @@ function init(root, status, run) {
   find("mInsert").onclick = () => run(async () => {
     const item = selected;
     if (!item || !disk.existsSync(item.file)) throw Error("Mediendatei fehlt. Bitte erneut importieren.");
-    const scale = Number(find("mScale").value);
+    await liveScale.flush();
     const duration = Number(find("mDuration").value);
-    if (!(scale >= 1 && scale <= 1000 && duration >= 0.1 && duration <= 60))
-      throw Error("Größe 1–1000 % und Dauer 0,1–60 s wählen.");
+    if (!(duration >= 0.1 && duration <= 60))
+      throw Error("Dauer 0,1–60 s wählen.");
     const info = await call("playhead");
     if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz öffnen.");
     const placed = await call("meme", info.projectId, info.seqId, {
-      file: item.file, scale, duration, y: Number(find("mPosition").value), at: info.playhead
+      file: item.file, scale: 100, duration, y: Number(find("mPosition").value), at: info.playhead
     });
-    lastInserted = { projectId: info.projectId, seqId: info.seqId, clipNodeId: placed?.clipNodeId || "" };
-    find("mLiveRange").value = find("mLiveScale").value = String(scale);
     meta[item.id] = {...meta[item.id], inserted:true};
     save();
+    liveScale.attach(info, placed, item.name);
     status(item.name + " auf V11 eingefügt · " + info.playhead.toFixed(2) + " s");
   });
   async function tidy(restore) {

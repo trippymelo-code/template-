@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deadlock Essentials · TRIPPY STUDIO</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101014;color:#f6f5fb;font:14px/1.45 'Segoe UI',sans-serif;color-scheme:dark}
+main{max-width:530px;margin:clamp(0px,5vh,60px) auto;padding:20px}
+header,.row,footer,nav,.actions{display:flex;align-items:center;gap:10px}
+header{font-weight:800;letter-spacing:1.6px;font-size:12px;border-left:4px solid #8b5cf6;padding-left:9px}
+small{font-size:12px;color:#acaaba;display:block}
+header small{margin-left:auto;background:#30234d;color:#d1bbff;letter-spacing:1px;padding:3px 8px;border-radius:5px;font-size:10px}
+h1{font-size:26px;letter-spacing:-.7px;margin:20px 0 3px}
+nav{margin:20px 0 14px;border-bottom:1px solid #33333e;gap:20px}
+button,input{font:inherit;color:inherit;background:#292932;border:1px solid #3c3b48;border-radius:7px;padding:9px 12px;min-width:0}
+button{cursor:pointer;font-size:13px;font-weight:600}
+button:hover:enabled{background:#39384a}
+button:focus-visible,input:focus-visible{outline:2px solid #bc9cff}
+button:disabled{opacity:.55;cursor:default}
+nav button,footer button{border:0;background:none;color:#b5b2c4;padding:9px 2px;border-radius:0}
+nav button[aria-pressed=true]{color:#c3a6ff;box-shadow:0 2px #a37aff}
+#list{border:1px solid #30303b;border-radius:12px;overflow:hidden;background:#1a1a21}
+.row{padding:12px;min-height:64px}
+.row+.row{border-top:1px solid #2e2e38}
+.row button,.ok{margin-left:auto;font-size:12px;padding:6px 9px}
+.ok{color:#7eddbb}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:9px}
+.tile{display:grid;justify-items:center;gap:4px;padding:12px 4px;background:#1a1a21}
+.tile img{width:100%;height:100px;object-fit:scale-down;margin-bottom:6px}
+input{width:100%;margin-bottom:13px}
+#status{margin:12px 0}
+dialog{background:#1b1b24;border:1px solid #49465a;border-radius:12px;text-align:center;max-width:95vw}
+dialog::backdrop{background:#050509cc}
+dialog img{max-width:100%;max-height:58vh;object-fit:contain}
+a{color:#c3a6ff}
+dialog button{margin-left:18px}
+[hidden]{display:none}
+@media(max-width:440px){main{margin:0 auto;padding:12px}nav{gap:12px}h1{font-size:23px}}
+nav,.actions{flex-wrap:wrap}
+.actions{margin-bottom:12px}
+.actions button{flex:1}
+#all{background:#7341d0}
+#info{margin:12px 0;color:#d4c3ff}
+.row img{width:38px;height:48px;object-fit:contain}
+.row button{padding:7px}
+.row strong,.tile{overflow-wrap:anywhere}
+#mode{margin-left:auto;color:#cfbaff}
+#status{margin-top:0}
+nav.items{gap:12px;margin-top:0}
+nav.items button{font-size:12px}
+#items{background:#37295b}
+@media(max-width:390px){nav.items{gap:6px}main{padding:10px}}
+</style>
+<main>
+<header>TRIPPY STUDIO <small>LOKAL · TEST</small></header>
+<h1>Deadlock Essentials</h1>
+<div class="actions"><small id="summary"></small><button id="mode">Pakete</button></div>
+<section hidden id="packages">
+<div id="live" class="actions"><button id="items">Alle Items</button><button id="all">Alle aktualisieren</button><button id="check">Updates prüfen</button></div>
+<p role="status" id="info"></p>
+<input id="filter" type="search" placeholder="Paket suchen …" aria-label="Pakete durchsuchen">
+<div id="list"></div></section>
+<section id="library">
+<nav><button aria-pressed="true">Alle</button><button>Porträts</button><button>Minimap</button><button>Fähigkeiten</button></nav>
+<nav class="items"><button>Items</button><button>Weapon</button><button>Vitality</button><button>Spirit</button><button>Legendary</button></nav>
+<input type="search" placeholder="Item, Held oder Fähigkeit suchen …" aria-label="Grafiken suchen">
+
+<small id="status" role="status"></small><div id="grid"></div>
+</section>
+</main>
+<dialog><img alt=""><p></p><a download>PNG speichern</a><button>Schließen</button></dialog>
+<script src="catalog.js"></script>
+<script>
+const grid=document.querySelector('#grid'), search=document.querySelector('#library input');
+const modal=document.querySelector('dialog'), tabs=document.querySelectorAll('nav button');
+let category='Alle';
+function render(){
+  grid.replaceChildren();
+  const words=search.value.toLowerCase().trim().split(/\s+/);
+  for(const item of window.assets||[]){
+    if(category==='Items' ? item.kind!=='item' :
+       category!=='Alle'&&category!==item.group)continue;
+    const label=item.hero+' · '+item.name;
+    const tags=[item.slot||'',item.brawl?'Street Brawl':'',item.kind==='item'?'Items Tier '+item.tier:''].join(' ');
+    if(!words.every(word=>(label+' '+item.group+' '+tags).toLowerCase().includes(word)))continue;
+    const tile=document.createElement('button'),img=new Image(),size=document.createElement('small');
+    tile.className='tile';
+    img.alt='';
+    img.loading='lazy'; img.src=item.file;
+    size.textContent=item.width+' × '+item.height+' px';
+    img.onerror=()=>{size.textContent='PNG fehlt';tile.disabled=true};
+    tile.append(img,label,size);
+    if(item.kind==='item'){
+      const tag=document.createElement('small');
+      tag.textContent=[item.slot||'Tier '+item.tier,item.brawl?'Street Brawl':''].filter(Boolean).join(' · ');
+      tile.append(tag);
+    }
+    tile.onclick=()=>{
+      modal.querySelector('img').src=item.file;
+      modal.querySelector('p').textContent=label+' · '+size.textContent;
+      modal.querySelector('a').href=item.file;
+      modal.showModal();
+    };
+    grid.append(tile);
+  }
+  document.querySelector('#status').textContent=window.assets?
+    grid.childElementCount+' von '+assets.length+' Grafiken · Anklicken für Vorschau':'Katalog fehlt. Bitte Paket aktualisieren.';
+}
+modal.querySelector('button').onclick=()=>modal.close();
+for(const tab of tabs)tab.onclick=()=>{
+  category=tab.textContent;
+  tabs.forEach(t=>t.setAttribute('aria-pressed',t===tab));
+  render();
+};
+search.oninput=render;
+render();
+
+const $=id=>document.getElementById(id);
+const local=location.hostname==='127.0.0.1';
+let packages={},busy=false;
+function refreshList(){
+  const entries=Object.entries(packages);
+  $('summary').textContent=entries.filter(([key])=>key.startsWith('hero_')).length+' Helden · '+assets.filter(a=>a.kind==='item').length+' Items';
+  $('list').replaceChildren();
+  for(const [key,p] of entries){
+    const titleText=key.startsWith('items_')?'Items · '+p.hero:p.hero;
+    if(!titleText.toLowerCase().includes($('filter').value.trim().toLowerCase()))continue;
+    const row=document.createElement('div'),image=new Image(),title=document.createElement('strong');
+    const text=document.createElement('div'),detail=document.createElement('small'),btn=document.createElement('button');
+    row.className='row';
+    const portrait=assets.find(a=>a.id===key&&(a.kind==='item'||a.name==='Porträt'));
+    if(portrait){image.src=portrait.file;image.alt='';image.onerror=()=>image.hidden=true;row.append(image)}
+    title.textContent=titleText;
+    detail.textContent=p.count+' / '+p.total+(p.updates?' · Update verfügbar':p.count===p.total?' · Installiert':'');
+    if(p.count===p.total&&!p.updates)detail.className='ok';
+    text.append(title,detail);
+    row.append(text);
+    btn.textContent=p.count===0?'Installieren':p.count<p.total?'Ergänzen':p.updates?'Aktualisieren':'Prüfen';
+    btn.disabled=busy;
+    btn.onclick=()=>sync(key);
+    if(local)row.append(btn);
+    $('list').append(row);
+  }
+  if(!$('list').childElementCount)$('list').textContent='Keine Treffer';
+  $('items').disabled=$('all').disabled=$('check').disabled=busy;
+  $('all').textContent=entries.some(([,p])=>p.count<p.total)?'Alle installieren':'Alle aktualisieren';
+}
+async function sync(action){
+  if(busy)return;
+  busy=true;
+  $('info').textContent=action==='check'?'Spieldaten werden geprüft …':'Pakete werden abgeglichen …';
+  refreshList();
+  try{
+    const res=await fetch(action,{method:'POST',headers:{'X-Local':'1'}});
+    if(res.status===409)throw Error('Ein Export läuft bereits.');
+    const data=await res.json();
+    if(!res.ok)throw Error(data.error||'Export fehlgeschlagen');
+    packages=data.packages;
+    window.assets=data.assets;
+    const pending=Object.values(packages).filter(p=>p.updates||p.count<p.total).length;
+    $('info').textContent=(data.changed?data.changed+' PNGs exportiert. ':'')+
+      (pending?pending+' Pakete mit Änderungen oder fehlenden Dateien.':'Alle Pakete sind aktuell.');
+    render();
+  }catch(e){
+    $('info').textContent=e instanceof TypeError?'Bitte Paketmanager.cmd erneut starten.':e.message;
+  }finally{busy=false;refreshList()}
+}
+window.assets=window.assets||[];
+for(const a of assets){
+  packages[a.id]??={hero:a.hero,count:0,updates:0,total:0};
+  packages[a.id].count++; packages[a.id].total++;
+}
+$('filter').oninput=refreshList;
+$('check').onclick=()=>sync('check');
+$('items').onclick=()=>sync('items');
+$('all').onclick=()=>sync('all');
+$('mode').onclick=()=>{
+  const opening=$('packages').hidden;
+  $('library').hidden=opening;
+  $('packages').hidden=!opening;
+  $('mode').textContent=opening?'Bibliothek':'Pakete';
+  if(opening&&local)sync('check');
+};
+$('live').hidden=!local;
+if(!local)$('info').textContent='Offline-Ansicht · Zum Installieren und Aktualisieren „Paketmanager.cmd“ im selben Ordner öffnen.';
+refreshList();
+if(local)$('mode').click();
+</script>
+</html>

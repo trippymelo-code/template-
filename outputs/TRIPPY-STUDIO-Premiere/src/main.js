@@ -977,6 +977,7 @@ async function init() {
     status,
     run,
   });
+  const assets = require("./assets-tab").init(by("assets"), status, run);
   const memes = require("./memes").init(by("memes"), status, run);
   const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
   for (const tab of tabs) {
@@ -987,6 +988,7 @@ async function init() {
         button.setAttribute("aria-selected", String(active));
         by(button.getAttribute("aria-controls")).hidden = !active;
       }
+      if (tab.id === "tabAssets") assets.show();
       memes.setVisible(tab.id === "tabMemes");
       if (tab.id === "tabEffects") effectsTab.onShow();
     };

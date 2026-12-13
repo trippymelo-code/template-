@@ -16,4 +16,9 @@ foreach ($file in 'import.cjs','Start.cmd','Stopp.cmd') { Copy-Item "$PSScriptRo
 foreach ($file in 'manifest.json','background.js','content.js','launch.js','popup.html','popup.js','README.md') {
     Copy-Item "$PSScriptRoot/discord-exporter/$file" "$root/discord-exporter"
 }
+$assets = '08 Deadlock Essentials'
+New-Item -ItemType Directory -Path "$root/$assets/Tools" -Force | Out-Null
+foreach ($file in 'Start.html','Paketmanager.cmd','Tools/library.py','Tools/export.py','Tools/manager.py','Tools/panel_sync.py') {
+    Copy-Item -LiteralPath "$PSScriptRoot/$assets/$file" -Destination "$root/$assets/$file"
+}
 [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $root).Path, "$((Resolve-Path $root).Path).zip", 'Optimal', $true)

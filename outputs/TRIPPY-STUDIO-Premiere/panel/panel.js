@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "memeScale", "mediaPaths"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "mediaPaths"]);
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -4682,6 +4682,296 @@
     }
   });
 
+  // src/overlay-scale.js
+  var require_overlay_scale = __commonJS({
+    "src/overlay-scale.js"(exports, module) {
+      var { call: call2 } = require_bridge();
+      var { liveSync } = require_live_sync();
+      function bindScale(root, prefix, method, track, status2) {
+        const box = root.querySelector("#" + prefix + "Live");
+        box.innerHTML = `
+    <strong></strong>
+    <div class="overlay-size">
+      <input id="${prefix}LiveRange" type="range" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe auf ${track} live \xE4ndern">
+      <input id="${prefix}LiveScale" type="number" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe auf ${track} in Prozent"> %
+    </div>`;
+        const [range, number] = box.querySelectorAll("input");
+        const sync = liveSync(async (scale, target) => {
+          await call2(method, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, scale });
+          return target.name + " auf " + track + " \xB7 " + scale + " %";
+        }, status2);
+        function edit(value) {
+          const scale = Number(value);
+          if (scale >= 1 && scale <= 1e3) sync.edit(scale);
+        }
+        range.oninput = () => {
+          number.value = range.value;
+          edit(range.value);
+        };
+        number.oninput = () => {
+          if (!number.value || !number.validity.valid) return;
+          range.value = number.value;
+          edit(number.value);
+        };
+        number.onchange = () => {
+          number.value = range.value;
+        };
+        return {
+          flush: sync.flush,
+          attach(info, placed, name) {
+            var _a;
+            box.hidden = true;
+            if (!(placed == null ? void 0 : placed.clipNodeId)) throw Error("Clip eingef\xFCgt, aber nicht eindeutig erkannt. Gr\xF6\xDFe in Premiere \xE4ndern.");
+            sync.bind({ projectId: info.projectId, seqId: info.seqId, clipNodeId: placed.clipNodeId, name });
+            range.value = number.value = "100";
+            box.querySelector("strong").textContent = "Live-Gr\xF6\xDFe \xB7 " + track + " \xB7 " + name;
+            box.hidden = false;
+            (_a = box.scrollIntoView) == null ? void 0 : _a.call(box, { block: "nearest" });
+          }
+        };
+      }
+      module.exports = { bindScale };
+    }
+  });
+
+  // src/assets-tab.js
+  var require_assets_tab = __commonJS({
+    "src/assets-tab.js"(exports, module) {
+      var { bindScale } = require_overlay_scale();
+      var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
+      function readAssets(folder2) {
+        const rows = JSON.parse(disk.readFileSync(path.join(folder2, "catalog.json"), "utf8"));
+        if (!Array.isArray(rows)) throw Error("Ung\xFCltiger Asset-Katalog.");
+        return rows.filter((a) => a && typeof a.file === "string" && /^(Helden|Items)\/(?:[^/\\:]+\/)+[^/\\:]+\.png$/i.test(a.file) && !a.file.split("/").some((part) => /^\.+ *$/.test(part)) && [a.name, a.hero, a.id, a.group, a.source].every((v) => typeof v === "string")).map((a) => ({ ...a, key: a.token || a.id + ":" + a.source, file: path.join(folder2, a.file) }));
+      }
+      function init2(root, status2, run2) {
+        const $ = (id) => root.querySelector("#a" + id);
+        root.innerHTML = `
+    <div class="a-row"><strong>Deadlock Essentials</strong><button id="aManage">Pakete</button></div>
+    <div id="aLibrary">
+      <div class="a-row" id="aTypes"><button>Alle</button><button>Helden</button><button>Items</button>
+        <button id="aFav" aria-pressed="false" title="Nur Favoriten">\u2606 Favoriten</button></div>
+      <div class="a-row"><input id="aSearch" type="search" placeholder="Held, F\xE4higkeit oder Item" aria-label="Assets suchen">
+        <select id="aGroup" aria-label="Kategorie"></select></div>
+      <div class="a-row"><small id="aCount"></small><label>Vorschau <input type="range" min="64" max="140" value="90" id="aSize"></label></div>
+      <div id="aGrid"></div>
+      <section id="aDetail" hidden>
+        <div class="a-row"><img id="aImage" alt=""><div><strong id="aName"></strong><small id="aMeta"></small></div>
+          <button id="aStar" aria-label="Favorit umschalten"></button></div>
+        <div class="a-row">
+          <label>Dauer (s)<input type="number" id="aDuration" min="0.1" max="60" step="0.1" value="2"></label>
+          <label>Position<select id="aY"><option value=".25">Oben</option><option value=".5" selected>Mitte</option><option value=".75">Unten</option></select></label></div>
+        <button class="primary" id="aInsert">Am Abspielkopf auf V12 einf\xFCgen</button>
+        <small>V12 wird auch f\xFCr Flash verwendet.</small>
+      </section>
+    </div>
+      <section id="aLive" hidden></section>
+    <div id="aPackages" hidden>
+      <div class="a-row"><button id="aCheck">Updates pr\xFCfen</button><button id="aAll">Alle aktualisieren</button></div>
+      <p role="status" id="aInfo"></p><div id="aRows"></div>
+    </div>
+    <div class="a-row"><button id="aFolder">Ordner w\xE4hlen\u2026</button><button id="aReload">Neu laden</button></div>
+    <small id="aPath"></small>`;
+        let folder2, base, list = [], selected, type = "Alle", onlyFav = false, fav = /* @__PURE__ */ new Set(), busy2 = false;
+        const types = Array.from($("Types").querySelectorAll("button:not(#aFav)"));
+        const prefs = "trippy.assets.";
+        function chooseType(next) {
+          type = next;
+          $("Grid").scrollTop = 0;
+          types.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === type)));
+          const groups = ["Alle Kategorien"];
+          if (type !== "Items") groups.push("Portr\xE4ts", "Minimap", "F\xE4higkeiten");
+          if (type !== "Helden") groups.push("Weapon", "Vitality", "Spirit", "Legendary");
+          $("Group").textContent = "";
+          for (const text of groups) $("Group").add(new Option(text, text));
+          render2();
+        }
+        function detail(item) {
+          selected = item;
+          $("Detail").hidden = !item;
+          if (!item) return;
+          $("Image").src = mediaURL(item.file);
+          $("Name").textContent = item.hero + " \xB7 " + item.name;
+          $("Meta").textContent = [item.slot, item.brawl ? "Street Brawl" : null, item.width + " \xD7 " + item.height + " px"].filter(Boolean).join(" \xB7 ");
+          $("Star").textContent = fav.has(item.key) ? "\u2605" : "\u2606";
+          $("Star").setAttribute("aria-pressed", String(fav.has(item.key)));
+        }
+        function render2() {
+          const grid = $("Grid"), words = $("Search").value.toLowerCase().trim().split(/\s+/);
+          const top = grid.scrollTop;
+          grid.textContent = "";
+          let count = 0, found = false;
+          for (const a of list) {
+            if (type !== "Alle" && a.kind === "item" !== (type === "Items")) continue;
+            if ($("Group").selectedIndex > 0 && a.group !== $("Group").value) continue;
+            if (onlyFav && !fav.has(a.key)) continue;
+            const tags = [a.hero, a.group, a.name, a.slot, a.brawl ? "Street Brawl" : "", a.tier ? "Tier " + a.tier : ""].join(" ").toLowerCase();
+            if (!words.every((w) => tags.includes(w))) continue;
+            const btn2 = document.createElement("button"), img = new Image(), label = document.createElement("span");
+            btn2.title = a.hero + " \xB7 " + a.name;
+            img.alt = "";
+            img.loading = "lazy";
+            img.onerror = () => {
+              btn2.title = "PNG fehlt \u2013 Pakete pr\xFCfen";
+              btn2.disabled = true;
+            };
+            img.src = mediaURL(a.file);
+            label.textContent = (fav.has(a.key) ? "\u2605 " : "") + (a.kind === "item" ? a.name : btn2.title);
+            btn2.append(img, label);
+            btn2.setAttribute("aria-pressed", String(selected === a));
+            if (selected === a) found = true;
+            btn2.onclick = () => {
+              const prev = grid.querySelector('[aria-pressed="true"]');
+              if (prev) prev.setAttribute("aria-pressed", "false");
+              btn2.setAttribute("aria-pressed", "true");
+              detail(a);
+            };
+            grid.append(btn2);
+            count++;
+          }
+          if (!found) detail(null);
+          grid.scrollTop = top;
+          $("Count").textContent = count ? count + " von " + list.length : "Keine Treffer";
+        }
+        function reload() {
+          detail(null);
+          $("Path").textContent = folder2;
+          try {
+            list = readAssets(folder2);
+          } catch (e) {
+            list = [];
+            status2("Katalog fehlt oder ist ung\xFCltig. Ordner mit catalog.json ausw\xE4hlen oder Pakete pr\xFCfen.", true);
+          }
+          render2();
+        }
+        function sync(action) {
+          if (busy2) return;
+          if (folder2 !== base) {
+            $("Info").textContent = "Eigene Ordner sind nur zum Lesen. F\xFCr Updates den lokalen Standardordner w\xE4hlen.";
+            return;
+          }
+          const script = path.join(base, "Tools", "panel_sync.py");
+          if (!disk.existsSync(script)) {
+            $("Info").textContent = "Tools/panel_sync.py fehlt im lokalen Ordner.";
+            return;
+          }
+          busy2 = true;
+          $("Info").textContent = action === "check" ? "Pr\xFCfe Spieldaten \u2026" : "Aktualisiere Pakete \u2026";
+          const toggle = () => root.querySelectorAll("#aPackages button,#aFolder").forEach((b) => b.disabled = busy2);
+          toggle();
+          function finish(err, out) {
+            try {
+              if (err) throw Error("Paketabgleich fehlgeschlagen. Python, Steam und Source 2 Viewer CLI pr\xFCfen.");
+              const data = JSON.parse(out);
+              $("Rows").textContent = "";
+              let pending = 0;
+              for (const [key, p] of Object.entries(data.packages)) {
+                const row2 = document.createElement("div"), btn2 = document.createElement("button");
+                row2.className = "a-row";
+                row2.append((key.startsWith("items_") ? "Items \xB7 " : "") + p.hero + " \xB7 " + p.count + "/" + p.total);
+                if (p.count < p.total || p.updates) {
+                  pending++;
+                  btn2.textContent = p.count ? "Aktualisieren" : "Installieren";
+                  btn2.onclick = () => sync(key);
+                  row2.append(btn2);
+                } else row2.append(" \u2713");
+                $("Rows").append(row2);
+              }
+              $("All").textContent = pending ? "Alle installieren / aktualisieren" : "Alle pr\xFCfen";
+              $("Info").textContent = (data.changed ? data.changed + " PNGs exportiert. " : "") + (pending ? pending + " Pakete offen." : "Alle Pakete aktuell.");
+              reload();
+            } catch (e) {
+              $("Info").textContent = e.message;
+            } finally {
+              busy2 = false;
+              toggle();
+            }
+          }
+          try {
+            nativeRequire("child_process").execFile(
+              "python.exe",
+              ["-I", script, action],
+              { windowsHide: true, timeout: 3e5, encoding: "utf8" },
+              finish
+            );
+          } catch (e) {
+            finish(e);
+          }
+        }
+        types.forEach((b) => b.onclick = () => chooseType(b.textContent));
+        $("Fav").onclick = () => {
+          onlyFav = !onlyFav;
+          $("Fav").setAttribute("aria-pressed", String(onlyFav));
+          render2();
+        };
+        $("Star").onclick = () => {
+          if (!selected) return;
+          const k = selected.key;
+          if (fav.has(k)) fav.delete(k);
+          else fav.add(k);
+          localStorage.setItem(prefs + "favorites", JSON.stringify([...fav]));
+          detail(selected);
+          render2();
+        };
+        $("Size").oninput = () => {
+          root.style.setProperty("--thumb", $("Size").value + "px");
+          localStorage.setItem(prefs + "size", $("Size").value);
+        };
+        $("Group").onchange = $("Search").oninput = () => {
+          $("Grid").scrollTop = 0;
+          render2();
+        };
+        $("Folder").onclick = () => {
+          var _a;
+          const choice = window.cep.fs.showOpenDialog(false, true, "Deadlock Essentials ausw\xE4hlen", folder2, []);
+          if (!((_a = choice.data) == null ? void 0 : _a[0])) return;
+          folder2 = path.normalize(choice.data[0]);
+          localStorage.setItem(prefs + "folder", folder2);
+          $("Rows").textContent = "";
+          $("Info").textContent = "";
+          reload();
+        };
+        $("Reload").onclick = reload;
+        $("Check").onclick = () => sync("check");
+        $("All").onclick = () => sync("all");
+        $("Manage").onclick = () => {
+          const open2 = $("Packages").hidden;
+          $("Library").hidden = open2;
+          $("Packages").hidden = !open2;
+          $("Manage").textContent = open2 ? "Bibliothek" : "Pakete";
+          if (open2) sync("check");
+        };
+        const liveScale = bindScale(root, "a", "assetScale", "V12", status2);
+        $("Insert").onclick = () => run2(async () => {
+          const a = selected, duration = Number($("Duration").value);
+          if (!a || !disk.existsSync(a.file)) throw Error("PNG fehlt. Pakete pr\xFCfen.");
+          if (!(duration >= 0.1 && duration <= 60)) throw Error("Dauer 0,1\u201360 s w\xE4hlen.");
+          const info = await call2("playhead");
+          if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
+          await liveScale.flush();
+          const placed = await call2("asset", info.projectId, info.seqId, { file: a.file, at: info.playhead, scale: 100, duration, y: Number($("Y").value) });
+          liveScale.attach(info, placed, a.hero + " \xB7 " + a.name);
+          status2(a.name + " auf V12 eingef\xFCgt.");
+        });
+        return { show() {
+          if (!base) {
+            base = path.join(nativeRequire("os").homedir(), "Desktop", "TRIPPY STUDIO - Lokale Daten", "08 Deadlock Essentials");
+            folder2 = localStorage.getItem(prefs + "folder") || base;
+            try {
+              fav = new Set(JSON.parse(localStorage.getItem(prefs + "favorites") || "[]"));
+            } catch (e) {
+            }
+            $("Size").value = localStorage.getItem(prefs + "size") || 90;
+            $("Size").oninput();
+            chooseType("Alle");
+          }
+          reload();
+        } };
+      }
+      module.exports = { init: init2, readAssets };
+    }
+  });
+
   // src/discord-channels.json
   var require_discord_channels = __commonJS({
     "src/discord-channels.json"(exports, module) {
@@ -4737,7 +5027,7 @@
   var require_memes = __commonJS({
     "src/memes.js"(exports, module) {
       var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
-      var { liveSync } = require_live_sync();
+      var { bindScale } = require_overlay_scale();
       function init2(root, status2, run2) {
         const find = (id) => root.querySelector("#" + id);
         root.innerHTML = `
@@ -4764,12 +5054,11 @@
     <section id="mOptions" hidden>
       <div class="m-toolbar"><strong id="mName"></strong><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
-      <label>Gr\xF6\xDFe (%)<span class="m-size"><input type="range" id="mRange" min="1" max="1000" value="100" aria-label="Meme-Gr\xF6\xDFe vor dem Einf\xFCgen"><input type="number" id="mScale" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe in Prozent"></span></label>
       <label>Dauer (s)<input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2"></label>
       <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
       <button class="primary" id="mInsert">Am Abspielkopf auf V11 einf\xFCgen</button>
-      <label>Eingef\xFCgtes Meme live skalieren (%)<span class="m-size"><input type="range" id="mLiveRange" min="1" max="1000" value="100" aria-label="Eingef\xFCgtes Meme auf V11 live skalieren"><input type="number" id="mLiveScale" min="1" max="1000" value="100" aria-label="Live-Gr\xF6\xDFe in Prozent"></span></label>
     </section>
+    <section id="mLive" hidden></section>
     <div class="m-toolbar"><button id="mDedupe">Doppelte Memes entfernen</button><button id="mClean">Ungenutzte Memes aufr\xE4umen</button><button id="mRestore">Zur\xFCckholen</button></div>
     <small>Doppelte Memes gehen direkt in den Windows-Papierkorb (Projektmedien bleiben gesch\xFCtzt). Ungenutzte Memes landen im Bibliotheks-Papierkorb und lassen sich zur\xFCckholen.</small>
     <small id="mPath"></small>`;
@@ -4805,41 +5094,7 @@
           };
           find("mQuick").appendChild(button);
         }
-        find("mRange").oninput = (e) => {
-          find("mScale").value = e.target.value;
-        };
-        find("mScale").oninput = (e) => {
-          find("mRange").value = e.target.value;
-        };
-        let lastInserted = null;
-        const liveScale = liveSync(async (scale) => {
-          let target = lastInserted;
-          if (!target) {
-            const info = await call2("playhead");
-            if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
-            target = { projectId: info.projectId, seqId: info.seqId, clipNodeId: "" };
-          }
-          const res = await call2("memeScale", target.projectId, target.seqId, {
-            clipNodeId: target.clipNodeId || "",
-            scale
-          });
-          lastInserted = { projectId: target.projectId, seqId: target.seqId, clipNodeId: res.clipNodeId || target.clipNodeId };
-          return "Meme auf V11: " + Math.round(scale) + " %";
-        }, (msg, err) => status2(msg, err));
-        liveScale.bind(true);
-        function onLiveScale(val) {
-          const scale = Number(val);
-          if (!(scale >= 1 && scale <= 1e3)) return;
-          liveScale.edit(scale);
-        }
-        find("mLiveRange").oninput = (e) => {
-          find("mLiveScale").value = e.target.value;
-          onLiveScale(e.target.value);
-        };
-        find("mLiveScale").oninput = (e) => {
-          find("mLiveRange").value = e.target.value;
-          onLiveScale(e.target.value);
-        };
+        const liveScale = bindScale(root, "m", "memeScale", "V11", status2);
         function refresh2(force = false, focusId) {
           var _a, _b;
           const file = path.join(folder2, "Katalog.json");
@@ -5082,23 +5337,22 @@
         find("mInsert").onclick = () => run2(async () => {
           const item = selected;
           if (!item || !disk.existsSync(item.file)) throw Error("Mediendatei fehlt. Bitte erneut importieren.");
-          const scale = Number(find("mScale").value);
+          await liveScale.flush();
           const duration = Number(find("mDuration").value);
-          if (!(scale >= 1 && scale <= 1e3 && duration >= 0.1 && duration <= 60))
-            throw Error("Gr\xF6\xDFe 1\u20131000 % und Dauer 0,1\u201360 s w\xE4hlen.");
+          if (!(duration >= 0.1 && duration <= 60))
+            throw Error("Dauer 0,1\u201360 s w\xE4hlen.");
           const info = await call2("playhead");
           if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
           const placed = await call2("meme", info.projectId, info.seqId, {
             file: item.file,
-            scale,
+            scale: 100,
             duration,
             y: Number(find("mPosition").value),
             at: info.playhead
           });
-          lastInserted = { projectId: info.projectId, seqId: info.seqId, clipNodeId: (placed == null ? void 0 : placed.clipNodeId) || "" };
-          find("mLiveRange").value = find("mLiveScale").value = String(scale);
           meta[item.id] = { ...meta[item.id], inserted: true };
           save2();
+          liveScale.attach(info, placed, item.name);
           status2(item.name + " auf V11 eingef\xFCgt \xB7 " + info.playhead.toFixed(2) + " s");
         });
         async function tidy(restore) {
@@ -6255,6 +6509,7 @@
       status,
       run
     });
+    const assets = require_assets_tab().init(by("assets"), status, run);
     const memes = require_memes().init(by("memes"), status, run);
     const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
     for (const tab of tabs) {
@@ -6265,6 +6520,7 @@
           button.setAttribute("aria-selected", String(active));
           by(button.getAttribute("aria-controls")).hidden = !active;
         }
+        if (tab.id === "tabAssets") assets.show();
         memes.setVisible(tab.id === "tabMemes");
         if (tab.id === "tabEffects") effectsTab.onShow();
       };

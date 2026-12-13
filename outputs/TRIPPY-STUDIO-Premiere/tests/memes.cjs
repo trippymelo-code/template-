@@ -41,7 +41,7 @@ test("Memes: Zwischenablage, Katalog, Favoriten, Suche und Übergabe an V11", as
   w.__adobe_cep__ = { evalScript(code, cb) {
     calls.push(code);
     if (code.includes(".mediaPaths(")) return cb(JSON.stringify({ok:true,value:protectedPaths}));
-    if (code.includes(".meme(")) return cb(JSON.stringify({ok:true,value:{clipNodeId:"M1",scale:225}}));
+    if (code.includes(".meme(")) return cb(JSON.stringify({ok:true,value:{clipNodeId:"M1",scale:100}}));
     if (code.includes(".memeScale(")) return cb(JSON.stringify({ok:true,value:{clipNodeId:"M1",scale:380}}));
     cb(JSON.stringify({ok:true, value:{ projectId:"P1", seqId:"S1", isShort:true, playhead:2 }}));
   }};
@@ -75,13 +75,16 @@ test("Memes: Zwischenablage, Katalog, Favoriten, Suche und Übergabe an V11", as
   assert.equal(by("mOptions").hidden, true);
   input("mSearch", "lash clutch");
   assert.equal(by("mOptions").hidden, false);
-  input("mRange","225");
-  assert.equal(by("mScale").value,"225");
+  assert.equal(by("mRange"), null);
+  assert.equal(by("mScale"), null);
+  assert.equal(by("mLive").hidden, true);
+  input("mDuration","3.5");
   by("mInsert").click();
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.match(calls.at(-1), /TrippyStudioCEP\.meme\("P1","S1",/);
-  assert.match(calls.at(-1), /"scale":225/);
-  assert.equal(by("mLiveScale").value, "225");
+  assert.match(calls.at(-1), /"scale":100,"duration":3.5/);
+  assert.equal(by("mLive").hidden, false);
+  assert.equal(by("mLiveScale").value, "100");
   input("mLiveRange", "380");
   assert.equal(by("mLiveScale").value, "380");
   await new Promise(resolve => setTimeout(resolve, 100));

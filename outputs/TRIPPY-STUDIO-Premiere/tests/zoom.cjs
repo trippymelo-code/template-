@@ -1038,3 +1038,35 @@ test("Meme auf V11 schützt spätere Clips und lehnt Überschneidungen ab", () =
   assert.match(insert(7).error, /gesperrt/);
   assert.equal(clips.length, 2);
 });
+
+test("Assets auf V12 schützen Flash und lassen Memes auf V11 unberührt",()=>{
+  const env=createHostEnv();
+  const insert=at=>env.callHost("asset","P1","S1",{file:"C:/Medien/test.png",at,duration:1,scale:130,y:.25});
+  assert.equal(env.callHost("flash","P1","S1",flashPlan(4)).ok,true);
+  assert.match(insert(3.5).error,/V12.*belegt/);
+  assert.equal(insert(1).ok,true);
+  assert.equal(env.tracks[11].clips[0].start.seconds,4);
+  assert.equal(env.tracks[11].clips[1].start.seconds,1);
+  assert.equal(env.tracks[10].clips.length,0);
+  assert.equal(env.callHost("flash","P1","S1",flashPlan(1)).ok,false);
+  env.tracks[11].isLocked=()=>true;
+  assert.match(insert(6).error,/V12.*gesperrt/);
+});
+
+test("Live-Größe bleibt auf der zuletzt eingefügten Clip-ID und der richtigen Spur",()=>{
+  const env=createHostEnv({playhead:2});
+  const insert=(kind,at)=>env.callHost(kind,"P1","S1",{file:"C:/Medien/test.png",at,duration:1,scale:100,y:.5}).value.clipNodeId;
+  const meme=insert("meme",2), asset=insert("asset",4);
+  assert.equal(env.callHost("flash","P1","S1",flashPlan(2)).ok,true);
+  const resize=(kind,id,scale)=>env.callHost(kind+"Scale","P1","S1",{clipNodeId:id,scale});
+  assert.equal(resize("asset",asset,245).ok,true);
+  assert.equal(resize("meme",meme,55).ok,true);
+  assert.equal(resize("asset",meme,80).ok,false);
+  assert.equal(resize("asset","missing",80).ok,false);
+  assert.equal(resize("asset",asset,0).ok,false);
+  const clip=env.tracks[11].clips.find(c=>c.nodeId===asset);
+  assert.equal(clip.components[1].properties[1].getValue(),245);
+  assert.equal(env.tracks[10].clips[0].components[1].properties[1].getValue(),55);
+  clip.remove();
+  assert.equal(resize("asset",asset,300).ok,false);
+});
