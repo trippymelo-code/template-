@@ -1,0 +1,99 @@
+/* Focus workspaces: a full-width lane and two flexible columns. */
+@media(min-width:700px){
+  #panel {grid-template-columns:98px minmax(0,1fr)}
+  #panel #tabs #tabPreferences {margin-top:auto;font-size:11px}
+}
+@media(max-width:699px){
+  #tabPreferences span {display:none}
+  #tabPreferences:after {content:"Setup"}
+}
+#panel .dockTools {display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+#panel .dockTools button {min-height:28px;background:transparent;border-color:var(--edge);color:var(--muted)}
+.dockBoard {display:grid;grid-template-columns:minmax(260px,var(--first)) 16px minmax(260px,var(--second));align-items:stretch}
+.dockLane {min-width:0;display:flex;flex-direction:column;gap:12px}
+.dockLane.top {grid-column:1/-1}
+.dockLane.top:not(:empty) {padding-bottom:12px}
+.dockBlock {display:flex;flex-direction:column;flex:none;min-width:0;border:1px solid var(--edge);border-radius:11px;background:var(--surface);overflow:hidden}
+.dockBlock.shut {height:auto!important}
+.dockTitle {display:flex;align-items:center;padding:0 6px;background:#1f2027;min-height:38px;border-bottom:1px solid var(--edge)}
+#panel .dockTitle button,#panel .groupGrip {background:none;border:0;padding:4px 6px;margin:0}
+#panel .dockTitle button:hover,#panel .groupGrip:hover {color:var(--accent)}
+#panel .dockGrip,#panel .groupGrip {cursor:grab;user-select:none;touch-action:none}
+#panel .dockGrip {flex:1;text-align:left;display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;min-width:0}
+.dockGrip:before {content:"";width:10px;height:16px;background:radial-gradient(circle,#aaaab6 1.2px,transparent 1.5px) 0 0/5px 5px}
+#panel .dockFold {width:30px;font-size:17px;color:var(--muted)}
+.dockBody {flex:1 1 auto;min-height:0;overflow:auto;padding:10px 12px 2px;overflow-wrap:anywhere;scrollbar-width:thin}
+#panel .dockHeight,#panel .dockSplit {padding:0;min-height:16px;flex:none;display:flex;align-items:center;justify-content:center;touch-action:none;background:none;border:0;margin:0;cursor:ns-resize}
+#panel .dockSplit {cursor:ew-resize}
+.dockHeight:before,.dockSplit:before {content:"";background:#50515e;width:38px;height:4px;border-radius:4px}
+.dockSplit:before {width:4px;height:44px}
+#panel .dockHeight:hover:before,#panel .dockSplit:hover:before {background:var(--accent)}
+.dockBoard {position:relative}
+.docking .dockLane:empty {min-height:42px;border:1px dashed #a453ba;border-radius:8px}
+.docking .dockLane.top:empty {position:absolute;top:-39px;left:0;right:0;min-height:32px;background:#2d1c34;text-align:center;padding:5px;color:var(--accent);pointer-events:none}
+.docking .dockLane.top:empty:after {content:"Oben über die ganze Breite"}
+.dockLane.left {grid-column:1}
+.dockSplit {grid-column:2}
+.dockLane.right {grid-column:3}
+.dockGhost {position:fixed;pointer-events:none;z-index:1000;background:var(--accent);color:var(--action-ink);padding:7px 12px;border-radius:7px;font-weight:600;box-shadow:0 5px 20px #0007}
+.inTransit {opacity:.48}
+.dockBefore {box-shadow:0 -3px var(--accent)}
+.dockEnd {box-shadow:inset 0 -3px var(--accent)}
+#settings .group {position:relative}
+#settings .groupGrip {position:absolute;left:6px;top:7px;color:var(--muted);font-size:15px}
+#settings .fold {padding-left:26px}
+#panel .dockBody section,#panel .dockBody .effects-bar {border:0;background:none;margin:0;padding:0}
+#panel .dockBody .effects-section>h2,#panel .zoom-history-head h2 {display:none}
+#panel .dockBody .effects-section .zoom-cards {display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+#panel .zoom-card-body {flex-wrap:wrap}
+#panel .zoom-controls {flex-basis:190px}
+#panel .zoom-actions {flex:1 0 82px}
+#panel .dockBody .zoom-apply:not(.is-confirmed),#panel .dockBody button[aria-pressed=true],#panel .dockBody .s-row[aria-selected=true] {color:var(--accent);background:var(--selected);border-color:#a453ba;box-shadow:none}
+#panel .dockBody .primary,#panel .importAction,#panel #sListen {background:var(--action);color:var(--action-ink);border-color:transparent;font-weight:600;letter-spacing:.1px;border-radius:7px}
+#panel .importAction {padding:7px 14px}
+#panel .dockBody button {max-width:100%}
+#panel .dockBody select {min-width:0;max-width:100%;color:#eee;background:#16171c;padding:6px;border:1px solid var(--edge);border-radius:6px}
+#panel .dockBody input:not([type=checkbox]) {min-width:0}
+#panel .dockBody .field {gap:5px;margin:8px 0}
+#panel .dockBody .field select {max-width:62%}
+#panel #formatSetting {display:flex;align-items:center;justify-content:space-between}
+#panel .dockBody .m-toolbar,#panel .dockBody .s-toolbar,#panel .dockBody .a-row {margin:3px 0 8px;flex-wrap:wrap}
+#panel .dockBody .dockHint {display:block;padding:14px 0;color:var(--muted)}
+#panel .dockBody .dockHint[hidden] {display:none}
+#panel .dockBlock[style*="height"] :is(#aGrid,#mGrid,#sList) {max-height:none;overflow:visible}
+#panel #sListen {border-radius:50%;width:32px;height:32px;flex:none}
+#panel #sList {gap:5px}
+#panel .s-row {background:#23242b;padding:6px 8px}
+#panel .s-row:hover {border-color:#a453ba}
+#panel .s-row .s-play {width:26px;flex-basis:26px;min-height:26px;background:#15161c;border:0;color:var(--accent)}
+#panel .waveBox {position:relative;border-radius:8px;overflow:hidden;background:#101116}
+#panel #sWave {width:100%;height:clamp(94px,14vh,165px);margin:0}
+#sCursor {position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 7px #fff8;transition:left .2s linear;pointer-events:none}
+.waveTime {display:flex;justify-content:space-between;font-size:11px;font-variant-numeric:tabular-nums;color:var(--muted);margin:5px 0 12px}
+#panel #sLevel {display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:12px;font-variant-numeric:tabular-nums;margin:10px 0 15px}
+#sLevel span:first-child {font-weight:600}
+#sLevel[data-level=ok] span:first-child {color:#81dabb}
+#panel #sGain {width:58px;margin-right:3px}
+#panel #sGainRange {width:100%;margin:0 0 8px;padding:0;border:0}
+#panel #sSuggest {color:var(--accent);border:0;background:var(--selected)}
+@media(max-width:699px){
+  .dockBoard {display:flex;flex-direction:column}
+  #panel .dockSplit {display:none}
+  .dockLane.left:not(:empty){padding-bottom:12px}
+  .dockBody {padding:9px 9px 2px}
+  #panel .dockTools button {font-size:11px}
+  #panel #tabs .tab {font-size:10px}
+}
+
+#panel .durationStep {flex:1 0 100%;min-width:0;background:#211927;border:1px solid #663667;padding:10px;border-radius:9px}
+#panel .durationStep:not([hidden]), #panel .titleSizing {display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;margin-top:8px}
+#panel .durationStep > :is(strong,.zoom-param-row,.durationChoices),#panel .titleSizing > :is(small,input,button) {grid-column:1/-1}
+#panel .durationChoices {display:flex;gap:6px}
+#panel .durationChoices button {flex:1}
+#panel .titleSizing output {font-variant-numeric:tabular-nums;color:#f6a8ef}
+#panel #titleSafe.outside {color:#ffabb2}
+#panel #sDuration {width:82px}
+#panel #sTrim,#panel #titleSize {width:100%;margin:0}
+#panel #sCut {position:absolute;inset:0 0 0 100%;background:#090911b8;pointer-events:none}
+#panel #sWave {height:clamp(125px,20vh,235px)}
+#panel .zoom-actions[hidden],#panel .durationStep[hidden] {display:none}

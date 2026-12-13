@@ -1,9 +1,30 @@
-TRIPPY STUDIO 0.1.30 – Schnellstart
+TRIPPY STUDIO 0.2.21 – Schnellstart
+Neu in 0.2.21:
+- Auto-Import im Panel (kein Start.cmd / Stopp.cmd mehr nötig): Im Memes- und Sounds-Tab gibt es oben neben „Datei auswählen“ und „↻ Aktualisieren“ den Button „▶ Import (90 s)“. Sowohl „▶ Import (90 s)“ als auch „↻ Aktualisieren“ oder das Auswählen einer Export-JSON starten den jeweiligen Importdienst automatisch für 90 Sekunden, aktualisieren den Katalog laufend und beenden den Prozess danach selbstständig.
+
+Neu in 0.2.20 (Phase 4 · Vorbereitung stabile Veröffentlichung):
+- Sound-Spuren (P1): Sounds starten auf A3 und weichen bei Belegung oder Sperre automatisch auf A4, A5 … aus (legt bei Bedarf automatisch eine neue Tonspur an). Vorhandene Clips werden nie überschrieben. Abbruch bei belegter A3 ist optional per Häkchen („Nur A3 nutzen“).
+- Spurreihenfolge & Zoom (P1): Items (V4) und Item-Rahmen (V5) liegen unter dem Gameplay (V6), Facecam (V2) und Facecam-Rahmen (V3) ebenfalls darunter, Branding auf V7, Titel auf V8, Outro auf V10, Memes auf V11, Flash/Assets auf V12. Zoom wirkt gezielt auf die gewählte Ebene; ältere Shorts (legacyCam / legacyItems) werden automatisch erkannt.
+- Automatisierte Installation & Firefox: Install.bat im Komplettpaket richtet in einem Durchgang ohne Zwischenauswahl Panel, Schriften, Bibliotheken, Ordner, Start-JSONs sowie den TRIPPY Exporter für Brave/Chrome (trippy-exporter) und Firefox (trippy-exporter-firefox, laden über about:debugging#/runtime/this-firefox → Temporäres Add-on laden → manifest.json) ein.
+- Sounds-Tab: Button „Instant Buttons öffnen“ öffnet myinstants direkt im Browser für den Sound-Export.
+- Effekte-Tab: Ziel-Ebene (Standard, Gameplay, Kamera, Overlay, Ganzer Clip), Option „Gameplay bleibt gleich groß“, Ankerpunkt (Auto/Bildmitte/Facecam), überarbeiteter Dreifach-Flash (Intensität, Stufen 2–6, Timing 20–85 %), Ease-Kurve (Smooth/Linear/Bounce), Shake-Frequenz (Hz), Effekt-Presets (speichern, laden, löschen, exportieren, importieren), individueller Lösch-Button (✕) und nachträglicher Dauer-Regler (s) je Effekt im Verlauf.
+- Memes-Tab: Große Vorschau als Modal (🔍 Vorschau oder Doppelklick auf Meme-Karte) sowie zweiter Regler für die Dauer in Sekunden vor dem Einfügen und live für bereits auf V11 liegende Memes (mit Kollisionsschutz).
+- Bekannte Einschränkungen: Geschlossene .prproj-Projekte können bei der Duplikatprüfung technisch nicht durch Premiere geprüft werden; Firefox-Add-ons ohne Mozilla-Signatur müssen nach Browser-Neustart als temporäres Add-on neu geladen werden. Weitere Effekt-Ideen (Motion Blur, RGB-Split, Speed-Ramp, Vignette-Puls, Glow, Beat-Sync) sind für spätere Versionen dokumentiert.
+
+↺ stellt den gespeicherten Wert des aktiven Presets wieder her. Ohne aktives Preset gelten die Layout- und Stilstandards.
+Im Short-Setup Text und Schriftgröße anpassen, die gestrichelte Safe Zone prüfen und „Titel übernehmen“ drücken. Die Vorschau ist schematisch.
+Zoom mit „Anwenden“ öffnen, Dauer wählen und „Zoom einfügen“ bestätigen. Der optionale Dreifach-Flash enthält blinkendes Licht.
+Bei Sounds die Dauer ab Anfang wählen oder „Ganze Datei“ verwenden. Vorhandene Clips auf A3/A4/… bleiben vor Überschreiben geschützt.
+Bei belegter V11 kann die nächste freie Lücke per Häkchen gewählt werden. Die Statuszeile zeigt die tatsächliche Position.
+Fokus: Bereiche an der gepunkteten Kopfzeile verschieben. Am unteren Griff die Höhe, zwischen zwei Spalten die Breite ändern. „UI zurücksetzen“ stellt die Anordnung der jeweiligen Seite wieder her und lässt Videowerte unverändert.
+Im Tab „Einstellungen“ findest du Quelle und Sequenz, Ausgabe einschließlich Bildformat und Preset-Verwaltung. Bei schmalem Panel heißt dieser Tab „Setup“. Die Preset-Auswahl bleibt im Short-Setup.
+Im Feintuning enthält „Zuschnitt“ die Crop-Werte für Gameplay, Facecam und Item-Box. Die einzelnen Gruppen lassen sich am Griff umsortieren.
+Memes und Sounds: Oben „Datei auswählen“ für den Export oder einzelne Medien, danach „Aktualisieren“ zum Neuladen des Katalogs. Für chat.json wird der Meme-Importer aus dem Komplettpaket benötigt. Im Ordner „07 Meme Library“ Start.cmd starten, wenn der Dienst nicht läuft. Nur Nachrichten der letzten 72 Stunden aus unterstützten Kanälen werden eingelesen.
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
 Im Feintuning unter Hintergrund den Modus Gameplay Blur wählen. Die RGB-Farbe und ihre Deckkraft tönen V1. Für ein leichtes Violett z. B. #8950DC und 15 % einstellen.
-Für neue Shorts legt das Panel Titel und Benutzernamen als Premiere-Textebenen an. Den Grafikclip auf V4 (Titel) oder V5 (Branding) auswählen und den Text mit dem Textwerkzeug im Programmmonitor bearbeiten. Unter Eigenschaften lassen sich Schrift und Kontur ändern. Ältere Shorts behalten ihre vorhandenen Bildclips. Die lokale Premiere-Vorlage Essential Graphics/Basic Title.mogrt muss vorhanden sein.
+Standard für neue Shorts sind Bild-Titel (V5) und Bild-Branding (V4), damit Text, Schrift, Kontur, Schatten und Hinterlegung jederzeit live im Panel geändert werden können. Optional lassen sich unter Textstil bzw. Branding Premiere-Textebenen aktivieren (benötigt Essential Graphics/Basic Title.mogrt). Ältere Shorts behalten ihre vorhandenen Ebenen.
 Unter Branding / Benutzername sind Schrift, Schriftschnitt, Kursiv, Farbe, Kontur, Hinterlegung und Schatten unabhängig vom Titel einstellbar.
 
 TRIPPY STUDIO · Premiere-Panel für Windows · CEP 12 / Premiere 26.x
@@ -12,10 +33,10 @@ TRIPPY STUDIO · Premiere-Panel für Windows · CEP 12 / Premiere 26.x
 Premiere vollständig schließen und wieder starten. Im Menü „Fenster > Erweiterungen > TRIPPY STUDIO“ wählen. Das Panel lässt sich wie Safe Zone Overlay andocken.
 
 Bei fehlendem Menüeintrag oder auf einem anderen Rechner
-Das gesamte ZIP entpacken und Install.bat doppelklicken. Anschließend Premiere neu starten. Der Installer kopiert den Ordner panel nach %APPDATA%\Adobe\CEP\extensions\TrippyStudio. Er setzt für den aktuellen Windows-Benutzer HKCU\Software\Adobe\CSXS.12\PlayerDebugMode auf den Zeichenfolgenwert 1. Diese Einstellung erlaubt lokal entwickelte, unsignierte CEP-Panels dieses Benutzers. Dafür sind weder Internet noch Creative Cloud Desktop noch Administratorrechte erforderlich.
+Das gesamte ZIP entpacken und Install.bat doppelklicken. Anschließend Premiere neu starten. Der Installer legt das Panel unter Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\Premiere-Panel ab und verbindet %APPDATA%\Adobe\CEP\extensions\TrippyStudio mit diesem Ordner. Er setzt für den aktuellen Windows-Benutzer HKCU\Software\Adobe\CSXS.12\PlayerDebugMode auf den Zeichenfolgenwert 1. Diese Einstellung erlaubt lokal entwickelte, unsignierte CEP-Panels dieses Benutzers. Dafür sind weder Internet noch Creative Cloud Desktop noch Administratorrechte erforderlich.
 
 Alternative Einzelclip-Quelle
-Unter Feintuning > Quelle und Sequenz einen markierten Clip oder eine Videodatei wählen. Beim Erstellen entstehen Replay und Short. Ohne die Option für den zusätzlichen Short wird nur das Replay erstellt. Über „Aktive Timeline verwenden“ wieder zur Timeline wechseln.
+Unter Einstellungen > Quelle und Sequenz einen markierten Clip oder eine Videodatei wählen. Beim Erstellen entstehen Replay und Short. Ohne die Option für den zusätzlichen Short wird nur das Replay erstellt. Über „Aktive Timeline verwenden“ wieder zur Timeline wechseln.
 
 Timeline als Quelle ab 0.1.15
 Die übernommene Timeline wird als verschachtelte Sequenz auf die Spuren des Shorts gelegt (Hintergrund, Gameplay, Facecam aus dem Spielbild, Item-Box). Schnitte, Effekte und Ton der Timeline bleiben dadurch erhalten und Änderungen an der Schnitt-Timeline erscheinen automatisch im Short. Eine zusätzliche REPLAY_-Sequenz entsteht nicht, denn die Timeline ist bereits das Replay. Der Ton der Timeline liegt einmal auf A1. Crop und Gaußscher Weichzeichner werden direkt in Premiere hinzugefügt. Für die Ausschnittwahl im Quellbild zeigt das Panel den ersten Videoclip der Timeline. Eine SHORT_-Timeline selbst kann nicht als Quelle dienen.
@@ -69,6 +90,28 @@ Titel und Branding werden als Textebenen an ihre Position gesetzt. Premiere 26 m
 Titel als Bild oder als Premiere-Textebene (ab 0.1.23)
 Standard ist wieder der Bild-Titel: Text, Schrift, Kontur, Schatten und Hinterlegung lassen sich jederzeit im Tool ändern und werden live in den Short übernommen. Unter Textstil kann „Als Premiere-Textebene einfügen“ eingeschaltet werden. Dann sind Titel und Benutzername in Premiere mit dem Textwerkzeug bearbeitbar. Premiere 26 gibt solche Textebenen aber nicht ans Panel frei: Im Tool lassen sich dann nur noch Position und Größe ändern, und die Kontur übernimmt Premiere nicht.
 
+Tab Effekte / Zooms (ab 0.2.0)
+Neben dem bisherigen Bereich „Short“ gibt es den Tab „Effekte“. Beim Öffnen ist weiterhin „Short“ aktiv.
+Im Tab „Effekte“ zeigt die Kopfzeile den aktiven Short und die aktuelle Playhead-Zeit (Knopf „Aktualisieren“).
+Unter „Zoom“ stehen drei Effekte bereit, die immer am Playhead starten und deren Stärke (%) und Dauer (s) direkt anpassbar und gespeichert sind:
+- Punch-In (V3 Gameplay): harter Sprung auf +20 %, 0,5 s halten, hart zurück auf 100 %.
+- Smooth Zoom (V3 Gameplay): weich auf +15 % (0,3 s rein, 0,4 s halten, 0,3 s raus).
+- Reaction Zoom (V2 Facecam): +25 % in 1,0 s (0,15 s rein, 0,7 s halten, 0,15 s raus); Ankerpunkt und Position werden auf die Mitte des Facecam-Ausschnitts gesetzt.
+Alle Zooms liegen auf einem eigenen Effekt „Transform“/„Transformieren“ (nicht auf „Bewegung“; ab 0.2.1 über „Scale Height“ mit eingeschaltetem „Uniform Scale“), sodass die Live-Bearbeitung und „Einstellungen übernehmen“ weiter funktionieren. Ab 0.2.2 gibt es unter „Effekte“ zusätzlich:
+- Shake (V3 Gameplay): Bild wackelt um die Ausgangsposition und kommt zur Ruhe (Ausschlag in % der Bildbreite, Standard 3 %, 0,4 s).
+- Pop (V3 Gameplay): kurz aufploppen und leicht zurückfedern (Standard +12 %, 0,35 s).
+- Flash (V12): weißer Blitz über dem ganzen Bild, blendet aus (Helligkeit Standard 80 %, 0,3 s). Die Spur V12 wird bei Bedarf angelegt.
+Alle Zooms und Effekte stehen in einer Liste „Gesetzte Effekte“. „Letzten Effekt rückgängig“ entfernt gezielt nur den letzten eigenen Effekt. Ab 0.2.3 hat jede Karte Schieberegler plus Zahlenfeld für Stärke (%) und Zeit (s), den „Anwenden“-Knopf auf der rechten Seite mit kurzer Bestätigung direkt an der Karte sowie ein eigenes Kurven-/Symbol-Element je Effekt.
+
+Neu in 0.2.5
+- Deadlock-Schriften (Reaver, Radiance, VALVE Oracle, VALVE Pulp, American Captain u. a.) liegen in panel\fonts\deadlock.
+  Install.bat installiert sie; in jeder Schriftauswahl stehen sie ganz oben in der Gruppe "Deadlock", nach Name sortiert.
+
+Neu in 0.2.4
+Weniger Datenmüll: Premiere lädt ein geändertes Bild unter gleichem Namen nicht neu. Deshalb schreibt jede Live-Änderung an Titel, Branding, Outro oder Rahmen ein neues Bild mit Zeitstempel (z. B. mxhky6zp_Hook.tga). Bisher blieben die alten Fassungen liegen, schnell mehrere Gigabyte. Jetzt löscht das Panel nach jeder Live-Änderung die alten Fassungen dieses Shorts. Je Ebene bleiben die letzten 3 Fassungen (damit Strg+Z in Premiere ein paar Schritte zurück noch funktioniert) und jedes Bild, das die Timeline gerade benutzt.
+Medienordner aufräumen: Unter Einstellungen > Ausgabe räumt der Knopf „Medienordner aufräumen“ einmal alle Short-Ordner im Medienordner auf, mit denselben Regeln. Geschützt ist außerdem alles, was das geöffnete Premiere-Projekt benutzt. Feste Dateien (Hook.tga, Branding.tga, Vorlagen, Einstellungen) werden nie gelöscht. Gelöschte Fassungen kommen nicht in den Papierkorb.
+Tipp: Premiere selbst legt einen Medien-Cache an (oft mehrere GB). Unter Edit > Preferences > Media Cache „Automatically delete cache files older than“ einschalten.
+
 Neu in 0.1.30
 Titel-Knopf repariert: „Text & Stil im aktiven Short aktualisieren“ suchte den Bild-Titel noch auf V4. Seit 0.1.24 liegt dort das Branding, der Knopf brach deshalb ab. Jetzt wird die Spur mit dem Titel gesucht, ältere Shorts mit Titel auf V4 funktionieren weiter.
 Klarere Meldungen: Fehlermeldungen sagen jetzt auch, was zu tun ist, zum Beispiel welcher Sequenzname belegt ist.
@@ -103,3 +146,44 @@ Outro: Unter „Outro“ hängt das Panel ein Bild ans Ende des Shorts (Standard
 
 Titel und Branding ab 0.1.24
 Neue Shorts legen das Branding auf V4 und den Titel auf V5, der Titel liegt also immer obenauf. Ältere Shorts behalten ihre Reihenfolge und bleiben live bearbeitbar. Der Schatten fällt vom Schriftzug, auch auf die Hinterlegung. Kursive und fette Buchstaben werden nicht mehr abgeschnitten. Die Kontur ist rund und geglättet. Titel und Branding haben je einen eigenen Schalter „Als Premiere-Textebene einfügen“.
+
+Neu in 0.2.6 – Memes
+Im Tab Memes Bilder, GIFs und Videos über Import, per Drag-and-drop oder Bilder mit Strg+V hinzufügen.
+Der Standardordner ist Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\07 Meme Library. Über „Ordner…“ lässt sich ein anderer Bibliotheksordner wählen.
+Das Panel liest Katalog.json und speichert direkte Importe im Unterordner Import. Die Dateien werden von Premiere verknüpft. Ordner und Medien am Speicherort lassen.
+Tags und Favoriten liegen im lokalen Panelspeicher. Mit dem Stern oben nur Favoriten anzeigen.
+In einer SHORT_-Sequenz Abspielkopf positionieren, Meme auswählen, Dauer und Position setzen und auf V11 einfügen. Für Videos den gewünschten Ausschnitt ab Beginn wählen, maximal die Länge der Quelle. Tonspuren werden beim Videoimport ausgelassen.
+Vorschau und animierte Wiedergabe hängen von CEP und den in Premiere unterstützten Formaten ab.
+
+Neu in 0.2.8 – Discord
+Unter Memes den Kanal wählen und „Discord & Exporter öffnen“ anklicken. In Brave den Export über „Für TRIPPY STUDIO exportieren“ bestätigen. Falls kein Popup erscheint, den TRIPPY Exporter über das Erweiterungsmenü öffnen (Bereich Discord · Memes).
+Nur chat.json speichern. Der Dienst in 07 Meme Library (Start.cmd, Node.js 20+) lädt Discord-Anhänge bis 64 MiB pro Datei aus Downloads/DiscordExport nach. Alternativ chat.json in 07 Meme Library/Eingang ablegen. Abgelaufene Links erneut exportieren.
+Kanalbuttons filtern die Bibliothek und wählen den Kanal für Brave. Nach dem Einfügen lässt sich die Größe des zuletzt eingefügten Memes auf V11 live ändern (1–1000 %).
+„Ungenutzte Memes aufräumen“ verschiebt manuelle und zuvor per Panel eingesetzte Bibliotheksdateien in den Papierkorb der Bibliothek. Favoriten und Projektmedien im offenen Projekt bleiben. Auch nach Löschen aus der Timeline kann ein Clip im Projektfenster liegen. Andere Projekte vorher prüfen. „Zurückholen“ stellt die Dateien wieder her.
+
+0.2.10 – Deadlock Essentials
+Im Tab Assets den lokalen Ordner 08 Deadlock Essentials mit catalog.json auswählen. Eigene Ordner lassen sich durchsuchen. Der integrierte Paketmanager benötigt den Standardordner auf dem Desktop mit Tools/panel_sync.py, library.py, Source2Viewer-CLI und Python. Die Grafiken bleiben lokal.
+Im aktiven SHORT_ eine Grafik auswählen, Dauer und Position einstellen und auf V12 einfügen. Der Live-Regler ändert anschließend die Größe des zuletzt eingefügten Assets. Neue Assets und Memes starten bei 100 %. Diese Spur wird mit Flash geteilt. Bei Überschneidungen den Abspielkopf verschieben oder die Dauer kürzen.
+
+0.2.13 – Schlichter ↺-Knopf links je Feld mit sofortiger Live-Aktualisierung
+Im Feintuning sitzt links neben jeder Feldbeschriftung ein kleiner, unauffälliger ↺-Knopf (ohne die großen Bereichs-Reset-Knöpfe). Sobald ein Wert vom Standard abweicht, wird der Knopf sofort aktiv; ein Klick setzt das Feld direkt auf den Standardwert zurück und aktualisiert den verbundenen Short sofort live (wie beim Ziehen eines Reglers), ohne das UI neu aufzubauen. Offene UI-Auswahl und Scrollposition bleiben erhalten, ungültige Feldpaare werden vorab abgefangen.
+
+0.2.12 – Auf Standard zurücksetzen und eine Brave-Erweiterung
+Jeder Bereich im Feintuning (Ausgabe, Gameplay, Facecam, Hintergrund, Titel, Branding usw.) hat oben den Knopf „↺ <Bereich> auf Standard“. Er setzt nur diesen Bereich zurück und ist ausgegraut, wenn schon alles auf Standard steht. Bildformat, Titeltext und gewähltes Logo bleiben. Weicht ein einzelnes Feld vom Standard ab, steht rechts daneben ein ↺. Der Tooltip zeigt den Standardwert. Als Standard gelten die Werte des Layouts und die mit ★ markierten Textstil- und Farbkorrektur-Presets.
+Discord- und Sound-Export sind jetzt eine Brave-Erweiterung: TRIPPY Exporter 2.0.0 (Ordner trippy-exporter) mit den Bereichen „Discord · Memes“ und „Sounds“. In brave://extensions die alten Erweiterungen „Discord Chat Exporter (lokal)“ und „TRIPPY Sound Exporter (lokal)“ entfernen und den Ordner trippy-exporter als entpackte Erweiterung laden.
+
+0.2.11 – Sound Library (A3)
+Sounds holen: Erweiterung „TRIPPY Exporter“ in Brave laden (brave://extensions, Entwicklermodus, Entpackte Erweiterung laden). Symbol anklicken, Bereich Sounds, Kategorien Viral, TikTok Trends und Sound Effects wählen, Anzahl pro Kategorie einstellen (Standard 200) und Exportieren. Die Liste landet in TrippySounds im Download-Ordner (Downloads oder Desktop).
+Import: Ordner 09 Sound Library (Node.js 20+). Im Tab Sounds „Import starten“ drücken oder Start.cmd ausführen. Der Import lädt die MP3s, sortiert Doppelte aus (gleiche Datei, gleiche Audiodaten oder gleicher Name mit gleicher Länge) und nimmt auch eigene MP3/WAV aus „Eingang“ an. Einstellungen.json „maxPerCategory“ begrenzt die Anzahl pro Kategorie (z. B. 10 zum Testen).
+Eigene Dateien: „Datei auswählen“ öffnet den Explorer für MP3, WAV oder eine Exporter-Liste (sounds_….json); „Ordner öffnen“ zeigt die Bibliothek im Explorer.
+Pegel: Beim Auswählen zeigt der Tab die Wellenform mit der eingestellten Lautstärke. Rote Linie = 0 dBFS (Begrenzer), innere Hilfslinien = −6 dBFS, rote Balken = übersteuert. „Vorschlag übernehmen“ setzt die Lautstärke so, dass die Lautheit bei etwa −20 dBFS und die Spitze unter −1 dBFS liegt. Regler −48 bis +6 dB, im Zahlenfeld bis −60 dB.
+Einfügen: Im Tab Sounds suchen, nach Kategorie filtern, mit ▶ vorhören, Lautstärke in dB einstellen und „Am Abspielkopf auf A3 einfügen“. Sounds liegen nur auf A3; ist die Stelle belegt, wird nichts eingefügt. Die Sounddateien bleiben lokal.
+
+Speicherorte ab 0.2.16
+Vor der Installation Premiere und laufende Importe beenden und die Daten sichern.
+Unter Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio liegen die drei Bibliotheken,
+der Exporter, Premiere-Panel, Presets und Short-Medien. Eigene Ordner bleiben aktiv.
+Bestehende Standardordner werden verschoben. Alte Pfade bleiben als Verweise
+erreichbar. Bei zwei vorhandenen Datenordnern stoppt das Setup ohne Zusammenlegen.
+Neue Shorts erhalten pro Projekt einen eigenen Ordner. Alte projektbezogene
+Medien bleiben erreichbar. Die Verweise fuer Premiere und Brave behalten.

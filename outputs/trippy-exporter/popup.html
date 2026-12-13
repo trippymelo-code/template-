@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 290px; margin: 0; padding: 12px 14px 14px; font: 13px/1.4 system-ui, sans-serif; background: #1e1f24; color: #dbdee1; }
+  h1 { font-size: 15px; margin: 0 0 8px; color: #fff; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 10px; }
+  .tabs button { padding: 7px; background: #2b2d31; color: #b5bac1; font-weight: 600; }
+  .tabs button.active { background: #8b5cf6; color: #fff; }
+  section[hidden] { display: none; }
+  fieldset { border: 1px solid #3f4147; border-radius: 6px; margin: 0 0 10px; padding: 8px 10px; }
+  legend { color: #949ba4; font-size: 11px; text-transform: uppercase; padding: 0 4px; }
+  label { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+  input[type=date], input[type=number], select { background: #111214; color: #dbdee1; border: 1px solid #3f4147; border-radius: 4px; padding: 3px 5px; width: 100%; box-sizing: border-box; }
+  .row { margin: 6px 0; }
+  .row span { display: block; color: #949ba4; font-size: 11px; margin-bottom: 2px; }
+  .grid { display: grid; grid-template-columns: 1fr 64px; gap: 6px; align-items: center; margin: 4px 0; }
+  .grid span { color: #949ba4; font-size: 12px; }
+  input[type=range] { width: 100%; grid-column: 1 / -1; }
+  button { width: 100%; padding: 9px; border: 0; border-radius: 4px; color: #fff; font-weight: 600; cursor: pointer; }
+  #start { background: #5865f2; }
+  .buttons { display: grid; grid-template-columns: 1fr 90px; gap: 6px; }
+  #s-start { background: #e2462b; }
+  #s-stop { background: #4e5058; }
+  button:disabled { background: #3a3c42 !important; color: #888; cursor: default; }
+  .status { margin-top: 8px; font-size: 12px; color: #f0b232; min-height: 16px; word-break: break-word; }
+  #s-done { margin: 4px 0 0; padding-left: 16px; font-size: 12px; color: #b5bac1; }
+</style>
+</head>
+<body>
+  <h1>TRIPPY Exporter</h1>
+  <div class="tabs" role="tablist">
+    <button id="tab-discord" role="tab" data-tab="discord">Discord · Memes</button>
+    <button id="tab-sounds" role="tab" data-tab="sounds">Sounds</button>
+  </div>
+
+  <section id="discord" role="tabpanel">
+    <fieldset>
+      <legend>Formate</legend>
+      <label><input type="checkbox" id="fmt-html" checked> HTML (zum Ansehen)</label>
+      <label><input type="checkbox" id="fmt-json"> JSON (Rohdaten)</label>
+      <label><input type="checkbox" id="fmt-txt"> TXT</label>
+      <label><input type="checkbox" id="fmt-csv"> CSV</label>
+    </fieldset>
+    <fieldset>
+      <legend>Optionen</legend>
+      <label><input type="checkbox" id="attachments"> Anhänge mit herunterladen</label>
+      <div class="row"><span>Nur Nachrichten ab Datum (leer = alles)</span><input type="date" id="since"></div>
+      <div class="row"><span>Max. Nachrichten (leer = unbegrenzt)</span><input type="number" id="limit" min="1" placeholder="z. B. 5000"></div>
+      <div class="row"><span>Scroll-Tempo</span>
+        <select id="speed">
+          <option value="600">Langsam (stabil)</option>
+          <option value="350" selected>Normal</option>
+          <option value="200">Schnell</option>
+        </select>
+      </div>
+    </fieldset>
+    <button id="start">Exportieren</button>
+    <div id="status" class="status"></div>
+  </section>
+
+  <section id="sounds" role="tabpanel" hidden>
+    <fieldset>
+      <legend>Kategorien (myinstants)</legend>
+      <label><input type="checkbox" class="cat" value="viral" checked> Viral</label>
+      <label><input type="checkbox" class="cat" value="tiktok" checked> TikTok Trends</label>
+      <label><input type="checkbox" class="cat" value="sfx" checked> Sound Effects</label>
+    </fieldset>
+    <fieldset>
+      <legend>Umfang</legend>
+      <div class="grid">
+        <span>Sounds pro Kategorie</span>
+        <input type="number" id="s-limit" min="1" max="500" value="200">
+        <input type="range" id="s-limitRange" min="1" max="500" value="200">
+      </div>
+    </fieldset>
+    <div class="buttons">
+      <button id="s-start">Exportieren</button>
+      <button id="s-stop" disabled>Stopp</button>
+    </div>
+    <div id="s-status" class="status"></div>
+    <ul id="s-done"></ul>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>

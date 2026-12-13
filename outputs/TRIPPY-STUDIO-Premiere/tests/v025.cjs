@@ -23,12 +23,12 @@ test("Schriftschnitt: Halbfett liegt zwischen Normal und Black",()=>{
   assert.ok(a("Normal")<a("Halbfett")&&a("Halbfett")<a("Black"));
   assert.equal(art.cssFont({font:"Montserrat",weight:300,italic:true},40),'italic 300 40.00px "Montserrat", Arial, sans-serif');
 });
-test("Spuren: Facecam V2 unter Gameplay V3, Outro auf V10 hinter dem Gameplay",()=>{
+test("Spuren: Facecam V2 und Items V4/V5 unter Gameplay V6, Outro auf V10 hinter dem Gameplay",()=>{
   const s={...model.preset(),fps:"30"};
   const p=plan(s,source,null,null);
-  assert.equal(p.tracks[1].key,"Facecam");assert.equal(p.tracks[2].key,"Gameplay");
-  assert.equal(p.tracks[4].key,"Hook");assert.deepEqual(p.tracks[4].anim,{type:"Plop",seconds:.35});
-  assert.equal(p.tracks[3].anim,null,"Branding ohne Effekt");
+  assert.equal(p.tracks[1].key,"Facecam");assert.equal(p.tracks[5].key,"Gameplay");
+  assert.equal(p.tracks[7].key,"Hook");assert.deepEqual(p.tracks[7].anim,{type:"Plop",seconds:.35});
+  assert.equal(p.tracks[6].anim,null,"Branding ohne Effekt");
   const o=p.tracks[9];assert.equal(o.key,"Outro");assert.equal(o.at,p.frames);assert.equal(o.frames,30);assert.equal(p.total,p.frames+30);
   assert.equal(o.motion.scale,1);
   for(const a of p.assets)a.c.path="C:\\out\\"+a.c.name;
@@ -36,8 +36,8 @@ test("Spuren: Facecam V2 unter Gameplay V3, Outro auf V10 hinter dem Gameplay",(
   assert.match(x,/<name>SHORT_X<\/name><duration>150<\/duration>/);
   assert.match(x,/<clipitem id="v10"><name>Outro<\/name>.*?<start>120<\/start><end>150<\/end>/);
   const off=plan({...s,outro:false,anim:"Aus"},source,null,null);
-  assert.equal(off.tracks.length,6);assert.equal(off.tracks[4].anim,null);assert.equal(off.total,off.frames);
-  assert.deepEqual(videoTracks({legacyCam:true,legacyTitles:true}),{hook:3,brand:4,game:1,face:2,outro:9});
+  assert.equal(off.tracks.length,8);assert.equal(off.tracks[7].anim,null);assert.equal(off.total,off.frames);
+  assert.deepEqual(videoTracks({legacyCam:true,legacyTitles:true}),{hook:3,brand:4,game:1,face:2,faceBorder:6,items:7,itemBorder:8,outro:9});
 });
 test("Outro-Grafik: Spruch, Kanalname und drei Logos in ihren Farben",()=>{
   const a=outroArt(540,960,{line:"LIVE ALMOST EVERY DAY",name:"TRIPPYMELO",bg:"#000000",ink:"#FFFFFF",stroke:"#8C8C8C",font:"TRIPPY Standard",weight:900,

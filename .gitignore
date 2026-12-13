@@ -1,3 +1,10 @@
 node_modules/
 .DS_Store
 *.log
+
+# Source 2 Viewer CLI (wird geladen/entpackt, nicht ins Repository)
+outputs/08 Deadlock Essentials/Tools/cli-*.zip
+outputs/08 Deadlock Essentials/Tools/*.exe
+outputs/08 Deadlock Essentials/Tools/*.dll
+outputs/08 Deadlock Essentials/Tools/THIRD_PARTY_NOTICES.txt
+outputs/08 Deadlock Essentials/Tools/__pycache__/

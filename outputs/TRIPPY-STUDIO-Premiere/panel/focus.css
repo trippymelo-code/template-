@@ -1,0 +1,80 @@
+/* Fokus: shell and Short workspace. The library views retain their own controls. */
+:root {color-scheme:dark;--accent:#ed8aff;--action:#e767ff;--selected:#38203f;--action-ink:#1d0823;--edge:#34343e;--surface:#1b1c22;--muted:#b7b7c4}
+body {font:13px/1.4 "Segoe UI",sans-serif;background:#111217}
+#panel {padding:0;display:grid;grid-template-columns:82px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+#panel header {grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:7px 14px;margin:0;background:var(--surface);border:0;border-bottom:1px solid var(--edge)}
+#panel .studioLogo {width:38px;height:38px;flex:none;border-radius:10px;display:block;box-shadow:0 0 0 1px #e75bff52}
+header h1 {font-size:15px;letter-spacing:1.3px}
+header span {margin-left:auto;font-size:12px}
+#panel #tabs {display:flex;flex-direction:column;gap:6px;padding:12px 7px;background:var(--surface);border:0;border-right:1px solid var(--edge);margin:0;overflow:auto}
+#panel #tabs .tab {flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 2px;color:var(--muted);background:transparent;border:0;border-radius:9px}
+#tabs svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#panel #tabs .tab:hover {background:#292a33;color:white}
+#panel #tabs .tab.active {background:var(--selected);color:var(--accent)}
+#panel [role=tabpanel] {min-width:0;overflow:auto;padding:12px;scrollbar-gutter:stable}
+#panel #status {grid-column:1/-1;background:var(--surface);border-top:1px solid var(--edge);margin:0;padding:7px 14px;font-size:12px;max-height:18vh;overflow:auto;overflow-wrap:anywhere}
+#panel :focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+#panel button:hover:not(:disabled) {border-color:var(--accent)}
+#panel input[type=checkbox],#panel input[type=range] {accent-color:var(--accent)}
+#editor .tools {display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;justify-content:flex-end}
+#editor .tools button {position:static;margin:0;padding:6px 9px;border-radius:7px;background:#1f2027;border-color:var(--edge)}
+#editor #resetLayout {margin-right:auto;background:transparent;color:var(--muted)}
+#editor #fineButton {color:var(--accent)}
+#editor #columns {display:flex;flex-direction:column;gap:10px}
+#editor #columns.flipped {flex-direction:column-reverse}
+.pane {min-width:0;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--edge);border-radius:12px;overflow:hidden;height:clamp(280px,55vh,580px)}
+.pane.dropTarget {outline:2px dashed var(--accent);outline-offset:-3px}
+#columns .paneTitle {margin:0;display:flex;align-items:center;gap:9px;min-height:42px;padding:6px 12px;border-bottom:1px solid var(--edge);cursor:grab;touch-action:none;user-select:none;font-size:14px;font-weight:600}
+.paneTitle:before {content:"";width:10px;height:16px;background:radial-gradient(circle,#aaaab6 1.2px,transparent 1.5px) 0 0/5px 5px}
+.paneTitle:active {cursor:grabbing}
+#closeFine {margin:0 0 0 auto;background:transparent;font-size:18px;border:0;padding:0 6px}
+#editor .paneBody,#editor #fine {flex:1;overflow:auto;padding:12px;position:static;width:auto;box-shadow:none;background:transparent;border:0;min-height:0;scrollbar-width:thin}
+#editor .heightGrip,#editor #divider {margin:0;padding:0;border:0;display:flex;align-items:center;justify-content:center;touch-action:none;background:transparent}
+#editor .heightGrip {flex:none;min-height:18px;width:100%;cursor:ns-resize}
+#editor #divider {display:none;cursor:ew-resize}
+.heightGrip:before,#divider:before {content:"";background:#626270;border-radius:6px;width:44px;height:4px}
+#divider:before {width:4px;height:52px}
+#editor .heightGrip:hover:before,#editor #divider:hover:before {background:var(--accent)}
+#editor #generate {position:sticky;bottom:0;z-index:2;margin:12px 0 0;background:var(--action);border:0;border-radius:9px;color:var(--action-ink);letter-spacing:.2px;font-size:14px;box-shadow:0 4px 0 5px #111217}
+#editor #generate:hover {background:#f18aff}
+#editor .preview-band {background:radial-gradient(ellipse at 12% 10%,#402447,transparent 68%),#131419;border:1px solid var(--edge);border-radius:9px;margin:0 0 12px;padding:12px;gap:10px;flex-wrap:wrap}
+#editor .legend {padding:0;min-width:95px;overflow-wrap:anywhere}
+#editor .legend strong {color:#fff;font-size:13px}
+#editor .legend small,#geometry {font-size:11px;color:var(--muted)}
+#screen {border-radius:6px}
+#editor .group,#editor #editing details,#editor #fine>details,#editor #shortControls {background:#22232b;border:1px solid var(--edge);border-radius:8px;margin:8px 0;padding:7px 9px}
+#editor .fold {font-size:13px;font-weight:600;padding:3px 0}
+#editor .fold[aria-expanded=true],#editor h3,#editor .reset-field:not(:disabled),#editor summary::marker {color:var(--accent)}
+#editor .field {margin:9px 0;min-width:0}
+#editor .field label {font-size:12px;overflow-wrap:anywhere;min-width:0}
+#editor .field input[type=range] {min-width:32px}
+#editor .crop {background:#17181e;border-radius:7px;padding:8px;margin:10px 0 3px}
+.crop summary small {margin-left:6px;font-weight:400}
+#editor summary {font-weight:600;padding:2px}
+#editor #look,#editor select {max-width:100%;border-radius:5px;background:#131419;color:#fff;border:1px solid var(--edge);padding:5px}
+#editor #presets {border:0;padding:0}
+#editor #fine>label {display:flex;justify-content:space-between;align-items:center}
+::-webkit-scrollbar {width:7px;height:7px}
+::-webkit-scrollbar-thumb {background:#454651;border-radius:5px}
+@media(min-width:700px) {
+  #editor #columns.expanded {display:grid;grid-template-columns:minmax(265px,var(--left)) 15px minmax(265px,var(--right));gap:0;align-items:start}
+  #columns.flipped #finePane {order:-2}
+  #columns.flipped #divider {order:-1}
+  #editor #columns #divider {display:flex;align-self:stretch}
+  .pane {height:max(240px,calc(100vh - 200px))}
+}
+@media(max-width:699px) {
+  #panel {grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+  #panel #tabs {flex-direction:row;gap:2px;padding:4px;border:0}
+  #panel #tabs .tab {flex:1;padding:5px 1px;font-size:11px}
+  #panel #tabs svg {width:16px;height:16px}
+  #panel [role=tabpanel] {padding:7px}
+  #editor .tools button {padding:5px;font-size:11px}
+  #editor #columns:not(.expanded) .pane {height:max(240px,calc(100vh - 245px))}
+}
+@media(max-width:365px) {
+  #editor .field.number-field {flex-wrap:wrap}
+  #editor .field.number-field input[type=range] {flex-basis:100%;margin:4px 0}
+  #editor .paneBody,#editor #fine {padding:7px}
+  header span {font-size:10px}
+}

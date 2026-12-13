@@ -3,17 +3,43 @@
   <head>
     <meta charset="utf-8" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="focus.css" />
+    <link rel="stylesheet" href="workspace.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TRIPPY STUDIO · Fokus</title>
   </head>
   <body>
     <main id="panel">
       <header>
+        <img class="studioLogo" src="trippy-logo.png" width="38" height="38" alt="">
         <h1>TRIPPY STUDIO</h1>
-        <span>Deadlock Shorts Creator · 0.1.30</span>
+        <span>Fokus · 0.2.21</span>
       </header>
-      <div id="editor">
-        <button id="fineButton" aria-controls="fine" aria-expanded="false">Feintuning öffnen</button>
-        <div id="columns"><div id="editing">
-          <button id="generate" class="primary">Short aus Timeline erstellen</button>
+      <nav id="tabs" role="tablist" aria-label="Bereiche">
+        <button id="tabShort" class="tab active" type="button" role="tab" aria-selected="true" aria-controls="editor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5z M10 8l6 4-6 4z"/></svg>Short</button>
+        <button id="tabEffects" class="tab" type="button" role="tab" aria-selected="false" aria-controls="effects"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3l2.4 6.6L19 12l-6.6 2.4L10 21l-2.4-6.6L1 12l6.6-2.4z M19 2v6 M16 5h6"/></svg>Effekte</button>
+        <button id="tabMemes" class="tab" type="button" role="tab" aria-selected="false" aria-controls="memes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M3 17l5-5 4 4 4-6 5 7 M8 8h1"/></svg>Memes</button>
+        <button id="tabSounds" class="tab" type="button" role="tab" aria-selected="false" aria-controls="sounds"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10v4 M7 6v12 M12 2v20 M17 7v10 M21 10v4"/></svg>Sounds</button>
+        <button id="tabAssets" class="tab" type="button" role="tab" aria-selected="false" aria-controls="assets"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10"/></svg>Assets</button>
+        <button id="tabPreferences" class="tab" type="button" role="tab" aria-selected="false" aria-controls="preferences" aria-label="Einstellungen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z"/></svg><span>Einstellungen</span></button>
+      </nav>
+      <div id="editor" role="tabpanel" aria-labelledby="tabShort">
+        <div class="tools">
+          <button id="resetLayout" title="Nur die Anordnung und geöffneten Bereiche zurücksetzen">UI zurücksetzen</button>
+          <button id="swapPanes" title="Positionen tauschen">⇄ Tauschen</button>
+          <button id="fineButton" aria-controls="fine" aria-expanded="false">Feintuning öffnen</button></div>
+        <div id="columns"><div id="editing" class="pane">
+          <h2 class="paneTitle">Short-Setup</h2>
+          <div class="paneBody">
+          <div class="preview-band">
+          <div id="screen"></div>
+          <div class="legend">
+            <strong>Layout-Vorschau</strong>
+            <p id="geometry"></p>
+            <small>Schematisch · Facecam und Item-Box ziehen · Safe Zone gestrichelt</small>
+          </div>
+        </div>
+
           <details id="hud"><summary>UIs auswählen</summary>
             <p>Ziehe im Quellbild einen Rahmen um die Facecam oder die Items. Die Bereiche werden relativ zur Bildgröße gespeichert.</p>
             <div id="hudPickers"></div>
@@ -25,29 +51,49 @@
         <h2>Titel</h2>
         <label class="switch-row">Titel einblenden <input id="withTitle" type="checkbox"></label>
         <label>Titeltext <textarea id="hookText" maxlength="180" rows="2" placeholder="Enter für eine neue Zeile"></textarea></label>
-      </section>
-          <p id="status" role="status">Bereit</p>
-        </div><aside id="fine" hidden><h2>Feintuning</h2>
-          <label>Bildformat <select id="aspect"></select></label>
-          <div id="settings"></div><section id="presets"></section>
-          <details><summary>Position im Short anpassen</summary><div class="preview-band">
-          <div id="screen"></div>
-          <div class="legend">
-            <strong>Layout-Vorschau</strong>
-            <p id="geometry"></p>
-            <small>Schematisch · Facecam zum Verschieben ziehen · Safe Zone gestrichelt</small>
-          </div>
+        <div class="titleSizing">
+          <label for="titleSize">Schriftgröße</label><output id="titlePixels"></output>
+          <input type="range" min="8" max="240" id="titleSize">
+          <small id="titleSafe" aria-live="polite"></small>
+          <button type="button" class="primary" id="applyTitle">Titel übernehmen</button>
         </div>
-</details>
-          <details><summary>Quelle und Sequenz</summary>
+      </section>
+          </div>
+          <button class="heightGrip" aria-label="Höhe Short-Setup ändern" title="Ziehen oder Pfeiltasten ↑ ↓"></button>
+        </div>
+        <button id="divider" role="slider" aria-orientation="horizontal" aria-label="Breite der linken Spalte" aria-valuemin="25" aria-valuemax="75" hidden></button>
+        <div id="finePane" class="pane" hidden>
+          <h2 class="paneTitle">Feintuning<button id="closeFine" aria-label="Feintuning schließen">×</button></h2>
+          <aside id="fine" class="paneBody" hidden>
+          <div id="settings"></div>
+        </aside>
+          <button class="heightGrip" aria-label="Höhe Feintuning ändern" title="Ziehen oder Pfeiltasten ↑ ↓"></button>
+        </div></div>
+        <button id="generate" class="primary">Short aus Timeline erstellen</button>
+      </div>
+      <div id="effects" role="tabpanel" aria-labelledby="tabEffects" hidden></div>
+      <div id="memes" role="tabpanel" aria-labelledby="tabMemes" hidden></div>
+      <div id="sounds" role="tabpanel" aria-labelledby="tabSounds" hidden></div>
+      <div id="assets" role="tabpanel" aria-labelledby="tabAssets" hidden></div>
+      <div id="preferences" role="tabpanel" aria-labelledby="tabPreferences" hidden>
+        <div id="sourceSettings">
             <p id="source">Beim Erstellen wird die aktive Timeline übernommen.</p>
             <button id="timeline">Aktive Timeline verwenden</button>
             <button id="capture">Markierten Clip übernehmen</button><button id="browseClip">Videodatei auswählen …</button>
             <label class="switch-row">Zusätzlich Short bei Einzelclip erstellen <input id="shortForm" type="checkbox"></label>
             <p id="project"></p><p id="summary"></p><button id="loadShort">Werte aus aktivem Short laden</button>
-          </details><div id="history"></div>
-        </aside></div>
+
+          <div id="history"></div>
+          <details id="hostLatency"><summary>Langsame Premiere-Aufrufe</summary>
+            <small>Ab 1 s · letzte fünf Antworten dieser Sitzung</small>
+            <div id="hostTimes">Bisher keine</div>
+          </details>
+        </div>
+        <label id="formatSetting">Bildformat <select id="aspect"></select></label>
+        <div id="outputSettings"></div>
+        <div id="presets"></div>
       </div>
+      <p id="status" role="status">Bereit</p>
     </main><script src="panel.js"></script>
   </body>
 </html>

@@ -17,8 +17,38 @@ function repair(s, changed) {
   }
   try { return validate(clean); } catch (e) { return validate(preset()); }
 }
+// CEP bleibt der schnelle Speicher beim Ziehen. Nur ruhende Werte spiegeln.
+let timer, pending, pagehideBound = false;
+function presetFile() {
+  if (typeof window==="undefined" || window.location?.protocol!=="file:" ||
+      !window.__adobe_cep__ || !window.cep_node) return;
+  const {disk,path}=require("../bridge");
+  const dir=require("../studio-paths").studio("Presets");
+  if (!path.isAbsolute(dir)) return;
+  return {disk,dir,file:path.join(dir,"Bibliothek.json")};
+}
+function flush() {
+  if (!pending) return;
+  const {disk,dir,file,raw}=pending;
+  try {
+    disk.mkdirSync(dir,{recursive:true});
+    disk.writeFileSync(file+".tmp",raw,"utf8");
+    disk.renameSync(file+".tmp",file);
+    pending=null;
+  } catch(e) { console.warn("Preset-Sicherung fehlgeschlagen",e); }
+}
 function read() {
-  const raw = localStorage.getItem(key);
+  const target=presetFile();
+  let raw = localStorage.getItem(key);
+  if(target) {
+    if (!pagehideBound) {
+      pagehideBound = true;
+      window.addEventListener("pagehide",flush);
+    }
+    if(!raw && target.disk.existsSync(target.file)) {
+      try { raw=target.disk.readFileSync(target.file,"utf8"); } catch (e) {}
+    }
+  }
   if (!raw) return styles(empty());
   let data;
   try { data = JSON.parse(raw); } catch (e) { data = null; }
@@ -41,7 +71,17 @@ function read() {
     entry.settings = settings;
     return true;
   });
+  data.profiles = data.profiles.filter((profile) => {
+    const ok = profile && typeof profile === "object" && typeof profile.name === "string" && profile.name.trim() &&
+      Array.isArray(profile.rect) && profile.rect.length === 4 && profile.rect.every(n => typeof n === "number" && Number.isFinite(n));
+    if (!ok) { changed.n++; return false; }
+    return true;
+  });
   styles(data, changed);
+  if(target && !changed.n) {
+    if(!localStorage.getItem(key)) localStorage.setItem(key,raw);
+    if(!target.disk.existsSync(target.file)) { pending={...target,raw}; flush(); }
+  }
   if (changed.n) data.notice = "Gespeicherte Presets enthielten ungültige Werte und wurden angepasst (" + changed.n + ").";
   return data;
 }
@@ -74,7 +114,14 @@ function withDefaults(data, settings) {
   return settings;
 }
 function persist(data) {
-  localStorage.setItem(key, JSON.stringify(data));
+  const raw=JSON.stringify(data);
+  localStorage.setItem(key,raw);
+  const target=presetFile();
+  if(target) {
+    pending={...target,raw};
+    clearTimeout(timer);
+    timer=setTimeout(flush,450);
+  }
 }
 function nameOf(name) {
   name = String(name).trim();

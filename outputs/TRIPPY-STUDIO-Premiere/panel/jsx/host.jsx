@@ -550,6 +550,7 @@ function animate(clip,v){
   }
   for(i=0;i<edits.length;i++){
    var e=edits[i],track=s.videoTracks[e.index],clip=track&&track.clips.numItems===1?track.clips[0]:null;
+   if(track&&isTrackLocked(track))throw Error("Bildspur V"+(e.index+1)+" ist gesperrt. Spur zuerst entsperren.");
    // 0.1.23: Textebenen haben in Premiere 26 kein projectItem; sie werden über ihre nodeId erkannt.
    if(!clip||(e.nativeId?String(clip.nodeId)!==e.nativeId:(!clip.projectItem||key(clip.projectItem)!==norm(e.path))))throw Error("V"+(e.index+1)+" wurde umgeschnitten oder enthält ein anderes Medium.");
    var opt=e.optional||{},motion=component(clip,/ADBE Motion|\bMotion\b|\bBewegung\b/i),label="V"+(e.index+1)+" ";
@@ -601,14 +602,34 @@ function animate(clip,v){
   if(id(p)!==pid||!seq||String(seq.sequenceID)!==sid)throw Error("Der Short ist nicht aktiv. Den Short öffnen, der aktualisiert werden soll.");
   // 0.1.30: Der Titel liegt seit 0.1.24 auf V5 (davor V4). Gesucht wird die Spur mit der ursprünglichen
   // Titelgrafik; bisher war V4 fest vorgegeben, dort liegt inzwischen das Branding.
-  var item=null;
+  var item=null,foundTrack=null,foundIndex=-1;
   for(var i=0;i<seq.videoTracks.numTracks&&!item;i++){
    var clips=seq.videoTracks[i].clips;
-   if(clips.numItems===1&&clips[0].projectItem&&norm(clips[0].projectItem.getMediaPath())===norm(oldPath))item=clips[0].projectItem;
+   if(clips.numItems===1&&clips[0].projectItem&&norm(clips[0].projectItem.getMediaPath())===norm(oldPath)){item=clips[0].projectItem;foundTrack=seq.videoTracks[i];foundIndex=i;}
   }
+  if(foundTrack&&isTrackLocked(foundTrack))throw Error("Bildspur V"+(foundIndex+1)+" ist gesperrt. Spur zuerst entsperren.");
   if(!item||!item.canChangeMediaPath())throw Error("Titelgrafik nicht gefunden oder nicht neu verknüpfbar. Den Titel über die Live-Bearbeitung ändern.");
   item.changeMediaPath(newPath,true);if(norm(item.getMediaPath())!==norm(newPath))throw Error("Titeländerung fehlgeschlagen.");
   return true;
+ }
+ // 0.2.4: Alle Medienpfade des geöffneten Projekts (samt Unterordnern) für „Medienordner aufräumen“:
+ // was hier steht, wird nie gelöscht.
+ function mediaPaths(strict){
+  var p=project(),out=[],seen={};
+  function walk(item,depth){
+   if(!item||depth>50){if(strict)throw Error("Projektbaum unvollständig.");return;}
+   var kids=item.children,i,m="";
+   if(kids&&kids.numItems>0){for(i=0;i<kids.numItems;i++)walk(kids[i],depth+1);return;}
+   if(item.type===2||item.type===3){
+    if(strict&&(!kids||typeof kids.numItems!=="number"))throw Error("Projektordner nicht lesbar.");
+    return;
+   }
+   try{m=String(item.getMediaPath()||"");}catch(e){if(strict)throw Error("Medienpfad nicht lesbar.");m="";}
+   if(strict&&!m&&!(item.isSequence&&item.isSequence()))throw Error("Medienprüfung unvollständig. Keine Dateien verändert.");
+   if(m&&!nested(m)&&!seen[norm(m)]){seen[norm(m)]=true;out.push(m);}
+  }
+  walk(p.rootItem,0);
+  return out;
  }
  function pick(mode,arg){
   var f;if(mode==="folder")f=Folder.selectDialog("Dauerhaften Medienordner auswählen");
@@ -624,6 +645,8 @@ function animate(clip,v){
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt.");
   var track=s.videoTracks[i];
   if(!track||track.clips.numItems!==1)throw Error("V"+(i+1)+" wurde umgeschnitten.");
+  if(isTrackLocked(track))throw Error("Bildspur V"+(i+1)+" ist gesperrt. Spur zuerst entsperren.");
+  if(!(new File(file)).exists)throw Error("Ersatzgrafik fehlt: "+file);
   var old=track.clips[0];
   if(nativeId?String(old.nodeId)!==String(nativeId):(old.projectItem&&!/\.mogrt$/i.test(String(old.projectItem.getMediaPath()))))throw Error("V"+(i+1)+" enthält keine Textebene des Panels mehr.");
   old.remove(false,false);
@@ -632,5 +655,488 @@ function animate(clip,v){
   styleLayer(i,{pos:l.pos,scale:l.scale,opacity:l.opacity,crop:[0,0,1,1],anim:l.anim||null},s.videoTracks[i].clips[0],0,notes);
   return {note:notes.join(" ")};
  }
- return {project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage)};
+ // 0.2.0: Zoom-Bibliothek über eigenen Effekt „Transformieren“ (ADBE Geometry2) statt „Bewegung“,
+ // damit applyEdits() (Live-Bearbeitung) und animate() unberührt bleiben.
+ var TRANSFORM=/ADBE Geometry2|\bTransform\b|\bTransformieren\b/i,TRANSFORM_NAMES=["Transform","Transformieren"];
+ // 0.2.1: Der Effekt „Transform“ hat kein „Scale“ wie „Motion“, sondern „Uniform Scale“ (Häkchen, standardmäßig aus),
+ // „Scale Height“ und „Scale Width“ (live in Premiere 26 geprüft). Gezoomt wird über die Höhe bei eingeschaltetem Uniform Scale.
+ var TF_SCALE=/^(Scale Height|Skalierungshöhe|Höhe skalieren|Scale|Skalierung|Skalieren)$/i,TF_UNIFORM=/^(Uniform Scale|Einheitliche Skalierung|Gleichmäßige Skalierung|Proportional skalieren)$/i;
+ function isTrackLocked(track){
+  try{
+   if(typeof track.isLocked==="function")return !!track.isLocked();
+   if(typeof track.locked==="boolean")return track.locked;
+  }catch(ignore){}
+  return false;
+ }
+ function transformComponent(index,clip,create){
+  var c=component(clip,TRANSFORM);
+  if(!c&&create&&addEffect(index,TRANSFORM_NAMES))c=component(clip,TRANSFORM);
+  return c;
+ }
+ function cropAnchorFromClip(clip){
+  var c=component(clip,CROP);if(!c)return null;
+  var side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i],vals=[],i,pr;
+  for(i=0;i<4;i++){pr=prop(c,side[i]);if(!pr)return null;vals.push(Number(pr.getValue())||0);}
+  if(vals[0]<=0.01&&vals[1]<=0.01&&vals[2]<=0.01&&vals[3]<=0.01)return null;
+  var l=vals[0]/100,t=vals[1]/100,r=vals[2]/100,b=vals[3]/100,w=1-l-r,h=1-t-b;
+  if(w<=0.001||h<=0.001)return null;
+  return [l+w/2,t+h/2];
+ }
+ function keySec(k){return (k&&typeof k==="object"&&typeof k.seconds!=="undefined")?Number(k.seconds):Number(k);}
+ function findKeyNear(pr,t){
+  if(typeof pr.getKeys!=="function")return t;
+  try{
+   var list=pr.getKeys(),i,best=null,bestDiff=0.003;
+   if(list&&list.length){
+    for(i=0;i<list.length;i++){
+     var diff=Math.abs(keySec(list[i])-t);
+     if(diff<bestDiff){bestDiff=diff;best=list[i];}
+    }
+   }
+   if(best!==null)return best;
+  }catch(ignore){}
+  return t;
+ }
+ function trySetInterpolation(pr,t,mode){
+  if(typeof pr.setInterpolationTypeAtKey!=="function")return false;
+  var code=mode==="hold"?4:mode==="bezier"?5:0;
+  try{pr.setInterpolationTypeAtKey(t,code,1);return true;}catch(ignore){return false;}
+ }
+ function playhead(){
+  var p=project(),s=p.activeSequence;
+  if(!s)return {projectId:id(p),projectName:p.name,seqId:null,seqName:"",isShort:false,playhead:0,fps:60,tracks:{}};
+  if(typeof s.getPlayerPosition!=="function")throw Error("Premiere liefert keine Playhead-Position (getPlayerPosition fehlt).");
+  var pos=seconds(s.getPlayerPosition());
+  var fps=254016000000/Number(s.timebase);
+  if(!isFinite(fps)||fps<=0)fps=60;
+  var tracks={},ti,tr,c;
+  for(ti=0;ti<12;ti++){
+   tr=s.videoTracks[ti];
+   if(!tr){tracks[ti]={exists:false};continue;}
+   c=tr.clips.numItems===1?tr.clips[0]:null;
+   tracks[ti]={
+    exists:true,
+    locked:isTrackLocked(tr),
+    clipCount:tr.clips.numItems,
+    clip:c?{nodeId:String(c.nodeId||""),start:seconds(c.start),end:seconds(c.end),inPoint:c.inPoint?seconds(c.inPoint):0,duration:c.duration?seconds(c.duration):(seconds(c.end)-seconds(c.start))}:null
+   };
+  }
+  // 0.2.2: Bildgröße für das Flash-Standbild.
+  var fw=1080,fh=1920;
+  try{var st=s.getSettings();if(st&&st.videoFrameWidth){fw=Number(st.videoFrameWidth);fh=Number(st.videoFrameHeight);}}catch(ignore){}
+  return {projectId:id(p),projectName:p.name,seqId:String(s.sequenceID),seqName:String(s.name),isShort:/^SHORT_/i.test(String(s.name)),playhead:pos,fps:fps,frameWidth:fw,frameHeight:fh,tracks:tracks};
+ }
+ function zoom(pid,sid,auftrag){
+  var p=project(),s=p.activeSequence,i,j;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt. Ansicht aktualisieren und erneut versuchen.");
+  var ti=auftrag.trackIndex,label="V"+(ti+1),track=s.videoTracks[ti];
+  if(!track)throw Error("Bildspur "+label+" fehlt im aktiven Short.");
+  if(isTrackLocked(track))throw Error("Bildspur "+label+" ist gesperrt. Spur zuerst entsperren.");
+  if(track.clips.numItems!==1)throw Error("Auf "+label+" muss genau ein Clip liegen (gefunden: "+track.clips.numItems+").");
+  var clip=track.clips[0];
+  if(auftrag.clipNodeId&&String(clip.nodeId)!==String(auftrag.clipNodeId))throw Error("Clip auf "+label+" hat sich geändert. Ansicht aktualisieren.");
+  var tf=transformComponent(ti,clip,true);
+  if(!tf)throw Error("Effekt „Transformieren“ konnte auf "+label+" nicht hinzugefügt werden. Effekt „Transformieren“ manuell auf den Clip legen und erneut versuchen (kein Fallback auf Bewegung).");
+  if(auftrag.param==="position")return shakeOn(tf,clip,label,auftrag);
+  var sc=prop(tf,TF_SCALE);
+  if(!sc)throw Error("Parameter „Scale Height“ im Effekt „Transform“ auf "+label+" fehlt.");
+  var notes=[],anchorOps=[],added=[],wasVarying=!!(sc.isTimeVarying&&sc.isTimeVarying()),oldScale=sc.getValue();
+  var uni=prop(tf,TF_UNIFORM),oldUni=null;
+  if(uni&&!uni.getValue()){
+   oldUni=uni.getValue();
+   try{uni.setValue(true,1);}catch(ue){oldUni=null;}
+   if(!uni.getValue())notes.push("„Uniform Scale“ in „Transform“ auf "+label+" ließ sich nicht einschalten; bitte das Häkchen setzen, sonst wird nur die Höhe gezoomt.");
+  }else if(!uni)notes.push("„Uniform Scale“ in „Transform“ auf "+label+" nicht gefunden; Zoom wirkt evtl. nur auf die Höhe.");
+  var targetAnchor=auftrag.anchor||(auftrag.role==="face"?cropAnchorFromClip(clip):null);
+  if(targetAnchor&&targetAnchor.length===2){
+   var ap=prop(tf,/^(Anchor Point|Ankerpunkt)$/i),po=prop(tf,/^Position$/i);
+   if(ap&&po&&!(ap.isTimeVarying&&ap.isTimeVarying())&&!(po.isTimeVarying&&po.isTimeVarying())){
+    var oldAp=ap.getValue(),oldPo=po.getValue();
+    // 0.2.1: Liefert Premiere Pixel statt Anteilen (Effect Controls zeigen 960/540), auf Pixel umrechnen.
+    // Der Ankerpunkt eines unveränderten „Transform“ liegt in der Clipmitte, die Bildgröße ist also 2 × Ankerpunkt.
+    // Steht er schon woanders (früherer Facecam-Zoom), bleibt er dort: Ziel ist dieselbe Crop-Mitte.
+    var pixels=oldAp&&oldAp.length===2&&(Number(oldAp[0])>1.5||Number(oldAp[1])>1.5),keepAnchor=false;
+    if(pixels){
+     var fw=Math.round(oldAp[0]*2),fh=Math.round(oldAp[1]*2),sizes=[[1920,1080],[2560,1440],[1280,720],[3840,2160],[1080,1920],[1440,2560],[2560,1080],[3440,1440],[1600,900],[1366,768]],centred=false;
+     for(j=0;j<sizes.length;j++)if(sizes[j][0]===fw&&sizes[j][1]===fh)centred=true;
+     if(centred)targetAnchor=[targetAnchor[0]*fw,targetAnchor[1]*fh];else keepAnchor=true;
+    }
+    if(!keepAnchor)try{
+     anchorOps.push({pr:ap,old:oldAp,label:"Ankerpunkt"});
+     setValue(ap,targetAnchor,"Transformieren-Ankerpunkt");
+     anchorOps.push({pr:po,old:oldPo,label:"Position"});
+     setValue(po,targetAnchor,"Transformieren-Position");
+    }catch(ae){
+     for(j=anchorOps.length-1;j>=0;j--)try{anchorOps[j].pr.setValue(anchorOps[j].old,1);}catch(ignore){}
+     anchorOps=[];
+     notes.push("Facecam-Ankerpunkt in „Transformieren“ konnte nicht gesetzt werden ("+errorText(ae)+"); Zoom skaliert um die Clipmitte.");
+    }
+   }else if(auftrag.role==="face"){
+    notes.push("Ankerpunkt/Position in „Transformieren“ nicht verfügbar; Facecam-Zoom skaliert um die Clipmitte.");
+   }
+  }
+  try{
+   if(!wasVarying&&typeof sc.setTimeVarying==="function")sc.setTimeVarying(true);
+   for(i=0;i<auftrag.keys.length;i++){
+    var k=auftrag.keys[i];
+    sc.addKey(k.time);
+    added.push(k.time);
+    sc.setValueAtKey(k.time,k.value,1);
+    if(typeof sc.getValueAtKey==="function"){
+     var actual=sc.getValueAtKey(k.time);
+     if(Math.abs(Number(actual)-Number(k.value))>=0.055)throw Error("Premiere übernimmt Zoom-Keyframe bei "+k.time.toFixed(2)+" s nicht.");
+    }
+    if(k.interp)trySetInterpolation(sc,k.time,k.interp);
+   }
+  }catch(err){
+   var failed=false;
+   try{
+    if(!wasVarying){
+     if(typeof sc.setTimeVarying==="function")sc.setTimeVarying(false);
+     sc.setValue(oldScale,1);
+    }else if(typeof sc.removeKey==="function"){
+     for(j=added.length-1;j>=0;j--)try{sc.removeKey(findKeyNear(sc,added[j]));}catch(rk){failed=true;}
+    }else{failed=true;}
+   }catch(rb){failed=true;}
+   for(j=anchorOps.length-1;j>=0;j--)try{anchorOps[j].pr.setValue(anchorOps[j].old,1);}catch(ab){failed=true;}
+   if(oldUni!==null)try{uni.setValue(oldUni,1);}catch(ub){failed=true;}
+   throw Error(errorText(err)+(failed?" Rücknahme unvollständig; Timeline prüfen.":""));
+  }
+  return {clipNodeId:String(clip.nodeId||""),note:notes.join(" ")};
+ }
+ function unzoom(pid,sid,auftrag){
+  var p=project(),s=p.activeSequence,i;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt. Den passenden Short öffnen.");
+  var ti=auftrag.trackIndex,label="V"+(ti+1),track=s.videoTracks[ti];
+  if(!track)throw Error("Bildspur "+label+" fehlt im aktiven Short.");
+  if(isTrackLocked(track))throw Error("Bildspur "+label+" ist gesperrt. Spur zuerst entsperren.");
+  if(track.clips.numItems!==1)throw Error("Auf "+label+" liegt kein eindeutiger Clip mehr.");
+  var clip=track.clips[0];
+  if(auftrag.clipNodeId&&String(clip.nodeId)!==String(auftrag.clipNodeId))throw Error("Clip auf "+label+" hat sich geändert.");
+  var tf=transformComponent(ti,clip,false);
+  if(!tf)throw Error("Effekt „Transformieren“ auf "+label+" nicht gefunden.");
+  if(auftrag.param==="position")return unshake(tf,label,auftrag);
+  var sc=prop(tf,TF_SCALE);
+  if(!sc)throw Error("Parameter „Scale Height“ in „Transform“ auf "+label+" fehlt.");
+  if(typeof sc.removeKey!=="function"){
+   if((auftrag.remainingCount||0)===0){
+    if(sc.isTimeVarying&&sc.isTimeVarying())sc.setTimeVarying(false);
+    setValue(sc,100,"Transformieren-Skalierung");
+    return {cleared:true,remaining:0,note:"Premiere unterstützt removeKey nicht; Transformieren-Skalierung wurde auf 100 % zurückgesetzt."};
+   }
+   throw Error("Premiere unterstützt removeKey nicht. Einzelne Keyframes direkt in „Transform → Scale Height“ entfernen.");
+  }
+  var keys=auftrag.keys||[];
+  for(i=keys.length-1;i>=0;i--){
+   try{sc.removeKey(findKeyNear(sc,keys[i]));}catch(ignore){}
+  }
+  var leftCount=auftrag.remainingCount||0;
+  if(typeof sc.getKeys==="function"){
+   try{var rem=sc.getKeys();leftCount=rem?rem.length:0;}catch(ignore){}
+  }
+  if(leftCount===0){
+   if(sc.isTimeVarying&&sc.isTimeVarying())sc.setTimeVarying(false);
+   setValue(sc,100,"Transformieren-Skalierung");
+  }
+  return {cleared:leftCount===0,remaining:leftCount,note:""};
+ }
+ // 0.2.2: Shake = Keyframes auf „Transform → Position“. Der Plan liefert Versätze in Anteilen der Bildgröße;
+ // ausgehend von der aktuellen Position. Liefert Premiere Pixel (Ankerpunkt 960/540), wird mit der Bildgröße
+ // (2 × Ankerpunkt eines unveränderten Transform) umgerechnet.
+ function positionBase(po){
+  if(!(po.isTimeVarying&&po.isTimeVarying()))return po.getValue();
+  try{var ks=po.getKeys();if(ks&&ks.length)return po.getValueAtKey(ks[0]);}catch(ignore){}
+  return po.getValue();
+ }
+ function shakeOn(tf,clip,label,auftrag){
+  var po=prop(tf,/^Position$/i),ap=prop(tf,/^(Anchor Point|Ankerpunkt)$/i),i,j;
+  if(!po)throw Error("Parameter „Position“ im Effekt „Transform“ auf "+label+" fehlt.");
+  var wasVarying=!!(po.isTimeVarying&&po.isTimeVarying()),base=positionBase(po),added=[];
+  base=[Number(base[0]),Number(base[1])];
+  var fx=1,fy=1;
+  if(base[0]>1.5||base[1]>1.5){
+   var av=ap?ap.getValue():null;
+   fx=av&&Number(av[0])>1.5?Number(av[0])*2:1920;fy=av&&Number(av[1])>1.5?Number(av[1])*2:1080;
+  }
+  try{
+   if(!wasVarying&&typeof po.setTimeVarying==="function")po.setTimeVarying(true);
+   for(i=0;i<auftrag.keys.length;i++){
+    var k=auftrag.keys[i],v=[base[0]+k.value[0]*fx,base[1]+k.value[1]*fy];
+    po.addKey(k.time);added.push(k.time);
+    po.setValueAtKey(k.time,v,1);
+    if(typeof po.getValueAtKey==="function"){
+     var a=po.getValueAtKey(k.time),tol=fx>1?0.6:0.0011;
+     if(!a||Math.abs(Number(a[0])-v[0])>tol||Math.abs(Number(a[1])-v[1])>tol)throw Error("Premiere übernimmt Shake-Keyframe bei "+k.time.toFixed(2)+" s nicht.");
+    }
+    if(k.interp)trySetInterpolation(po,k.time,k.interp);
+   }
+  }catch(err){
+   var failed=false;
+   try{
+    if(!wasVarying){if(typeof po.setTimeVarying==="function")po.setTimeVarying(false);po.setValue(base,1);}
+    else if(typeof po.removeKey==="function"){for(j=added.length-1;j>=0;j--)try{po.removeKey(findKeyNear(po,added[j]));}catch(rk){failed=true;}}
+    else failed=true;
+   }catch(rb){failed=true;}
+   throw Error(errorText(err)+(failed?" Rücknahme unvollständig; Timeline prüfen.":""));
+  }
+  return {clipNodeId:String(clip.nodeId||""),base:base,note:""};
+ }
+ function unshake(tf,label,auftrag){
+  var po=prop(tf,/^Position$/i),i;
+  if(!po)throw Error("Parameter „Position“ in „Transform“ auf "+label+" fehlt.");
+  var base=auftrag.base||positionBase(po),keys=auftrag.keys||[];
+  if(typeof po.removeKey!=="function"){
+   if((auftrag.remainingCount||0)===0){if(po.isTimeVarying&&po.isTimeVarying())po.setTimeVarying(false);po.setValue(base,1);return {cleared:true,remaining:0,note:"Premiere unterstützt removeKey nicht; Position wurde zurückgesetzt."};}
+   throw Error("Premiere unterstützt removeKey nicht. Shake-Keyframes direkt in „Transform → Position“ entfernen.");
+  }
+  for(i=keys.length-1;i>=0;i--)try{po.removeKey(findKeyNear(po,keys[i]));}catch(ignore){}
+  var left=auftrag.remainingCount||0;
+  if(typeof po.getKeys==="function")try{var rem=po.getKeys();left=rem?rem.length:0;}catch(ignore){}
+  if(left===0){if(po.isTimeVarying&&po.isTimeVarying())po.setTimeVarying(false);po.setValue(base,1);}
+  return {cleared:left===0,remaining:left,note:""};
+ }
+ // 0.2.2: Flash = weißes Vollbild (vom Panel als TGA im Medienordner abgelegt) auf eigener Spur über allem,
+ // Deckkraft per Keyframes 0 → Stärke → 0. Die Spur wird bei Bedarf angelegt.
+ function flash(pid,sid,auftrag){
+  var p=project(),s=p.activeSequence,i,j;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt. Ansicht aktualisieren und erneut versuchen.");
+  var fps=254016000000/Number(s.timebase);if(!isFinite(fps)||fps<=0)fps=60;
+  var ti=auftrag.trackIndex,label="V"+(ti+1),at=Number(auftrag.timelineStart),dur=Number(auftrag.duration);
+  ensureTracks(s,ti+1);
+  var track=s.videoTracks[ti];
+  if(isTrackLocked(track))throw Error("Bildspur "+label+" ist gesperrt. Spur zuerst entsperren.");
+  var before=[];
+  for(i=0;i<track.clips.numItems;i++){
+   var c=track.clips[i],cs=seconds(c.start),ce=seconds(c.end);
+   if(at<ce-0.001&&cs<at+dur-0.001)throw Error("Auf "+label+" liegt an dieser Stelle schon ein Flash oder Asset. Playhead versetzen.");
+   before.push(String(c.nodeId));
+  }
+  var item=sourceItem(p,auftrag.file);
+  // Standbilder kommen mit der Premiere-Standarddauer; vorher auf die Flash-Dauer kürzen, damit nichts
+  // Späteres auf der Spur überschrieben wird.
+  try{if(typeof item.setOutPoint==="function")item.setOutPoint(dur,4);}catch(ignore){}
+  var t=new Time();t.seconds=at;
+  track.overwriteClip(item,t);
+  var clip=null;
+  for(i=0;i<track.clips.numItems;i++)if(Math.abs(seconds(track.clips[i].start)-at)<0.6/fps){clip=track.clips[i];break;}
+  if(!clip)throw Error("Flash konnte auf "+label+" nicht eingefügt werden.");
+  try{
+   var lost=0;
+   for(j=0;j<before.length;j++){var found=false;for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===before[j])found=true;if(!found)lost++;}
+   if(lost)throw Error("Der Flash hat "+lost+" späteren Flash auf "+label+" überschrieben. In Premiere mit Strg+Z zurücknehmen.");
+   placeStill(clip,Math.round(at*fps),Math.max(1,Math.round(dur*fps)),fps,"Flash auf "+label);
+   var oc=component(clip,/ADBE Opacity|Deckkraft|Opacity/i),op=prop(oc,/^(Opacity|Deckkraft)$/i);
+   if(!op)throw Error("Deckkraft des Flash-Bildes nicht gefunden.");
+   var t0=seconds(clip.inPoint)||0;
+   if(typeof op.setTimeVarying==="function")op.setTimeVarying(true);
+   for(i=0;i<auftrag.keys.length;i++){
+    var k=auftrag.keys[i],kt=t0+k.time;
+    op.addKey(kt);op.setValueAtKey(kt,k.value,1);
+    if(typeof op.getValueAtKey==="function"&&Math.abs(Number(op.getValueAtKey(kt))-k.value)>=0.055)throw Error("Premiere übernimmt Flash-Deckkraft bei "+k.time.toFixed(2)+" s nicht.");
+   }
+  }catch(err){
+   try{clip.remove(false,false);}catch(ignore){}
+   throw err;
+  }
+  return {clipNodeId:String(clip.nodeId||""),note:""};
+ }
+ function unflash(pid,sid,auftrag){
+  var p=project(),s=p.activeSequence,i;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Der aktive Short hat gewechselt. Den passenden Short öffnen.");
+  var ti=auftrag.trackIndex,label="V"+(ti+1),track=s.videoTracks[ti];
+  if(!track)return {cleared:true,remaining:0,note:"Spur "+label+" gibt es nicht mehr; Flash war schon entfernt."};
+  if(isTrackLocked(track))throw Error("Bildspur "+label+" ist gesperrt. Spur zuerst entsperren.");
+  for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===String(auftrag.clipNodeId)){track.clips[i].remove(false,false);return {cleared:true,remaining:0,note:""};}
+  return {cleared:true,remaining:0,note:"Flash auf "+label+" war schon entfernt."};
+ }
+ // Erst hinter allen vorhandenen Clips platzieren, dann auf die geprüfte Lücke verschieben.
+ function meme(pid,sid,job){return overlay(pid,sid,job,11);}
+ function asset(pid,sid,job){
+  if(!job||!/[.]png$/i.test(job.file)||nested(job.file))throw Error("PNG-Datei auswählen.");
+  return overlay(pid,sid,job,12);
+ }
+ function overlay(pid,sid,job,number){
+  var label="V"+number,kind=number===12?"Asset":"Meme";
+  var p=project(),s=p.activeSequence,i;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
+  var fps=254016000000/Number(s.timebase),scale=Number(job.scale),y=Number(job.y);
+  if(!(fps>0&&isFinite(fps)&&job.at>=0&&isFinite(job.at)&&job.duration>=0.1&&job.duration<=60&&scale>=1&&scale<=1000&&y>=0&&y<=1))
+   throw Error("Ungültige Einfügewerte.");
+  var start=Math.round(job.at*fps),frames=Math.max(1,Math.round(job.duration*fps)),stage=start;
+  ensureTracks(s,number);
+  var track=s.videoTracks[number-1];
+  if(isTrackLocked(track))throw Error(label+" ist gesperrt.");
+  var spans=[];
+  for(i=0;i<track.clips.numItems;i++){
+   var other=track.clips[i],a=Math.round(seconds(other.start)*fps),b=Math.round(seconds(other.end)*fps);
+   if(!isFinite(a)||!isFinite(b)||b<=a)throw Error("Clipgrenzen auf "+label+" prüfen.");
+   spans.push({a:a,b:b});
+   stage=Math.max(stage,b);
+  }
+  spans.sort(function(x,y){return x.a-y.a;});
+  for(i=0;i<spans.length;i++){
+   var span=spans[i];
+   if(start<span.b&&span.a<start+frames){
+    if(number===11&&job.nextGap===true)start=span.b;
+    else throw Error(label+" belegt von "+(span.a/fps).toFixed(2)+" bis "+(span.b/fps).toFixed(2)+" s. "+(number===11?"Nächste freie Lücke wählen oder Abspielkopf verschieben.":"Dauer kürzen oder Abspielkopf verschieben."));
+   }
+  }
+  var item=sourceItem(p,job.file),video=/\.(mp4|mov|webm)$/i.test(job.file);
+  if(video)item=excerpt(item,"Meme",0,frames/fps,true,false);
+  var t=new Time();t.seconds=stage/fps;
+  var count=track.clips.numItems;
+  track.overwriteClip(item,t);
+  if(track.clips.numItems!==count+1)throw Error("Einfügen auf "+label+" konnte nicht bestätigt werden. Timeline prüfen.");
+  var clip=track.clips[count];
+  if(Math.abs(seconds(clip.start)-t.seconds)>.55/fps)throw Error("Position auf "+label+" prüfen und bei Bedarf Strg+Z verwenden.");
+  try{
+   placeStill(clip,stage,frames,fps,kind);
+   var motion=component(clip,MOTION);
+   setValue(prop(motion,SCALE),scale,"Skalierung");
+   setValue(prop(motion,/^Position$/i),[0.5,y],"Position");
+   if(stage!==start){
+    var delta=new Time();delta.seconds=(start-stage)/fps;
+    clip.move(delta);
+    if(Math.abs(seconds(clip.start)-start/fps)>.55/fps||Math.abs(seconds(clip.end)-(start+frames)/fps)>.55/fps)
+     throw Error("Premiere konnte das "+kind+" nicht in die Lücke auf "+label+" verschieben.");
+   }
+  }catch(err){
+   try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. "+label+" prüfen.");}
+   throw err;
+  }
+  return {clipNodeId:String(clip.nodeId||""),scale:scale,start:start/fps,duration:frames/fps};
+ }
+ function memeScale(pid,sid,job){return scaleOverlay(pid,sid,job,11);}
+ function memeDuration(pid,sid,job){
+  var p=project(),s=p.activeSequence,i,label="V11";
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
+  var fps=254016000000/Number(s.timebase),dur=Number(job&&job.duration);
+  if(!(fps>0&&isFinite(fps)&&dur>=0.1&&dur<=60))throw Error("Dauer 0,1–60 s wählen.");
+  var track=s.videoTracks[10],clip=null;
+  if(track&&track.clips&&job&&job.clipNodeId){
+   for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===String(job.clipNodeId)){clip=track.clips[i];break;}
+  }
+  if(!clip)throw Error("Der eingefügte Clip ist nicht mehr auf "+label+".");
+  if(isTrackLocked(track))throw Error(label+" ist gesperrt.");
+  var startSec=seconds(clip.start),targetEnd=startSec+dur;
+  for(i=0;i<track.clips.numItems;i++){
+   var other=track.clips[i];
+   if(String(other.nodeId)===String(clip.nodeId))continue;
+   var os=seconds(other.start),oe=seconds(other.end);
+   if(os>=startSec-0.001&&os<targetEnd-0.001)throw Error(label+" ist ab "+os.toFixed(2)+" s belegt. Dauer kürzen oder Clip versetzen.");
+   if(startSec<oe-0.001&&os<targetEnd-0.001)throw Error(label+" ist belegt ("+os.toFixed(2)+"–"+oe.toFixed(2)+" s).");
+  }
+  var endTime=new Time();endTime.seconds=targetEnd;
+  clip.end=endTime;
+  var actual=seconds(clip.end)-seconds(clip.start);
+  if(!(actual>0&&Math.abs(actual-dur)<=.55/fps))throw Error("Premiere konnte die Meme-Dauer auf "+label+" nicht ändern.");
+  return {clipNodeId:String(clip.nodeId||""),duration:actual,name:String(clip.name||"")};
+ }
+ // 0.2.20: Soundeffekte starten auf A3 und weichen bei Belegung/Sperre automatisch auf A4, A5 ... aus
+ // (bei Bedarf neue Tonspur anlegen). Nur mit strictA3=true wird bei belegtem A3 abgebrochen.
+ function ensureAudioTracks(seq,n){
+  var have=seq.audioTracks.numTracks;
+  if(have>=n)return;
+  try{app.enableQE();qe.project.getActiveSequence().addTracks(0,0,n-have,1,have);}catch(ignore){}
+  if(seq.audioTracks.numTracks<n)throw Error("Der Short hat nur "+seq.audioTracks.numTracks+" Tonspuren. In Premiere eine Tonspur A"+n+" hinzufügen und erneut einfügen.");
+ }
+ // Premiere speichert den Clip-Pegel als Faktor: 0 dB = 10^(-15/20).
+ function levelFromDb(db){return Math.pow(10,(db-15)/20);}
+ function soundLevel(clip,db){
+  var cs=clip.components,i,comp=null;
+  for(i=0;i<cs.numItems;i++)if(/^(Volume|Lautstärke)$/i.test(String(cs[i].displayName))){comp=cs[i];break;}
+  var level=prop(comp,/^(Level|Pegel)$/i);
+  if(!level)throw Error("Lautstärke-Regler des Sounds nicht gefunden.");
+  var want=levelFromDb(db);
+  level.setValue(want,1);
+  if(Math.abs(Number(level.getValue())-want)>want*.02+1e-6)throw Error("Premiere übernimmt die Lautstärke nicht.");
+ }
+ function sound(pid,sid,job){
+  var p=project(),s=p.activeSequence,i;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
+  var fps=254016000000/Number(s.timebase),db=Number(job.gain);
+  if(!(fps>0&&isFinite(fps)&&job.at>=0&&isFinite(job.at)&&job.duration>0&&job.duration<=600&&db>=-60&&db<=15&&/\.(mp3|wav)$/i.test(job.file)))
+   throw Error("Ungültige Einfügewerte.");
+  var start=Math.round(job.at*fps),frames=Math.max(1,Math.round(job.duration*fps));
+  var autoTrack=job.autoTrack!==false&&job.strictA3!==true;
+  var maxTrack=autoTrack?16:3,item=null;
+  for(var ti=2;ti<maxTrack;ti++){
+   var label="A"+(ti+1);
+   ensureAudioTracks(s,ti+1);
+   var track=s.audioTracks[ti];
+   if(isTrackLocked(track)){
+    if(autoTrack)continue;
+    throw Error(label+" ist gesperrt.");
+   }
+   // Erst hinter allen vorhandenen Clips einfügen. Die tatsächliche Länge steht erst dann fest.
+   var stage=start,available=Infinity,conflict=null;
+   for(i=0;i<track.clips.numItems;i++){
+    var other=track.clips[i],a=Math.round(seconds(other.start)*fps),b=Math.round(seconds(other.end)*fps);
+    if(!isFinite(a)||!isFinite(b)||b<=a)throw Error("Clipgrenzen auf "+label+" prüfen.");
+    stage=Math.max(stage,b);
+    if(a>start)available=Math.min(available,a-start);
+    if(start<b&&a<start+frames){conflict={a:a,b:b};break;}
+   }
+   if(conflict){
+    if(autoTrack)continue;
+    throw Error(label+" ist hier schon belegt ("+(conflict.a/fps).toFixed(2)+"–"+(conflict.b/fps).toFixed(2)+" s). Abspielkopf verschieben oder den Sound dort entfernen.");
+   }
+   if(!item)item=sourceItem(p,job.file);
+   var t=new Time();t.seconds=stage/fps;
+   var count=track.clips.numItems;
+   track.overwriteClip(item,t);
+   if(track.clips.numItems!==count+1)throw Error("Einfügen auf "+label+" konnte nicht bestätigt werden. Timeline prüfen.");
+   var clip=track.clips[count];
+   if(!clip||Math.abs(seconds(clip.start)-t.seconds)>.55/fps)throw Error("Position auf "+label+" prüfen und bei Bedarf Strg+Z verwenden.");
+   var retryNext=false;
+   try{
+    var actual=seconds(clip.end)-seconds(clip.start);
+    if(!(actual>0&&isFinite(actual)))throw Error("Premiere meldet keine gültige Sounddauer.");
+    if(job.trim===true&&actual>frames/fps){
+     var cut=new Time();cut.seconds=(stage+frames)/fps;clip.end=cut;
+     actual=seconds(clip.end)-seconds(clip.start);
+     if(!(actual>0&&Math.abs(actual-frames/fps)<=.55/fps))throw Error("Premiere konnte den Sound nicht kürzen.");
+    }
+    if(actual*fps>available+0.001){
+     if(autoTrack){
+      frames=Math.max(frames,Math.ceil(actual*fps));
+      retryNext=true;
+      clip.remove(false,false);
+     }else{
+      throw Error(label+" hat nur "+(available/fps).toFixed(2)+" s Platz. Sound kürzen.");
+     }
+    }
+    if(!retryNext){
+     if(db!==0)soundLevel(clip,db);
+     if(stage!==start){
+      var delta=new Time();delta.seconds=(start-stage)/fps;clip.move(delta);
+      if(Math.abs(seconds(clip.start)-start/fps)>.55/fps||Math.abs(seconds(clip.end)-start/fps-actual)>.55/fps)
+       throw Error("Sound konnte nicht in die Lücke auf "+label+" verschoben werden.");
+     }
+     return {clipNodeId:String(clip.nodeId||""),trackIndex:ti,trackLabel:label,start:seconds(clip.start),end:seconds(clip.end),gain:db};
+    }
+   }catch(err){
+    try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. "+label+" prüfen.");}
+    throw err;
+   }
+  }
+  throw Error("Keine freie Tonspur zwischen A3 und A"+maxTrack+" gefunden. Abspielkopf verschieben oder Spur entsperren.");
+ }
+ function assetScale(pid,sid,job){return scaleOverlay(pid,sid,job,12);}
+ function scaleOverlay(pid,sid,job,number){
+  var p=project(),s=p.activeSequence,i,label="V"+number;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
+  var scale=Number(job.scale);
+  if(!(scale>=1&&scale<=1000))throw Error("Größe 1–1000 % wählen.");
+  var track=s.videoTracks[number-1],clip=null;
+  if(track&&track.clips&&job.clipNodeId){
+   for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===String(job.clipNodeId)){clip=track.clips[i];break;}
+  }
+  if(!clip)throw Error("Der eingefügte Clip ist nicht mehr auf "+label+".");
+  if(isTrackLocked(track))throw Error(label+" ist gesperrt.");
+  var motion=component(clip,MOTION);
+  setValue(prop(motion,SCALE),scale,"Skalierung");
+  return {clipNodeId:String(clip.nodeId||""),scale:scale,name:String(clip.name||"")};
+ }
+ return {asset:wrap(asset),assetScale:wrap(assetScale),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
 })();

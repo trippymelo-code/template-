@@ -8,9 +8,27 @@ const units = require("./units");
 const { preview } = require("./core/preview");
 const color = require("./core/color");
 const { STANDARD, canvas2d, fonts: featured } = require("./core/artwork");
+// 0.2.5: Deadlock-Schriften aus panel/fonts/deadlock (Install-Fonts.ps1 installiert sie), eigene Gruppe oben.
+const deadlockFonts = require("./assets/deadlock-fonts.json");
 // 0.1.25: Alle installierten Schriften; ohne Node-Zugriff bleibt die kuratierte Liste.
-function systemFonts() {
-  try { return require("./fonts").installedFonts(); } catch (e) { return new Map(); }
+// 0.2.18: Erst bei Bedarf (Öffnen einer Schriftauswahl) scannen, damit der Panelstart nicht
+// synchron hunderte Windows-Schriftdateien einliest.
+let systemFontsLoaded = false;
+let sortedInstalledFonts = null;
+function systemFonts(loadNow = false) {
+  if (!systemFontsLoaded && !loadNow) return new Map();
+  try {
+    const map = require("./fonts").installedFonts();
+    systemFontsLoaded = true;
+    return map;
+  } catch (e) { return new Map(); }
+}
+function sortedSystemFonts() {
+  if (!systemFontsLoaded) return [];
+  if (!sortedInstalledFonts) {
+    sortedInstalledFonts = [...systemFonts(true).keys()].sort((a, b) => a.localeCompare(b, "de"));
+  }
+  return sortedInstalledFonts;
 }
 // 0.1.16: Felder, die nur bei aktivem Schalter erscheinen, und Zwischenüberschriften.
 const needs = {
@@ -55,8 +73,10 @@ let db,
   loadedSources,
   busy = false,
   initialized = false,
-  chosen = "",
-  open = new Set();
+  titleDraft = null,
+  chosen = "";
+const focusLayout = require("./focus");
+const open = focusLayout.sections;
 const update = require("./update");
 const live = require("./live-sync").liveSync(update.apply, status, () =>
   status("Im Panel gespeichert. Für Live-Bearbeitung die SHORT_-Timeline öffnen und „Werte aus aktivem Short laden“ wählen."));
@@ -105,25 +125,97 @@ function save() {
   db.activePreset = chosen;
   store.persist(db);
 }
-function refresh(sync = true) {
+function refresh(sync = true, onlyKey = null) {
   save();
   if (sync) live.edit(db.last);
-  preview(s, loadedSources?.game || main, cameraSource());
+  showLook();
+  syncFieldResets(by("panel"), onlyKey);
+}
+// Der Feld-Reset folgt dem geladenen Preset. Layout zurücksetzen bleibt unabhängig.
+const resettableKeys = new Set(Object.keys(model.groups).flatMap((g) => model.resetKeys(g)));
+function standardValues() {
+  return db.entries.find(entry => entry.name === chosen)?.settings || store.withDefaults(db, model.preset(s.layout));
+}
+function same(a, b) {
+  return typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+function shown(key, v) {
+  if (typeof v === "number" && units.axes[key]) return units.toDisplay(key, v, dims()) + " px";
+  return typeof v === "boolean" ? (v ? "Ein" : "Aus") : String(v);
+}
+function fieldLabel(key) {
+  const f = model.fields.find((x) => x[0] === key);
+  return units.labels[key] || (f ? f[1] : key);
+}
+function syncFieldResets(root = by("panel"), onlyKey = null) {
+  if (!s || !root) return;
+  const standard = standardValues();
+  const selector = onlyKey ? 'button.reset-field[data-reset-key="' + onlyKey + '"]' : "button.reset-field";
+  for (const b of root.querySelectorAll(selector)) {
+    const k = b.dataset.resetKey;
+    const diff = !same(s[k], standard[k]);
+    b.disabled = !diff;
+    if (chosen) {
+      b.title = fieldLabel(k) + " · " + chosen + " (" + shown(k, standard[k]) + ")";
+      b.setAttribute("aria-label", fieldLabel(k) + " auf " + chosen + " zurücksetzen");
+      continue;
+    }
+    b.title = diff
+      ? fieldLabel(k) + " auf Standard zurücksetzen (" + shown(k, standard[k]) + ")"
+      : "Auf Standardwert (" + shown(k, standard[k]) + ")";
+  }
+}
+// 0.2.13: Kleiner, schlichter ↺-Knopf links neben dem Feldtext; setzt sofort auf Standard zurück
+// und aktualisiert den verbundenen Short direkt über refresh() (wie beim Regler), ohne das UI neu zu bauen.
+function attachFieldReset(r, key, applyUi) {
+  if (!resettableKeys.has(key)) return;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "reset-field";
+  b.textContent = "↺";
+  b.dataset.resetKey = key;
+  const label = fieldLabel(key);
+  b.setAttribute("aria-label", label + " auf Standard zurücksetzen");
+  r.insertBefore(b, r.firstChild);
+  b.addEventListener("click", () => {
+    if (busy || b.disabled) return;
+    const standard = standardValues();
+    if (same(s[key], standard[key])) return;
+    const next = { ...s, [key]: standard[key] };
+    try {
+      model.validate(next);
+    } catch (e) {
+      status(e.message || String(e), true);
+      return;
+    }
+    s[key] = standard[key];
+    if (applyUi) applyUi(s[key]);
+    try {
+      refresh();
+      if (switches.has(key) || key === "bg" || key === "brandType") render();
+      else status(label + " auf " + (chosen || "Standard") + " zurückgesetzt (" + shown(key, s[key]) + ").");
+    } catch (e) {
+      status(e.message || String(e), true);
+    }
+  });
 }
 function fold(parent, name, draw) {
   const group = el("div", parent);
   group.className = "group";
+  group.dataset.dock=name;
   const header = el("button", group);
   header.className = "fold";
   const body = el("div", group);
   function toggle() {
     const yes = open.has(name);
+    header.setAttribute("aria-expanded",String(yes));
     header.textContent = (yes ? "▾  " : "▸  ") + name;
     body.style.display = yes ? "block" : "none";
   }
   header.addEventListener("click", () => {
     if (open.has(name)) open.delete(name);
     else open.add(name);
+    focusLayout.save();
     toggle();
   });
   draw(body);
@@ -155,19 +247,40 @@ function fontField(parent, f) {
   select.className = "font-select";
   select.setAttribute("aria-label", f[1]);
   const option = (parent, name) => {
-    const o = el("option", parent, name + (fontInstalled(name) === false ? " (nicht installiert)" : ""));
-    o.disabled = fontInstalled(name) === false;
+    const known = fontInstalled(name);
+    const o = el("option", parent, name + (known === false ? " (nicht installiert)" : ""));
+    o.disabled = known === false;
     o.value = name;
     if (name !== STANDARD) o.style.fontFamily = '"' + name + '", Arial';
   };
-  const installed = [...systemFonts().keys()].sort((a, b) => a.localeCompare(b, "de"));
-  const top = installed.length ? el("optgroup", select) : select;
-  if (installed.length) top.label = "Empfohlen";
+  const deadlock = el("optgroup", select);
+  deadlock.label = "Deadlock";
+  for (const name of deadlockFonts) option(deadlock, name);
+  const top = el("optgroup", select);
+  top.label = "Empfohlen";
   for (const name of featured) option(top, name);
-  if (installed.length) {
-    const all = el("optgroup", select);
-    all.label = "Alle installierten Schriften";
-    for (const name of installed) if (!featured.includes(name)) option(all, name);
+  let allGroup = null;
+  function populateAllFonts() {
+    if (allGroup) return;
+    systemFonts(true);
+    const installed = sortedSystemFonts();
+    if (!installed.length) return;
+    allGroup = el("optgroup", select);
+    allGroup.label = "Alle installierten Schriften";
+    const frag = document.createDocumentFragment();
+    for (const name of installed) if (!featured.includes(name) && !deadlockFonts.includes(name)) option(frag, name);
+    allGroup.appendChild(frag);
+    select.value = s[f[0]];
+  }
+  if (systemFontsLoaded) populateAllFonts();
+  else {
+    const loadOnce = () => {
+      populateAllFonts();
+      select.removeEventListener("focus", loadOnce);
+      select.removeEventListener("pointerdown", loadOnce);
+    };
+    select.addEventListener("focus", loadOnce);
+    select.addEventListener("pointerdown", loadOnce);
   }
   if (![...select.options].some((o) => o.value === s[f[0]])) option(select, s[f[0]]);
   select.value = s[f[0]];
@@ -187,6 +300,10 @@ function fontField(parent, f) {
     explain();
     try { refresh(); } catch (e) { status(e.message, true); }
   });
+  attachFieldReset(r, f[0], (v) => {
+    select.value = v;
+    explain();
+  });
 }
 function textField(parent, f) {
   if (f[0] === "font" || f[0] === "brandTextFont" || f[0] === "outroFont") return fontField(parent, f);
@@ -204,6 +321,7 @@ function textField(parent, f) {
       refresh();
       if (switches.has(key) || key === "bg" || key === "brandType") render();
     };
+    attachFieldReset(r, key, (v) => { toggle.checked = v; });
   } else if (Array.isArray(options)) {
     const list = Array.isArray(options) ? options : [true, false],
       show = (v) => (typeof v === "boolean" ? (v ? "Ein" : "Aus") : String(v));
@@ -223,6 +341,10 @@ function textField(parent, f) {
         refresh();
         if (switches.has(key) || key === "bg" || key === "brandType") render();
       });
+    attachFieldReset(r, key, (v) => {
+      toggle.textContent = show(v) + " ▾";
+      choices.style.display = "none";
+    });
   } else {
     const px = typeof base === "number" && units.axes[key];
     const show = (v) => (px ? units.toDisplay(key, v, dims()) : v);
@@ -253,7 +375,7 @@ function textField(parent, f) {
         const v = Number(range.value);
         s[key] = px ? units.fromDisplay(key, v, dims()) : v;
         i.value = String(px ? show(s[key]) : v);
-        try { refresh(); } catch (e) { by("status").textContent = e.message; }
+        try { refresh(true, key); } catch (e) { by("status").textContent = e.message; }
       });
     }
     i.addEventListener("input", () => {
@@ -264,10 +386,14 @@ function textField(parent, f) {
           : i.value;
       if (range && Number.isFinite(n)) range.value = String(n);
       try {
-        refresh();
+        refresh(true, key);
       } catch (e) {
         by("status").textContent = e.message;
       }
+    });
+    attachFieldReset(r, key, (v) => {
+      i.value = String(show(v));
+      if (range) range.value = String(show(v));
     });
   }
 }
@@ -347,6 +473,7 @@ function colorField(parent, f) {
     box.hidden = !box.hidden;
   });
   set(s[key]);
+  attachFieldReset(r, key, (v) => { set(v); });
 }
 function sourceInfo(c) {
   return (
@@ -460,7 +587,6 @@ function cameraCrop(body) {
   btn(body,"Ganzes Kamerabild verwenden",()=>{
     Object.assign(s,{cx:0,cy:0,cw:1,ch:1});refresh();render();
   });
-  el("h3",body,"Kamera im Short platzieren");
 }
 function pickProfile(body) {
   const r = row(body, "OBS-Profil"),
@@ -509,6 +635,7 @@ async function pickLogo() {
   render();
 }
 function saveNamedPreset(value) {
+  commitTitle();
   const name = store.nameOf(value), entry = store.find(db.entries, name);
   if (!entry) chosen = store.add(db.entries, name, s);
   else {
@@ -711,6 +838,7 @@ function candidate() {
     return {name: entry.name, settings: model.validate(entry.settings)};
   }
   if (value.startsWith("layout:")) {
+    commitTitle();
     const name = value.slice(7);
     const keep = [...model.styleKeys.Textstil, ...model.styleKeys.Farbkorrektur,
       ...model.groups.Branding.map(f => f[0]), ...model.groups.Ausgabe.map(f => f[0]), "title", "text"];
@@ -720,8 +848,20 @@ function candidate() {
   }
   return {name: chosen, settings: s};
 }
+function commitTitle() {
+  if (!titleDraft || titleDraft.owner !== s) return;
+  const {text,size} = titleDraft;
+  model.validate({...s,text,size});
+  Object.assign(s,{text,size});
+  titleDraft = null;
+}
 function showLook() {
-  const state = s;
+  if (titleDraft && titleDraft.owner !== s) titleDraft = null;
+  const state = titleDraft ? {...s,text:titleDraft.text,size:titleDraft.size} : s;
+  by("titlePixels").textContent = state.size + " px";
+  by("titleSize").value = state.size;
+  by("applyTitle").disabled = !s.title || !titleDraft;
+  by("titleSize").disabled = !s.title;
   preview(state, loadedSources?.game || main, state.camSource === "Separater Clip" ? (loadedSources?.camera || cam) : (loadedSources?.game || main));
 }
 function render() {
@@ -733,19 +873,23 @@ function render() {
   by("settings").hidden=!s.shortForm;
   by("aspect").value=s.aspect;
   by("withTitle").checked=s.title;
-  by("hookText").value=s.text;
+  by("hookText").value=titleDraft?.owner===s ? titleDraft.text : s.text;
   by("hookText").disabled=!s.title;
   lookOptions();
   by("look").value = chosen ? "preset:" + chosen : "";
   by("hudName").placeholder = chosen || "Neues Preset";
-  by("hudPickers").innerHTML = "";
-  sourcePicker(by("hudPickers"),true);
-  sourcePicker(by("hudPickers"),false);
-  by("settings").innerHTML = "";
+  if (!by("hudPickers").children.length) {
+    sourcePicker(by("hudPickers"),true);
+    sourcePicker(by("hudPickers"),false);
+  }
+  const fineScroll = by("fine").scrollTop;
+  const panelScroll = by("panel").scrollTop;
+  const settingsFrag = document.createDocumentFragment();
   for (const [name, fields] of Object.entries(model.groups)) {
-    fold(by("settings"), name, (body) => {
-      if(name==="Item-Box"||name==="Facecam")sourcePicker(body,name==="Facecam");
-      if(name==='Facecam')cameraCrop(body);
+    const drawFields = (body) => {
+      const crop = ["Gameplay","Item-Box","Facecam"].includes(name) ? focusLayout.crop(body,name) : null;
+      if(name==="Item-Box"||name==="Facecam")sourcePicker(crop,name==="Facecam");
+      if(name==="Facecam")cameraCrop(crop);
       if(name==="Farbkorrektur")colorIntro(body);
       fields
         .filter((f) => !["cx","cy","cw","ch","logo", "logoW", "logoH","aspect","shortForm","title","text"].includes(f[0]))
@@ -756,8 +900,10 @@ function render() {
         .filter((f) => !needs[f[0]] || s[needs[f[0]]])
         .forEach((f) => {
           if (headings[f[0]]) el("h3", body, headings[f[0]]);
-          textField(body, f);
+          const edge = /^(left|right|top|bottom|itemLeft|itemRight|itemTop|itemBottom)$/.test(f[0]);
+          textField(crop && edge ? crop : body, f);
         });
+      if(crop)body.appendChild(crop);
       if(name==="Textstil"||name==="Farbkorrektur")stylePresets(body,name);
       if (name === "Gameplay")
         btn(body, "Horizontal zentrieren", () => {
@@ -801,6 +947,9 @@ function render() {
         btn(body, "Medienordner wählen", async () => {
           await folder(true);
         });
+        btn(body, "Medienordner aufräumen", async () => {
+          status(await host.cleanMedia());
+        });
       }
       if (name === "Branding") {
         btn(body, "PNG-Logo wählen", pickLogo);
@@ -810,17 +959,21 @@ function render() {
         btn(body, "Text & Stil im aktiven Short aktualisieren", async () =>
           status(await host.updateHook(model.validate(s))),
         );
-      if (name === "Facecam" || name === "Gameplay")
-        btn(body, "Bereich zurücksetzen", () => {
-          const defaults = model.preset(s.layout);
-          for (const [k] of fields) s[k] = defaults[k];
-          refresh();
-          render();
-        });
-    });
+    };
+    if(name==="Ausgabe"){
+      const output=document.createDocumentFragment();
+      drawFields(output);
+      by("outputSettings").replaceChildren(output);
+    }else fold(settingsFrag,name,drawFields);
   }
-  by("presets").innerHTML = "";
-  fold(by("presets"), "Preset-Verwaltung", library);
+  by("settings").replaceChildren(settingsFrag);
+  require("./workspace").fineGroups(by("settings"));
+  const presetsFrag = document.createDocumentFragment();
+  library(presetsFrag);
+  by("presets").replaceChildren(presetsFrag);
+  by("fine").scrollTop = fineScroll;
+  by("panel").scrollTop = panelScroll;
+  syncFieldResets();
   showLook();
 }
 function setFine(expanded) {
@@ -875,7 +1028,17 @@ async function init() {
     by(id).onchange=()=>{s[key]=by(id).type==="checkbox"?by(id).checked:by(id).value;
       try{refresh();render();}catch(e){status(e.message,true);}};
   }
-  by("hookText").oninput=()=>{s.text=by("hookText").value;try{refresh();}catch(e){status(e.message,true);}};
+  by("hookText").oninput = by("titleSize").oninput = () => {
+    titleDraft = {owner:s,text:by("hookText").value,size:Number(by("titleSize").value)};
+    try { showLook(); } catch(e) { status(e.message,true); }
+  };
+  by("applyTitle").onclick=()=>run(async()=>{
+    commitTitle();
+    refresh();
+    render();
+    if(live.bound) await live.flush();
+    else status("Titel im Panel übernommen.");
+  });
   try {
     db = store.read();
     s = db.last;
@@ -895,7 +1058,7 @@ async function init() {
       save(); render(); by("hudName").value = "";
       status("UI-Bereiche als Preset gespeichert: " + chosen);
     });
-    by("fineButton").onclick = () => setFine(by("fine").hidden);
+    focusLayout.mount(setFine,render);
     render();
     // 0.1.29: Reparierte Preset-Bibliothek melden und gleich in der bereinigten Fassung speichern.
     if (db.notice) {
@@ -939,10 +1102,11 @@ async function init() {
     const c=await update.context();
     loadedSources={game:c.clip("v2"),camera:c.old.camSource==="Separater Clip"?c.clip("v3"):null};
     live.bind(c.p);
-    s=c.old;chosen="";refresh(false);render();status("Einstellungen geladen: "+c.p.seqName);
+    s=c.old;chosen=db.entries.find(e=>e.name===localStorage.getItem("trippy.preset."+c.p.id+"."+c.p.seqId))?.name||"";refresh(false);render();status("Einstellungen geladen: "+c.p.seqName);
   });
   by("generate").addEventListener("click", () =>
     run(async () => {
+      commitTitle();
       if (!main || main.sequence) {
         status("Aktive Timeline aus Premiere übernehmen …");
         const current = await host.captureTimeline();
@@ -958,11 +1122,37 @@ async function init() {
       live.bind(null);
       const result = await host.generate(settings, main, cam, audio, target, status, chosen);
       live.bind(result.target);
+      if(result.target) localStorage.setItem("trippy.preset."+result.target.id+"."+result.target.seqId,chosen);
       loadedSources = null;
       render();
       status(result.message);
     }),
   );
+  // 0.2.0: Tab-Umschaltung („Short“ als Standard, „Effekte“ mit Zoom-Bibliothek).
+  const effectsTab = require("./effects-tab").initEffectsTab({
+    root: by("effects"),
+    status,
+    run,
+  });
+  const assets = require("./assets-tab").init(by("assets"), status, run);
+  const memes = require("./memes").init(by("memes"), status, run);
+  const sounds = require("./sounds").init(by("sounds"), status, run);
+  require("./workspace").libraries();
+  const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
+  for (const tab of tabs) {
+    tab.onclick = () => {
+      for (const button of tabs) {
+        const active = button === tab;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-selected", String(active));
+        by(button.getAttribute("aria-controls")).hidden = !active;
+      }
+      if (tab.id === "tabAssets") assets.show();
+      memes.setVisible(tab.id === "tabMemes");
+      sounds.setVisible(tab.id === "tabSounds");
+      if (tab.id === "tabEffects") effectsTab.onShow();
+    };
+  }
   // 0.1.5: Kein automatischer Projektabruf beim Laden. Premiere lädt das Panel
   // beim Öffnen eines Projekts teils neu; ein ExtendScript-Zugriff auf
   // app.project während des Ladevorgangs steht im Verdacht, Premiere abstürzen

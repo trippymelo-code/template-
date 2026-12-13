@@ -343,7 +343,13 @@ const styleKeys = {
   Textstil: groups.Textstil.map((f) => f[0]),
   Farbkorrektur: groups.Farbkorrektur.map((f) => f[0]),
 };
-module.exports = { brandKey, migrate, weights, animations,
+// 0.2.12/0.2.13: Werte, die „Auf Standard zurücksetzen“ zurücksetzt. Bedienelemente oben (Format, Short, Titeltext)
+// und das gewählte Logo samt seiner Maße bleiben unberührt.
+const keepOnReset = ["aspect", "shortForm", "title", "text", "logo", "logoW", "logoH"];
+function resetKeys(group) {
+  return (groups[group] || []).map((f) => f[0]).filter((k) => !keepOnReset.includes(k));
+}
+module.exports = { brandKey, resetKeys, migrate, weights, animations,
   lumetri,
   neutralLumetri,
   styleKeys,

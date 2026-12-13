@@ -1,0 +1,47 @@
+# Aufbau und Datenhaltung · 0.2.19
+
+[Übersicht](../README.md) · [Bedienung](Praxis.md) · [Diagnose](Pruefung.md) · [Release](Release.md)
+
+## Vom Klick zur Sequenz
+
+1. [main.js](../outputs/TRIPPY-STUDIO-Premiere/src/main.js) koordiniert Quelle, Presets und Bedienung. [focus.js](../outputs/TRIPPY-STUDIO-Premiere/src/focus.js) und [workspace.js](../outputs/TRIPPY-STUDIO-Premiere/src/workspace.js) steuern die Anordnung. `panel/panel.js` entsteht beim Build.
+2. [model.js](../outputs/TRIPPY-STUDIO-Premiere/src/core/model.js) validiert Werte. [timeline.js](../outputs/TRIPPY-STUDIO-Premiere/src/core/timeline.js) plant Spuren und XML. [adapter.js](../outputs/TRIPPY-STUDIO-Premiere/src/adapter.js) schreibt Einstellungen und erzeugte Medien.
+3. [bridge.js](../outputs/TRIPPY-STUDIO-Premiere/src/bridge.js) übergibt zugelassene Aufrufe über CEP an [host.jsx](../outputs/TRIPPY-STUDIO-Premiere/panel/jsx/host.jsx). Dort werden unter anderem Sequenz, Spur, Zeitfenster und Ergebnis geprüft.
+4. [update.js](../outputs/TRIPPY-STUDIO-Premiere/src/update.js) ordnet bestehende Shorts anhand der Projekt- und Sequenz-ID sowie der generierten Dateien zu. [live-sync.js](../outputs/TRIPPY-STUDIO-Premiere/src/live-sync.js) bündelt Reglerbewegungen nach 60 ms Ruhe. Während eines laufenden Aufrufs bleibt der neueste Folgewert vorgemerkt.
+
+## Spuren neuer Shorts
+
+| Spur | Inhalt und Abhängigkeit |
+| --- | --- |
+| V12 | Flash, Dreifach-Flash und Deadlock-PNGs teilen die Spur. |
+| V11 | Memes. Optionale Lückensuche ab Abspielkopf. |
+| V10 | Outro am Ende. |
+| V7–V9 | Item-Box und HUD-Ausschnitte. |
+| V6 | Für spätere Untertitel reserviert. |
+| V5 / V4 | Titel über Branding. Standard ist ein Bildtitel, Premiere-Textebene optional. |
+| V3 / V2 | Gameplay über Facecam. Punch-In, Smooth Zoom, Shake und Pop auf Gameplay, Reaction Zoom auf Facecam. |
+| V1 | Hintergrund. |
+| A1 / A2 | Quellton und gegebenenfalls zusätzliche Tonspur. Ein gemischter Eingang liefert keine getrennten Stimmen. |
+| A3 | Sound Library ohne Ausweichspur. |
+
+**Alte Projekte.** Bis einschließlich 0.1.23 lagen Titel und Branding auf V4/V5, bis 0.1.24 Gameplay und Facecam auf V2/V3. Die Zuordnung wird beim Laden aus den Medien und dem XML ermittelt. Vor manueller Umsortierung die Projektkopie prüfen. Die nullbasierten Indizes im Code liegen um eins unter der sichtbaren Spurnummer.
+
+## Was wird live geändert?
+
+- Mit geladenem Short lassen sich etwa Position, Ausschnitt und bestehender Titel ändern. Änderungen an Breite, Seitenverhältnis, FPS, Tonmodus, Kameraquelle, Logo, Hintergrundart oder dem Ein-/Ausschalten ganzer Ebenen erfordern eine neue Sequenz. Gleiches gilt beim Wechsel zwischen keinem und vorhandenem Rahmen. Das Umschalten des Outros gilt beim nächsten Erstellen.
+- Die Titelvorschau zeichnet beim Tippen lokal. „Titel übernehmen“ schickt Text und Größe gemeinsam. Auch das Speichern eines benannten Presets und das Erstellen übernehmen den Entwurf. Die Safe Zone ist eine schematische Orientierung.
+- [Zoomplanung](../outputs/TRIPPY-STUDIO-Premiere/src/core/zoom.js) prüft Spur, Parameter und Zeitfenster. Der lokale Effektverlauf kann nach manuellen Timeline-Änderungen abweichen. Vor der Rücknahme Sequenz und Clip kontrollieren.
+- Für V11/V12-Overlays und A3 kann der Host zunächst hinter dem letzten Clip einsetzen und nach der Längenprüfung verschieben. Flash nutzt einen eigenen Einfügeweg. Bei einer Fehlermeldung zu Position oder Rücknahme zuerst die betroffene Spur prüfen.
+
+## Was muss eine Sicherung enthalten?
+
+| Ort | Inhalt |
+| --- | --- |
+| Premiere-Projekt und Auto-Saves | Schnitt, Sequenzen und Verweise auf die Medien. |
+| `01 Studio/Presets/Bibliothek.json` | Das Panel spiegelt die CEP-Bibliothek nach einer Eingabepause und liest die Kopie bei leerem CEP-Speicher. |
+| Quellmedien und `01 Studio/Short-Medien/Projekt-…` (früher `TRIPPY STUDIO Medien`) bzw. gewählter Ausgabeordner | XML, `Einstellungen.json`, Grafiken und ggf. `Textebenen.json`. Zusammen mit dem Projekt sichern. |
+| CEP-Speicher des Benutzers | Presets und letzte Werte in `trippy.library.v1`, Anordnung, Effektverlauf und Zuordnungen zu Shorts. Benannte Presets zusätzlich als JSON exportieren. |
+| Lokale Bibliotheken 07, 08 und 09 | Medien, Kataloge und Werkzeuge. Für die Wiederherstellung verwendete Dateien samt Pfaden erhalten. |
+| Premiere-Profil | Arbeitsbereiche und Tastenkürzel. Ein Reset der Panel-Anordnung stellt diese nicht wieder her. |
+
+[Grafikbereinigung](../outputs/TRIPPY-STUDIO-Premiere/src/cleanup.js) behält je Ebene drei jüngste Zeitstempelfassungen und zusätzlich geschützte Dateien. Ältere Undo-Schritte oder andere Projekte können weitere Fassungen benötigen. Die [Meme-Bereinigung](Pruefung.md) hat eigene Regeln.

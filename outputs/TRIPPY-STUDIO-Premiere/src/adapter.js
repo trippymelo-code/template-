@@ -14,9 +14,7 @@ async function active() {
 async function defaultFolder(projectId) {
   const project = await call("project");
   if (project.id !== projectId) throw Error("Projekt hat gewechselt. Quellclip erneut übernehmen.");
-  const base = project.projectPath && path.isAbsolute(project.projectPath)
-    ? path.dirname(project.projectPath) : project.documents;
-  const nativePath = path.join(base, "TRIPPY STUDIO Medien");
+  const nativePath = require("./studio-paths").media(project);
   try { disk.mkdirSync(nativePath, {recursive:true}); }
   catch(e) { throw Error("Medienordner konnte nicht angelegt werden: "+nativePath+". Unter Ausgabe einen beschreibbaren Ordner wählen."); }
   return {nativePath};
@@ -249,9 +247,10 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
 }
 async function updateHook(s) {
   const p = await call("project"),
-    key = "trippy.cep.hook." + p.id + "." + p.seqId,
-    old = JSON.parse(localStorage.getItem(key) || "null");
-  if (!old) throw Error("Den erzeugten Short mit Hook aktivieren.");
+    key = "trippy.cep.hook." + p.id + "." + p.seqId;
+  let old = null;
+  try { old = JSON.parse(localStorage.getItem(key) || "null"); } catch (_) { old = null; }
+  if (!old || typeof old !== "object" || typeof old.path !== "string") throw Error("Den erzeugten Short mit Hook aktivieren.");
   const W = old.width,
     native = /\.mogrt$/i.test(old.path);
   if(native) return require("./update").apply(s,{id:p.id,seqId:p.seqId});
@@ -261,9 +260,34 @@ async function updateHook(s) {
     "Hook_" + Date.now().toString(36) + ".tga",
   );
   disk.writeFileSync(target, a.bytes);
-  await call("relink", p.id, p.seqId, old.path, target);
+  try {
+    await call("relink", p.id, p.seqId, old.path, target);
+  } catch (err) {
+    try { if (disk.existsSync(target)) disk.unlinkSync(target); } catch (_) {}
+    throw err;
+  }
   old.path = target;
   localStorage.setItem(key, JSON.stringify(old));
+  // 0.2.4: Alte Titel-Fassungen löschen (je Ebene bleiben die letzten 3 und das gerade benutzte Bild).
+  require("./cleanup").pruneSafe(disk, path, path.dirname(target), [target]);
   return "Hook im aktiven Short aktualisiert.";
 }
-module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder };
+// 0.2.4: Knopf „Medienordner aufräumen“: löscht in allen Short-Ordnern alte Bildfassungen. Geschützt
+// sind je Ebene die letzten 3 Fassungen und jede Datei, die das geöffnete Projekt benutzt.
+async function cleanMedia() {
+  const p = await call("project");
+  const root = localStorage.getItem("trippy.assets.token") ||
+    require("./studio-paths").media(p);
+  if (!disk.existsSync(root)) return "Kein Medienordner gefunden: " + root;
+  let used;
+  try {
+    used = await call("mediaPaths", true);
+  } catch (err) {
+    throw Error("Aufräumen abgebrochen: Projektmedien konnten nicht geprüft werden (" + (err.message || err) + "). Keine Dateien gelöscht.");
+  }
+  if (!Array.isArray(used) || used.some(f => typeof f !== "string" || !f.trim() || f.includes("\0")))
+    throw Error("Aufräumen abgebrochen: Projektmedien konnten nicht zuverlässig geprüft werden. Keine Dateien gelöscht.");
+  const cleanup = require("./cleanup");
+  return cleanup.summary(cleanup.cleanTree(disk, path, root, { protect: used }));
+}
+module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder, cleanMedia };

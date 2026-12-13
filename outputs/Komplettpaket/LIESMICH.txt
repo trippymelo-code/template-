@@ -1,0 +1,81 @@
+TRIPPY STUDIO | Windows | Premiere Pro 26
+
+1. ZIP ganz entpacken, Premiere schliessen und Install.bat im Hauptordner
+   starten. Das Setup richtet in einem Durchgang ohne Zwischenauswahl alles
+   ein: Panel, Schriften, CEP-Debugmodus (CSXS.12), Bibliotheken, alle Ordner,
+   Start-JSON-Dateien sowie den TRIPPY Exporter fuer Brave/Chrome und Firefox.
+2. Premiere starten, Fenster > Erweiterungen > TRIPPY STUDIO.
+   Im Panel genuegt "Aktualisieren" sowie Ordner-/Dateiwahl fuer Memes und Sounds.
+
+Optionaler Discord- & Sound-Export (Brave/Chrome oder Firefox)
+3. Brave/Chrome: brave://extensions oeffnen, Entwicklermodus einschalten und
+   "Entpackte Erweiterung laden" waehlen. Ordner:
+   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\trippy-exporter
+   Firefox: about:debugging#/runtime/this-firefox oeffnen, "Temporaeres Add-on
+   laden..." waehlen und diese Datei auswaehlen:
+   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\trippy-exporter-firefox\manifest.json
+   Alte Erweiterungen "Discord Chat Exporter" und "TRIPPY Sound Exporter"
+   in Brave entfernen. Bei Updates hier neu laden. Die Ordner behalten.
+4. Node.js ab 20 installieren (https://nodejs.org/). Unter
+   %USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\07 Meme Library
+   Start.cmd ausfuehren. Nach Windows-Neustart erneut starten.
+   Stopp.cmd beendet die Ueberwachung. Vor einem Update stoppen.
+5. In Brave bei Discord anmelden. Im Panel unter Memes den Kanal waehlen,
+   Discord & Exporter oeffnen und JSON-Export bestaetigen. Der Import liest
+   Downloads\DiscordExport und laedt Anhaenge der drei unterstuetzten
+   Kanaele aus den letzten 72 Stunden nach. Alternativ chat.json im
+   Library-Unterordner Eingang ablegen.
+
+Die Library startet bei Neuinstallation leer. Vorhandene Medien und der
+Katalog bleiben beim Update erhalten. Keine persoenlichen Exporte enthalten.
+
+Version 0.2.9: Im Memes-Tab skaliert der Live-Regler (1-1000 %) bereits auf
+V11 eingefuegte Memes direkt nach, ohne sie neu einzufuegen. Der Button
+"Doppelte Memes entfernen" (oder node import.cjs --dedupe-images) verschiebt
+visuelle JPG-, PNG- und WebP-Dubletten direkt in den Windows-Papierkorb
+(Medien im offenen Projekt bleiben geschuetzt) und uebernimmt Quellen, Tags
+und Favoriten. Mit --check-images lassen sich Dubletten vorab nur anzeigen.
+
+Version 0.2.16 mit Fokus-Oberflaeche
+Das Ruecksetz-Symbol am Feld verwendet das aktive Preset. Titeltext und
+Groesse gemeinsam bestaetigen. Zoomdauer vor dem Einfuegen auswaehlen.
+Der optionale Dreifach-Flash enthaelt blinkendes Licht.
+Die Anleitung unter Premiere beschreibt die neuen Optionen fuer A3 und V11.
+
+Sound Library (Version 0.2.11, optional)
+1. Die Erweiterung TRIPPY Exporter aus Schritt 3 oben nutzen (gleicher
+   Ordner trippy-exporter, keine zweite Erweiterung noetig).
+2. Symbol anklicken, Bereich Sounds, Kategorien (Viral, TikTok Trends, Sound Effects) und
+   Anzahl pro Kategorie waehlen, Exportieren. Die Liste landet in
+   TrippySounds im Download-Ordner (Downloads oder Desktop).
+3. Im Panel Tab Sounds "Import starten" (Node.js ab 20). Der Import laedt
+   die MP3s nach 09 Sound Library und sortiert Doppelte aus. Einstellungen.json
+   "maxPerCategory" begrenzt die Anzahl pro Kategorie.
+4. Sound waehlen, Wellenform und Pegel pruefen, Lautstaerke einstellen und
+   am Abspielkopf auf A3 einfuegen. Sounds liegen nur auf A3.
+   "+ Dateien..." nimmt eigene MP3/WAV oder Exporter-Listen an.
+   Die Sounddateien bleiben lokal und sind nicht im Download enthalten.
+
+Deadlock Essentials (optional, Windows x64)
+1. Python ab 3.10 mit python.exe im PATH und Deadlock ueber Steam installieren.
+2. Source 2 Viewer CLI 21.2 liegt als cli-windows-x64.zip bei und wird beim ersten
+   Start von Paketmanager.cmd oder Assets > Pakete automatisch entpackt (Pruefsumme
+   wird kontrolliert). Fehlt das ZIP, wird es vom offiziellen Release geladen:
+   https://github.com/ValveResourceFormat/ValveResourceFormat/releases/tag/21.2
+   Source 2 Viewer steht unter MIT-Lizenz, Hinweise in THIRD_PARTY_NOTICES.txt.
+3. Premiere neu starten. Assets > Pakete > Alle installieren / aktualisieren.
+   Alternativ Paketmanager.cmd im Ordner 08 Deadlock Essentials starten.
+   Nach Spielupdates die Pakete erneut pruefen. Fuer die Offline-Ansicht Start.html oeffnen.
+   Spielgrafiken sind nicht im Download enthalten.
+4. Eine SHORT_-Sequenz oeffnen. Dauer und Position waehlen, dann einfuegen.
+   Assets teilen V12 mit Flash. Memes nutzen V11. Live-Groesse aendert den
+   zuletzt im jeweiligen Tab eingefuegten Clip. Startwert 100 Prozent.
+
+Speicherorte ab 0.2.16
+Vor der Installation Premiere und laufende Importe beenden und die Daten sichern.
+Unter Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio liegen die drei Bibliotheken,
+der Exporter, Premiere-Panel, Presets und Short-Medien. Eigene Ordner bleiben aktiv.
+Bestehende Standardordner werden verschoben. Alte Pfade bleiben als Verweise
+erreichbar. Bei zwei vorhandenen Datenordnern stoppt das Setup ohne Zusammenlegen.
+Neue Shorts erhalten pro Projekt einen eigenen Ordner. Alte projektbezogene
+Medien bleiben erreichbar. Die Verweise fuer Premiere und Brave behalten.

@@ -50,7 +50,7 @@ test("Lumetri nur auf Gameplay-Spuren, Ziel einstellbar",()=>{
   assert.equal(by("Gameplay").lumetri.contrast,20);assert.equal(by("Items").lumetri.contrast,20);assert.equal(by("Hintergrund").lumetri.contrast,20);
   assert.equal(by("Facecam").lumetri,undefined);assert.equal(by("Hook").lumetri,undefined);
   const only=plan({...s,lcTarget:"Nur Gameplay"},source,null,null);assert.equal(only.tracks[0].lumetri,undefined);
-  const all=plan({...s,lcTarget:"Alles inkl. Facecam"},source,null,null);assert.equal(all.tracks[2].lumetri.contrast,20);
+  const all=plan({...s,lcTarget:"Alles inkl. Facecam"},source,null,null);assert.equal(all.tracks[5].lumetri.contrast,20);assert.equal(all.tracks[1].lumetri.contrast,20);
   assert.equal(plan({...s,lcOn:false},source,null,null).tracks[1].lumetri,undefined);
 });
 test("Stil-Presets: Standard wird beim Zurücksetzen angewendet",()=>{

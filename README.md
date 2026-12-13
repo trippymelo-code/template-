@@ -1,68 +1,70 @@
-# TRIPPY STUDIO – Projektarchiv
-
-**[Stabile Version 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · [Vorabversionen](https://github.com/trippymelo-code/template-/releases) · [Handbuch zur 0.2-Testreihe](https://github.com/trippymelo-code/template-/tree/v0.2-zoom-test#einstieg)
-
-Auf `main` liegt die abgenommene 0.1-Reihe. Für die Fokus-Oberfläche und die Medienbibliotheken der Testreihe gibt es eigene Anleitungen zu [Einrichtung](https://github.com/trippymelo-code/template-/blob/v0.2-zoom-test/docs/Praxis.md), [Spuren](https://github.com/trippymelo-code/template-/blob/v0.2-zoom-test/docs/Technik.md), [Fehlersuche](https://github.com/trippymelo-code/template-/blob/v0.2-zoom-test/docs/Pruefung.md) und [Veröffentlichung](https://github.com/trippymelo-code/template-/blob/v0.2-zoom-test/docs/Release.md).
-
-## Zweck und Bedienung
+# TRIPPY STUDIO für Premiere Pro
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.1.30 (V0.1 abgenommen)
+## Einstieg
 
-**Status (11. Dezember 2026):** V0.1 ist live abgenommen (erster Short/TikTok produziert, Preset gespeichert). Automatisierte Tests, Bundle-Build und Paketierung laufen über `outputs/TRIPPY-STUDIO-Premiere/package.json` (`npm test`, `npm run build`, `npm run pack`).
+**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Release Candidate 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** · [Roadmap](Roadmap.md)
 
-Version 0.1.30: „Text & Stil im aktiven Short aktualisieren“ repariert (`relink` in `host.jsx` sucht die Titelspur jetzt dynamisch statt fest auf V4, kompatibel mit V5 ab 0.1.24 und V4 bis 0.1.23), sieben klarere Host-Fehlermeldungen mit Handlungshinweis, Rücknahme (Rollback) bei abgelehnten Live-Werten abgesichert. 68 automatisierte Tests bestanden.
+| Ich möchte … | Hier beginnen |
+| --- | --- |
+| das Panel installieren oder einen Short schneiden | [Einrichtung, Presets und Medienimport](docs/Praxis.md) |
+| einen Fehler eingrenzen oder die Version prüfen | [Diagnose und Testplan](docs/Pruefung.md) |
+| verstehen, wie Panel und Premiere zusammenarbeiten | [Spurplan, Live-Bearbeitung und Datenhaltung](docs/Technik.md) |
+| Änderungen übernehmen oder ein Release vorbereiten | [Git, Build, Pakete und Übergabe](docs/Release.md) |
+| eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 
-Version 0.1.29: Stabiler Panelstart bei ungültigen oder veralteten Preset-Werten in `localStorage` (`trippy.library.v1` fällt gezielt auf Standardwerte zurück, beschädigte Bibliothek wird unter `trippy.library.v1.defekt` gesichert), verständliche Meldung bei fehlender Host-Antwort, sichtbarer Tastaturfokus (`focus-visible`). 62 automatisierte Tests bestanden.
+**Offen** · Live-Abnahme direkt in Premiere Pro 26 (Sound-Spurwahl A3→A4/A5, Spurreihenfolge mit Zoom, Effekte-Tab, Memes-Vorschau/Live-Dauer, Vergleichsmessung Projektöffnen/Timeline-Clip) sowie Neuinstallation auf einem frischen Windows-PC und Firefox-Export vor dem stabilen Merge nach `main`. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-Version 0.1.28: Schriftgröße wirkt immer (automatischer Zeilenumbruch statt Verkleinern), Schieberegler neben jedem Zahlenfeld, Branding nur noch mit einer Größe, Outro mit eigener Schriftart und Grauskala, TikTok-Logo aus dem Simple-Icons-Vektorpfad (CC0). 56 automatisierte Tests bestanden.
+## Aktuelles Premiere-Panel · 0.2.21 (Auto-Import im Panel + Phase 4 RC)
 
-Version 0.1.27: Outro mit Schiebereglern für die Größe von Spruch, Kanalname und Logos sowie eigenen Farben und Konturen je Element, TikTok-Logo neu gezeichnet, Titelgröße bleibt bei Enter gleich, Schrift von Branding und Titel auch bei Premiere-Textebenen änderbar (automatischer Wechsel zur Bild-Fassung). 55 automatisierte Tests bestanden.
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.21/TRIPPY-STUDIO-0.2.21-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.21/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)
 
-Version 0.1.26: Outro liegt nur noch in der letzten Sekunde (in 0.1.25 verdeckte es den ganzen Short samt Branding), schwarzes Outro mit grauer Kontur, einheitliche Logo-Kacheln (YouTube, TikTok, Twitch), Mini-Pop-Effekt. Bestehende Shorts werden bei der nächsten Live-Änderung repariert. 53 automatisierte Tests bestanden.
+- **Auto-Import (90 s) ohne Start.cmd/Stopp.cmd (0.2.21):** Neuer Button **„▶ Import (90 s)“** direkt im Import-Menü von Memes und Sounds; auch **„↻ Aktualisieren“** und die Dateiauswahl starten den jeweiligen Importer automatisch mit `--watch --duration 90`, aktualisieren die Bibliothek laufend und beenden den Hintergrundprozess nach Ablauf selbstständig.
 
-Version 0.1.25: mehrzeiliger Titeltext (Enter), Facecam unter dem Gameplay (V2/V3 getauscht, alte Shorts kompatibel), alle installierten Windows-Schriften mit echtem Schriftschnitt (Dünn bis Black), Einblend-Effekt (Plop, Einblenden, Von unten, Zoom), 1-Sekunden-Outro mit Spruch, Kanalname und YouTube-/TikTok-/Twitch-Logos auf V10. 49 automatisierte Tests bestanden.
+### Phase 4 · Stabile Veröffentlichung vorbereiten & Nutzertest-Ergänzungen (0.2.20)
 
-Version 0.1.24: Branding liegt unter dem Titel (V4/V5 getauscht, alte Shorts kompatibel), Schatten auf dem Schriftzug statt auf der Hinterlegung, kein Abschneiden kursiver oder fetter Buchstaben, runde Kontur. 44 automatisierte Tests bestanden.
+- **P1 Sound-Spuren (Auto-Ausweichen):** `host.jsx` (`sound`) weicht bei belegter oder gesperrter A3 automatisch auf die nächste freie Tonspur (A4, A5 …) aus und legt bei Bedarf neue Tonspuren an, ohne vorhandene Clips zu überschreiben. Abbruch bei belegter A3 ist optional (`Nur A3 nutzen`).
+- **P1 Spurreihenfolge & Zoom-Isolation:** Neue Shorts legen Items (`V4`) und Item-Rahmen (`V5`) sowie Facecam (`V2`) und Facecam-Rahmen (`V3`) unter das Gameplay (`V6`), Branding auf `V7`, Titel auf `V8`, Outro auf `V10`, Memes auf `V11` und Flash/Assets auf `V12`. Zoom wirkt gezielt auf die gewählte Ebene; ältere Shorts (`legacyCam`, `legacyItems`) bleiben voll kompatibel.
+- **Automatisierte Installation & Firefox-Exporter:** `Install.bat` richtet in einem Durchgang ohne Zwischenauswahl Panel, Schriften, Bibliotheken, Ordner, Start-JSONs sowie den TRIPPY Exporter für Brave/Chrome (`trippy-exporter`) und Firefox (`trippy-exporter-firefox`) ein.
+- **Sounds-Tab:** Button **„Instant Buttons öffnen“** startet myinstants direkt im Browser.
+- **Effekte-Tab:** Ziel-Ebene (`Standard`, `Gameplay`, `Kamera`, `Overlay`, `Ganzer Clip`), Option **„Gameplay bleibt gleich groß“**, Ankerpunkt-Wahl (`Auto`/`Bildmitte`/`Facecam`), überarbeiteter Dreifach-Flash (Intensität, Stufen 2–6, Timing 20–85 %), Ease-Kurve (`Smooth`/`Linear`/`Bounce`), Shake-Frequenz (Hz), Effekt-Presets (speichern, laden, löschen, exportieren, importieren), individueller Lösch-Button (`✕`) und nachträglicher Dauer-Regler (s) je Effekt im Verlauf.
+- **Memes-Tab:** Große Vorschau als Modal (`🔍 Vorschau` / Doppelklick) und zweiter Regler für die Dauer in Sekunden vor dem Einfügen sowie live für bereits auf `V11` liegende Memes (`memeDuration` mit Kollisionsschutz).
 
-Version 0.1.23 macht Titel und Branding wieder im Tool bearbeitbar: Standard ist der Bild-Titel mit Kontur, Schatten und Live-Übernahme. Premiere-Textebenen sind optional, weil Premiere 26 sie nicht ans Panel freigibt. Behebt „V4 wurde umgeschnitten oder enthält ein anderes Medium“ bei Textebenen. 42 automatisierte Tests bestanden.
+### Phase 3 · Vollständige Qualitätssicherung (0.2.19)
 
-Version 0.1.22 positioniert Titel und Branding wieder: Premiere 26 liefert für Textebenen kein Projektelement, das Panel hatte sie deshalb übersprungen. Ersatz als Bild, falls die Textebene sich nicht positionieren lässt. 42 automatisierte Tests bestanden.
+- **Deadlock Essentials Pfadschutz (P1):** `08 Deadlock Essentials/Tools/library.py` (`media_path`) löst jetzt beide Pfadseiten via `.resolve()` auf, sodass der Paketmanager auch über Windows-Verzeichnisverweise (Junctions) und 8.3-Kurzpfade fehlerfrei funktioniert (`test_manager.py`: 509/509 Assets geprüft).
+- **Emoji-Fallback im Bild-Titel (P2):** `src/core/artwork.js` (`textArt`) fällt bei fehlenden Glyphen im `TRIPPY Standard`-Font wie `textBox` auf `canvas2d()` zurück, damit Emojis im Titel nicht mehr beim Übernehmen abbrechen.
+- **Installer-Pfadnormalisierung (P2):** `Studio-Pfade.ps1` normalisiert `$base` und `$studio` über `[IO.Path]::GetFullPath`, sodass Neuinstallationen und Migrationen auch bei 8.3-Kurzpfaden, Umlauten und Leerzeichen im Benutzerprofil zuverlässig durchlaufen.
+- **Dokumentation & Tests:** `ANLEITUNG.txt`, `README.md`, `Roadmap.md` und `docs/*.md` auf 0.2.19 abgeglichen; 5 neue Phase-3-Regressionstests (`tests/qa-phase3.cjs`).
 
-Version 0.1.21 behebt die weiterhin unsichtbare Item-Box: Die Einrichtung brach bei den Premiere-Textebenen ab, die Item-Spur blieb unbeschnitten über Gameplay und Branding. Spuren werden jetzt einzeln eingerichtet, Textebenen zuletzt; Fehler erscheinen als Hinweis mit Spur. 41 automatisierte Tests bestanden.
+### Phase 2 · Performance und Premiere-Stabilität (0.2.18)
 
-Version 0.1.20 behebt die fehlende Item-Box: Fehlen im neuen Short die Spuren V7–V9, legt das Panel sie an. Ein nicht möglicher Item-Zuschnitt bricht die Erstellung nicht mehr ab. Zeigt Premiere statt des Titels „New Text Layer“, wird der Titel als Bild eingesetzt. 40 automatisierte Tests bestanden.
+- **Schnellerer Panelstart & Live-Regler:** Systemschriften werden erst beim Öffnen einer Schriftauswahl gescannt und gecacht (−54,5 % Startzeit, −67 % Font-DOM-Knoten). Reglerbewegungen aktualisieren gezielt nur den betroffenen Reset-Knopf (−33 % Zeit bei 100 Eingaben).
+- **Robuste Premiere-Kommunikation:** ExtendScript-Aufrufe erhalten Timeouts (25 s Standard, 60 s für `finish`/`mediaPaths`, kein Timeout für `pick`) inkl. Schutz vor verspäteten Callbacks. `liveSync` verwirft veraltete Antworten nach Sequenzwechsel.
+- **Bibliotheken & Ressourcen:** Tabwechsel prüft `mtimeMs` statt unveränderte Kataloge (452 Memes, 582 Sounds, 509 Assets) neu zu laden (−98,3 % Zeit bei 30 Tabwechseln; −99,7 % beim erneuten Öffnen von Assets). `DocumentFragment`, vorkompilierte Suchtexte, begrenzter Wellenform-Cache (max. 64 LRU), `AudioContext.suspend()` und Pause von Hintergrund-Timern bei verstecktem Panel.
 
-Version 0.1.19 zeigt das aktive Preset an und speichert Änderungen unter demselben Namen. Neue Shorts erhalten editierbare Premiere-Textebenen für Titel und Branding mit getrennt schaltbarer Kontur. 39 automatisierte Tests bestanden. Die Bearbeitung in Premiere wurde noch nicht live bestätigt.
+### Phase 1 · Bugfixes und Medienschutz (0.2.17)
 
-Version 0.1.18 erstellt Shorts direkt aus der aktiven Timeline. Unter „UIs auswählen“ lassen sich Facecam und Items im Quellbild markieren und als Preset sichern. Im Feintuning stehen die RGB-Tönung auf V1 und ein eigener Textstil fürs Branding bereit. Der Live-Abgleich kann einen fehlenden Gaußschen Weichzeichner ergänzen. 37 automatisierte Tests bestanden. Die Sichtprüfung in Premiere steht aus.
+- **Duplikatbereinigung abgesichert:** Panel (`memes.js`) und Meme-Importer (`07 Meme Library/import.cjs`) brechen vor der ersten Dateioperation mit deutscher Meldung ab, wenn die Prüfung der Projektmedien fehlschlägt oder Schutzinformationen fehlen, beschädigt oder unbestätigt sind. Nachweislich leere Antworten werden von Abfragefehlern getrennt. `--check-images` bleibt schreibfrei nutzbar.
+- **Schutz über Windows-Verzeichnisverweise:** Meme-Bereinigung und „Medienordner aufräumen“ prüfen zusätzlich kanonische `realpathSync`-Pfade, damit aktive Projektmedien über alte und neue Pfade geschützt bleiben. `cleanMedia()` nutzt den strikten Medienabruf.
+- **Katalog- und Spurschutz:** Der Sound-Importer überschreibt keine beschädigte `Katalog.json`. Der ExtendScript-Host prüft gesperrte Spuren zusätzlich bei Live-Bearbeitung (`applyEdits`), Titel-Neuverknüpfung (`relink`) und Textebenen-Umwandlung (`toImage`). Beschädigte OBS-Profile und JSON-Einträge werden sicher abgefangen.
 
-Version 0.1.16 ergänzt Titelstile mit 15 Schriften, Schatten und abgerundeter Hinterlegung sowie Farbkorrektur über Lumetri. Textstil und Farbkorrektur lassen sich als Presets speichern. Für die Live-Bearbeitung eines vorhandenen Shorts die Timeline öffnen und „Werte aus aktivem Short laden“ wählen.
+### Zentrale Ablage in 01 Studio
 
-[Installationspaket für Windows](outputs/TRIPPY-STUDIO-Premiere.zip) · [Bedienung und Installation](outputs/TRIPPY-STUDIO-Premiere/ANLEITUNG.txt)
+Unter `Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio` liegen das Panel, die drei Bibliotheken, der Brave-Exporter, Presets und Short-Medien. Vor dem Update Premiere schließen, Importe stoppen und die Daten sichern. Der Installer verschiebt vorhandene Standardordner und erhält frühere Pfade über Windows-Verzeichnisverweise. Bei zwei vorhandenen Ordnern zuerst die Inhalte vergleichen. Über die Verweise gelöschte Dateien verschwinden auch im Ziel.
 
-## Versionsverlauf
+### Fokus für alle sechs Tabs
 
-- **0.1.0** – Erste UXP-Ausgabe für Premiere Pro 26.5. Enthält vier Layouts, Presets, Vorschau, Titelgrafiken und XML-Sequenzimport. Quellcode, CCX-Paket und Dokumentation sind erhalten. Zusätzlich liegt die eigenständige Offline-HTML-Ausgabe bei.
-- **0.1.1 und 0.1.2** – Im Projektordner sind keine eigenständigen Pakete dieser Zwischenstände erhalten. Einzelne Funktionen lassen sich diesen Nummern nicht sicher zuordnen.
-- **0.1.3** – Historisch belegter CEP-Stand mit getrenntem Replay und Short, Formatauswahl und optionalem Titel. Gemeldet wurde, dass die Ausgabe im Projektfenster erschien und in der Timeline fehlte. Ein separates Installationspaket dieses Stands liegt im Projektordner nicht vor.
-- **0.1.4** – Vorhandenes CEP-Paket für Premiere Pro 26.x unter Windows. Hinzu kamen die direkte Dateiauswahl und ein Ersatzweg über die Premiere-Sequenzvorlage, falls der XML-Import keine befüllte Short-Sequenz liefert. Neun automatisierte Tests bestanden, darunter ein simulierter Import ohne Sequenz. Eine erfolgreiche Live-Abnahme steht aus.
-- **0.2** – [Testreihe mit Vorabversionen](https://github.com/trippymelo-code/template-/tree/v0.2-zoom-test). 0.3 und 0.4 sind Ausbaustufen der Roadmap.
+Bereiche lassen sich verschieben, skalieren und einklappen. Quelle, Sequenz, Ausgabe und Presets liegen unter Einstellungen. Der Import von Memes und Sounds beginnt mit der Dateiauswahl. Die Änderungen aus der lokalen 0.2.14 sind enthalten.
 
-## Behobener Fehler (0.1.4) und Wiederherstellung
+- ↺ stellt den Wert des aktiven Presets wieder her. Titeltext und Größe lassen sich zusammen bestätigen. Die Vorschau zeigt die Safe Zone.
+- Beim Zoom folgt vor dem Einfügen die Dauerwahl. Der optionale Dreifach-Flash enthält blinkendes Licht.
+- Sounds zeigen die Wellenform oben und lassen sich ab Dateianfang kürzen. A3 berücksichtigt die tatsächliche Clipdauer. Für PNGs und andere Memes kann V11 auf Wunsch die nächste freie Lücke verwenden.
+- Unter Einstellungen zeigt das Panel die letzten fünf Premiere-Antworten ab einer Sekunde an.
 
-**Status (11. Dezember 2026): Erledigt.** Mit Version `0.1.30` läuft das Panel stabil in Premiere Pro (erster Short/TikTok produziert, Preset gespeichert). Die folgende Anleitung bleibt als Notfall-Wiederherstellung erhalten:
+### Installation und Teststand
 
-Nach Installation von 0.1.4 wurden wiederholte Premiere-Abstürze bereits beim Öffnen eines Projekts gemeldet. Seit 0.1.5 erfolgt die Projektabfrage erst auf Benutzeraktion.
+Für die vollständige Einrichtung inklusive aktualisiertem Meme-Importer das **Komplettpaket** entpacken und bei geschlossenem Premiere die enthaltene Install.bat starten. Das kleinere Panel-ZIP enthält das Premiere-Panel mit Quellcode und Tests. Spielgrafiken sind separat lokal zu beziehen.
 
-Zur Eingrenzung bei künftigen Problemen Premiere schließen, `outputs/TRIPPY-STUDIO-deaktivieren.bat` ausführen und Premiere über das Startmenü öffnen. Die Datei deaktiviert das Panel durch Umbenennen seines CEP-Manifests.
-
-## Archivinhalt
-
-- `Entwicklungsauftrag.txt` enthält den ursprünglichen Auftrag mit den Anforderungen.
-- `outputs/trippy-studio/` enthält UXP-Quellen, Assets, Tests, Changelog, Roadmap sowie Entwicklungs- und Testdokumentation.
-- `outputs/TRIPPY-STUDIO-Premiere/` enthält CEP-Panel, ExtendScript für Premiere, Layouts, Tests, Installationsdatei und Anleitung.
-- `outputs/` enthält außerdem die ausgelieferten ZIP-, CCX- und HTML-Dateien und die Deaktivierungshilfe.
-- `work/` enthält die projektspezifischen Bau- und Testdateien, Abhängigkeitslisten und erzeugten Testgrafiken. Browserprofile, heruntergeladene Abhängigkeiten und lokale Zwischenspeicher sind ausgenommen.
-
+187 automatisierte Node-Tests (`npm test`) plus Python-Tests für Deadlock Essentials (`test_cli.py`, `test_manager.py`: 509/509 Assets) bestanden. Für die vollständige Aktualisierung inklusive Meme-, Sound-, Deadlock-Werkzeugen sowie Brave- und Firefox-Exporter das **Komplettpaket** verwenden. Live-Abnahme in Premiere Pro 26, Zweit-PC-Test und Firefox-Export stehen vor dem stabilen Merge nach `main` noch aus.

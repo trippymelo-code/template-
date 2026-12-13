@@ -20,13 +20,44 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "memeDuration", "mediaPaths", "sound"]);
+      var HOST_TIMEOUTS = { pick: 0, finish: 6e4, mediaPaths: 6e4 };
+      var DEFAULT_HOST_TIMEOUT = 25e3;
+      var slowCalls = [];
+      function recordDelay(method, elapsed) {
+        if (elapsed < 1e3 || method === "pick" || typeof document === "undefined") return;
+        const output = document.getElementById("hostTimes");
+        if (!output) return;
+        slowCalls.unshift((/* @__PURE__ */ new Date()).toLocaleTimeString() + " \xB7 " + method + " \xB7 " + (elapsed / 1e3).toFixed(1).replace(".", ",") + " s");
+        slowCalls.length = Math.min(5, slowCalls.length);
+        output.textContent = slowCalls.join("\n");
+        output.style.whiteSpace = "pre-line";
+      }
       async function call2(method, ...args) {
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
+        if (!window.__adobe_cep__ || typeof window.__adobe_cep__.evalScript !== "function")
+          throw Error("Premiere-Verbindung (CEP-Host) nicht verf\xFCgbar. Panel in Premiere neu \xF6ffnen.");
         const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
         const code = "TrippyStudioCEP." + method + "(" + args.map(literal).join(",") + ")";
-        return new Promise(
-          (ok, fail) => window.__adobe_cep__.evalScript(code, (result) => {
+        const started = Date.now();
+        const timeoutMs = Object.prototype.hasOwnProperty.call(HOST_TIMEOUTS, method) ? HOST_TIMEOUTS[method] : DEFAULT_HOST_TIMEOUT;
+        return new Promise((ok, fail) => {
+          let settled = false;
+          let timer = null;
+          if (timeoutMs > 0) {
+            timer = setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              recordDelay(method + " (Timeout)", Date.now() - started);
+              fail(Error("Premiere antwortet nicht rechtzeitig (" + method + "). Vorgang abgebrochen; bitte Premiere pr\xFCfen und erneut versuchen."));
+            }, timeoutMs);
+            if (timer && typeof timer.unref === "function") timer.unref();
+          }
+          window.__adobe_cep__.evalScript(code, (result) => {
+            if (settled) return;
+            settled = true;
+            if (timer) clearTimeout(timer);
+            recordDelay(method, Date.now() - started);
             try {
               let r;
               try {
@@ -45,8 +76,8 @@
                 )
               );
             }
-          })
-        );
+          });
+        });
       }
       function file(p) {
         return {
@@ -64,7 +95,7 @@
           getFolder: async () => {
             const chooser = window.cep && window.cep.fs;
             if (!chooser || typeof chooser.showOpenDialog !== "function")
-              throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar. Beim Generieren wird der Projektordner verwendet.");
+              throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar. Beim Generieren wird der zentrale Short-Medienordner verwendet.");
             const result = chooser.showOpenDialog(false, true, "Medienordner f\xFCr TRIPPY STUDIO w\xE4hlen", "", []);
             if (result.err) throw Error("CEP-Ordnerdialog meldet Fehler " + result.err);
             const p = result.data && result.data[0];
@@ -291,8 +322,9 @@
       };
       var brandKey = (key) => "brandText" + key[0].toUpperCase() + key.slice(1);
       var brandDefaults = { size: 64, stroke: 2, plate: false };
+      var _a;
       for (const [key, label, base, ...range] of groups.Textstil) {
-        groups.Branding.push([brandKey(key), label, brandDefaults[key] ?? base, ...range]);
+        groups.Branding.push([brandKey(key), label, (_a = brandDefaults[key]) != null ? _a : base, ...range]);
       }
       var fields = Object.values(groups).flat();
       function preset(layout2 = "Classic") {
@@ -442,8 +474,13 @@
         Textstil: groups.Textstil.map((f) => f[0]),
         Farbkorrektur: groups.Farbkorrektur.map((f) => f[0])
       };
+      var keepOnReset = ["aspect", "shortForm", "title", "text", "logo", "logoW", "logoH"];
+      function resetKeys(group) {
+        return (groups[group] || []).map((f) => f[0]).filter((k) => !keepOnReset.includes(k));
+      }
       module.exports = {
         brandKey,
+        resetKeys,
         migrate,
         weights,
         animations,
@@ -769,7 +806,16 @@
       }
       function textArt(text, size, ink, outline, stroke, plate, maxWidth) {
         const o = normalize(typeof text === "object" ? text : { text, size, ink, outline, stroke, plate, maxWidth });
-        const c = core(o), off = o.pad + o.sp, w = c.w + 2 * off, h = c.h + 2 * off;
+        let c;
+        try {
+          c = core(o);
+        } catch (e) {
+          if (!String(e.message).startsWith("Zeichen im Titelfont fehlt")) throw e;
+          const ctx = canvas2d2();
+          if (!ctx) throw e;
+          c = core(o, ctx);
+        }
+        const off = o.pad + o.sp, w = c.w + 2 * off, h = c.h + 2 * off;
         let mask = new Uint8Array(w * h);
         if (c.kind === "glyph") {
           c.lines.forEach((line2, li) => {
@@ -1093,16 +1139,37 @@
         return legacy ? { hook: 3, brand: 4 } : { hook: 4, brand: 3 };
       }
       function videoTracks(opts = {}) {
-        return { ...titleTracks(opts.legacyTitles), game: opts.legacyCam ? 1 : 2, face: opts.legacyCam ? 2 : 1, outro: 9 };
+        if (opts.legacyItems || opts.legacyCam || opts.legacyTitles) {
+          return {
+            ...titleTracks(opts.legacyTitles),
+            game: opts.legacyCam ? 1 : 2,
+            face: opts.legacyCam ? 2 : 1,
+            faceBorder: 6,
+            items: 7,
+            itemBorder: 8,
+            outro: 9
+          };
+        }
+        return {
+          face: 1,
+          faceBorder: 2,
+          items: 3,
+          itemBorder: 4,
+          game: 5,
+          brand: 6,
+          hook: 7,
+          outro: 9
+        };
       }
       var animation = (type, seconds) => type && type !== "Aus" ? { type, seconds } : null;
       function plan(s2, source, cam2, extra, bitmap = draw, opts = {}) {
+        var _a;
         const T = videoTracks(opts);
         const g = layout(s2, source, cam2), fps = s2.fps === "Auto" ? source.fps : Number(s2.fps);
         if (s2.cam && !g.face) throw Error("Separaten Facecam-Clip \xFCbernehmen.");
         const frames = Math.round((source.end - source.start) * fps);
         if (frames < 1) throw Error("Der Bereich ist k\xFCrzer als ein Ausgabeframe.");
-        const tracks = Array(6).fill(null), assets = [], audio2 = [];
+        const tracks = Array(Math.max(6, T.game + 1, T.brand + 1, T.hook + 1)).fill(null), assets = [], audio2 = [];
         function media(key, c, motion, framesLong = frames, opacity = 100, at = 0) {
           return { key, c, motion, frames: framesLong, opacity, at };
         }
@@ -1158,24 +1225,23 @@
           if (s2.border > 0) {
             const b = Math.max(1, Math.round(s2.border * g.W / 1080));
             const w = Math.round(g.face.w) + 2 * b, h = Math.round(g.face.h) + 2 * b;
-            tracks.push(
-              art(
-                "Facecam-Rahmen",
-                bitmap("face", frameArt, w, h, b, s2.borderColor),
-                g.face.x,
-                g.face.y,
-                w
-              )
+            while (tracks.length <= T.faceBorder) tracks.push(null);
+            tracks[T.faceBorder] = art(
+              "Facecam-Rahmen",
+              bitmap("face", frameArt, w, h, b, s2.borderColor),
+              g.face.x,
+              g.face.y,
+              w
             );
           }
         }
         if (g.item) {
-          if (tracks.length === 6) tracks.push(null);
+          while (tracks.length <= T.itemBorder) tracks.push(null);
           const item = g.item, edge = Math.round(s2.itemBorder);
-          const factor = (s2.itemScale ?? 100) / 100;
+          const factor = ((_a = s2.itemScale) != null ? _a : 100) / 100;
           const w = Math.max(1, Math.round(item.w / factor)) + 2 * edge, h = Math.max(1, Math.round(item.h / factor)) + 2 * edge;
-          tracks.push(media("Items", source, item));
-          tracks.push(art("Item-Rahmen", bitmap("items", frameArt, w, h, edge, s2.itemColor), item.x, item.y, w * factor));
+          tracks[T.items] = media("Items", source, item);
+          tracks[T.itemBorder] = art("Item-Rahmen", bitmap("items", frameArt, w, h, edge, s2.itemColor), item.x, item.y, w * factor);
         }
         if (s2.title) {
           const a = bitmap("hook", textArt, hookStyle(s2, g.W));
@@ -1328,7 +1394,10 @@
         ).join("");
         const audio2 = Array.from(
           { length: 3 },
-          (_, i) => '<track premiereTrackType="' + (p.audio[i]?.c.channels === 1 ? "Mono" : "Stereo") + '">' + clip(p.audio[i], i, true) + "<enabled>TRUE</enabled><locked>FALSE</locked></track>"
+          (_, i) => {
+            var _a;
+            return '<track premiereTrackType="' + (((_a = p.audio[i]) == null ? void 0 : _a.c.channels) === 1 ? "Mono" : "Stereo") + '">' + clip(p.audio[i], i, true) + "<enabled>TRUE</enabled><locked>FALSE</locked></track>";
+          }
         ).join("");
         return '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="5"><sequence id="short"><name>' + esc(name) + "</name><duration>" + (p.total || p.frames) + "</duration>" + sequenceRate + "<media><video><format>" + format(p.g.W, p.g.H, p.fps) + "</format>" + video + "</video><audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>" + audio2 + "</audio></media></sequence></xmeml>";
       }
@@ -2675,7 +2744,7 @@
             mShadowVisible: !!shadow,
             mShadowColor: shadow ? color2(shadow.color) : 0,
             mShadowOpacity: shadow ? 100 * shadow.opacity : 0,
-            mShadowBlur: shadow?.blur || 0,
+            mShadowBlur: (shadow == null ? void 0 : shadow.blur) || 0,
             mShadowOffset: shadow ? Math.hypot(shadow.x, shadow.y) : 0,
             mShadowAngle: shadow ? (180 * Math.atan2(shadow.y, shadow.x) / Math.PI + 90) % 360 : 135,
             mBackFillVisible: !!style.plate,
@@ -2728,6 +2797,145 @@
     }
   });
 
+  // src/studio-paths.js
+  var require_studio_paths = __commonJS({
+    "src/studio-paths.js"(exports, module) {
+      var { nativeRequire, path } = require_bridge();
+      function studio(...parts) {
+        return path.join(nativeRequire("os").homedir(), "Desktop", "TRIPPY STUDIO - Lokale Daten", "01 Studio", ...parts);
+      }
+      function library2(name, key) {
+        const saved = localStorage.getItem(key);
+        const target = studio(name);
+        if (!saved) return target;
+        const normalize = (s2) => s2.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+        if (normalize(saved) !== normalize(path.join(path.dirname(studio()), name))) return saved;
+        localStorage.setItem(key, target);
+        return target;
+      }
+      function media(project) {
+        const id = String(project.id);
+        let hash = 2166136261;
+        for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+        return studio("Short-Medien", "Projekt-" + (hash >>> 0).toString(16));
+      }
+      module.exports = { studio, library: library2, media };
+    }
+  });
+
+  // src/cleanup.js
+  var require_cleanup = __commonJS({
+    "src/cleanup.js"(exports, module) {
+      var KEEP = 3;
+      var STAMP = /^([0-9a-z]{6,10})_(.+\.tga)$/;
+      var HOOK = /^Hook_([0-9a-z]{6,10})\.tga$/;
+      var plausible = (t) => t >= 15778368e5 && t < 41024448e5;
+      function versionOf(name) {
+        let m = HOOK.exec(name);
+        if (m) {
+          const t = parseInt(m[1], 36);
+          return plausible(t) ? { group: "Hook.tga", stamp: t } : null;
+        }
+        m = STAMP.exec(name);
+        if (m) {
+          const t = parseInt(m[1], 36);
+          return plausible(t) ? { group: m[2], stamp: t } : null;
+        }
+        return null;
+      }
+      var norm = (p) => String(p).replace(/\//g, "\\").toLowerCase();
+      function canonical(disk, path, p) {
+        const resolved = path && typeof path.resolve === "function" ? path.resolve(String(p)) : String(p);
+        if (disk && typeof disk.realpathSync === "function") {
+          try {
+            const real = disk.realpathSync.native ? disk.realpathSync.native(resolved) : disk.realpathSync(resolved);
+            return norm(real);
+          } catch (e) {
+          }
+        }
+        return norm(resolved);
+      }
+      function prune(disk, path, dir, { keep = KEEP, protect = [] } = {}) {
+        const result = { files: 0, bytes: 0, failed: 0 };
+        const used = /* @__PURE__ */ new Set();
+        for (const p of protect) {
+          if (!p || typeof p !== "string") continue;
+          used.add(norm(p));
+          used.add(canonical(disk, path, p));
+        }
+        let names;
+        try {
+          names = disk.readdirSync(dir);
+        } catch (e) {
+          return result;
+        }
+        const groups = /* @__PURE__ */ new Map();
+        for (const n of names) {
+          const v = versionOf(n);
+          if (!v) continue;
+          if (!groups.has(v.group)) groups.set(v.group, []);
+          groups.get(v.group).push({ name: n, stamp: v.stamp });
+        }
+        for (const list of groups.values()) {
+          list.sort((a, b) => b.stamp - a.stamp);
+          for (const v of list.slice(keep)) {
+            const file = path.join(dir, v.name);
+            if (used.has(norm(file)) || used.has(canonical(disk, path, file))) continue;
+            try {
+              const st = disk.statSync(file);
+              if (!st.isFile()) continue;
+              disk.unlinkSync(file);
+              result.files++;
+              result.bytes += st.size;
+            } catch (e) {
+              result.failed++;
+            }
+          }
+        }
+        return result;
+      }
+      function pruneSafe(disk, path, dir, protect) {
+        try {
+          return prune(disk, path, dir, { protect });
+        } catch (e) {
+          return { files: 0, bytes: 0, failed: 0 };
+        }
+      }
+      function cleanTree(disk, path, root, { keep = KEEP, protect = [] } = {}) {
+        const total = { files: 0, bytes: 0, failed: 0 };
+        let names;
+        try {
+          names = disk.readdirSync(root);
+        } catch (e) {
+          return total;
+        }
+        for (const n of names) {
+          const dir = path.join(root, n);
+          try {
+            if (!disk.statSync(dir).isDirectory()) continue;
+          } catch (e) {
+            continue;
+          }
+          const r = prune(disk, path, dir, { keep, protect });
+          total.files += r.files;
+          total.bytes += r.bytes;
+          total.failed += r.failed;
+        }
+        return total;
+      }
+      function size(bytes) {
+        const gb = bytes / 1024 / 1024 / 1024;
+        return (gb >= 1 ? gb.toFixed(1) + " GB" : (bytes / 1024 / 1024).toFixed(1) + " MB").replace(".", ",");
+      }
+      function summary(r) {
+        const failed = r.failed ? " " + r.failed + (r.failed === 1 ? " Datei" : " Dateien") + " lie\xDF sich nicht l\xF6schen (in Benutzung?)." : "";
+        if (!r.files) return "Nichts aufzur\xE4umen: Je Ebene liegen h\xF6chstens " + KEEP + " Bildfassungen im Medienordner." + failed;
+        return (r.files === 1 ? "1 alte Bildfassung gel\xF6scht" : r.files + " alte Bildfassungen gel\xF6scht") + " (" + size(r.bytes) + " frei). Je Ebene bleiben die letzten " + KEEP + " Fassungen und alles, was das ge\xF6ffnete Projekt benutzt." + failed;
+      }
+      module.exports = { KEEP, versionOf, prune, pruneSafe, cleanTree, summary };
+    }
+  });
+
   // src/update.js
   var require_update = __commonJS({
     "src/update.js"(exports, module) {
@@ -2735,32 +2943,59 @@
       var { pack, unpack, fields, neutralLumetri } = require_model();
       var { artworkCache, plan, hookSrt, videoTracks } = require_timeline();
       var sequenceKey = (p) => "trippy.short." + p.id + "." + p.seqId;
+      function parseJson(raw, fallback) {
+        if (!raw) return fallback;
+        try {
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === "object" ? parsed : fallback;
+        } catch (_) {
+          return fallback;
+        }
+      }
       function remember(projectId, seqId, dir) {
         localStorage.setItem(sequenceKey({ id: projectId, seqId }), dir);
       }
       async function context(expected) {
+        var _a;
         const p = await call2("project");
         if (expected && (p.id !== expected.id || p.seqId !== expected.seqId))
           throw Error("Der aktive Short hat gewechselt. Zum Bearbeiten den gew\xFCnschten Short \xF6ffnen und seine Werte laden.");
         if (!p.seqId) throw Error("Zuerst die erzeugte Short-Timeline \xF6ffnen.");
-        const hook = JSON.parse(localStorage.getItem("trippy.cep.hook." + p.id + "." + p.seqId) || "null");
+        const hook = parseJson(localStorage.getItem("trippy.cep.hook." + p.id + "." + p.seqId), null);
         let dir = localStorage.getItem(sequenceKey(p)) || hook && path.dirname(hook.path);
         if (!dir) {
           if (!p.seqName.startsWith("SHORT_")) throw Error("Bitte die erzeugte SHORT_-Timeline \xF6ffnen.");
-          const root = localStorage.getItem("trippy.assets.token") || path.join(p.projectPath ? path.dirname(p.projectPath) : p.documents, "TRIPPY STUDIO Medien");
-          const dirs = disk.existsSync(root) ? disk.readdirSync(root).filter((n) => n.startsWith(p.seqName + "_") && disk.existsSync(path.join(root, n, "Einstellungen.json"))).map((n) => ({ n, t: disk.statSync(path.join(root, n, "Einstellungen.json")).mtimeMs })).sort((a, b) => b.t - a.t).map((d) => d.n) : [];
-          if (!dirs.length) throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den urspr\xFCnglichen Medienordner w\xE4hlen.");
-          dir = path.join(root, dirs[0]);
+          const legacy2 = path.join(p.projectPath ? path.dirname(p.projectPath) : p.documents, "TRIPPY STUDIO Medien");
+          const chosen2 = localStorage.getItem("trippy.assets.token");
+          const roots = chosen2 ? [chosen2] : [require_studio_paths().media(p), legacy2];
+          for (const root of roots) {
+            const dirs = disk.existsSync(root) ? disk.readdirSync(root).filter((n) => n.startsWith(p.seqName + "_") && disk.existsSync(path.join(root, n, "Einstellungen.json"))).map((n) => ({ n, t: disk.statSync(path.join(root, n, "Einstellungen.json")).mtimeMs })).sort((a, b) => b.t - a.t).map((d) => d.n) : [];
+            if (dirs.length) {
+              dir = path.join(root, dirs[0]);
+              break;
+            }
+          }
+          if (!dir) throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den urspr\xFCnglichen Medienordner w\xE4hlen.");
         }
-        const saved = disk.readFileSync(path.join(dir, "Einstellungen.json"), "utf8"), old = unpack(saved);
-        const known = JSON.parse(saved).settings || {};
+        const settingsPath = path.join(dir, "Einstellungen.json");
+        if (!disk.existsSync(settingsPath)) throw Error("Einstellungen.json dieses Shorts fehlt im Medienordner.");
+        let saved;
+        try {
+          saved = disk.readFileSync(settingsPath, "utf8");
+        } catch (_) {
+          throw Error("Einstellungen.json dieses Shorts ist nicht lesbar.");
+        }
+        const old = unpack(saved);
+        const known = parseJson(saved, {}).settings || {};
         if (!("outro" in known)) old.outro = false;
         if (!("anim" in known)) old.anim = "Aus";
         if (!("outroAnim" in known)) old.outroAnim = "Aus";
         const xmlName = disk.readdirSync(dir).find((n) => /^SHORT_.*\.xml$/i.test(n)) || "Timeline.xml";
-        const xml = new DOMParser().parseFromString(disk.readFileSync(path.join(dir, xmlName), "utf8"), "application/xml");
+        const xmlPath = path.join(dir, xmlName);
+        if (!disk.existsSync(xmlPath)) throw Error("Vorlage (" + xmlName + ") dieses Shorts fehlt im Medienordner.");
+        const xml = new DOMParser().parseFromString(disk.readFileSync(xmlPath, "utf8"), "application/xml");
         if (!localStorage.getItem(sequenceKey(p))) {
-          if (xml.querySelector("sequence > name")?.textContent !== p.seqName) throw Error("Sequenzname und gespeicherter Short stimmen nicht \xFCberein.");
+          if (((_a = xml.querySelector("sequence > name")) == null ? void 0 : _a.textContent) !== p.seqName) throw Error("Sequenzname und gespeicherter Short stimmen nicht \xFCberein.");
           remember(p.id, p.seqId, dir);
         }
         const files = new Map(Array.from(xml.querySelectorAll("file")).filter((f) => f.querySelector("pathurl")).map((f) => [f.id || f.getAttribute("id"), f]));
@@ -2768,7 +3003,10 @@
           const l = xml.querySelector('clipitem[id="' + id + '"]');
           if (!l) return null;
           const f = files.get(l.querySelector("file").getAttribute("id"));
-          const val = (k) => f.querySelector(k)?.textContent;
+          const val = (k) => {
+            var _a2;
+            return (_a2 = f.querySelector(k)) == null ? void 0 : _a2.textContent;
+          };
           const fps = Number(val("rate > timebase")) * (val("rate > ntsc") === "TRUE" ? 1e3 / 1001 : 1);
           const raw = decodeURIComponent(val("pathurl"));
           const media = raw.startsWith("sequence:") ? raw : (raw.startsWith("file://localhost/") ? raw.slice(17) : raw.replace(/^file:/, "")).replace(/\//g, "\\");
@@ -2783,27 +3021,33 @@
             channels: Number(val("channelcount")) || 0
           };
         }
-        const itemName = (id) => xml.querySelector('clipitem[id="' + id + '"] > name')?.textContent || "";
+        const itemName = (id) => {
+          var _a2;
+          return ((_a2 = xml.querySelector('clipitem[id="' + id + '"] > name')) == null ? void 0 : _a2.textContent) || "";
+        };
         const legacyCam = itemName("v2") === "Gameplay";
-        if (!clip(legacyCam ? "v2" : "v3")) throw Error("Die gespeicherte Vorlage enth\xE4lt keine Gameplay-Spur.");
+        const legacyItems = legacyCam || itemName("v3") === "Gameplay";
         const idsFile = path.join(dir, "Textebenen.json");
-        const textItems = disk.existsSync(idsFile) ? JSON.parse(disk.readFileSync(idsFile, "utf8")) : {};
+        const textItems = disk.existsSync(idsFile) ? parseJson(disk.readFileSync(idsFile, "utf8"), {}) : {};
         const named = (id, re) => {
           const v = clip(id);
           return !!v && re.test(String(v.name || "") + " " + path.basename(String(v.path || "")));
         };
-        const legacy = clip("v5") ? !named("v5", /hook/i) : named("v4", /hook/i);
-        const opts = { legacyTitles: legacy, legacyCam };
-        const images = JSON.parse(localStorage.getItem(sequenceKey(p) + ".images") || "{}");
-        return { p, dir, old, clip, hook, textItems, images, legacy, legacyCam, opts, T: videoTracks(opts) };
+        const legacy = legacyItems && (clip("v5") ? !named("v5", /hook/i) : named("v4", /hook/i));
+        const opts = { legacyTitles: legacy, legacyCam, legacyItems };
+        const T = videoTracks(opts);
+        if (!clip("v" + (T.game + 1))) throw Error("Die gespeicherte Vorlage enth\xE4lt keine Gameplay-Spur.");
+        const images = parseJson(localStorage.getItem(sequenceKey(p) + ".images"), {});
+        return { p, dir, old, clip, hook, textItems, images, legacy, legacyCam, legacyItems, opts, T };
       }
       var bitmap = artworkCache();
       function activePlan(settings, c) {
         const source = c.clip("v" + (c.T.game + 1)), cam2 = settings.camSource === "Separater Clip" ? c.clip("v" + (c.T.face + 1)) : null;
         const { nativeTextBitmap } = require_native_text();
         return plan(settings, source, cam2, c.clip("a2"), (layer, render2, ...args) => {
+          var _a;
           const index = layer === "hook" ? c.T.hook : layer === "brand" ? c.T.brand : null;
-          if (index !== null && !c.images[index] && /\.mogrt$/i.test(c.clip("v" + (index + 1))?.path || "")) return nativeTextBitmap(layer, render2, ...args);
+          if (index !== null && !c.images[index] && /\.mogrt$/i.test(((_a = c.clip("v" + (index + 1))) == null ? void 0 : _a.path) || "")) return nativeTextBitmap(layer, render2, ...args);
           return bitmap(layer, render2, ...args);
         }, c.opts);
       }
@@ -2823,6 +3067,7 @@
         }
       }
       async function apply(settings, target) {
+        var _a, _b;
         const c = await context(target), old = c.old;
         let outroNote = "";
         if (old.outro !== settings.outro) {
@@ -2835,7 +3080,7 @@
         if (Boolean(old.border) !== Boolean(settings.border)) blocked.push("border");
         if (blocked.length) throw Error("F\xFCr \xC4nderungen am Spuraufbau oder Format bitte neu erstellen. Betroffen: " + fields.filter((f) => blocked.includes(f[0])).map((f) => f[1]).join(", ") + ". Einzelne Regler nach \u201EWerte aus Short laden\u201C \xE4ndern.");
         const before = activePlan(old, c), after = activePlan(settings, c), edits = [], graphics = [];
-        const oldPaths = JSON.parse(localStorage.getItem(sequenceKey(c.p) + ".graphics") || "{}");
+        const oldPaths = parseJson(localStorage.getItem(sequenceKey(c.p) + ".graphics"), {});
         let hostResult;
         const swapNotes = [];
         for (let i = 0; i < after.tracks.length; i++) {
@@ -2879,7 +3124,7 @@
               localStorage.setItem(sequenceKey(c.p) + ".images", JSON.stringify(c.images));
               localStorage.setItem(sequenceKey(c.p) + ".graphics", JSON.stringify(oldPaths));
               if (i === c.T.hook) localStorage.setItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId, JSON.stringify({ path: file, width: after.g.W }));
-              swapNotes.push("V" + (i + 1) + ": Premiere-Textebene durch Bild ersetzt, Schrift und Stil sind jetzt im Panel \xE4nderbar." + (r?.note ? " " + r.note : ""));
+              swapNotes.push("V" + (i + 1) + ": Premiere-Textebene durch Bild ersetzt, Schrift und Stil sind jetzt im Panel \xE4nderbar." + ((r == null ? void 0 : r.note) ? " " + r.note : ""));
               continue;
             }
             if (Object.keys(edit2).length > 3) {
@@ -2891,7 +3136,7 @@
           const expected = (i === c.T.hook && c.hook ? c.hook.path : oldPaths[i]) || source.path;
           const edit = { index: i, path: expected, optional: {} };
           for (const k of ["position", "scale", "scaleY", "rect"]) {
-            edit[k] = b.motion[k] ?? null;
+            edit[k] = (_a = b.motion[k]) != null ? _a : null;
             edit.optional[k] = equal(a.motion[k], b.motion[k]);
           }
           if ("scale" in edit || "scaleY" in edit) {
@@ -2901,9 +3146,9 @@
           }
           edit.opacity = b.opacity;
           edit.optional.opacity = a.opacity === b.opacity;
-          if (b.lumetri || a?.lumetri) {
+          if (b.lumetri || (a == null ? void 0 : a.lumetri)) {
             edit.lumetri = b.lumetri || neutralLumetri;
-            edit.optional.lumetri = equal(a?.lumetri || null, b.lumetri || null);
+            edit.optional.lumetri = equal((a == null ? void 0 : a.lumetri) || null, b.lumetri || null);
           }
           if (i === 0 && settings.bg === "Gameplay Blur") {
             edit.blur = after.blur;
@@ -2936,14 +3181,16 @@
           }
           localStorage.setItem(sequenceKey(c.p) + ".graphics", JSON.stringify(oldPaths));
           const H = c.T.hook;
-          if (after.tracks[H] && (old.text !== settings.text || before.tracks[H]?.frames !== after.tracks[H].frames)) disk.writeFileSync(path.join(c.dir, "Hook.srt"), hookSrt(settings.text, after.tracks[H].frames, after.fps));
+          if (after.tracks[H] && (old.text !== settings.text || ((_b = before.tracks[H]) == null ? void 0 : _b.frames) !== after.tracks[H].frames)) disk.writeFileSync(path.join(c.dir, "Hook.srt"), hookSrt(settings.text, after.tracks[H].frames, after.fps));
         }
         if (!equal(old, settings)) {
           const file = path.join(c.dir, "Einstellungen.json"), tmp = file + "." + Date.now() + ".tmp";
           disk.writeFileSync(tmp, pack(settings));
           disk.renameSync(tmp, file);
         }
-        return "Einstellungen in " + c.p.seqName + " \xFCbernommen." + (swapNotes.length ? " " + swapNotes.join(" ") : "") + (hostResult?.note ? " " + hostResult.note : "") + outroNote;
+        const hookNow = parseJson(localStorage.getItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId), null);
+        require_cleanup().pruneSafe(disk, path, c.dir, [...Object.values(oldPaths), ...Object.values(c.images), c.hook && c.hook.path, hookNow && hookNow.path]);
+        return "Einstellungen in " + c.p.seqName + " \xFCbernommen." + (swapNotes.length ? " " + swapNotes.join(" ") : "") + ((hostResult == null ? void 0 : hostResult.note) ? " " + hostResult.note : "") + outroNote;
       }
       module.exports = { apply, context, remember };
     }
@@ -2968,8 +3215,7 @@
       async function defaultFolder(projectId) {
         const project = await call2("project");
         if (project.id !== projectId) throw Error("Projekt hat gewechselt. Quellclip erneut \xFCbernehmen.");
-        const base = project.projectPath && path.isAbsolute(project.projectPath) ? path.dirname(project.projectPath) : project.documents;
-        const nativePath = path.join(base, "TRIPPY STUDIO Medien");
+        const nativePath = require_studio_paths().media(project);
         try {
           disk.mkdirSync(nativePath, { recursive: true });
         } catch (e) {
@@ -3177,8 +3423,14 @@
         };
       }
       async function updateHook(s2) {
-        const p = await call2("project"), key = "trippy.cep.hook." + p.id + "." + p.seqId, old = JSON.parse(localStorage.getItem(key) || "null");
-        if (!old) throw Error("Den erzeugten Short mit Hook aktivieren.");
+        const p = await call2("project"), key = "trippy.cep.hook." + p.id + "." + p.seqId;
+        let old = null;
+        try {
+          old = JSON.parse(localStorage.getItem(key) || "null");
+        } catch (_) {
+          old = null;
+        }
+        if (!old || typeof old !== "object" || typeof old.path !== "string") throw Error("Den erzeugten Short mit Hook aktivieren.");
         const W = old.width, native = /\.mogrt$/i.test(old.path);
         if (native) return require_update().apply(s2, { id: p.id, seqId: p.seqId });
         const a = textArt(hookStyle(s2, W));
@@ -3187,12 +3439,36 @@
           "Hook_" + Date.now().toString(36) + ".tga"
         );
         disk.writeFileSync(target, a.bytes);
-        await call2("relink", p.id, p.seqId, old.path, target);
+        try {
+          await call2("relink", p.id, p.seqId, old.path, target);
+        } catch (err) {
+          try {
+            if (disk.existsSync(target)) disk.unlinkSync(target);
+          } catch (_) {
+          }
+          throw err;
+        }
         old.path = target;
         localStorage.setItem(key, JSON.stringify(old));
+        require_cleanup().pruneSafe(disk, path, path.dirname(target), [target]);
         return "Hook im aktiven Short aktualisiert.";
       }
-      module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder };
+      async function cleanMedia() {
+        const p = await call2("project");
+        const root = localStorage.getItem("trippy.assets.token") || require_studio_paths().media(p);
+        if (!disk.existsSync(root)) return "Kein Medienordner gefunden: " + root;
+        let used;
+        try {
+          used = await call2("mediaPaths", true);
+        } catch (err) {
+          throw Error("Aufr\xE4umen abgebrochen: Projektmedien konnten nicht gepr\xFCft werden (" + (err.message || err) + "). Keine Dateien gel\xF6scht.");
+        }
+        if (!Array.isArray(used) || used.some((f) => typeof f !== "string" || !f.trim() || f.includes("\0")))
+          throw Error("Aufr\xE4umen abgebrochen: Projektmedien konnten nicht zuverl\xE4ssig gepr\xFCft werden. Keine Dateien gel\xF6scht.");
+        const cleanup = require_cleanup();
+        return cleanup.summary(cleanup.cleanTree(disk, path, root, { protect: used }));
+      }
+      module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder, cleanMedia };
     }
   });
 
@@ -3232,8 +3508,44 @@
           return validate(preset());
         }
       }
+      var timer;
+      var pending;
+      var pagehideBound = false;
+      function presetFile() {
+        var _a;
+        if (typeof window === "undefined" || ((_a = window.location) == null ? void 0 : _a.protocol) !== "file:" || !window.__adobe_cep__ || !window.cep_node) return;
+        const { disk, path } = require_bridge();
+        const dir = require_studio_paths().studio("Presets");
+        if (!path.isAbsolute(dir)) return;
+        return { disk, dir, file: path.join(dir, "Bibliothek.json") };
+      }
+      function flush() {
+        if (!pending) return;
+        const { disk, dir, file, raw } = pending;
+        try {
+          disk.mkdirSync(dir, { recursive: true });
+          disk.writeFileSync(file + ".tmp", raw, "utf8");
+          disk.renameSync(file + ".tmp", file);
+          pending = null;
+        } catch (e) {
+          console.warn("Preset-Sicherung fehlgeschlagen", e);
+        }
+      }
       function read() {
-        const raw = localStorage.getItem(key);
+        const target = presetFile();
+        let raw = localStorage.getItem(key);
+        if (target) {
+          if (!pagehideBound) {
+            pagehideBound = true;
+            window.addEventListener("pagehide", flush);
+          }
+          if (!raw && target.disk.existsSync(target.file)) {
+            try {
+              raw = target.disk.readFileSync(target.file, "utf8");
+            } catch (e) {
+            }
+          }
+        }
         if (!raw) return styles(empty());
         let data;
         try {
@@ -3261,7 +3573,22 @@
           entry.settings = settings;
           return true;
         });
+        data.profiles = data.profiles.filter((profile) => {
+          const ok = profile && typeof profile === "object" && typeof profile.name === "string" && profile.name.trim() && Array.isArray(profile.rect) && profile.rect.length === 4 && profile.rect.every((n) => typeof n === "number" && Number.isFinite(n));
+          if (!ok) {
+            changed.n++;
+            return false;
+          }
+          return true;
+        });
         styles(data, changed);
+        if (target && !changed.n) {
+          if (!localStorage.getItem(key)) localStorage.setItem(key, raw);
+          if (!target.disk.existsSync(target.file)) {
+            pending = { ...target, raw };
+            flush();
+          }
+        }
         if (changed.n) data.notice = "Gespeicherte Presets enthielten ung\xFCltige Werte und wurden angepasst (" + changed.n + ").";
         return data;
       }
@@ -3292,7 +3619,14 @@
         return settings;
       }
       function persist(data) {
-        localStorage.setItem(key, JSON.stringify(data));
+        const raw = JSON.stringify(data);
+        localStorage.setItem(key, raw);
+        const target = presetFile();
+        if (target) {
+          pending = { ...target, raw };
+          clearTimeout(timer);
+          timer = setTimeout(flush, 450);
+        }
       }
       function nameOf(name) {
         name = String(name).trim();
@@ -3327,6 +3661,7 @@
     "src/drag.js"(exports, module) {
       function drag2(element, begin) {
         element.addEventListener("pointerdown", (down) => {
+          var _a;
           if (down.button !== 0 || down.isPrimary === false) return;
           const move = begin(down);
           if (!move) return;
@@ -3341,15 +3676,16 @@
             move(dx, dy);
           }
           function finish(event) {
+            var _a2;
             if (event.pointerId !== void 0 && event.pointerId !== id) return;
             window.removeEventListener("pointermove", update2);
             window.removeEventListener("pointerup", finish);
             window.removeEventListener("pointercancel", finish);
             window.removeEventListener("blur", finish);
             element.removeEventListener("lostpointercapture", finish);
-            if (element.hasPointerCapture?.(id)) element.releasePointerCapture(id);
+            if ((_a2 = element.hasPointerCapture) == null ? void 0 : _a2.call(element, id)) element.releasePointerCapture(id);
           }
-          element.setPointerCapture?.(id);
+          (_a = element.setPointerCapture) == null ? void 0 : _a.call(element, id);
           window.addEventListener("pointermove", update2);
           window.addEventListener("pointerup", finish);
           window.addEventListener("pointercancel", finish);
@@ -3453,6 +3789,7 @@
       var { hookStyle, brandStyle } = require_timeline();
       var demo = { w: 1920, h: 1080, fps: 60, start: 0, end: 1 };
       function preview2(s2, src, cam2) {
+        var _a;
         const screen = document.getElementById("screen"), g = layout(s2, src || demo, cam2);
         screen.innerHTML = "";
         screen.style.height = 117 * g.H / g.W + "px";
@@ -3511,8 +3848,15 @@
           facecam.classList.add("facecam-drag");
           facecam.title = "Facecam mit der Maus verschieben";
         }
+        const hint = document.getElementById("titleSafe");
+        if (hint) hint.textContent = "";
         if (s2.title) {
           const style = hookStyle(s2, g.W), m = textBox(style), k = 117 / g.W;
+          if (hint) {
+            const fits = Math.abs(s2.titleX / 100 - 0.455) + m.w / (2 * g.W) <= 0.395 && Math.abs(s2.titleY / 100 - 0.46) + m.h / (2 * g.H) <= 0.39;
+            hint.textContent = fits ? "Im sicheren Bereich" : "Au\xDFerhalb der Safe Zone \xB7 Gr\xF6\xDFe oder Position anpassen";
+            hint.classList.toggle("outside", !fits);
+          }
           box(
             // 0.1.28: Vorschau zeigt den automatischen Zeilenumbruch wie die Grafik.
             m.lines ? m.lines.join("\n") : s2.upper ? s2.text.toUpperCase() : s2.text,
@@ -3552,7 +3896,7 @@
         if (g.item) {
           const it = g.item;
           const overlay = box("Items", it.x, it.y, it.w / g.W, it.h / g.H, "#384b55", {
-            outline: Math.max(1, s2.itemBorder * (s2.itemScale ?? 100) / 100 * 117 / g.W) + "px solid " + s2.itemColor
+            outline: Math.max(1, s2.itemBorder * ((_a = s2.itemScale) != null ? _a : 100) / 100 * 117 / g.W) + "px solid " + s2.itemColor
           });
           overlay.classList.add("item-drag");
           overlay.title = "Item-Box verschieben";
@@ -3625,13 +3969,484 @@
     }
   });
 
+  // src/assets/deadlock-fonts.json
+  var require_deadlock_fonts = __commonJS({
+    "src/assets/deadlock-fonts.json"(exports, module) {
+      module.exports = [
+        "07TetsubinGothic",
+        "American Captain",
+        "Black Han Sans",
+        "Decotura ICG",
+        "Forevs Demo",
+        "Hahmlet",
+        "Hestina",
+        "LHFRidgecrest",
+        "Noto Sans JP",
+        "Noto Sans KR",
+        "Noto Sans SC",
+        "Noto Sans TC",
+        "Noto Sans Thai",
+        "Radiance",
+        "RadianceM",
+        "Reaver",
+        "Retail Demo",
+        "Retail Text Demo",
+        "RocknRoll One",
+        "VALVE Oracle",
+        "VALVE Pulp"
+      ];
+    }
+  });
+
+  // src/workspace.js
+  var require_workspace = __commonJS({
+    "src/workspace.js"(exports, module) {
+      var { drag: drag2, bounded: bounded2 } = require_drag();
+      function node(tag, cls, text = "") {
+        const n = document.createElement(tag);
+        n.className = cls;
+        n.textContent = text;
+        return n;
+      }
+      function button(cls, label, text = "") {
+        const b = node("button", cls, text);
+        b.type = "button";
+        b.title = label;
+        b.setAttribute("aria-label", label);
+        return b;
+      }
+      function moveable(handle, item, lanes, scroll, save2) {
+        function insert(lane, before) {
+          if (before === item) return;
+          const positions = [...item.querySelectorAll("*")].filter((n) => n.scrollTop).map((n) => [n, n.scrollTop]);
+          lane.insertBefore(item, before);
+          for (const [n, y] of positions) n.scrollTop = y;
+          save2();
+        }
+        handle.addEventListener("keydown", (e) => {
+          if (!e.key.startsWith("Arrow")) return;
+          e.preventDefault();
+          const lane = item.parentElement;
+          if (e.key === "ArrowUp" && item.previousElementSibling) insert(lane, item.previousElementSibling);
+          if (e.key === "ArrowDown" && item.nextElementSibling) insert(lane, item.nextElementSibling.nextElementSibling);
+          if (lanes.length > 1 && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
+            const step = e.key === "ArrowLeft" ? -1 : 1;
+            insert(lanes[(lanes.indexOf(lane) + step + lanes.length) % lanes.length], null);
+          }
+          handle.focus();
+        });
+        handle.addEventListener("pointerdown", (e) => {
+          var _a;
+          if (e.button !== 0 || e.isPrimary === false) return;
+          const id = e.pointerId;
+          (_a = handle.setPointerCapture) == null ? void 0 : _a.call(handle, id);
+          let pos, frame, ghost, destination;
+          const board = lanes[0].parentElement;
+          function clear() {
+            for (const lane of lanes) {
+              lane.classList.remove("dockEnd");
+              for (const n of lane.children) n.classList.remove("dockBefore");
+            }
+          }
+          function mark() {
+            clear();
+            destination = null;
+            const { clientX: x, clientY: y } = pos;
+            ghost.style.left = Math.max(0, Math.min(x + 10, window.innerWidth - ghost.offsetWidth)) + "px";
+            ghost.style.top = Math.min(y + 10, window.innerHeight - 42) + "px";
+            const r = scroll.getBoundingClientRect();
+            if (y < r.top - 15 || y > r.bottom + 15) return;
+            const speed = y < r.top + 32 ? -8 : y > r.bottom - 32 ? 8 : 0;
+            if (speed) {
+              const last = scroll.scrollTop;
+              scroll.scrollTop += speed;
+              if (last !== scroll.scrollTop) frame = requestAnimationFrame(mark);
+            }
+            for (const lane of lanes) {
+              const rect = lane.getBoundingClientRect();
+              if (x < rect.left || x > rect.right || y < rect.top - 6 || y > rect.bottom + 6) continue;
+              const before = [...lane.children].find((n) => {
+                const b = n.getBoundingClientRect();
+                const fromAbove = item.getBoundingClientRect().top < b.top && item.getBoundingClientRect().left === b.left;
+                return n !== item && y < b.top + (fromAbove ? 0 : b.height / 2);
+              });
+              (before || lane).classList.add(before ? "dockBefore" : "dockEnd");
+              destination = { lane, before: before || null };
+              break;
+            }
+          }
+          function move(m) {
+            if (m.pointerId !== id) return;
+            if (!ghost) {
+              if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 4) return;
+              ghost = node("div", "dockGhost", item.dataset.dock);
+              document.body.append(ghost);
+              board.classList.add("docking");
+              item.classList.add("inTransit");
+            }
+            pos = m;
+            if (frame) cancelAnimationFrame(frame);
+            mark();
+          }
+          function end(m) {
+            if (m.pointerId !== void 0 && m.pointerId !== id) return;
+            if (frame) cancelAnimationFrame(frame);
+            handle.removeEventListener("pointermove", move);
+            for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) handle.removeEventListener(type, end);
+            window.removeEventListener("blur", end);
+            ghost == null ? void 0 : ghost.remove();
+            clear();
+            board.classList.remove("docking");
+            item.classList.remove("inTransit");
+            if (m.type === "pointerup" && destination) insert(destination.lane, destination.before);
+          }
+          handle.addEventListener("pointermove", move);
+          for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) handle.addEventListener(type, end);
+          window.addEventListener("blur", end);
+        });
+      }
+      function read(key) {
+        try {
+          return JSON.parse(localStorage.getItem(key)) || {};
+        } catch {
+          return {};
+        }
+      }
+      function write(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch {
+        }
+      }
+      function fineGroups(root) {
+        const key = "trippy.focus.groups.v1", order = read(key).order;
+        const save2 = () => write(key, { order: [...root.children].map((n) => n.dataset.dock) });
+        for (const group of [...root.children]) {
+          const grip = button("groupGrip", group.dataset.dock + " verschieben \xB7 \u2191 \u2193", "\u283F");
+          group.prepend(grip);
+          moveable(grip, group, [root], root.closest("#fine"), save2);
+        }
+        if (Array.isArray(order)) for (const name of order) {
+          const group = [...root.children].find((x) => x.dataset.dock === name);
+          if (group) root.append(group);
+        }
+      }
+      function resize(handle, read2, set, save2, horizontal = false) {
+        let dirty = false;
+        const finish = () => {
+          if (dirty) save2();
+          dirty = false;
+        };
+        for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) handle.addEventListener(type, finish);
+        window.addEventListener("blur", finish);
+        drag2(handle, () => {
+          const initial = read2();
+          return (dx, dy) => {
+            dirty = true;
+            set(initial + (horizontal ? dx : dy));
+          };
+        });
+        handle.onkeydown = (e) => {
+          const keys = horizontal ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+          if (!keys.includes(e.key)) return;
+          e.preventDefault();
+          set(read2() + (e.key === keys[0] ? -20 : 20));
+          save2();
+        };
+      }
+      function mount(root, definitions) {
+        var _a;
+        const key = "trippy.focus." + root.id + ".v1";
+        const board = node("div", "dockBoard"), lanes = ["top", "left", "right"].map((x) => node("div", "dockLane " + x));
+        const split = button("dockSplit", "Spaltenbreite \xE4ndern \xB7 \u2190 \u2192");
+        const reset = button("dockReset", "Anordnung dieser Seite zur\xFCcksetzen", "UI zur\xFCcksetzen");
+        const tools = node("div", "dockTools");
+        tools.append(node("small", "", "\u283F  Bereiche ziehen"), reset);
+        board.append(lanes[0], lanes[1], split, lanes[2]);
+        let ratio = 54;
+        const blocks = /* @__PURE__ */ new Map();
+        function save2() {
+          const layout = lanes.map((l) => [...l.children].map((n) => ({ name: n.dataset.dock, closed: n.classList.contains("shut"), height: parseInt(n.style.height, 10) || null })));
+          write(key, { layout, ratio });
+        }
+        function width(v) {
+          ratio = bounded2(v, 25, 75);
+          board.style.setProperty("--first", ratio + "fr");
+          board.style.setProperty("--second", 100 - ratio + "fr");
+        }
+        resize(split, () => lanes[1].offsetWidth, (v) => {
+          const total = Math.max(1, board.clientWidth - split.offsetWidth);
+          width(100 * bounded2(v, 260, total - 260) / total);
+        }, save2, true);
+        for (const [name, index, contents] of definitions) {
+          let close2 = function(value) {
+            box.classList.toggle("shut", value);
+            fold2.textContent = value ? "\uFF0B" : "\u2212";
+            fold2.setAttribute("aria-expanded", String(!value));
+            body.hidden = height.hidden = value;
+          };
+          var close = close2;
+          const box = node("div", "dockBlock"), title = node("div", "dockTitle"), body = node("div", "dockBody");
+          box.dataset.dock = name;
+          const grip = button("dockGrip", name + " verschieben \xB7 Pfeiltasten", name);
+          const fold2 = button("dockFold", name + " ein- oder ausklappen"), height = button("dockHeight", "H\xF6he \xE4ndern \xB7 \u2191 \u2193");
+          fold2.onclick = () => {
+            close2(!body.hidden);
+            save2();
+          };
+          title.append(grip, fold2);
+          body.append(...contents);
+          box.append(title, body, height);
+          blocks.set(name, { box, index, close: close2 });
+          moveable(grip, box, lanes, root, save2);
+          resize(height, () => box.offsetHeight, (v) => {
+            box.style.height = bounded2(v, 124, 1600) + "px";
+          }, save2);
+        }
+        function restore(data) {
+          width(Number.isFinite(data.ratio) ? data.ratio : 54);
+          const rest = new Map(blocks);
+          lanes.forEach((lane, i) => {
+            var _a2;
+            const list = (_a2 = data.layout) == null ? void 0 : _a2[i];
+            if (!Array.isArray(list)) return;
+            for (const entry of list) {
+              const block = rest.get(entry == null ? void 0 : entry.name);
+              if (!block) continue;
+              block.close(entry.closed === true);
+              block.box.style.height = Number.isFinite(entry.height) ? bounded2(entry.height, 124, 1600) + "px" : "";
+              lane.append(block.box);
+              rest.delete(entry.name);
+            }
+          });
+          for (const { box, index, close: close2 } of rest.values()) {
+            box.style.height = "";
+            close2(false);
+            lanes[index].append(box);
+          }
+        }
+        root.replaceChildren(tools, board);
+        const saved = read(key);
+        if (root.id === "sounds" && Array.isArray((_a = saved.layout) == null ? void 0 : _a[0]) && !saved.layout.some((lane) => Array.isArray(lane) && lane.some((e) => (e == null ? void 0 : e.name) === "Wellenform \xB7 A3"))) {
+          saved.layout[0].unshift({ name: "Wellenform \xB7 A3" });
+        }
+        restore(saved);
+        reset.onclick = () => {
+          restore({});
+          root.scrollTop = 0;
+          save2();
+        };
+      }
+      function libraries() {
+        const q = (s2) => document.querySelector(s2), by2 = (id) => document.getElementById(id);
+        const row2 = (id) => by2(id).parentElement;
+        mount(by2("preferences"), [
+          ["Quelle und Sequenz", 1, [by2("sourceSettings")]],
+          ["Ausgabe", 1, [by2("formatSetting"), by2("outputSettings")]],
+          ["Preset-Verwaltung", 2, [by2("presets")]]
+        ]);
+        const detail = (id, text) => {
+          const hint = node("small", "dockHint", text);
+          const update2 = () => hint.hidden = !by2(id).hidden;
+          new MutationObserver(update2).observe(by2(id), { attributes: true, attributeFilter: ["hidden"] });
+          update2();
+          return [hint, by2(id)];
+        };
+        mount(by2("effects"), [
+          ["Abspielkopf", 0, [q(".effects-bar"), q(".effects-target-bar")]],
+          ["Zoom", 1, [q('[data-section="zoom"]')]],
+          ["Effekt-Presets", 1, [q('[data-section="effect-presets"]')]],
+          ["Effekte", 2, [q('[data-section="effect"]')]],
+          ["Verlauf", 2, [q('[data-section="zoom-history"]')]]
+        ]);
+        mount(by2("memes"), [
+          ["Import", 0, [by2("mFirst"), by2("mSync")]],
+          ["Meme-Bibliothek", 1, [row2("mSearch"), row2("mType"), by2("mQuick"), by2("mGrid"), by2("mEmpty"), by2("mPages")]],
+          ["Platzierung \xB7 V11", 2, [...detail("mOptions", "W\xE4hle ein Meme aus der Bibliothek."), by2("mLive")]],
+          ["Discord", 2, [by2("mDiscordBar")]],
+          ["Verwaltung", 2, [row2("mClean"), row2("mClean").nextElementSibling, by2("mPath")]]
+        ]);
+        mount(by2("sounds"), [
+          ["Wellenform \xB7 A3", 0, detail("sOptions", "W\xE4hle einen Sound aus der Bibliothek.")],
+          ["Import", 0, [by2("sFirst"), by2("sSync")]],
+          ["Sound-Bibliothek", 1, [row2("sSearch"), by2("sQuick"), by2("sList"), by2("sEmpty"), by2("sPages")]],
+          ["Verwaltung", 1, [row2("sStart"), row2("sStart").nextElementSibling, by2("sPath")]]
+        ]);
+        mount(by2("assets"), [
+          ["Deadlock Essentials", 1, [by2("aLibrary")]],
+          ["Platzierung \xB7 V12", 2, [...detail("aDetail", "W\xE4hle ein Asset aus der Bibliothek."), by2("aLive")]],
+          ["Verwaltung", 2, [row2("aManage"), by2("aPackages"), row2("aReload"), by2("aPath")]]
+        ]);
+      }
+      module.exports = { libraries, fineGroups, resetGroups: () => write("trippy.focus.groups.v1", {}) };
+    }
+  });
+
+  // src/focus.js
+  var require_focus = __commonJS({
+    "src/focus.js"(exports, module) {
+      var { drag: drag2, bounded: bounded2 } = require_drag();
+      var key = "trippy.focus.short.v1";
+      var defaults = () => {
+        var _a, _b;
+        return {
+          split: 46,
+          flipped: false,
+          sections: ["Item-Box"],
+          crops: [],
+          fine: (_b = (_a = window.matchMedia) == null ? void 0 : _a.call(window, "(min-width: 700px)").matches) != null ? _b : false
+        };
+      };
+      function preferences() {
+        const state2 = defaults();
+        try {
+          const saved = JSON.parse(localStorage.getItem(key));
+          if (saved && typeof saved === "object") {
+            for (const k of ["flipped", "fine"]) if (typeof saved[k] === "boolean") state2[k] = saved[k];
+            for (const k of ["sections", "crops"]) if (Array.isArray(saved[k])) state2[k] = saved[k].filter((x) => typeof x === "string");
+            if (Number.isFinite(saved.split)) state2.split = bounded2(saved.split, 25, 75);
+            for (const id of ["editing", "finePane"]) if (Number.isFinite(saved[id])) state2[id] = bounded2(saved[id], 180, 1600);
+          }
+        } catch (_) {
+        }
+        return state2;
+      }
+      var state = preferences();
+      var sections = new Set(state.sections);
+      function save2() {
+        state.sections = [...sections];
+        try {
+          localStorage.setItem(key, JSON.stringify(state));
+        } catch (_) {
+        }
+      }
+      function crop(parent, name) {
+        const box = document.createElement("details");
+        box.className = "crop";
+        box.dataset.crop = name;
+        box.open = state.crops.includes(name);
+        box.innerHTML = "<summary>Zuschnitt <small>Crop \xB7 Pixel</small></summary>";
+        box.addEventListener("toggle", () => {
+          if (!box.isConnected || box.open === state.crops.includes(name)) return;
+          state.crops = state.crops.filter((x) => x !== name);
+          if (box.open) state.crops.push(name);
+          save2();
+        });
+        parent.appendChild(box);
+        return box;
+      }
+      function mount(setFine2, render2) {
+        const by2 = (id) => document.getElementById(id);
+        const columns = by2("columns"), divider = by2("divider"), panes = [by2("editing"), by2("finePane")];
+        function paint() {
+          columns.classList.toggle("flipped", state.flipped);
+          columns.style.setProperty("--left", state.split + "fr");
+          columns.style.setProperty("--right", 100 - state.split + "fr");
+          divider.setAttribute("aria-valuenow", Math.round(state.split));
+          by2("finePane").hidden = !state.fine;
+          divider.hidden = !state.fine;
+          by2("swapPanes").disabled = !state.fine;
+          setFine2(state.fine);
+          for (const pane of panes) pane.style.height = state[pane.id] ? state[pane.id] + "px" : "";
+        }
+        function toggle() {
+          var _a, _b, _c;
+          state.fine = !state.fine;
+          paint();
+          if (state.fine && ((_a = window.matchMedia) == null ? void 0 : _a.call(window, "(max-width: 699px)").matches))
+            (_c = (_b = by2("finePane")).scrollIntoView) == null ? void 0 : _c.call(_b, { block: "start" });
+          if (!state.fine) by2("fineButton").focus();
+          save2();
+        }
+        by2("fineButton").onclick = toggle;
+        by2("closeFine").onclick = toggle;
+        function flip() {
+          state.flipped = !state.flipped;
+          state.split = 100 - state.split;
+          paint();
+          save2();
+        }
+        by2("swapPanes").onclick = flip;
+        by2("resetLayout").onclick = () => {
+          require_workspace().resetGroups();
+          state = defaults();
+          sections.clear();
+          state.sections.forEach((x) => sections.add(x));
+          paint();
+          render2();
+          save2();
+        };
+        function adjustable(handle, axis, read, set) {
+          let dirty = false;
+          function finish() {
+            if (dirty) save2();
+            dirty = false;
+          }
+          for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) handle.addEventListener(type, finish);
+          window.addEventListener("blur", finish);
+          drag2(handle, () => {
+            const start = read();
+            return (dx, dy) => {
+              dirty = true;
+              set(start + (axis === "x" ? 100 * dx / Math.max(1, columns.clientWidth - divider.offsetWidth) : dy));
+            };
+          });
+          handle.onkeydown = (e) => {
+            const keys = axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+            if (!keys.includes(e.key)) return;
+            e.preventDefault();
+            set(read() + (keys.indexOf(e.key) ? 1 : -1) * (axis === "x" ? 3 : 20));
+            save2();
+          };
+        }
+        adjustable(divider, "x", () => state.split, (n) => {
+          const limit = Math.min(50, Math.max(25, 27e3 / Math.max(1, columns.clientWidth - divider.offsetWidth)));
+          state.split = bounded2(n, limit, 100 - limit);
+          paint();
+        });
+        for (const pane of panes) {
+          const handle = pane.querySelector(".heightGrip"), title = pane.querySelector(".paneTitle");
+          adjustable(handle, "y", () => pane.offsetHeight, (n) => {
+            state[pane.id] = bounded2(n, 180, 1600);
+            pane.style.height = state[pane.id] + "px";
+          });
+          const target = panes.find((x) => x !== pane);
+          title.addEventListener("pointerdown", (e) => {
+            var _a;
+            if (!state.fine || e.button !== 0 || e.target.closest("button")) return;
+            const id = e.pointerId;
+            (_a = title.setPointerCapture) == null ? void 0 : _a.call(title, id);
+            function over(m) {
+              const r = target.getBoundingClientRect();
+              return m.clientX >= r.left && m.clientX <= r.right && m.clientY >= r.top && m.clientY <= r.bottom;
+            }
+            function move(m) {
+              if (m.pointerId === id) target.classList.toggle("dropTarget", over(m));
+            }
+            function end(m) {
+              if (m.pointerId !== id) return;
+              target.classList.remove("dropTarget");
+              title.removeEventListener("pointermove", move);
+              for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) title.removeEventListener(type, end);
+              if (m.type === "pointerup" && over(m)) flip();
+            }
+            title.addEventListener("pointermove", move);
+            for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) title.addEventListener(type, end);
+          });
+        }
+        paint();
+      }
+      module.exports = { mount, crop, sections, save: save2 };
+    }
+  });
+
   // src/live-sync.js
   var require_live_sync = __commonJS({
     "src/live-sync.js"(exports, module) {
       var INTERVAL_MS = 60;
       function liveSync(apply, report, idle = () => {
       }) {
-        let target = null, pending = null, timer = null, active = null, hinted = false;
+        let target = null, pending = null, timer = null, active = null, hinted = false, epoch = 0;
         function schedule() {
           if (pending && !active && timer === null) timer = setTimeout(start, INTERVAL_MS);
         }
@@ -3640,16 +4455,24 @@
           timer = null;
           if (!pending || active) return;
           const settings = pending;
+          const runEpoch = epoch;
+          const runTarget = target;
           pending = null;
-          active = apply(settings, target).then((message) => {
-            if (!pending) report(message);
-          }).catch((error) => report(error.message, true)).finally(() => {
+          active = apply(settings, runTarget).then((message) => {
+            if (runEpoch === epoch && !pending) report(message);
+          }).catch((error) => {
+            if (runEpoch === epoch) report(error.message, true);
+          }).finally(() => {
             active = null;
             schedule();
           });
         }
         return {
           bind(sequence) {
+            epoch++;
+            clearTimeout(timer);
+            timer = null;
+            pending = null;
             target = sequence;
             hinted = false;
           },
@@ -3664,6 +4487,8 @@
               }
               return;
             }
+            clearTimeout(timer);
+            timer = null;
             pending = settings;
             schedule();
           },
@@ -3679,6 +4504,3337 @@
     }
   });
 
+  // src/core/zoom.js
+  var require_zoom = __commonJS({
+    "src/core/zoom.js"(exports, module) {
+      var ZOOMS_KEY = "trippy.zooms.v1";
+      var PREFS_KEY = "trippy.effects.prefs.v1";
+      var EFFECT_PRESETS_KEY = "trippy.effects.presets.v1";
+      var TARGET_PREFS_KEY = "trippy.effects.target.v1";
+      var LIMITS = {
+        minStrength: 5,
+        maxStrength: 100,
+        minDuration: 0.1,
+        maxDuration: 5,
+        minClipRemaining: 0.05
+      };
+      var EFFECTS = [
+        {
+          id: "punch-in",
+          name: "Punch-In",
+          role: "game",
+          defaultTrack: 2,
+          trackLabel: "V3 (Gameplay)",
+          strength: 20,
+          duration: 0.5,
+          group: "zoom",
+          param: "scale",
+          mode: "punch",
+          description: "Harter Sprung auf +St\xE4rke, halten, hart zur\xFCck."
+        },
+        {
+          id: "smooth-zoom",
+          name: "Smooth Zoom",
+          role: "game",
+          defaultTrack: 2,
+          trackLabel: "V3 (Gameplay)",
+          strength: 15,
+          duration: 1,
+          group: "zoom",
+          param: "scale",
+          mode: "smooth",
+          rampInRatio: 0.3,
+          rampOutRatio: 0.3,
+          description: "Weich rein, halten, weich zur\xFCck."
+        },
+        {
+          id: "reaction-zoom",
+          name: "Reaction Zoom",
+          role: "face",
+          defaultTrack: 1,
+          trackLabel: "V2 (Facecam)",
+          strength: 25,
+          duration: 1,
+          group: "zoom",
+          param: "scale",
+          mode: "smooth",
+          rampInRatio: 0.15,
+          rampOutRatio: 0.15,
+          description: "Schnell rein, halten, schnell zur\xFCck auf Facecam."
+        },
+        {
+          id: "shake",
+          name: "Shake",
+          role: "game",
+          defaultTrack: 2,
+          trackLabel: "V3 (Gameplay)",
+          group: "effect",
+          param: "position",
+          mode: "shake",
+          strength: 3,
+          duration: 0.4,
+          strengthLabel: "Ausschlag (%)",
+          limits: { minStrength: 0.5, maxStrength: 20, minDuration: 0.1, maxDuration: 2 },
+          description: "Bild wackelt um die Ausgangsposition und kommt zur Ruhe."
+        },
+        {
+          id: "pop",
+          name: "Pop",
+          role: "game",
+          defaultTrack: 2,
+          trackLabel: "V3 (Gameplay)",
+          group: "effect",
+          param: "scale",
+          mode: "pop",
+          strength: 12,
+          duration: 0.35,
+          limits: { minStrength: 2, maxStrength: 50, minDuration: 0.15, maxDuration: 1.5 },
+          description: "Kurz aufploppen, leicht zur\xFCckfedern, wieder 100 %."
+        },
+        {
+          id: "flash",
+          name: "Flash",
+          role: "flash",
+          defaultTrack: 11,
+          trackLabel: "V12 (Flash)",
+          group: "effect",
+          param: "opacity",
+          mode: "flash",
+          strength: 80,
+          duration: 0.3,
+          strengthLabel: "Helligkeit (%)",
+          limits: { minStrength: 10, maxStrength: 100, minDuration: 0.1, maxDuration: 2 },
+          description: "Wei\xDFer Blitz \xFCber dem ganzen Bild, blendet aus."
+        },
+        {
+          id: "flash-pulse",
+          name: "Dreifach-Flash",
+          role: "flash",
+          defaultTrack: 11,
+          trackLabel: "V12 (Flash)",
+          group: "effect",
+          param: "opacity",
+          mode: "flash",
+          strength: 55,
+          duration: 1.5,
+          steps: 3,
+          duty: 55,
+          strengthLabel: "Helligkeit (%)",
+          limits: { minStrength: 10, maxStrength: 100, minDuration: 0.3, maxDuration: 5 },
+          description: "Mehrstufige Lichtimpulse mit einstellbarer Anzahl, Intensit\xE4t und Timing. Enth\xE4lt blinkendes Licht."
+        }
+      ];
+      var limitsOf = (effect) => Object.assign({}, LIMITS, effect && effect.limits || {});
+      var paramOf = (record) => record && record.param || "scale";
+      var round6 = (v) => Math.round(v * 1e6) / 1e6;
+      function getEffect(id) {
+        return EFFECTS.find((e) => e.id === id) || null;
+      }
+      function validateParams(effectId, strength, duration) {
+        const effect = getEffect(effectId);
+        if (!effect) throw Error("Unbekannter Effekt: " + effectId);
+        const L = limitsOf(effect);
+        const num = (v) => String(v).replace(".", ",");
+        const s2 = Number(strength);
+        const d = Number(duration);
+        if (!Number.isFinite(s2) || s2 < L.minStrength || s2 > L.maxStrength) {
+          throw Error(
+            `${effect.name}: St\xE4rke muss zwischen ${num(L.minStrength)} % und ${num(L.maxStrength)} % liegen.`
+          );
+        }
+        if (!Number.isFinite(d) || d < L.minDuration || d > L.maxDuration) {
+          throw Error(
+            `${effect.name}: Dauer muss zwischen ${L.minDuration.toFixed(1).replace(".", ",")} s und ${L.maxDuration.toFixed(1).replace(".", ",")} s liegen.`
+          );
+        }
+        return { effect, strength: round6(s2), duration: round6(d) };
+      }
+      function checkOverlap(existing, start, end, trackIndex, param) {
+        const eps = 1e-3;
+        for (const z of existing || []) {
+          if (trackIndex !== void 0 && z.trackIndex !== trackIndex) continue;
+          if (param !== void 0 && paramOf(z) !== param) continue;
+          if (start < z.timelineEnd + eps && z.timelineStart < end + eps) {
+            return z;
+          }
+        }
+        return null;
+      }
+      function cropAnchor(rect) {
+        if (!Array.isArray(rect) || rect.length < 4) return null;
+        const [l, t, w, h] = rect.map(Number);
+        if (![l, t, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return null;
+        return [round6(l + w / 2), round6(t + h / 2)];
+      }
+      function formatTimecode(sec, fps = 60) {
+        const rate = Number.isFinite(fps) && fps > 0 ? Math.round(fps) : 60;
+        const totalFrames = Math.max(0, Math.round((Number(sec) || 0) * rate));
+        const ff = totalFrames % rate;
+        const totalSec = Math.floor(totalFrames / rate);
+        const ss = totalSec % 60;
+        const mm = Math.floor(totalSec / 60) % 60;
+        const hh = Math.floor(totalSec / 3600);
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
+      }
+      var SHAKE_PATTERN = [[1, 0.35], [-0.8, -0.6], [0.55, 0.9], [-1, 0.15], [0.3, -0.95], [-0.45, 0.7], [0.9, -0.3], [-0.6, -0.8]];
+      function shakeKeys(start, duration, strength, freq = 24) {
+        const hz = Number.isFinite(Number(freq)) ? Math.max(8, Math.min(40, Math.round(Number(freq)))) : 24;
+        const steps = Math.max(3, Math.round(duration * hz));
+        const amp = strength / 100;
+        const keys = [{ time: start, value: [0, 0], interp: "linear" }];
+        for (let i = 1; i < steps; i++) {
+          const decay = 1 - i / steps;
+          const [px, py] = SHAKE_PATTERN[(i - 1) % SHAKE_PATTERN.length];
+          keys.push({ time: round6(start + duration * i / steps), value: [round6(px * amp * decay), round6(py * amp * decay * 0.6)], interp: "linear" });
+        }
+        keys.push({ time: round6(start + duration), value: [0, 0], interp: "linear" });
+        return keys;
+      }
+      function planZoom(opts) {
+        const { effect, strength, duration } = validateParams(
+          opts.effectId,
+          opts.strength,
+          opts.duration
+        );
+        const trackIndex = opts.trackIndex !== void 0 ? opts.trackIndex : effect.defaultTrack;
+        const trackName = "V" + (trackIndex + 1);
+        const clip = opts.clip;
+        if (!clip || ![clip.start, clip.end, clip.inPoint].every(Number.isFinite) || clip.end <= clip.start) {
+          throw Error(`Kein g\xFCltiger Clip auf ${trackName} gefunden.`);
+        }
+        const playhead = Number(opts.playhead);
+        if (!Number.isFinite(playhead)) {
+          throw Error("Playhead-Position konnte nicht gelesen werden.");
+        }
+        if (playhead < clip.start - 1e-3 || playhead >= clip.end - 1e-3) {
+          throw Error(`Playhead liegt au\xDFerhalb des Clips auf ${trackName}.`);
+        }
+        const fps = Number.isFinite(opts.fps) && opts.fps > 0 ? opts.fps : 60;
+        const frameStep = 1 / fps;
+        const remaining = clip.end - playhead;
+        const minRequired = Math.max(LIMITS.minClipRemaining, frameStep * 2);
+        if (remaining < minRequired) {
+          throw Error(
+            `Clip auf ${trackName} ist ab dem Playhead zu kurz f\xFCr einen Zoom (Restdauer ${remaining.toFixed(2).replace(".", ",")} s).`
+          );
+        }
+        let actualDuration = duration;
+        let shortened = false;
+        if (actualDuration > remaining) {
+          actualDuration = round6(remaining);
+          shortened = true;
+        }
+        const timelineStart = round6(playhead);
+        const timelineEnd = round6(playhead + actualDuration);
+        const conflict = checkOverlap(
+          opts.existing,
+          timelineStart,
+          timelineEnd,
+          trackIndex,
+          effect.param
+        );
+        if (conflict) {
+          throw Error(
+            `\xDCberschneidung auf ${trackName} mit vorhandenem ${conflict.label || "Effekt"} (${formatTimecode(conflict.timelineStart, fps)}). Playhead versetzen oder den vorherigen Effekt r\xFCckg\xE4ngig machen.`
+          );
+        }
+        const clipStart = effect.mode === "flash" ? 0 : round6(playhead - clip.start + clip.inPoint);
+        const clipEnd = round6(clipStart + actualDuration);
+        const peak = round6(100 + strength);
+        let keys;
+        const flashSteps = effect.id === "flash-pulse" ? Math.max(2, Math.min(6, Math.round(Number(opts.steps) || effect.steps || 3))) : void 0;
+        const flashDuty = effect.id === "flash-pulse" ? Math.max(20, Math.min(85, Math.round(Number(opts.duty) || effect.duty || 55))) : void 0;
+        const shakeFreq = effect.mode === "shake" ? Math.max(8, Math.min(40, Math.round(Number(opts.freq) || 24))) : void 0;
+        const easeMode = effect.mode === "smooth" ? ["linear", "smooth", "bounce"].includes(opts.ease) ? opts.ease : "smooth" : void 0;
+        if (effect.mode === "shake") {
+          keys = shakeKeys(clipStart, actualDuration, strength, shakeFreq);
+        } else if (effect.mode === "pop") {
+          const under = round6(100 - strength * 0.25);
+          keys = [
+            { time: clipStart, value: 100, interp: "bezier" },
+            { time: round6(clipStart + actualDuration * 0.35), value: peak, interp: "bezier" },
+            { time: round6(clipStart + actualDuration * 0.7), value: under, interp: "bezier" },
+            { time: clipEnd, value: 100, interp: "bezier" }
+          ];
+        } else if (effect.id === "flash-pulse") {
+          if (shortened) throw Error(`F\xFCr ${flashSteps} Impulse die Dauer verk\xFCrzen oder den Abspielkopf fr\xFCher setzen.`);
+          const dutyFrac = flashDuty / 100;
+          const riseFrac = round6(Math.max(0.05, dutyFrac * 0.27));
+          const fallFrac = round6(Math.min(0.95, dutyFrac));
+          keys = [{ time: 0, value: 0, interp: "linear" }];
+          for (let i = 0; i < flashSteps; i++) {
+            for (const [phase, value] of [[riseFrac, strength], [fallFrac, 0], [1, 0]]) {
+              keys.push({ time: round6((i + phase) * actualDuration / flashSteps), value, interp: "linear" });
+            }
+          }
+        } else if (effect.mode === "flash") {
+          keys = [
+            { time: clipStart, value: 0, interp: "linear" },
+            { time: round6(clipStart + Math.min(actualDuration * 0.15, 0.05)), value: strength, interp: "linear" },
+            { time: clipEnd, value: 0, interp: "linear" }
+          ];
+        } else if (effect.mode === "punch") {
+          const eps = round6(Math.min(1e-3, actualDuration / 10));
+          keys = [
+            { time: clipStart, value: 100, interp: "hold" },
+            { time: round6(clipStart + eps), value: peak, interp: "hold" },
+            { time: round6(clipEnd - eps), value: peak, interp: "hold" },
+            { time: clipEnd, value: 100, interp: "linear" }
+          ];
+        } else {
+          const rampIn = round6(actualDuration * effect.rampInRatio);
+          const rampOut = round6(actualDuration * effect.rampOutRatio);
+          const interp = easeMode === "linear" ? "linear" : "bezier";
+          if (easeMode === "bounce") {
+            const overshoot = round6(100 + strength * 1.18);
+            const midIn = round6(clipStart + rampIn * 0.7);
+            const midOut = round6(clipEnd - rampOut * 0.3);
+            keys = [
+              { time: clipStart, value: 100, interp: "bezier" },
+              { time: midIn, value: overshoot, interp: "bezier" },
+              { time: round6(clipStart + rampIn), value: peak, interp: "bezier" },
+              { time: round6(clipEnd - rampOut), value: peak, interp: "bezier" },
+              { time: midOut, value: round6(100 - strength * 0.1), interp: "bezier" },
+              { time: clipEnd, value: 100, interp: "bezier" }
+            ];
+          } else {
+            keys = [
+              { time: clipStart, value: 100, interp },
+              { time: round6(clipStart + rampIn), value: peak, interp },
+              { time: round6(clipEnd - rampOut), value: peak, interp },
+              { time: clipEnd, value: 100, interp }
+            ];
+          }
+        }
+        return {
+          effectId: effect.id,
+          label: effect.name,
+          role: effect.role,
+          group: effect.group,
+          param: effect.param,
+          trackIndex,
+          trackName,
+          strength,
+          duration: actualDuration,
+          requestedDuration: duration,
+          shortened,
+          timelineStart,
+          timelineEnd,
+          clipStart,
+          clipEnd,
+          keys,
+          anchor: opts.anchor || null,
+          clipNodeId: clip.nodeId || "",
+          ...flashSteps !== void 0 ? { steps: flashSteps, duty: flashDuty } : {},
+          ...shakeFreq !== void 0 ? { freq: shakeFreq } : {},
+          ...easeMode !== void 0 ? { ease: easeMode } : {}
+        };
+      }
+      function readZooms(storage2 = globalThis.localStorage) {
+        if (!storage2) return [];
+        try {
+          const raw = storage2.getItem(ZOOMS_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+          if (parsed && parsed.version === 1 && Array.isArray(parsed.items)) {
+            return parsed.items;
+          }
+          return [];
+        } catch (e) {
+          return [];
+        }
+      }
+      function saveZooms(items, storage2 = globalThis.localStorage) {
+        if (!storage2) return;
+        storage2.setItem(ZOOMS_KEY, JSON.stringify({ version: 1, items }));
+      }
+      function zoomsForSequence(items, projectId, seqId) {
+        return (items || []).filter(
+          (z) => z.projectId === projectId && z.seqId === seqId
+        );
+      }
+      function addZoomRecord(record, storage2 = globalThis.localStorage) {
+        const items = readZooms(storage2);
+        items.push(record);
+        saveZooms(items, storage2);
+        return items;
+      }
+      function removeZoomRecord(id, storage2 = globalThis.localStorage) {
+        const items = readZooms(storage2).filter((z) => z.id !== id);
+        saveZooms(items, storage2);
+        return items;
+      }
+      function updateZoomRecord(id, patch, storage2 = globalThis.localStorage) {
+        const items = readZooms(storage2).map((z) => z.id === id ? { ...z, ...patch } : z);
+        saveZooms(items, storage2);
+        return items;
+      }
+      function readPrefs(storage2 = globalThis.localStorage) {
+        const defaults = {};
+        for (const e of EFFECTS) {
+          defaults[e.id] = {
+            strength: e.strength,
+            duration: e.duration,
+            ...e.id === "flash-pulse" ? { steps: e.steps || 3, duty: e.duty || 55 } : {},
+            ...e.mode === "shake" ? { freq: 24 } : {},
+            ...e.mode === "smooth" ? { ease: "smooth" } : {}
+          };
+        }
+        if (!storage2) return defaults;
+        try {
+          const raw = storage2.getItem(PREFS_KEY);
+          if (!raw) return defaults;
+          const parsed = JSON.parse(raw);
+          const data = parsed && parsed.version === 1 ? parsed.values : parsed;
+          if (!data || typeof data !== "object") return defaults;
+          for (const e of EFFECTS) {
+            const entry = data[e.id];
+            if (!entry || typeof entry !== "object") continue;
+            try {
+              const clean = validateParams(e.id, entry.strength, entry.duration);
+              defaults[e.id] = {
+                ...defaults[e.id],
+                strength: clean.strength,
+                duration: clean.duration
+              };
+              if (e.id === "flash-pulse") {
+                const st = Math.round(Number(entry.steps));
+                if (st >= 2 && st <= 6) defaults[e.id].steps = st;
+                const du = Math.round(Number(entry.duty));
+                if (du >= 20 && du <= 85) defaults[e.id].duty = du;
+              }
+              if (e.mode === "shake") {
+                const fq = Math.round(Number(entry.freq));
+                if (fq >= 8 && fq <= 40) defaults[e.id].freq = fq;
+              }
+              if (e.mode === "smooth" && ["linear", "smooth", "bounce"].includes(entry.ease)) {
+                defaults[e.id].ease = entry.ease;
+              }
+            } catch (ignore) {
+            }
+          }
+        } catch (ignore) {
+        }
+        return defaults;
+      }
+      function savePrefs(prefs, storage2 = globalThis.localStorage) {
+        if (!storage2) return;
+        storage2.setItem(PREFS_KEY, JSON.stringify({ version: 1, values: prefs }));
+      }
+      function readTargetPrefs(storage2 = globalThis.localStorage) {
+        const def = { target: "auto", keepGameplay: false, anchor: "auto" };
+        if (!storage2) return def;
+        try {
+          const raw = storage2.getItem(TARGET_PREFS_KEY);
+          if (!raw) return def;
+          const p = JSON.parse(raw);
+          return {
+            target: ["auto", "game", "face", "overlay", "all"].includes(p.target) ? p.target : "auto",
+            keepGameplay: !!p.keepGameplay,
+            anchor: ["auto", "center", "facecam"].includes(p.anchor) ? p.anchor : "auto"
+          };
+        } catch (_) {
+          return def;
+        }
+      }
+      function saveTargetPrefs(t, storage2 = globalThis.localStorage) {
+        if (!storage2) return;
+        storage2.setItem(TARGET_PREFS_KEY, JSON.stringify(t));
+      }
+      function sanitizePresetValues(values) {
+        const out = {};
+        for (const e of EFFECTS) {
+          const entry = values && values[e.id];
+          if (!entry || typeof entry !== "object") continue;
+          try {
+            const clean = validateParams(e.id, entry.strength, entry.duration);
+            out[e.id] = { strength: clean.strength, duration: clean.duration };
+            if (e.id === "flash-pulse") {
+              const st = Math.round(Number(entry.steps));
+              if (st >= 2 && st <= 6) out[e.id].steps = st;
+              const du = Math.round(Number(entry.duty));
+              if (du >= 20 && du <= 85) out[e.id].duty = du;
+            }
+            if (e.mode === "shake") {
+              const fq = Math.round(Number(entry.freq));
+              if (fq >= 8 && fq <= 40) out[e.id].freq = fq;
+            }
+            if (e.mode === "smooth" && ["linear", "smooth", "bounce"].includes(entry.ease)) {
+              out[e.id].ease = entry.ease;
+            }
+          } catch (_) {
+          }
+        }
+        return out;
+      }
+      function readEffectPresets(storage2 = globalThis.localStorage) {
+        if (!storage2) return [];
+        try {
+          const raw = storage2.getItem(EFFECT_PRESETS_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          const list = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.items) ? parsed.items : [];
+          return list.filter((x) => x && typeof x.name === "string" && x.name.trim() && x.values && typeof x.values === "object").map((x) => ({
+            name: x.name.trim().slice(0, 60),
+            values: sanitizePresetValues(x.values),
+            target: x.target && typeof x.target === "object" ? {
+              target: ["auto", "game", "face", "overlay", "all"].includes(x.target.target) ? x.target.target : "auto",
+              keepGameplay: !!x.target.keepGameplay,
+              anchor: ["auto", "center", "facecam"].includes(x.target.anchor) ? x.target.anchor : "auto"
+            } : void 0
+          }));
+        } catch (_) {
+          return [];
+        }
+      }
+      function saveEffectPresets(items, storage2 = globalThis.localStorage) {
+        if (!storage2) return;
+        storage2.setItem(EFFECT_PRESETS_KEY, JSON.stringify({ version: 1, items }));
+      }
+      function exportEffectPreset(name, values, target) {
+        const cleanName = String(name || "").trim().slice(0, 60);
+        if (!cleanName) throw Error("Preset-Namen eingeben.");
+        return JSON.stringify({
+          format: "trippy-effect-preset",
+          version: 1,
+          name: cleanName,
+          values: sanitizePresetValues(values),
+          target: target || { target: "auto", keepGameplay: false, anchor: "auto" }
+        }, null, 2);
+      }
+      function parseEffectPreset(raw) {
+        let doc;
+        try {
+          doc = typeof raw === "string" ? JSON.parse(raw) : raw;
+        } catch (_) {
+          throw Error("Effekt-Preset JSON ist besch\xE4digt.");
+        }
+        if (!doc || doc.format !== "trippy-effect-preset" || !doc.name || !doc.values || typeof doc.values !== "object") {
+          throw Error("Ung\xFCltiges Effekt-Preset-Format (erwartet trippy-effect-preset).");
+        }
+        const values = sanitizePresetValues(doc.values);
+        if (!Object.keys(values).length) throw Error("Effekt-Preset enth\xE4lt keine g\xFCltigen Effektwerte.");
+        return {
+          name: String(doc.name).trim().slice(0, 60),
+          values,
+          target: doc.target && typeof doc.target === "object" ? {
+            target: ["auto", "game", "face", "overlay", "all"].includes(doc.target.target) ? doc.target.target : "auto",
+            keepGameplay: !!doc.target.keepGameplay,
+            anchor: ["auto", "center", "facecam"].includes(doc.target.anchor) ? doc.target.anchor : "auto"
+          } : void 0
+        };
+      }
+      module.exports = {
+        limitsOf,
+        paramOf,
+        shakeKeys,
+        ZOOMS_KEY,
+        PREFS_KEY,
+        EFFECT_PRESETS_KEY,
+        TARGET_PREFS_KEY,
+        EFFECTS,
+        getEffect,
+        validateParams,
+        checkOverlap,
+        cropAnchor,
+        formatTimecode,
+        planZoom,
+        readZooms,
+        saveZooms,
+        zoomsForSequence,
+        addZoomRecord,
+        removeZoomRecord,
+        updateZoomRecord,
+        readPrefs,
+        savePrefs,
+        readTargetPrefs,
+        saveTargetPrefs,
+        readEffectPresets,
+        saveEffectPresets,
+        exportEffectPreset,
+        parseEffectPreset
+      };
+    }
+  });
+
+  // src/effects-tab.js
+  var require_effects_tab = __commonJS({
+    "src/effects-tab.js"(exports, module) {
+      var { call: call2, disk, path } = require_bridge();
+      var { tga } = require_artwork();
+      var update2 = require_update();
+      var model2 = require_model();
+      var zoom = require_zoom();
+      function createEl(tag, parent, text, cls) {
+        const node = document.createElement(tag);
+        if (text !== void 0 && text !== null) node.textContent = text;
+        if (cls) node.className = cls;
+        if (parent) parent.appendChild(node);
+        return node;
+      }
+      var SVG_NS = "http://www.w3.org/2000/svg";
+      var EFFECT_VISUALS = {
+        "punch-in": {
+          color: "#a855f7",
+          paths: [
+            { d: "M2 18 H9 V5 H25 V18 H32", stroke: true, width: 2 }
+          ],
+          dots: [[9, 5], [25, 5]]
+        },
+        "smooth-zoom": {
+          color: "#60a5fa",
+          paths: [
+            { d: "M2 18 C7 18 8 5 13 5 H21 C26 5 27 18 32 18", stroke: true, width: 2 }
+          ],
+          dots: [[13, 5], [21, 5]]
+        },
+        "reaction-zoom": {
+          color: "#34d399",
+          paths: [
+            { d: "M2 18 C5 18 6 5 9 5 H25 C28 5 29 18 32 18", stroke: true, width: 2 },
+            { d: "M17 9.5 A2.5 2.5 0 1 0 17 14.5 A2.5 2.5 0 1 0 17 9.5", stroke: true, width: 1.4 }
+          ],
+          dots: [[17, 12]]
+        },
+        shake: {
+          color: "#c7a6ff",
+          paths: [
+            { d: "M2 12 L6 4 L10 19 L14 6 L18 17 L22 9 L26 14 L30 11 L32 12", stroke: true, width: 1.8 }
+          ],
+          dots: []
+        },
+        pop: {
+          color: "#f472b6",
+          paths: [
+            { d: "M2 15 C6 15 8 4 13 4 C18 4 19 19 24 19 C27 19 29 15 32 15", stroke: true, width: 2 }
+          ],
+          dots: [[13, 4], [24, 19]]
+        },
+        "flash-pulse": {
+          color: "#f48aca",
+          paths: [{ d: "M2 18 L5 4 L9 18 H13 L16 4 L20 18 H24 L27 4 L32 18", stroke: true, width: 2 }],
+          dots: [[5, 4], [16, 4], [27, 4]]
+        },
+        flash: {
+          color: "#fde047",
+          paths: [
+            { d: "M2 18 L8 4 L32 18 Z", fill: true, opacity: 0.25 },
+            { d: "M2 18 L8 4 L32 18", stroke: true, width: 2 }
+          ],
+          dots: [[8, 4]]
+        }
+      };
+      function createEffectGlyph(parent, eff) {
+        const spec = EFFECT_VISUALS[eff.id] || EFFECT_VISUALS["punch-in"];
+        const wrap = createEl("span", parent, null, "effect-glyph");
+        wrap.dataset.glyph = eff.id;
+        wrap.title = eff.description || eff.name;
+        wrap.setAttribute("aria-hidden", "true");
+        const svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("viewBox", "0 0 34 22");
+        svg.setAttribute("width", "34");
+        svg.setAttribute("height", "22");
+        svg.setAttribute("focusable", "false");
+        const baseLine = document.createElementNS(SVG_NS, "line");
+        baseLine.setAttribute("x1", "2");
+        baseLine.setAttribute("y1", "18");
+        baseLine.setAttribute("x2", "32");
+        baseLine.setAttribute("y2", "18");
+        baseLine.setAttribute("stroke", "currentColor");
+        baseLine.setAttribute("stroke-opacity", "0.22");
+        baseLine.setAttribute("stroke-width", "1");
+        svg.appendChild(baseLine);
+        for (const p of spec.paths) {
+          const pathEl = document.createElementNS(SVG_NS, "path");
+          pathEl.setAttribute("d", p.d);
+          if (p.fill) {
+            pathEl.setAttribute("fill", "currentColor");
+            pathEl.setAttribute("fill-opacity", String(p.opacity || 0.25));
+            pathEl.setAttribute("stroke", "none");
+          } else {
+            pathEl.setAttribute("fill", "none");
+            pathEl.setAttribute("stroke", "currentColor");
+            pathEl.setAttribute("stroke-width", String(p.width || 2));
+            pathEl.setAttribute("stroke-linecap", "round");
+            pathEl.setAttribute("stroke-linejoin", "round");
+          }
+          svg.appendChild(pathEl);
+        }
+        for (const [cx, cy] of spec.dots) {
+          const dot = document.createElementNS(SVG_NS, "circle");
+          dot.setAttribute("cx", String(cx));
+          dot.setAttribute("cy", String(cy));
+          dot.setAttribute("r", "1.8");
+          dot.setAttribute("fill", "currentColor");
+          svg.appendChild(dot);
+        }
+        wrap.appendChild(svg);
+        return wrap;
+      }
+      var FLASH_TRACK = 11;
+      function flashImage(dir, w, h) {
+        const file = path.join(dir, `Flash_${w}x${h}.tga`);
+        if (!disk.existsSync(file)) disk.writeFileSync(file, tga(w, h, () => [255, 255, 255, 255]).bytes);
+        return file;
+      }
+      function initEffectsTab({ root, status: status2, run: run2 }) {
+        if (!root) return { onShow() {
+        }, refresh() {
+        } };
+        let current = null;
+        let prefs = zoom.readPrefs();
+        let targetPrefs = zoom.readTargetPrefs();
+        const bar = createEl("div", root, null, "effects-bar");
+        const contextText = createEl("span", bar, "Noch nicht abgefragt", "effects-context");
+        contextText.id = "effectsContext";
+        const refreshBtn = createEl("button", bar, "Aktualisieren", "small");
+        refreshBtn.id = "effectsRefresh";
+        refreshBtn.type = "button";
+        const targetBar = createEl("div", root, null, "effects-target-bar");
+        const targetWrap = createEl("label", targetBar, null, "effects-inline-field");
+        createEl("span", targetWrap, "Ziel-Ebene");
+        const targetSel = createEl("select", targetWrap);
+        targetSel.id = "effectTarget";
+        targetSel.setAttribute("aria-label", "Ziel-Ebene f\xFCr Effekte");
+        for (const [val, txt] of [
+          ["auto", "Standard (je Effekt)"],
+          ["game", "Gameplay"],
+          ["face", "Kamera"],
+          ["overlay", "Overlay"],
+          ["all", "Ganzer Clip"]
+        ]) {
+          targetSel.add(new Option(txt, val));
+        }
+        targetSel.value = targetPrefs.target;
+        const anchorWrap = createEl("label", targetBar, null, "effects-inline-field");
+        createEl("span", anchorWrap, "Ankerpunkt");
+        const anchorSel = createEl("select", anchorWrap);
+        anchorSel.id = "effectAnchor";
+        anchorSel.setAttribute("aria-label", "Ankerpunkt f\xFCr Zoom");
+        for (const [val, txt] of [
+          ["auto", "Auto"],
+          ["center", "Bildmitte"],
+          ["facecam", "Facecam"]
+        ]) {
+          anchorSel.add(new Option(txt, val));
+        }
+        anchorSel.value = targetPrefs.anchor;
+        const keepWrap = createEl("label", targetBar, null, "check effects-keep-game");
+        const keepGameCheck = createEl("input", keepWrap);
+        keepGameCheck.type = "checkbox";
+        keepGameCheck.id = "effectKeepGameplay";
+        keepGameCheck.checked = !!targetPrefs.keepGameplay;
+        keepWrap.appendChild(document.createTextNode(" Gameplay bleibt gleich gro\xDF"));
+        const persistTarget = () => {
+          targetPrefs = {
+            target: targetSel.value,
+            keepGameplay: !!keepGameCheck.checked,
+            anchor: anchorSel.value
+          };
+          zoom.saveTargetPrefs(targetPrefs);
+        };
+        targetSel.addEventListener("change", persistTarget);
+        anchorSel.addEventListener("change", persistTarget);
+        keepGameCheck.addEventListener("change", persistTarget);
+        const sectionsHost = createEl("div", root, null, "effects-sections");
+        const inputs = /* @__PURE__ */ new Map();
+        const confirmTimers = /* @__PURE__ */ new Map();
+        const groups = [
+          { id: "zoom", title: "Zoom" },
+          { id: "effect", title: "Effekte" }
+        ];
+        const cardHosts = {};
+        for (const grp of groups) {
+          const section = createEl("section", sectionsHost, null, "effects-section");
+          section.dataset.section = grp.id;
+          createEl("h2", section, grp.title);
+          cardHosts[grp.id] = createEl("div", section, null, "zoom-cards");
+        }
+        for (const eff of zoom.EFFECTS) {
+          const L = zoom.limitsOf(eff);
+          const vis = EFFECT_VISUALS[eff.id] || EFFECT_VISUALS["punch-in"];
+          const card = createEl("div", cardHosts[eff.group] || cardHosts.zoom, null, "zoom-card");
+          card.dataset.effect = eff.id;
+          card.dataset.role = eff.role;
+          card.style.setProperty("--eff-accent", vis.color);
+          const head = createEl("div", card, null, "zoom-card-head");
+          const titleWrap = createEl("div", head, null, "zoom-card-title");
+          createEffectGlyph(titleWrap, eff);
+          createEl("strong", titleWrap, eff.name);
+          createEl("span", head, eff.trackLabel, "track-badge");
+          const body = createEl("div", card, null, "zoom-card-body");
+          const controls = createEl("div", body, null, "zoom-controls");
+          const sStep = L.minStrength < 1 ? "0.5" : "1";
+          const sLabelText = (eff.strengthLabel || "St\xE4rke (%)").replace(/\s*\(%\)\s*$/, "");
+          const sRow = createEl("div", controls, null, "zoom-param-row");
+          createEl("span", sRow, sLabelText, "zoom-param-label");
+          const sRange = createEl("input", sRow, null, "zoom-slider");
+          sRange.type = "range";
+          sRange.min = String(L.minStrength);
+          sRange.max = String(L.maxStrength);
+          sRange.step = sStep;
+          sRange.value = String(prefs[eff.id].strength);
+          sRange.dataset.param = "strength";
+          sRange.setAttribute("aria-label", eff.name + " " + sLabelText + " Regler");
+          const sValWrap = createEl("span", sRow, null, "zoom-num-wrap");
+          const sInput = createEl("input", sValWrap, null, "zoom-num");
+          sInput.type = "number";
+          sInput.min = String(L.minStrength);
+          sInput.max = String(L.maxStrength);
+          sInput.step = sStep;
+          sInput.value = String(prefs[eff.id].strength);
+          sInput.dataset.param = "strength";
+          sInput.setAttribute("aria-label", eff.name + " " + (eff.strengthLabel || "St\xE4rke (%)"));
+          createEl("span", sValWrap, "%", "zoom-unit");
+          const dRow = createEl("div", controls, null, "zoom-param-row");
+          createEl("span", dRow, "Zeit", "zoom-param-label");
+          const dRange = createEl("input", dRow, null, "zoom-slider");
+          dRange.type = "range";
+          dRange.min = String(L.minDuration);
+          dRange.max = String(L.maxDuration);
+          dRange.step = "0.05";
+          dRange.value = String(prefs[eff.id].duration);
+          dRange.dataset.param = "duration";
+          dRange.setAttribute("aria-label", eff.name + " Zeit (s) Regler");
+          const dValWrap = createEl("span", dRow, null, "zoom-num-wrap");
+          const dInput = createEl("input", dValWrap, null, "zoom-num");
+          dInput.type = "number";
+          dInput.min = String(L.minDuration);
+          dInput.max = String(L.maxDuration);
+          dInput.step = "0.05";
+          dInput.value = String(prefs[eff.id].duration);
+          dInput.dataset.param = "duration";
+          dInput.setAttribute("aria-label", eff.name + " Zeit (s)");
+          createEl("span", dValWrap, "s", "zoom-unit");
+          const extraInputs = {};
+          if (eff.id === "flash-pulse") {
+            const stRow = createEl("div", controls, null, "zoom-param-row");
+            createEl("span", stRow, "Stufen", "zoom-param-label");
+            const stRange = createEl("input", stRow, null, "zoom-slider");
+            stRange.type = "range";
+            stRange.min = "2";
+            stRange.max = "6";
+            stRange.step = "1";
+            stRange.value = String(prefs[eff.id].steps || 3);
+            stRange.dataset.param = "steps";
+            stRange.setAttribute("aria-label", eff.name + " Stufen Regler");
+            const stValWrap = createEl("span", stRow, null, "zoom-num-wrap");
+            const stInput = createEl("input", stValWrap, null, "zoom-num");
+            stInput.type = "number";
+            stInput.min = "2";
+            stInput.max = "6";
+            stInput.step = "1";
+            stInput.value = String(prefs[eff.id].steps || 3);
+            stInput.dataset.param = "steps";
+            stInput.setAttribute("aria-label", eff.name + " Anzahl Stufen");
+            createEl("span", stValWrap, "\xD7", "zoom-unit");
+            const duRow = createEl("div", controls, null, "zoom-param-row");
+            createEl("span", duRow, "Timing", "zoom-param-label");
+            const duRange = createEl("input", duRow, null, "zoom-slider");
+            duRange.type = "range";
+            duRange.min = "20";
+            duRange.max = "85";
+            duRange.step = "5";
+            duRange.value = String(prefs[eff.id].duty || 55);
+            duRange.dataset.param = "duty";
+            duRange.setAttribute("aria-label", eff.name + " Timing Regler");
+            const duValWrap = createEl("span", duRow, null, "zoom-num-wrap");
+            const duInput = createEl("input", duValWrap, null, "zoom-num");
+            duInput.type = "number";
+            duInput.min = "20";
+            duInput.max = "85";
+            duInput.step = "5";
+            duInput.value = String(prefs[eff.id].duty || 55);
+            duInput.dataset.param = "duty";
+            duInput.setAttribute("aria-label", eff.name + " Impulsanteil (%)");
+            createEl("span", duValWrap, "%", "zoom-unit");
+            extraInputs.stInput = stInput;
+            extraInputs.stRange = stRange;
+            extraInputs.duInput = duInput;
+            extraInputs.duRange = duRange;
+          } else if (eff.mode === "shake") {
+            const fqRow = createEl("div", controls, null, "zoom-param-row");
+            createEl("span", fqRow, "Frequenz", "zoom-param-label");
+            const fqRange = createEl("input", fqRow, null, "zoom-slider");
+            fqRange.type = "range";
+            fqRange.min = "8";
+            fqRange.max = "40";
+            fqRange.step = "1";
+            fqRange.value = String(prefs[eff.id].freq || 24);
+            fqRange.dataset.param = "freq";
+            fqRange.setAttribute("aria-label", eff.name + " Frequenz Regler");
+            const fqValWrap = createEl("span", fqRow, null, "zoom-num-wrap");
+            const fqInput = createEl("input", fqValWrap, null, "zoom-num");
+            fqInput.type = "number";
+            fqInput.min = "8";
+            fqInput.max = "40";
+            fqInput.step = "1";
+            fqInput.value = String(prefs[eff.id].freq || 24);
+            fqInput.dataset.param = "freq";
+            fqInput.setAttribute("aria-label", eff.name + " Frequenz (Hz)");
+            createEl("span", fqValWrap, "Hz", "zoom-unit");
+            extraInputs.fqInput = fqInput;
+            extraInputs.fqRange = fqRange;
+          } else if (eff.mode === "smooth") {
+            const eaRow = createEl("div", controls, null, "zoom-param-row");
+            createEl("span", eaRow, "Kurve", "zoom-param-label");
+            const eaSel = createEl("select", eaRow, null, "zoom-ease-select");
+            eaSel.dataset.param = "ease";
+            eaSel.setAttribute("aria-label", eff.name + " Ease-Kurve");
+            for (const [val, txt] of [["smooth", "Smooth"], ["linear", "Linear"], ["bounce", "Bounce"]]) {
+              eaSel.add(new Option(txt, val));
+            }
+            eaSel.value = prefs[eff.id].ease || "smooth";
+            extraInputs.eaSel = eaSel;
+          }
+          const actions = createEl("div", body, null, "zoom-actions");
+          const applyBtn = createEl("button", actions, "Anwenden", "zoom-apply");
+          applyBtn.type = "button";
+          applyBtn.dataset.applyEffect = eff.id;
+          const confirmEl = createEl("span", actions, "", "zoom-confirm");
+          confirmEl.setAttribute("aria-live", "polite");
+          const persistInput = () => {
+            const sv = Number(String(sInput.value).replace(",", "."));
+            const dv = Number(String(dInput.value).replace(",", "."));
+            try {
+              const clean = zoom.validateParams(eff.id, sv, dv);
+              const next = { strength: clean.strength, duration: clean.duration };
+              if (extraInputs.stInput) next.steps = Math.max(2, Math.min(6, Math.round(Number(extraInputs.stInput.value) || 3)));
+              if (extraInputs.duInput) next.duty = Math.max(20, Math.min(85, Math.round(Number(extraInputs.duInput.value) || 55)));
+              if (extraInputs.fqInput) next.freq = Math.max(8, Math.min(40, Math.round(Number(extraInputs.fqInput.value) || 24)));
+              if (extraInputs.eaSel) next.ease = extraInputs.eaSel.value;
+              prefs[eff.id] = next;
+              zoom.savePrefs(prefs);
+            } catch (ignore) {
+            }
+          };
+          if (extraInputs.stRange) {
+            extraInputs.stRange.addEventListener("input", () => {
+              extraInputs.stInput.value = extraInputs.stRange.value;
+              persistInput();
+            });
+            extraInputs.stInput.addEventListener("input", () => {
+              extraInputs.stRange.value = extraInputs.stInput.value;
+              persistInput();
+            });
+          }
+          if (extraInputs.duRange) {
+            extraInputs.duRange.addEventListener("input", () => {
+              extraInputs.duInput.value = extraInputs.duRange.value;
+              persistInput();
+            });
+            extraInputs.duInput.addEventListener("input", () => {
+              extraInputs.duRange.value = extraInputs.duInput.value;
+              persistInput();
+            });
+          }
+          if (extraInputs.fqRange) {
+            extraInputs.fqRange.addEventListener("input", () => {
+              extraInputs.fqInput.value = extraInputs.fqRange.value;
+              persistInput();
+            });
+            extraInputs.fqInput.addEventListener("input", () => {
+              extraInputs.fqRange.value = extraInputs.fqInput.value;
+              persistInput();
+            });
+          }
+          if (extraInputs.eaSel) {
+            extraInputs.eaSel.addEventListener("change", persistInput);
+          }
+          sRange.addEventListener("input", () => {
+            sInput.value = sRange.value;
+            persistInput();
+          });
+          sInput.addEventListener("input", () => {
+            const sv = Number(String(sInput.value).replace(",", "."));
+            if (Number.isFinite(sv) && sv >= L.minStrength && sv <= L.maxStrength) {
+              sRange.value = String(sv);
+            }
+            persistInput();
+          });
+          dRange.addEventListener("input", () => {
+            dInput.value = dRange.value;
+            persistInput();
+          });
+          dInput.addEventListener("input", () => {
+            const dv = Number(String(dInput.value).replace(",", "."));
+            if (Number.isFinite(dv) && dv >= L.minDuration && dv <= L.maxDuration) {
+              dRange.value = String(dv);
+            }
+            persistInput();
+          });
+          if (eff.group === "zoom") {
+            const step = createEl("div", body, null, "durationStep");
+            step.hidden = true;
+            const label = createEl("strong", step, "Zoomdauer");
+            const quick = createEl("div", step, null, "durationChoices");
+            for (const seconds of [0.5, 1, 2]) {
+              const b = createEl("button", quick, String(seconds).replace(".", ",") + " s");
+              b.type = "button";
+              b.onclick = () => {
+                dRange.value = dInput.value = String(seconds);
+                persistInput();
+              };
+            }
+            const cancel = createEl("button", step, "Abbrechen");
+            const confirm = createEl("button", step, "Zoom einf\xFCgen", "primary");
+            cancel.type = confirm.type = "button";
+            const close = () => {
+              controls.append(dRow);
+              step.hidden = true;
+              actions.hidden = false;
+            };
+            applyBtn.onclick = () => {
+              label.after(dRow);
+              actions.hidden = true;
+              step.hidden = false;
+              dInput.focus();
+            };
+            cancel.onclick = close;
+            confirm.onclick = () => run2(async () => {
+              await applyEffect(eff.id);
+              close();
+            });
+          } else applyBtn.addEventListener("click", () => run2(() => applyEffect(eff.id)));
+          inputs.set(eff.id, { sInput, sRange, dInput, dRange, applyBtn, confirmEl, ...extraInputs });
+        }
+        const presetSection = createEl("section", sectionsHost, null, "effects-section");
+        presetSection.dataset.section = "effect-presets";
+        createEl("h2", presetSection, "Effekt-Presets");
+        const presetSaveRow = createEl("div", presetSection, null, "effects-preset-row");
+        const presetNameInput = createEl("input", presetSaveRow);
+        presetNameInput.type = "text";
+        presetNameInput.id = "effectPresetName";
+        presetNameInput.placeholder = "Preset-Name";
+        presetNameInput.setAttribute("aria-label", "Name f\xFCr Effekt-Preset");
+        const presetSaveBtn = createEl("button", presetSaveRow, "Speichern", "small");
+        presetSaveBtn.id = "effectPresetSave";
+        presetSaveBtn.type = "button";
+        const presetExportBtn = createEl("button", presetSaveRow, "Exportieren", "small");
+        presetExportBtn.id = "effectPresetExport";
+        presetExportBtn.type = "button";
+        const presetImportBtn = createEl("button", presetSaveRow, "Importieren", "small");
+        presetImportBtn.id = "effectPresetImport";
+        presetImportBtn.type = "button";
+        const presetFileInput = createEl("input", presetSaveRow);
+        presetFileInput.type = "file";
+        presetFileInput.id = "effectPresetFile";
+        presetFileInput.accept = ".json";
+        presetFileInput.hidden = true;
+        const presetLoadRow = createEl("div", presetSection, null, "effects-preset-row");
+        const presetSelect = createEl("select", presetLoadRow);
+        presetSelect.id = "effectPresetSelect";
+        presetSelect.setAttribute("aria-label", "Gespeichertes Effekt-Preset");
+        const presetLoadBtn = createEl("button", presetLoadRow, "Laden", "small");
+        presetLoadBtn.id = "effectPresetLoad";
+        presetLoadBtn.type = "button";
+        const presetDelBtn = createEl("button", presetLoadRow, "L\xF6schen", "small");
+        presetDelBtn.id = "effectPresetDelete";
+        presetDelBtn.type = "button";
+        function syncUIFromPrefs() {
+          for (const eff of zoom.EFFECTS) {
+            const pair = inputs.get(eff.id);
+            if (!pair || !prefs[eff.id]) continue;
+            pair.sInput.value = pair.sRange.value = String(prefs[eff.id].strength);
+            pair.dInput.value = pair.dRange.value = String(prefs[eff.id].duration);
+            if (pair.stInput && prefs[eff.id].steps) pair.stInput.value = pair.stRange.value = String(prefs[eff.id].steps);
+            if (pair.duInput && prefs[eff.id].duty) pair.duInput.value = pair.duRange.value = String(prefs[eff.id].duty);
+            if (pair.fqInput && prefs[eff.id].freq) pair.fqInput.value = pair.fqRange.value = String(prefs[eff.id].freq);
+            if (pair.eaSel && prefs[eff.id].ease) pair.eaSel.value = prefs[eff.id].ease;
+          }
+          targetSel.value = targetPrefs.target;
+          anchorSel.value = targetPrefs.anchor;
+          keepGameCheck.checked = !!targetPrefs.keepGameplay;
+        }
+        function renderPresetOptions() {
+          const list = zoom.readEffectPresets();
+          const prev = presetSelect.value;
+          presetSelect.replaceChildren();
+          if (!list.length) {
+            presetSelect.add(new Option("Noch keine Presets", ""));
+            presetLoadBtn.disabled = presetDelBtn.disabled = true;
+            return;
+          }
+          for (const p of list) presetSelect.add(new Option(p.name, p.name));
+          if (list.some((p) => p.name === prev)) presetSelect.value = prev;
+          presetLoadBtn.disabled = presetDelBtn.disabled = false;
+        }
+        renderPresetOptions();
+        presetSaveBtn.addEventListener("click", () => run2(async () => {
+          const name = presetNameInput.value.trim();
+          if (!name) throw Error("Bitte einen Preset-Namen eingeben.");
+          const list = zoom.readEffectPresets().filter((p) => p.name !== name);
+          list.push({ name, values: JSON.parse(JSON.stringify(prefs)), target: { ...targetPrefs } });
+          zoom.saveEffectPresets(list);
+          renderPresetOptions();
+          presetSelect.value = name;
+          status2(`Effekt-Preset \u201E${name}\u201C gespeichert.`);
+        }));
+        presetLoadBtn.addEventListener("click", () => run2(async () => {
+          const name = presetSelect.value;
+          const hit = zoom.readEffectPresets().find((p) => p.name === name);
+          if (!hit) throw Error("Effekt-Preset nicht gefunden.");
+          prefs = { ...zoom.readPrefs(), ...hit.values };
+          zoom.savePrefs(prefs);
+          if (hit.target) {
+            targetPrefs = { ...targetPrefs, ...hit.target };
+            zoom.saveTargetPrefs(targetPrefs);
+          }
+          syncUIFromPrefs();
+          presetNameInput.value = hit.name;
+          status2(`Effekt-Preset \u201E${hit.name}\u201C geladen.`);
+        }));
+        presetDelBtn.addEventListener("click", () => run2(async () => {
+          const name = presetSelect.value;
+          if (!name) return;
+          const list = zoom.readEffectPresets().filter((p) => p.name !== name);
+          zoom.saveEffectPresets(list);
+          renderPresetOptions();
+          status2(`Effekt-Preset \u201E${name}\u201C gel\xF6scht.`);
+        }));
+        presetExportBtn.addEventListener("click", () => run2(async () => {
+          const name = presetNameInput.value.trim() || presetSelect.value || "Effekt-Preset";
+          const json = zoom.exportEffectPreset(name, prefs, targetPrefs);
+          const { storage: storage2 } = require_bridge();
+          const targetFile = await storage2.localFileSystem.getFileForSaving(name.replace(/[^a-zA-Z0-9_-]+/g, "_") + ".json");
+          if (!targetFile) {
+            status2("Preset-Export abgebrochen.");
+            return;
+          }
+          await targetFile.write(json);
+          status2(`Effekt-Preset \u201E${name}\u201C exportiert: ${targetFile.nativePath}`);
+        }));
+        presetImportBtn.addEventListener("click", () => presetFileInput.click());
+        presetFileInput.addEventListener("change", (e) => {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = "";
+          if (!file) return;
+          run2(async () => {
+            const text = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ""));
+              reader.onerror = () => reject(Error("Preset-Datei nicht lesbar."));
+              reader.readAsText(file);
+            });
+            const parsed = zoom.parseEffectPreset(text);
+            const list = zoom.readEffectPresets().filter((p) => p.name !== parsed.name);
+            list.push(parsed);
+            zoom.saveEffectPresets(list);
+            prefs = { ...zoom.readPrefs(), ...parsed.values };
+            zoom.savePrefs(prefs);
+            if (parsed.target) {
+              targetPrefs = { ...targetPrefs, ...parsed.target };
+              zoom.saveTargetPrefs(targetPrefs);
+            }
+            syncUIFromPrefs();
+            renderPresetOptions();
+            presetSelect.value = parsed.name;
+            presetNameInput.value = parsed.name;
+            status2(`Effekt-Preset \u201E${parsed.name}\u201C importiert und geladen.`);
+          });
+        });
+        const historySection = createEl("section", sectionsHost, null, "effects-section");
+        historySection.dataset.section = "zoom-history";
+        const histHead = createEl("div", historySection, null, "zoom-history-head");
+        createEl("h2", histHead, "Gesetzte Effekte");
+        const undoBtn = createEl("button", histHead, "Letzten Effekt r\xFCckg\xE4ngig", "small");
+        undoBtn.id = "undoLastZoom";
+        undoBtn.type = "button";
+        undoBtn.disabled = true;
+        const listEl = createEl("ul", historySection, null, "zoom-list");
+        listEl.id = "zoomList";
+        function renderContext() {
+          if (!current || !current.seqId) {
+            contextText.textContent = "Kein aktiver Short";
+          } else {
+            const tc = zoom.formatTimecode(current.playhead, current.fps);
+            contextText.textContent = (current.isShort ? "" : "Kein Short: ") + current.seqName + " \xB7 " + tc;
+          }
+          renderList();
+        }
+        function renderList() {
+          listEl.replaceChildren();
+          const items = current && current.seqId ? zoom.zoomsForSequence(zoom.readZooms(), current.projectId, current.seqId) : [];
+          undoBtn.disabled = items.length === 0;
+          if (!items.length) {
+            const empty = createEl(
+              "li",
+              listEl,
+              current && current.seqId ? "Noch keine Effekte in diesem Short." : "SHORT_-Timeline \xF6ffnen und \u201EAktualisieren\u201C w\xE4hlen.",
+              "zoom-empty"
+            );
+            empty.dataset.empty = "true";
+            return;
+          }
+          const fps = current && current.fps || 60;
+          for (let i = items.length - 1; i >= 0; i--) {
+            const z = items[i];
+            const effDef = zoom.getEffect(z.type);
+            const L = zoom.limitsOf(effDef);
+            const li = createEl("li", listEl, null, "zoom-item");
+            li.dataset.recordId = z.id;
+            const vis = EFFECT_VISUALS[z.type];
+            if (vis) li.style.setProperty("--eff-accent", vis.color);
+            const durText = Number(z.duration).toFixed(2).replace(".", ",");
+            const mainRow = createEl("div", li, null, "zoom-item-main");
+            createEl("strong", mainRow, z.label);
+            createEl(
+              "span",
+              mainRow,
+              `${z.trackName} \xB7 ${zoom.formatTimecode(z.timelineStart, fps)} \xB7 ${zoom.paramOf(z) === "scale" ? "+" : ""}${String(z.strength).replace(".", ",")} % (${durText} s)`
+            );
+            const delBtn = createEl("button", mainRow, "\u2715", "small zoom-item-del");
+            delBtn.type = "button";
+            delBtn.dataset.deleteEffect = z.id;
+            delBtn.title = `Effekt entfernen: ${z.label}`;
+            delBtn.setAttribute("aria-label", `Effekt l\xF6schen: ${z.label} auf ${z.trackName}`);
+            delBtn.addEventListener("click", () => run2(() => removeEffectById(z.id)));
+            const durRow = createEl("div", li, null, "zoom-item-dur-row");
+            createEl("span", durRow, "Dauer (s)", "zoom-item-dur-label");
+            const durRange = createEl("input", durRow, null, "zoom-item-dur-range");
+            durRange.type = "range";
+            durRange.min = String(L.minDuration);
+            durRange.max = String(L.maxDuration);
+            durRange.step = "0.05";
+            durRange.value = String(z.duration);
+            durRange.setAttribute("aria-label", `${z.label} Dauer anpassen Regler`);
+            const durNum = createEl("input", durRow, null, "zoom-item-dur");
+            durNum.type = "number";
+            durNum.min = String(L.minDuration);
+            durNum.max = String(L.maxDuration);
+            durNum.step = "0.05";
+            durNum.value = String(z.duration);
+            durNum.dataset.editDur = z.id;
+            durNum.setAttribute("aria-label", `${z.label} Dauer (s)`);
+            durRange.addEventListener("input", () => {
+              durNum.value = durRange.value;
+            });
+            durNum.addEventListener("input", () => {
+              const v = Number(String(durNum.value).replace(",", "."));
+              if (Number.isFinite(v) && v >= L.minDuration && v <= L.maxDuration) durRange.value = String(v);
+            });
+            const durApply = createEl("button", durRow, "\xC4ndern", "small zoom-item-apply-dur");
+            durApply.type = "button";
+            durApply.dataset.applyDur = z.id;
+            durApply.addEventListener("click", () => run2(() => changeEffectDuration(z.id, Number(String(durNum.value).replace(",", ".")))));
+          }
+        }
+        function showConfirmation(effectId, timecode) {
+          const pair = inputs.get(effectId);
+          if (!pair) return;
+          if (confirmTimers.has(effectId)) {
+            clearTimeout(confirmTimers.get(effectId));
+          }
+          pair.applyBtn.classList.add("is-confirmed");
+          pair.applyBtn.textContent = "\u2713 Gesetzt";
+          pair.confirmEl.textContent = `\u2713 ${timecode}`;
+          pair.confirmEl.classList.add("visible");
+          const timer = setTimeout(() => {
+            pair.applyBtn.classList.remove("is-confirmed");
+            pair.applyBtn.textContent = "Anwenden";
+            pair.confirmEl.classList.remove("visible");
+            confirmTimers.delete(effectId);
+          }, 2200);
+          if (timer && typeof timer.unref === "function") timer.unref();
+          confirmTimers.set(effectId, timer);
+        }
+        async function resolveShortLayout(info, role) {
+          try {
+            const c = await update2.context({ id: info.projectId, seqId: info.seqId });
+            const trackIndex = role === "face" ? c.T.face : role === "flash" ? FLASH_TRACK : c.T.game;
+            let faceAnchor = null;
+            const gameClip = c.clip("v" + (c.T.game + 1));
+            const faceClip = c.old.camSource === "Separater Clip" ? c.clip("v" + (c.T.face + 1)) : null;
+            if (gameClip) {
+              const g = model2.layout(c.old, gameClip, faceClip);
+              if (g && g.face && g.face.rect) faceAnchor = zoom.cropAnchor(g.face.rect);
+            }
+            return {
+              trackIndex,
+              anchor: role === "face" ? faceAnchor : null,
+              faceAnchor,
+              gameIndex: c.T.game,
+              faceIndex: c.T.face,
+              itemsIndex: c.T.items,
+              dir: c.dir
+            };
+          } catch (ignore) {
+            return { trackIndex: null, anchor: null, faceAnchor: null, gameIndex: null, faceIndex: null, itemsIndex: null, dir: null };
+          }
+        }
+        function resolveTargetList(info, eff, resolved) {
+          const fallbackGame = info.tracks && info.tracks[5] && info.tracks[5].clip ? 5 : 2;
+          const gameIdx = resolved.gameIndex !== null ? resolved.gameIndex : fallbackGame;
+          const faceIdx = resolved.faceIndex !== null ? resolved.faceIndex : 1;
+          const itemsIdx = resolved.itemsIndex !== null ? resolved.itemsIndex : 3;
+          const overlayIdx = info.tracks && info.tracks[itemsIdx] && info.tracks[itemsIdx].clip ? itemsIdx : info.tracks && info.tracks[10] && info.tracks[10].clip ? 10 : itemsIdx;
+          if (eff.role === "flash") {
+            return [{ trackIndex: FLASH_TRACK, refIndex: gameIdx, role: "flash" }];
+          }
+          const mode = targetPrefs.target || "auto";
+          let list;
+          if (mode === "game") list = [{ trackIndex: gameIdx, refIndex: gameIdx, role: "game" }];
+          else if (mode === "face") list = [{ trackIndex: faceIdx, refIndex: faceIdx, role: "face" }];
+          else if (mode === "overlay") list = [{ trackIndex: overlayIdx, refIndex: overlayIdx, role: "overlay" }];
+          else if (mode === "all") {
+            const seen = /* @__PURE__ */ new Set();
+            list = [];
+            for (const entry of [
+              { trackIndex: gameIdx, refIndex: gameIdx, role: "game" },
+              { trackIndex: faceIdx, refIndex: faceIdx, role: "face" },
+              { trackIndex: overlayIdx, refIndex: overlayIdx, role: "overlay" }
+            ]) {
+              if (seen.has(entry.trackIndex)) continue;
+              const tr = info.tracks && info.tracks[entry.trackIndex];
+              if (tr && tr.exists && tr.clipCount === 1 && tr.clip) {
+                seen.add(entry.trackIndex);
+                list.push(entry);
+              }
+            }
+            if (!list.length) list = [{ trackIndex: gameIdx, refIndex: gameIdx, role: "game" }];
+          } else {
+            const idx = resolved.trackIndex !== null ? resolved.trackIndex : eff.role === "game" ? fallbackGame : eff.defaultTrack;
+            list = [{ trackIndex: idx, refIndex: idx, role: eff.role }];
+          }
+          if (targetPrefs.keepGameplay) {
+            list = list.filter((x) => x.trackIndex !== gameIdx);
+            if (!list.length) {
+              throw Error("Option \u201EGameplay bleibt gleich gro\xDF\u201C ist aktiv. Ziel-Ebene auf Kamera oder Overlay stellen oder Option deaktivieren.");
+            }
+          }
+          return list;
+        }
+        async function refresh2(silent = false) {
+          current = await call2("playhead");
+          renderContext();
+          if (!silent) {
+            if (!current.seqId) status2("Keine aktive Sequenz in Premiere ge\xF6ffnet.");
+            else if (!current.isShort)
+              status2(`Aktive Sequenz \u201E${current.seqName}\u201C ist kein Short. Eine SHORT_-Timeline \xF6ffnen.`, true);
+            else
+              status2(
+                `Playhead aktualisiert: ${current.seqName} \xB7 ${zoom.formatTimecode(current.playhead, current.fps)}`
+              );
+          }
+        }
+        async function applyEffect(effectId) {
+          const eff = zoom.getEffect(effectId);
+          const pair = inputs.get(effectId);
+          const strength = Number(String(pair.sInput.value).replace(",", "."));
+          const duration = Number(String(pair.dInput.value).replace(",", "."));
+          const clean = zoom.validateParams(effectId, strength, duration);
+          const extraOpts = {};
+          if (pair.stInput) extraOpts.steps = Math.max(2, Math.min(6, Math.round(Number(pair.stInput.value) || 3)));
+          if (pair.duInput) extraOpts.duty = Math.max(20, Math.min(85, Math.round(Number(pair.duInput.value) || 55)));
+          if (pair.fqInput) extraOpts.freq = Math.max(8, Math.min(40, Math.round(Number(pair.fqInput.value) || 24)));
+          if (pair.eaSel) extraOpts.ease = pair.eaSel.value;
+          prefs[effectId] = { strength: clean.strength, duration: clean.duration, ...extraOpts };
+          zoom.savePrefs(prefs);
+          const info = await call2("playhead");
+          current = info;
+          renderContext();
+          if (!info.seqId) throw Error("Zuerst eine SHORT_-Timeline in Premiere \xF6ffnen.");
+          if (!info.isShort)
+            throw Error(
+              `Aktive Sequenz \u201E${info.seqName}\u201C ist kein Short. Bitte eine SHORT_-Timeline \xF6ffnen.`
+            );
+          const resolved = await resolveShortLayout(info, eff.role);
+          const targets = resolveTargetList(info, eff, resolved);
+          const isFlash = eff.role === "flash";
+          const notes = [];
+          const appliedTracks = [];
+          let lastPlan = null;
+          for (const target of targets) {
+            const trackIndex = target.trackIndex;
+            const trackName = "V" + (trackIndex + 1);
+            const refIndex = target.refIndex;
+            const refName = "V" + (refIndex + 1);
+            const trackInfo = info.tracks && info.tracks[refIndex];
+            if (!trackInfo || !trackInfo.exists)
+              throw Error(`Bildspur ${refName} fehlt im aktiven Short.`);
+            if (!isFlash && trackInfo.locked)
+              throw Error(`Bildspur ${refName} ist gesperrt. Spur zuerst entsperren.`);
+            if (trackInfo.clipCount !== 1 || !trackInfo.clip)
+              throw Error(
+                `Auf ${refName} muss genau ein Clip liegen (gefunden: ${trackInfo.clipCount || 0}).`
+              );
+            const flashInfo = isFlash && info.tracks && info.tracks[trackIndex];
+            if (flashInfo && flashInfo.exists && flashInfo.locked)
+              throw Error(`Bildspur ${trackName} ist gesperrt. Spur zuerst entsperren.`);
+            const existing = zoom.zoomsForSequence(
+              zoom.readZooms(),
+              info.projectId,
+              info.seqId
+            );
+            let anchor = null;
+            if (targetPrefs.anchor === "center") anchor = [0.5, 0.5];
+            else if (targetPrefs.anchor === "facecam") anchor = resolved.faceAnchor || resolved.anchor;
+            else if (target.role === "face") anchor = resolved.faceAnchor || resolved.anchor;
+            const plan = zoom.planZoom({
+              effectId,
+              strength: clean.strength,
+              duration: clean.duration,
+              playhead: info.playhead,
+              clip: trackInfo.clip,
+              fps: info.fps,
+              existing,
+              trackIndex,
+              anchor,
+              ...extraOpts
+            });
+            let hostResult;
+            if (isFlash) {
+              if (!resolved.dir)
+                throw Error("Flash braucht einen mit TRIPPY STUDIO erstellten Short (Medienordner nicht gefunden).");
+              const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
+              hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
+            } else {
+              hostResult = await call2("zoom", info.projectId, info.seqId, Object.assign({}, plan, { role: target.role }));
+            }
+            const record = {
+              id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+              projectId: info.projectId,
+              seqId: info.seqId,
+              trackIndex: plan.trackIndex,
+              trackName: plan.trackName,
+              role: target.role,
+              clipNodeId: hostResult && hostResult.clipNodeId || plan.clipNodeId,
+              type: plan.effectId,
+              param: plan.param,
+              base: hostResult && hostResult.base || null,
+              anchor: plan.anchor || null,
+              label: plan.label,
+              strength: plan.strength,
+              duration: plan.duration,
+              timelineStart: plan.timelineStart,
+              timelineEnd: plan.timelineEnd,
+              clipStart: plan.clipStart,
+              clipEnd: plan.clipEnd,
+              keys: plan.keys.map((k) => k.time),
+              shortened: plan.shortened,
+              ...extraOpts
+            };
+            zoom.addZoomRecord(record);
+            appliedTracks.push(plan.trackName);
+            lastPlan = plan;
+            if (hostResult && hostResult.note) notes.push(hostResult.note);
+          }
+          renderList();
+          const tc = zoom.formatTimecode(lastPlan.timelineStart, info.fps);
+          showConfirmation(effectId, tc);
+          const parts = [
+            `${lastPlan.label} auf ${appliedTracks.join(", ")} bei ${tc} gesetzt.`
+          ];
+          if (lastPlan.shortened) {
+            parts.push(
+              `Auf Clipende gek\xFCrzt (${lastPlan.duration.toFixed(2).replace(".", ",")} s statt ${lastPlan.requestedDuration.toFixed(2).replace(".", ",")} s).`
+            );
+          }
+          if (notes.length) parts.push(notes.join(" "));
+          status2(parts.join(" "));
+        }
+        async function removeEffectById(recordId) {
+          const info = await call2("playhead");
+          current = info;
+          renderContext();
+          if (!info.seqId) throw Error("Zuerst die SHORT_-Timeline \xF6ffnen.");
+          const items = zoom.zoomsForSequence(zoom.readZooms(), info.projectId, info.seqId);
+          const target = items.find((z) => z.id === recordId);
+          if (!target) throw Error("Effekt im Verlauf nicht mehr gefunden.");
+          const remainingOnTrack = items.filter(
+            (z) => z.id !== target.id && z.trackIndex === target.trackIndex && zoom.paramOf(z) === zoom.paramOf(target)
+          ).length;
+          const hostResult = zoom.paramOf(target) === "opacity" ? await call2("unflash", info.projectId, info.seqId, { trackIndex: target.trackIndex, clipNodeId: target.clipNodeId }) : await call2("unzoom", info.projectId, info.seqId, {
+            trackIndex: target.trackIndex,
+            clipNodeId: target.clipNodeId,
+            keys: target.keys,
+            remainingCount: remainingOnTrack,
+            param: zoom.paramOf(target),
+            base: target.base || null
+          });
+          zoom.removeZoomRecord(target.id);
+          renderList();
+          status2(
+            `Effekt entfernt: ${target.label} auf ${target.trackName}.` + (hostResult && hostResult.note ? " " + hostResult.note : "")
+          );
+        }
+        async function changeEffectDuration(recordId, newDuration) {
+          const info = await call2("playhead");
+          current = info;
+          renderContext();
+          if (!info.seqId) throw Error("Zuerst die SHORT_-Timeline \xF6ffnen.");
+          const items = zoom.zoomsForSequence(zoom.readZooms(), info.projectId, info.seqId);
+          const target = items.find((z) => z.id === recordId);
+          if (!target) throw Error("Effekt im Verlauf nicht mehr gefunden.");
+          const eff = zoom.getEffect(target.type);
+          const clean = zoom.validateParams(target.type, target.strength, newDuration);
+          const isFlash = zoom.paramOf(target) === "opacity";
+          const resolved = await resolveShortLayout(info, target.role || eff.role);
+          const fallbackGame = info.tracks && info.tracks[5] && info.tracks[5].clip ? 5 : 2;
+          const refIndex = isFlash ? resolved.gameIndex !== null ? resolved.gameIndex : fallbackGame : target.trackIndex;
+          const trackInfo = info.tracks && info.tracks[refIndex];
+          if (!trackInfo || !trackInfo.exists || trackInfo.clipCount !== 1 || !trackInfo.clip) {
+            throw Error(`Clip auf V${refIndex + 1} f\xFCr Dauer-\xC4nderung nicht gefunden.`);
+          }
+          const others = items.filter((z) => z.id !== target.id);
+          const newPlan = zoom.planZoom({
+            effectId: target.type,
+            strength: target.strength,
+            duration: clean.duration,
+            playhead: target.timelineStart,
+            clip: trackInfo.clip,
+            fps: info.fps,
+            existing: others,
+            trackIndex: target.trackIndex,
+            anchor: target.anchor || null,
+            steps: target.steps,
+            duty: target.duty,
+            freq: target.freq,
+            ease: target.ease
+          });
+          const remainingOnTrack = others.filter(
+            (z) => z.trackIndex === target.trackIndex && zoom.paramOf(z) === zoom.paramOf(target)
+          ).length;
+          if (isFlash) {
+            if (!resolved.dir) throw Error("Flash-Medienordner nicht gefunden.");
+            await call2("unflash", info.projectId, info.seqId, { trackIndex: target.trackIndex, clipNodeId: target.clipNodeId });
+            const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
+            const hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, newPlan, { file }));
+            zoom.updateZoomRecord(target.id, {
+              clipNodeId: hostResult && hostResult.clipNodeId || newPlan.clipNodeId,
+              duration: newPlan.duration,
+              timelineEnd: newPlan.timelineEnd,
+              clipEnd: newPlan.clipEnd,
+              keys: newPlan.keys.map((k) => k.time),
+              shortened: newPlan.shortened
+            });
+          } else {
+            await call2("unzoom", info.projectId, info.seqId, {
+              trackIndex: target.trackIndex,
+              clipNodeId: target.clipNodeId,
+              keys: target.keys,
+              remainingCount: remainingOnTrack,
+              param: zoom.paramOf(target),
+              base: target.base || null
+            });
+            const hostResult = await call2("zoom", info.projectId, info.seqId, Object.assign({}, newPlan, { role: target.role || eff.role }));
+            zoom.updateZoomRecord(target.id, {
+              clipNodeId: hostResult && hostResult.clipNodeId || newPlan.clipNodeId,
+              base: hostResult && hostResult.base || target.base || null,
+              duration: newPlan.duration,
+              timelineEnd: newPlan.timelineEnd,
+              clipEnd: newPlan.clipEnd,
+              keys: newPlan.keys.map((k) => k.time),
+              shortened: newPlan.shortened
+            });
+          }
+          renderList();
+          status2(`Dauer ge\xE4ndert: ${target.label} auf ${target.trackName} \u2192 ${newPlan.duration.toFixed(2).replace(".", ",")} s.`);
+        }
+        async function undoLast() {
+          const info = await call2("playhead");
+          current = info;
+          renderContext();
+          if (!info.seqId) throw Error("Zuerst die SHORT_-Timeline \xF6ffnen.");
+          const items = zoom.zoomsForSequence(
+            zoom.readZooms(),
+            info.projectId,
+            info.seqId
+          );
+          if (!items.length) throw Error("Kein eigener Effekt im aktiven Short vorhanden.");
+          const last = items[items.length - 1];
+          await removeEffectById(last.id);
+          status2(
+            `Effekt r\xFCckg\xE4ngig gemacht: ${last.label} auf ${last.trackName}.`
+          );
+        }
+        refreshBtn.addEventListener("click", () => run2(() => refresh2(false)));
+        undoBtn.addEventListener("click", () => run2(undoLast));
+        renderList();
+        return {
+          onShow() {
+            prefs = zoom.readPrefs();
+            targetPrefs = zoom.readTargetPrefs();
+            syncUIFromPrefs();
+            renderPresetOptions();
+            renderList();
+            run2(() => refresh2(true));
+          },
+          refresh: () => run2(() => refresh2(false))
+        };
+      }
+      module.exports = { initEffectsTab };
+    }
+  });
+
+  // src/overlay-scale.js
+  var require_overlay_scale = __commonJS({
+    "src/overlay-scale.js"(exports, module) {
+      var { call: call2 } = require_bridge();
+      var { liveSync } = require_live_sync();
+      function bindScale(root, prefix, method, track, status2, opts = {}) {
+        const box = root.querySelector("#" + prefix + "Live");
+        const hasDur = !!opts.durationMethod;
+        box.innerHTML = `
+    <strong></strong>
+    <div class="overlay-size">
+      <span class="overlay-label">Gr\xF6\xDFe</span>
+      <input id="${prefix}LiveScale" type="number" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe auf ${track} in Prozent"> %
+      <input id="${prefix}LiveRange" type="range" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe auf ${track} live \xE4ndern">
+    </div>
+    ${hasDur ? `
+    <div class="overlay-size">
+      <span class="overlay-label">Dauer</span>
+      <input id="${prefix}LiveDur" type="number" min="0.1" max="60" step="0.1" value="2" aria-label="Dauer auf ${track} in Sekunden"> s
+      <input id="${prefix}LiveDurRange" type="range" min="0.1" max="15" step="0.1" value="2" aria-label="Dauer auf ${track} live \xE4ndern">
+    </div>` : ""}`;
+        const range = box.querySelector("#" + prefix + "LiveRange");
+        const number = box.querySelector("#" + prefix + "LiveScale");
+        const sync = liveSync(async (scale, target) => {
+          await call2(method, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, scale });
+          return target.name + " auf " + track + " \xB7 " + scale + " %";
+        }, status2);
+        function edit(value) {
+          const scale = Number(value);
+          if (scale >= 1 && scale <= 1e3) sync.edit(scale);
+        }
+        range.oninput = () => {
+          number.value = range.value;
+          edit(range.value);
+        };
+        number.oninput = () => {
+          if (!number.value || !number.validity.valid) return;
+          range.value = number.value;
+          edit(number.value);
+        };
+        number.onchange = () => {
+          number.value = range.value;
+        };
+        let durRange = null, durNumber = null, durSync = null;
+        if (hasDur) {
+          durRange = box.querySelector("#" + prefix + "LiveDurRange");
+          durNumber = box.querySelector("#" + prefix + "LiveDur");
+          durSync = liveSync(async (duration, target) => {
+            await call2(opts.durationMethod, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, duration });
+            return target.name + " auf " + track + " \xB7 " + duration.toFixed(1).replace(".", ",") + " s";
+          }, status2);
+          const editDur = (value) => {
+            const duration = Number(String(value).replace(",", "."));
+            if (duration >= 0.1 && duration <= 60) durSync.edit(duration);
+          };
+          durRange.oninput = () => {
+            durNumber.value = durRange.value;
+            editDur(durRange.value);
+          };
+          durNumber.oninput = () => {
+            const d = Number(String(durNumber.value).replace(",", "."));
+            if (!(d >= 0.1 && d <= 60)) return;
+            durRange.value = String(Math.min(15, d));
+            editDur(d);
+          };
+          durNumber.onchange = () => {
+            const d = Number(String(durNumber.value).replace(",", "."));
+            if (!(d >= 0.1 && d <= 60)) durNumber.value = durRange.value;
+          };
+        }
+        return {
+          async flush() {
+            await sync.flush();
+            if (durSync) await durSync.flush();
+          },
+          attach(info, placed, name, initialDuration) {
+            var _a;
+            box.hidden = true;
+            if (!(placed == null ? void 0 : placed.clipNodeId)) throw Error("Clip eingef\xFCgt, aber nicht eindeutig erkannt. Gr\xF6\xDFe in Premiere \xE4ndern.");
+            const target = { projectId: info.projectId, seqId: info.seqId, clipNodeId: placed.clipNodeId, name };
+            sync.bind(target);
+            range.value = number.value = "100";
+            if (durSync) {
+              durSync.bind(target);
+              const d = Number(initialDuration || placed.duration || 2);
+              durNumber.value = String(d);
+              durRange.value = String(Math.min(15, Math.max(0.1, d)));
+            }
+            box.querySelector("strong").textContent = (hasDur ? "Live-Gr\xF6\xDFe & Dauer \xB7 " : "Live-Gr\xF6\xDFe \xB7 ") + track + " \xB7 " + name;
+            box.hidden = false;
+            (_a = box.scrollIntoView) == null ? void 0 : _a.call(box, { block: "nearest" });
+          }
+        };
+      }
+      module.exports = { bindScale };
+    }
+  });
+
+  // src/assets-tab.js
+  var require_assets_tab = __commonJS({
+    "src/assets-tab.js"(exports, module) {
+      var { bindScale } = require_overlay_scale();
+      var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
+      function readAssets(folder2) {
+        const rows = JSON.parse(disk.readFileSync(path.join(folder2, "catalog.json"), "utf8"));
+        if (!Array.isArray(rows)) throw Error("Ung\xFCltiger Asset-Katalog.");
+        return rows.filter((a) => a && typeof a.file === "string" && /^(Helden|Items)\/(?:[^/\\:]+\/)+[^/\\:]+\.png$/i.test(a.file) && !a.file.split("/").some((part) => /^\.+ *$/.test(part)) && [a.name, a.hero, a.id, a.group, a.source].every((v) => typeof v === "string")).map((a) => ({
+          ...a,
+          key: a.token || a.id + ":" + a.source,
+          file: path.join(folder2, a.file),
+          _search: [a.hero, a.group, a.name, a.slot, a.brawl ? "Street Brawl" : "", a.tier ? "Tier " + a.tier : ""].join(" ").toLowerCase()
+        }));
+      }
+      function init2(root, status2, run2) {
+        const $ = (id) => root.querySelector("#a" + id);
+        root.innerHTML = `
+    <div class="a-row"><strong>Deadlock Essentials</strong><button id="aManage">Pakete</button></div>
+    <div id="aLibrary">
+      <div class="a-row" id="aTypes"><button>Alle</button><button>Helden</button><button>Items</button>
+        <button id="aFav" aria-pressed="false" title="Nur Favoriten">\u2606 Favoriten</button></div>
+      <div class="a-row"><input id="aSearch" type="search" placeholder="Held, F\xE4higkeit oder Item" aria-label="Assets suchen">
+        <select id="aGroup" aria-label="Kategorie"></select></div>
+      <div class="a-row"><small id="aCount"></small><label>Vorschau <input type="range" min="64" max="140" value="90" id="aSize"></label></div>
+      <div id="aGrid"></div>
+      <section id="aDetail" hidden>
+        <div class="a-row"><img id="aImage" alt=""><div><strong id="aName"></strong><small id="aMeta"></small></div>
+          <button id="aStar" aria-label="Favorit umschalten"></button></div>
+        <div class="a-row">
+          <label>Dauer (s)<input type="number" id="aDuration" min="0.1" max="60" step="0.1" value="2"></label>
+          <label>Position<select id="aY"><option value=".25">Oben</option><option value=".5" selected>Mitte</option><option value=".75">Unten</option></select></label></div>
+        <button class="primary" id="aInsert">Am Abspielkopf auf V12 einf\xFCgen</button>
+        <small>V12 wird auch f\xFCr Flash verwendet.</small>
+      </section>
+    </div>
+      <section id="aLive" hidden></section>
+    <div id="aPackages" hidden>
+      <div class="a-row"><button id="aCheck">Updates pr\xFCfen</button><button id="aAll">Alle aktualisieren</button></div>
+      <p role="status" id="aInfo"></p><div id="aRows"></div>
+    </div>
+    <div class="a-row"><button id="aFolder">Ordner w\xE4hlen\u2026</button><button id="aReload">Neu laden</button></div>
+    <small id="aPath"></small>`;
+        let folder2, base, list = [], selected, type = "Alle", onlyFav = false, fav = /* @__PURE__ */ new Set(), busy2 = false, catalogStamp = -1, loadedFolder = "";
+        const types = Array.from($("Types").querySelectorAll("button:not(#aFav)"));
+        const prefs = "trippy.assets.";
+        function chooseType(next) {
+          type = next;
+          $("Grid").scrollTop = 0;
+          types.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === type)));
+          const groups = ["Alle Kategorien"];
+          if (type !== "Items") groups.push("Portr\xE4ts", "Minimap", "F\xE4higkeiten");
+          if (type !== "Helden") groups.push("Weapon", "Vitality", "Spirit", "Legendary");
+          $("Group").textContent = "";
+          for (const text of groups) $("Group").add(new Option(text, text));
+          render2();
+        }
+        function detail(item) {
+          selected = item;
+          $("Detail").hidden = !item;
+          if (!item) return;
+          $("Image").src = mediaURL(item.file);
+          $("Name").textContent = item.hero + " \xB7 " + item.name;
+          $("Meta").textContent = [item.slot, item.brawl ? "Street Brawl" : null, item.width + " \xD7 " + item.height + " px"].filter(Boolean).join(" \xB7 ");
+          $("Star").textContent = fav.has(item.key) ? "\u2605" : "\u2606";
+          $("Star").setAttribute("aria-pressed", String(fav.has(item.key)));
+        }
+        function render2() {
+          const grid = $("Grid"), words = $("Search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+          const top = grid.scrollTop;
+          const frag = document.createDocumentFragment();
+          const groupIdx = $("Group").selectedIndex, groupVal = $("Group").value;
+          let count = 0, found = false;
+          for (const a of list) {
+            if (type !== "Alle" && a.kind === "item" !== (type === "Items")) continue;
+            if (groupIdx > 0 && a.group !== groupVal) continue;
+            if (onlyFav && !fav.has(a.key)) continue;
+            const tags = a._search || [a.hero, a.group, a.name, a.slot, a.brawl ? "Street Brawl" : "", a.tier ? "Tier " + a.tier : ""].join(" ").toLowerCase();
+            if (words.length && !words.every((w) => tags.includes(w))) continue;
+            const btn2 = document.createElement("button"), img = new Image(), label = document.createElement("span");
+            btn2.title = a.hero + " \xB7 " + a.name;
+            img.alt = "";
+            img.loading = "lazy";
+            img.onerror = () => {
+              btn2.title = "PNG fehlt \u2013 Pakete pr\xFCfen";
+              btn2.disabled = true;
+            };
+            img.src = mediaURL(a.file);
+            label.textContent = (fav.has(a.key) ? "\u2605 " : "") + (a.kind === "item" ? a.name : btn2.title);
+            btn2.append(img, label);
+            btn2.setAttribute("aria-pressed", String(selected === a));
+            if (selected === a) found = true;
+            btn2.onclick = () => {
+              const prev = grid.querySelector('[aria-pressed="true"]');
+              if (prev) prev.setAttribute("aria-pressed", "false");
+              btn2.setAttribute("aria-pressed", "true");
+              detail(a);
+            };
+            frag.append(btn2);
+            count++;
+          }
+          grid.replaceChildren(frag);
+          if (!found) detail(null);
+          grid.scrollTop = top;
+          $("Count").textContent = count ? count + " von " + list.length : "Keine Treffer";
+        }
+        function reload(force = true) {
+          const catFile = path.join(folder2, "catalog.json");
+          const updated = disk.existsSync(catFile) ? disk.statSync(catFile).mtimeMs : 0;
+          if (!force && loadedFolder === folder2 && updated === catalogStamp) return;
+          detail(null);
+          $("Path").textContent = folder2;
+          try {
+            list = readAssets(folder2);
+            loadedFolder = folder2;
+            catalogStamp = updated;
+          } catch (e) {
+            list = [];
+            loadedFolder = "";
+            catalogStamp = -1;
+            status2("Katalog fehlt oder ist ung\xFCltig. Ordner mit catalog.json ausw\xE4hlen oder Pakete pr\xFCfen.", true);
+          }
+          render2();
+        }
+        function sync(action) {
+          if (busy2) return;
+          if (folder2 !== base) {
+            $("Info").textContent = "Eigene Ordner sind nur zum Lesen. F\xFCr Updates den lokalen Standardordner w\xE4hlen.";
+            return;
+          }
+          const script = path.join(base, "Tools", "panel_sync.py");
+          if (!disk.existsSync(script)) {
+            $("Info").textContent = "Tools/panel_sync.py fehlt im lokalen Ordner.";
+            return;
+          }
+          busy2 = true;
+          $("Info").textContent = action === "check" ? "Pr\xFCfe Spieldaten \u2026" : "Aktualisiere Pakete \u2026";
+          const toggle = () => root.querySelectorAll("#aPackages button,#aFolder").forEach((b) => b.disabled = busy2);
+          toggle();
+          function finish(err, out) {
+            try {
+              if (err) throw Error("Paketabgleich fehlgeschlagen. Python, Steam und Source 2 Viewer CLI pr\xFCfen.");
+              const data = JSON.parse(out);
+              $("Rows").textContent = "";
+              let pending = 0;
+              for (const [key, p] of Object.entries(data.packages)) {
+                const row2 = document.createElement("div"), btn2 = document.createElement("button");
+                row2.className = "a-row";
+                row2.append((key.startsWith("items_") ? "Items \xB7 " : "") + p.hero + " \xB7 " + p.count + "/" + p.total);
+                if (p.count < p.total || p.updates) {
+                  pending++;
+                  btn2.textContent = p.count ? "Aktualisieren" : "Installieren";
+                  btn2.onclick = () => sync(key);
+                  row2.append(btn2);
+                } else row2.append(" \u2713");
+                $("Rows").append(row2);
+              }
+              $("All").textContent = pending ? "Alle installieren / aktualisieren" : "Alle pr\xFCfen";
+              $("Info").textContent = (data.changed ? data.changed + " PNGs exportiert. " : "") + (pending ? pending + " Pakete offen." : "Alle Pakete aktuell.");
+              reload();
+            } catch (e) {
+              $("Info").textContent = e.message;
+            } finally {
+              busy2 = false;
+              toggle();
+            }
+          }
+          try {
+            nativeRequire("child_process").execFile(
+              "python.exe",
+              ["-I", script, action],
+              { windowsHide: true, timeout: 3e5, encoding: "utf8" },
+              finish
+            );
+          } catch (e) {
+            finish(e);
+          }
+        }
+        types.forEach((b) => b.onclick = () => chooseType(b.textContent));
+        $("Fav").onclick = () => {
+          onlyFav = !onlyFav;
+          $("Fav").setAttribute("aria-pressed", String(onlyFav));
+          render2();
+        };
+        $("Star").onclick = () => {
+          if (!selected) return;
+          const k = selected.key;
+          if (fav.has(k)) fav.delete(k);
+          else fav.add(k);
+          localStorage.setItem(prefs + "favorites", JSON.stringify([...fav]));
+          detail(selected);
+          render2();
+        };
+        $("Size").oninput = () => {
+          root.style.setProperty("--thumb", $("Size").value + "px");
+          localStorage.setItem(prefs + "size", $("Size").value);
+        };
+        $("Group").onchange = $("Search").oninput = () => {
+          $("Grid").scrollTop = 0;
+          render2();
+        };
+        $("Folder").onclick = () => {
+          var _a;
+          const chooser = window.cep && window.cep.fs;
+          if (!chooser || typeof chooser.showOpenDialog !== "function") {
+            status2("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.", true);
+            return;
+          }
+          const choice = chooser.showOpenDialog(false, true, "Deadlock Essentials ausw\xE4hlen", folder2, []);
+          if (choice.err) {
+            status2("CEP-Ordnerdialog meldet Fehler " + choice.err, true);
+            return;
+          }
+          if (!((_a = choice.data) == null ? void 0 : _a[0])) return;
+          folder2 = path.normalize(choice.data[0]);
+          localStorage.setItem(prefs + "folder", folder2);
+          $("Rows").textContent = "";
+          $("Info").textContent = "";
+          reload();
+        };
+        $("Reload").onclick = reload;
+        $("Check").onclick = () => sync("check");
+        $("All").onclick = () => sync("all");
+        $("Manage").onclick = () => {
+          const open2 = $("Packages").hidden;
+          $("Library").hidden = open2;
+          $("Packages").hidden = !open2;
+          $("Manage").textContent = open2 ? "Bibliothek" : "Pakete";
+          if (open2) sync("check");
+        };
+        const liveScale = bindScale(root, "a", "assetScale", "V12", status2);
+        $("Insert").onclick = () => run2(async () => {
+          const a = selected, duration = Number($("Duration").value);
+          if (!a || !disk.existsSync(a.file)) throw Error("PNG fehlt. Pakete pr\xFCfen.");
+          if (!(duration >= 0.1 && duration <= 60)) throw Error("Dauer 0,1\u201360 s w\xE4hlen.");
+          const info = await call2("playhead");
+          if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
+          await liveScale.flush();
+          const placed = await call2("asset", info.projectId, info.seqId, { file: a.file, at: info.playhead, scale: 100, duration, y: Number($("Y").value) });
+          liveScale.attach(info, placed, a.hero + " \xB7 " + a.name);
+          status2(a.name + " auf V12 eingef\xFCgt.");
+        });
+        return { show() {
+          if (!base) {
+            base = require_studio_paths().studio("08 Deadlock Essentials");
+            folder2 = localStorage.getItem(prefs + "folder") || base;
+            try {
+              fav = new Set(JSON.parse(localStorage.getItem(prefs + "favorites") || "[]"));
+            } catch (e) {
+            }
+            $("Size").value = localStorage.getItem(prefs + "size") || 90;
+            $("Size").oninput();
+            chooseType("Alle");
+          }
+          reload(false);
+        } };
+      }
+      module.exports = { init: init2, readAssets };
+    }
+  });
+
+  // src/discord-channels.json
+  var require_discord_channels = __commonJS({
+    "src/discord-channels.json"(exports, module) {
+      module.exports = {
+        "1243977533133820045/1245526502901284935": "Community \xB7 #memes",
+        "1243977533133820045/1244976268534091816": "Community \xB7 #general",
+        "1231286446472691825/1231286447131328544": "Deadlock \xB7 #deadlock-chat"
+      };
+    }
+  });
+
+  // src/discord.js
+  var require_discord = __commonJS({
+    "src/discord.js"(exports, module) {
+      var { nativeRequire, disk, path } = require_bridge();
+      function bindDiscord(root, status2) {
+        const selector = root.querySelector("#mChannel");
+        const key = "trippy.discord.channel";
+        const channels = require_discord_channels();
+        for (const [channel, name] of Object.entries(channels)) {
+          selector.add(new Option(name, channel));
+        }
+        const last = localStorage.getItem(key);
+        if (channels[last]) selector.value = last;
+        selector.onchange = () => localStorage.setItem(key, selector.value);
+        const button = root.querySelector("#mDiscord");
+        button.onclick = () => {
+          const channel = selector.value;
+          if (!Object.prototype.hasOwnProperty.call(channels, channel)) return;
+          const url = "https://discord.com/channels/" + channel + "#trippy-export";
+          const env = nativeRequire("process").env;
+          const brave = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter(Boolean).map((dir) => path.join(dir, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")).find((file) => disk.existsSync(file));
+          if (!brave) {
+            window.cep.util.openURLInDefaultBrowser(url);
+            status2("Discord im Standardbrowser ge\xF6ffnet. Dort muss der TRIPPY Exporter aktiviert sein.");
+            return;
+          }
+          button.disabled = true;
+          const child = nativeRequire("child_process").spawn(brave, [url], { detached: true, stdio: "ignore" });
+          child.on("error", (err) => status2("Brave konnte nicht starten: " + err.message, true));
+          child.unref();
+          status2(channels[channel] + " \xB7 Export in Brave best\xE4tigen. Falls das Fenster fehlt, den TRIPPY Exporter \xFCber das Erweiterungsmen\xFC \xF6ffnen (Bereich Discord).");
+          setTimeout(() => {
+            button.disabled = false;
+          }, 2e3);
+        };
+      }
+      module.exports = { bindDiscord };
+    }
+  });
+
+  // src/memes.js
+  var require_memes = __commonJS({
+    "src/memes.js"(exports, module) {
+      var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
+      var { bindScale } = require_overlay_scale();
+      function init2(root, status2, run2) {
+        const find = (id) => root.querySelector("#" + id);
+        root.innerHTML = `
+    <div class="m-toolbar" id="mFirst">
+      <button id="mImport" class="importAction">Datei ausw\xE4hlen</button>
+      <button id="mReload">\u21BB Aktualisieren</button>
+      <button id="mStartImport" title="Importdienst f\xFCr 90 Sekunden starten (beendet sich automatisch)">\u25B6 Import (90 s)</button>
+      <small>Discord-Export (chat.json) oder Medien</small>
+      <input id="mFiles" type="file" multiple hidden accept=".json,.jpg,.jpeg,.png,.gif,.webp,.mov,.mp4,.webm">
+    </div>
+    <div class="m-toolbar">
+      <input id="mSearch" type="search" placeholder="Name, Hero oder Tag suchen" aria-label="Memes suchen">
+    </div>
+    <div class="m-toolbar">
+      <select id="mType" aria-label="Medientyp"><option value="">Alle Medien</option><option>Bild</option><option>GIF</option><option>Video</option></select>
+      <select id="mSource" aria-label="Quelle"></select>
+      <button id="mFav" aria-pressed="false" title="Nur Favoriten" aria-label="Nur Favoriten">\u2606</button>
+      <button id="mFolder" title="Bibliotheksordner w\xE4hlen">Ordner\u2026</button>
+    </div>
+    <div class="m-toolbar" id="mDiscordBar">
+      <select id="mChannel" aria-label="Discord-Kanal"></select>
+      <button id="mDiscord">Discord &amp; Exporter \xF6ffnen</button>
+    </div>
+    <div id="mQuick" role="group" aria-label="Memes nach Kanal filtern"></div>
+    <small id="mSync" aria-live="polite"></small>
+    <div id="mGrid"></div>
+    <div id="mEmpty"><strong>Dein erstes Meme</strong><p>Dateien hierher ziehen oder ein Bild mit Strg+V einf\xFCgen.</p><button id="mChoose">Dateien ausw\xE4hlen</button></div>
+    <div class="m-toolbar" id="mPages"><button id="mPrev" aria-label="Zur\xFCck">\u2039</button><small id="mCount"></small><button id="mNext" aria-label="Weiter">\u203A</button></div>
+    <section id="mOptions" hidden>
+      <div class="m-toolbar"><strong id="mName"></strong><button id="mPreviewBtn" type="button" title="Gro\xDFe Vorschau \xF6ffnen">\u{1F50D} Vorschau</button><button id="mStar" aria-label="Favorit"></button></div>
+      <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
+      <div class="m-dur-row">
+        <label for="mDuration">Dauer (s)</label>
+        <input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2">
+        <input type="range" id="mDurationRange" min="0.1" max="15" step="0.1" value="2" aria-label="Meme-Dauer in Sekunden">
+      </div>
+      <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
+      <label><input type="checkbox" id="mNextGap"> Bei belegter V11 n\xE4chste freie L\xFCcke nutzen</label>
+      <button class="primary" id="mInsert">Am Abspielkopf auf V11 einf\xFCgen</button>
+    </section>
+    <section id="mLive" hidden></section>
+    <div class="m-toolbar"><button id="mDedupe">Doppelte Memes entfernen</button><button id="mClean">Ungenutzte Memes aufr\xE4umen</button><button id="mRestore">Zur\xFCckholen</button></div>
+    <small>Doppelte Memes gehen direkt in den Windows-Papierkorb (Projektmedien bleiben gesch\xFCtzt). Ungenutzte Memes landen im Bibliotheks-Papierkorb und lassen sich zur\xFCckholen.</small>
+    <small id="mPath"></small>`;
+        require_discord().bindDiscord(root, status2);
+        const prefs = "trippy.memes.v1";
+        let folder2, items = [], selected, timer, stamp, page = 0, favorites = false;
+        let meta = {};
+        const pageSize = 12;
+        const types = { png: "Bild", jpg: "Bild", jpeg: "Bild", webp: "Bild", gif: "GIF", mp4: "Video", mov: "Video", webm: "Video" };
+        const save2 = () => localStorage.setItem(prefs, JSON.stringify(meta));
+        const guard = (fn) => {
+          try {
+            fn();
+          } catch (e) {
+            status2(e.message, true);
+          }
+        };
+        const channels = require_discord_channels();
+        const sources = Object.values(channels).map((name) => name.replace(" \xB7 #", " - "));
+        for (const [index, label] of ["Alle", "#memes", "#general", "#deadlock-chat"].entries()) {
+          const button = document.createElement("button");
+          button.textContent = label;
+          button.title = index ? Object.values(channels)[index - 1] + " \xB7 filtern und f\xFCr Export ausw\xE4hlen" : "Alle Quellen";
+          button.dataset.source = sources[index - 1] || "";
+          button.onclick = () => {
+            if (index) {
+              find("mChannel").selectedIndex = index - 1;
+              find("mChannel").onchange();
+            }
+            find("mSource").value = button.dataset.source;
+            page = 0;
+            render2();
+          };
+          find("mQuick").appendChild(button);
+        }
+        const liveScale = bindScale(root, "m", "memeScale", "V11", status2, { durationMethod: "memeDuration" });
+        const durNum = find("mDuration"), durRange = find("mDurationRange");
+        durRange.oninput = () => {
+          durNum.value = durRange.value;
+        };
+        durNum.oninput = () => {
+          const v = Number(String(durNum.value).replace(",", "."));
+          if (v >= 0.1 && v <= 60) durRange.value = String(Math.min(15, v));
+        };
+        let modal = document.getElementById("mPreviewModal");
+        if (!modal) {
+          modal = document.createElement("div");
+          modal.id = "mPreviewModal";
+          modal.className = "m-preview-modal";
+          modal.hidden = true;
+          modal.setAttribute("role", "dialog");
+          modal.setAttribute("aria-modal", "true");
+          modal.setAttribute("aria-label", "Meme-Vorschau");
+          modal.innerHTML = `
+      <div class="m-preview-dialog">
+        <div class="m-preview-head">
+          <strong id="mPreviewTitle"></strong>
+          <button type="button" id="mPreviewClose" aria-label="Vorschau schlie\xDFen">\u2715 Schlie\xDFen</button>
+        </div>
+        <div id="mPreviewStage" class="m-preview-stage"></div>
+        <small id="mPreviewMeta"></small>
+      </div>`;
+          document.body.appendChild(modal);
+        }
+        function closePreview() {
+          const vid = modal.querySelector("video");
+          if (vid) try {
+            vid.pause();
+          } catch (_) {
+          }
+          modal.hidden = true;
+        }
+        function openPreview(item) {
+          var _a, _b, _c;
+          if (!item || !disk.existsSync(item.file)) return;
+          const stage = modal.querySelector("#mPreviewStage");
+          stage.replaceChildren();
+          const isVideo = item.type === "Video";
+          const media = document.createElement(isVideo ? "video" : "img");
+          media.src = mediaURL(item.file);
+          if (isVideo) {
+            media.controls = true;
+            media.loop = true;
+            media.autoplay = true;
+            media.muted = true;
+            (_a = media.play) == null ? void 0 : _a.call(media).catch(() => {
+            });
+          } else {
+            media.alt = item.name;
+          }
+          stage.appendChild(media);
+          modal.querySelector("#mPreviewTitle").textContent = item.name;
+          const tagText = (_c = (_b = meta[item.id]) == null ? void 0 : _b.tags) != null ? _c : item.tags.join(", ");
+          modal.querySelector("#mPreviewMeta").textContent = [item.type, item.sources.join(", "), tagText].filter(Boolean).join(" \xB7 ");
+          modal.hidden = false;
+        }
+        modal.querySelector("#mPreviewClose").onclick = closePreview;
+        modal.onclick = (e) => {
+          if (e.target === modal) closePreview();
+        };
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && !modal.hidden) closePreview();
+        });
+        find("mPreviewBtn").onclick = () => {
+          if (selected) openPreview(selected);
+        };
+        function refresh2(force = false, focusId) {
+          var _a, _b;
+          const file = path.join(folder2, "Katalog.json");
+          const updated = disk.existsSync(file) ? disk.statSync(file).mtimeMs : 0;
+          const state = path.join(folder2, "Status.json");
+          let sync = "";
+          if (disk.existsSync(state)) {
+            try {
+              const data = JSON.parse(disk.readFileSync(state, "utf8"));
+              if (!data.watching || Date.now() - Date.parse(data.time) > 6e5) sync = "Import ruht \xB7 \u201E\u25B6 Import (90 s)\u201C oder \u201EAktualisieren\u201C dr\xFCcken";
+              else if ((_a = data.errors) == null ? void 0 : _a.length) sync = "Import unvollst\xE4ndig \xB7 Status.json pr\xFCfen, ggf. neu exportieren";
+              else sync = data.pending ? "Anh\xE4nge werden geladen \u2026" : "Import aktiv (endet automatisch)";
+            } catch (_) {
+              sync = "Importstatus wird aktualisiert \u2026";
+            }
+          }
+          find("mSync").textContent = sync;
+          if (!force && updated === stamp) return;
+          let records = [];
+          if (updated) {
+            try {
+              records = JSON.parse(disk.readFileSync(file, "utf8"));
+            } catch (_) {
+              throw Error("Meme-Katalog (Katalog.json) ist besch\xE4digt.");
+            }
+            if (!Array.isArray(records)) throw Error("Meme-Katalog (Katalog.json) hat ein ung\xFCltiges Format.");
+          }
+          const unique = /* @__PURE__ */ new Map();
+          for (const row2 of records) {
+            if (!row2 || typeof row2 !== "object" || typeof row2.file !== "string") continue;
+            if (!/^[a-f0-9]{64}$/.test(row2.sha256) || !row2.file.startsWith("Medien/" + row2.sha256 + ".")) continue;
+            const ext = row2.file.split(".").pop().toLowerCase();
+            if (!types[ext] || row2.file !== "Medien/" + row2.sha256 + "." + ext) continue;
+            if (!disk.existsSync(path.join(folder2, row2.file))) continue;
+            const rowSources = Array.isArray(row2.sources) ? row2.sources.map((s2) => s2 && typeof s2.channel === "string" ? s2.channel : "").filter(Boolean) : [];
+            const rowTags = Array.isArray(row2.tags) ? row2.tags.filter((t) => typeof t === "string") : [];
+            const rowName = String(row2.name || row2.sha256);
+            unique.set(row2.sha256, {
+              id: row2.sha256,
+              name: rowName,
+              type: types[ext],
+              file: path.join(folder2, row2.file),
+              sources: rowSources,
+              tags: rowTags,
+              _baseSearch: [rowName, ...rowSources].join(" ").toLowerCase(),
+              _defaultTags: rowTags.join(" ").toLowerCase()
+            });
+          }
+          const manual = path.join(folder2, "Import");
+          if (disk.existsSync(manual)) {
+            for (const name of disk.readdirSync(manual)) {
+              const match = /^([a-f0-9]{64})\.(\w+)$/.exec(name);
+              if (!match || !types[match[2]] || unique.has(match[1])) continue;
+              const id = match[1];
+              const displayName = ((_b = meta[id]) == null ? void 0 : _b.name) || name;
+              unique.set(id, {
+                id,
+                name: displayName,
+                file: path.join(manual, name),
+                type: types[match[2]],
+                sources: ["Panel"],
+                tags: [],
+                _baseSearch: (displayName + " panel").toLowerCase(),
+                _defaultTags: ""
+              });
+            }
+          }
+          items = Array.from(unique.values()).reverse();
+          const source = find("mSource");
+          const previous = source.value;
+          source.innerHTML = '<option value="">Alle Quellen</option>';
+          for (const channel of /* @__PURE__ */ new Set([...sources, ...items.flatMap((item) => item.sources)])) source.add(new Option(channel, channel));
+          source.value = previous;
+          if (source.selectedIndex < 0) source.selectedIndex = 0;
+          find("mPath").textContent = folder2;
+          stamp = updated;
+          if (focusId) {
+            const index = items.findIndex((item) => item.id === focusId);
+            page = Math.max(0, Math.floor(index / pageSize));
+            selected = items[index];
+          }
+          render2();
+        }
+        function render2() {
+          var _a;
+          const query = find("mSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+          const type = find("mType").value;
+          const source = find("mSource").value;
+          for (const button of find("mQuick").children)
+            button.setAttribute("aria-pressed", String(source === button.dataset.source));
+          const filtered = items.filter((item) => {
+            const info = meta[item.id] || {};
+            if (type && item.type !== type || source && !item.sources.includes(source) || favorites && !info.favorite) return false;
+            if (!query.length) return true;
+            const tags = info.tags !== void 0 ? String(info.tags).toLowerCase() : item._defaultTags;
+            const text = item._baseSearch + " " + tags;
+            return query.every((word) => text.includes(word));
+          });
+          page = Math.max(0, Math.min(page, Math.ceil(filtered.length / pageSize) - 1));
+          const visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
+          const grid = find("mGrid");
+          const frag = document.createDocumentFragment();
+          find("mEmpty").hidden = !!filtered.length;
+          find("mEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Dein erstes Meme";
+          find("mEmpty").querySelector("p").textContent = items.length ? "Suche oder Filter \xE4ndern." : "Dateien hierher ziehen oder ein Bild mit Strg+V einf\xFCgen.";
+          find("mChoose").hidden = !!items.length;
+          find("mPages").hidden = !filtered.length;
+          find("mCount").textContent = filtered.length + " Medien \xB7 Seite " + (page + 1) + " / " + Math.ceil(filtered.length / pageSize);
+          find("mPrev").disabled = page === 0;
+          find("mNext").disabled = (page + 1) * pageSize >= filtered.length;
+          for (const item of visible) {
+            const card = document.createElement("button");
+            card.title = item.name + " \xB7 " + item.sources.join(", ");
+            const video = item.type === "Video";
+            const preview2 = document.createElement(video ? "video" : "img");
+            if (video) {
+              preview2.muted = true;
+              preview2.loop = true;
+              preview2.preload = "metadata";
+              card.onmouseenter = () => preview2.play().catch(() => {
+              });
+              card.onmouseleave = () => preview2.pause();
+            }
+            preview2.onerror = () => {
+              preview2.replaceWith(document.createTextNode("Vorschau fehlt"));
+            };
+            preview2.src = mediaURL(item.file);
+            const caption = document.createElement("span");
+            caption.textContent = (((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 " : "") + item.name;
+            const zoomBtn = document.createElement("span");
+            zoomBtn.className = "m-zoom-badge";
+            zoomBtn.textContent = "\u{1F50D}";
+            zoomBtn.title = "Gro\xDFe Vorschau";
+            zoomBtn.onclick = (e) => {
+              e.stopPropagation();
+              choose(item);
+              openPreview(item);
+            };
+            card.append(preview2, caption, zoomBtn);
+            card.onclick = () => choose(item);
+            card.ondblclick = () => {
+              choose(item);
+              openPreview(item);
+            };
+            card.dataset.id = item.id;
+            frag.appendChild(card);
+          }
+          grid.replaceChildren(frag);
+          choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)) || visible[0]);
+        }
+        function choose(item) {
+          var _a, _b, _c;
+          selected = item;
+          find("mOptions").hidden = !item;
+          if (!item) return;
+          for (const card of find("mGrid").children) card.setAttribute("aria-pressed", String(card.dataset.id === item.id));
+          find("mName").textContent = item.name;
+          find("mStar").textContent = ((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 Favorit" : "\u2606 Favorit";
+          find("mTags").value = (_c = (_b = meta[item.id]) == null ? void 0 : _b.tags) != null ? _c : item.tags.join(", ");
+        }
+        async function importFiles(files) {
+          const dir = path.join(folder2, "Import");
+          disk.mkdirSync(dir, { recursive: true });
+          let count = 0, duplicates = 0, skipped = 0, focusId, lists = 0;
+          const known = new Set(items.map((item) => item.id));
+          for (const file of files) {
+            const ext = file.name.split(".").pop().toLowerCase();
+            if (ext === "json") {
+              const script = path.join(folder2, "import.cjs");
+              if (!disk.existsSync(script)) throw Error("Meme-Importdienst fehlt im Bibliotheksordner.");
+              if (!file.size || file.size > 50 * 1024 * 1024) throw Error("Discord-Export ist leer oder gr\xF6\xDFer als 50 MB.");
+              const text = await file.text();
+              let data;
+              try {
+                data = JSON.parse(text);
+              } catch {
+                throw Error("Ung\xFCltige JSON-Datei.");
+              }
+              const channel = String((data == null ? void 0 : data.url) || "").replace(/^https:\/\/discord\.com\/channels\//, "");
+              if (!String(data == null ? void 0 : data.url).startsWith("https://discord.com/channels/") || !Object.prototype.hasOwnProperty.call(channels, channel) || !Array.isArray(data.messages))
+                throw Error("Bitte chat.json aus einem unterst\xFCtzten Discord-Kanal w\xE4hlen.");
+              const hash2 = nativeRequire("crypto").createHash("sha256").update(text).digest("hex");
+              const inbox = path.join(folder2, "Eingang", "Export-" + hash2);
+              disk.mkdirSync(inbox, { recursive: true });
+              const target = path.join(inbox, "chat.json");
+              if (!disk.existsSync(target)) disk.writeFileSync(target, text, { flag: "wx" });
+              lists++;
+              continue;
+            }
+            if (!Object.hasOwnProperty.call(types, ext) || !file.size) {
+              skipped++;
+              continue;
+            }
+            const hash = nativeRequire("crypto").createHash("sha256");
+            const Buffer2 = nativeRequire("buffer").Buffer;
+            const temp = path.join(dir, nativeRequire("crypto").randomBytes(12).toString("hex") + ".part");
+            try {
+              for (let offset = 0; offset < file.size; offset += 1048576) {
+                const chunk = await new Promise((resolve, reject) => {
+                  const reader = new FileReader();
+                  reader.onload = () => resolve(Buffer2.from(new Uint8Array(reader.result)));
+                  reader.onerror = () => reject(Error("Datei nicht lesbar: " + file.name));
+                  reader.readAsArrayBuffer(file.slice(offset, offset + 1048576));
+                });
+                hash.update(chunk);
+                disk.appendFileSync(temp, chunk);
+              }
+              const id = hash.digest("hex");
+              if (known.has(id)) {
+                duplicates++;
+                focusId = id;
+                continue;
+              }
+              disk.renameSync(temp, path.join(dir, id + "." + ext));
+              known.add(id);
+              meta[id] = { ...meta[id], name: file.name };
+              save2();
+              focusId = id;
+              count++;
+            } finally {
+              if (disk.existsSync(temp)) disk.unlinkSync(temp);
+            }
+          }
+          page = 0;
+          favorites = false;
+          find("mFav").setAttribute("aria-pressed", "false");
+          find("mSearch").value = find("mType").value = find("mSource").value = "";
+          refresh2(true, focusId);
+          if (lists) {
+            try {
+              startImport(false);
+            } catch (_) {
+            }
+            status2(lists + " Discord-Exporte im Eingang \xB7 Import l\xE4uft automatisch (90 s) und aktualisiert den Katalog.");
+          } else status2(count + " importiert \xB7 " + duplicates + " Duplikate \xB7 " + skipped + " \xFCbersprungen");
+        }
+        function importRunning() {
+          try {
+            const data = JSON.parse(disk.readFileSync(path.join(folder2, "Status.json"), "utf8"));
+            return data.watching && Date.now() - Date.parse(data.time) < 6e4;
+          } catch (_) {
+            return false;
+          }
+        }
+        function startImport(loud) {
+          if (!loud && importRunning()) return false;
+          const script = path.join(folder2, "import.cjs");
+          if (!disk.existsSync(script)) {
+            if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
+            return false;
+          }
+          const child = nativeRequire("child_process").spawn(
+            "node",
+            [script, "--watch", "--duration", "90"],
+            { cwd: folder2, detached: true, stdio: "ignore", windowsHide: true }
+          );
+          child.on("error", () => status2("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausf\xFChren.", true));
+          child.unref();
+          if (loud) status2("Meme-Import gestartet (90 s, beendet sich automatisch). Neue Exporte aus Downloads\\DiscordExport und Eingang werden geladen.");
+          return true;
+        }
+        function receive(files) {
+          const list = Array.from(files);
+          if (list.length) run2(async () => {
+            try {
+              await importFiles(list);
+            } catch (error) {
+              refresh2(true);
+              throw error;
+            }
+          });
+        }
+        find("mChoose").onclick = find("mImport").onclick = () => find("mFiles").click();
+        find("mStartImport").onclick = () => guard(() => startImport(true));
+        find("mReload").onclick = () => guard(() => {
+          const started = startImport(false);
+          refresh2(true);
+          status2("Meme-Bibliothek aktualisiert \xB7 " + items.length + " Medien" + (started ? " \xB7 Import l\xE4uft 90 s" : ""));
+        });
+        find("mFiles").onchange = (e) => {
+          receive(e.target.files);
+          e.target.value = "";
+        };
+        root.ondragover = (e) => e.preventDefault();
+        root.ondrop = (e) => {
+          e.preventDefault();
+          receive(e.dataTransfer.files);
+        };
+        document.addEventListener("paste", (e) => {
+          var _a;
+          if (root.hidden || !((_a = e.clipboardData) == null ? void 0 : _a.files.length)) return;
+          e.preventDefault();
+          receive(e.clipboardData.files);
+        });
+        find("mFolder").onclick = () => guard(() => {
+          var _a;
+          const chooser = window.cep && window.cep.fs;
+          if (!chooser || typeof chooser.showOpenDialog !== "function")
+            throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
+          const choice = chooser.showOpenDialog(false, true, "Meme-Bibliothek w\xE4hlen", folder2, []);
+          if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
+          if ((_a = choice.data) == null ? void 0 : _a[0]) {
+            folder2 = choice.data[0];
+            localStorage.setItem("trippy.memeFolder", folder2);
+            refresh2(true);
+          }
+        });
+        for (const id of ["mSearch", "mType", "mSource"]) find(id).oninput = () => {
+          page = 0;
+          render2();
+        };
+        find("mFav").onclick = () => {
+          favorites = !favorites;
+          find("mFav").setAttribute("aria-pressed", String(favorites));
+          page = 0;
+          render2();
+        };
+        find("mPrev").onclick = () => {
+          page--;
+          render2();
+        };
+        find("mNext").onclick = () => {
+          page++;
+          render2();
+        };
+        find("mStar").onclick = () => guard(() => {
+          const info = meta[selected.id] || {};
+          meta[selected.id] = { ...info, favorite: !info.favorite };
+          save2();
+          render2();
+        });
+        find("mTags").oninput = (e) => guard(() => {
+          meta[selected.id] = { ...meta[selected.id], tags: e.target.value };
+          save2();
+        });
+        find("mInsert").onclick = () => run2(async () => {
+          var _a;
+          const item = selected;
+          if (!item || !disk.existsSync(item.file)) throw Error("Mediendatei fehlt. Bitte erneut importieren.");
+          await liveScale.flush();
+          const duration = Number(find("mDuration").value);
+          if (!(duration >= 0.1 && duration <= 60))
+            throw Error("Dauer 0,1\u201360 s w\xE4hlen.");
+          const info = await call2("playhead");
+          if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
+          const placed = await call2("meme", info.projectId, info.seqId, {
+            file: item.file,
+            scale: 100,
+            duration,
+            y: Number(find("mPosition").value),
+            at: info.playhead,
+            ...find("mNextGap").checked ? { nextGap: true } : {}
+          });
+          meta[item.id] = { ...meta[item.id], inserted: true };
+          save2();
+          liveScale.attach(info, placed, item.name, duration);
+          status2(item.name + " auf V11 eingef\xFCgt \xB7 " + ((_a = placed.start) != null ? _a : info.playhead).toFixed(2) + " s");
+        });
+        function normPath(p) {
+          return path.resolve(String(p)).replace(/\//g, "\\").toLowerCase();
+        }
+        function canonicalPath(p) {
+          const full = path.resolve(String(p));
+          if (typeof disk.realpathSync === "function") {
+            try {
+              const real = disk.realpathSync.native ? disk.realpathSync.native(full) : disk.realpathSync(full);
+              return real.replace(/\//g, "\\").toLowerCase();
+            } catch (_) {
+            }
+          }
+          return full.replace(/\//g, "\\").toLowerCase();
+        }
+        function verifiedMediaPaths(res) {
+          if (!Array.isArray(res) || res.some((f) => typeof f !== "string" || !f.trim() || f.includes("\0")))
+            throw Error("Projektmedien konnten nicht zuverl\xE4ssig gepr\xFCft werden (ung\xFCltige Antwort von Premiere). Keine Memes wurden verschoben oder gel\xF6scht.");
+          return res;
+        }
+        async function tidy(restore) {
+          const base = folder2;
+          let used = [];
+          if (!restore) {
+            let res;
+            try {
+              res = await call2("mediaPaths", true);
+            } catch (err) {
+              throw Error("Aufr\xE4umen abgebrochen: Projektmedien konnten nicht gepr\xFCft werden (" + (err.message || err) + "). Keine Memes wurden verschoben.");
+            }
+            used = verifiedMediaPaths(res);
+            if (base !== folder2) throw Error("Aufr\xE4umen abgebrochen: Bibliotheksordner wurde w\xE4hrend der Pr\xFCfung gewechselt.");
+          }
+          const protectIds = new Set(used.map((f) => path.basename(f).split(".")[0].toLowerCase()));
+          const protectPaths = /* @__PURE__ */ new Set();
+          for (const f of used) {
+            protectPaths.add(normPath(f));
+            protectPaths.add(canonicalPath(f));
+          }
+          const trash = path.join(base, "Papierkorb");
+          const directory = (dir) => {
+            if (!disk.existsSync(dir)) return false;
+            if (!disk.lstatSync(dir).isDirectory()) throw Error("Verkn\xFCpfungen werden nicht bearbeitet.");
+            return true;
+          };
+          if (!directory(base)) throw Error("Bibliothek fehlt.");
+          directory(trash);
+          let moved = 0;
+          try {
+            for (const kind of ["Import", "Medien"]) {
+              const original = path.join(base, kind), bin = path.join(trash, kind);
+              const from = restore ? bin : original, to = restore ? original : bin;
+              if (!directory(from)) continue;
+              directory(to);
+              for (const name of disk.readdirSync(from)) {
+                const match = /^([a-f0-9]{64})\.(png|jpe?g|gif|webp|mp4|mov|webm)$/.exec(name);
+                if (!match) continue;
+                const id = match[1], info = meta[id] || {};
+                const file = path.join(from, name), dest = path.join(to, name);
+                const isUsed = protectIds.has(id) || protectPaths.has(normPath(file)) || protectPaths.has(canonicalPath(file));
+                if (!restore && (isUsed || info.favorite || kind === "Medien" && !info.inserted)) continue;
+                if (!disk.lstatSync(file).isFile() || disk.existsSync(dest)) continue;
+                disk.mkdirSync(to, { recursive: true });
+                disk.renameSync(file, dest);
+                moved++;
+              }
+            }
+          } finally {
+            refresh2(true);
+          }
+          status2(moved + (restore ? " Memes zur\xFCckgeholt." : " Memes im Papierkorb. Projektmedien und Favoriten bleiben erhalten."));
+        }
+        find("mDedupe").onclick = () => run2(async () => {
+          const base = folder2;
+          const script = path.join(base, "import.cjs");
+          if (!disk.existsSync(script)) throw Error("import.cjs fehlt im Bibliotheksordner.");
+          let res;
+          try {
+            res = await call2("mediaPaths", true);
+          } catch (err) {
+            throw Error("Duplikatbereinigung abgebrochen: Projektmedien konnten nicht gepr\xFCft werden (" + (err.message || err) + "). Keine Memes wurden verschoben oder gel\xF6scht.");
+          }
+          const used = verifiedMediaPaths(res);
+          if (base !== folder2)
+            throw Error("Duplikatbereinigung abgebrochen: Bibliotheksordner wurde w\xE4hrend der Pr\xFCfung gewechselt. Keine Memes wurden verschoben.");
+          const os = nativeRequire("os");
+          const crypto = nativeRequire("crypto");
+          const cp = nativeRequire("child_process");
+          const protectFile = path.join(os.tmpdir(), "trippy-protect-" + crypto.randomBytes(6).toString("hex") + ".json");
+          const payload = { version: 1, verified: true, source: "premiere.mediaPaths", paths: used };
+          disk.writeFileSync(protectFile, JSON.stringify(payload), "utf8");
+          try {
+            status2("Pr\xFCfe doppelte Memes \u2026");
+            const out = await new Promise((resolve, reject) => {
+              cp.execFile(
+                "node",
+                [script, "--dedupe-images", "--allow-running", "--protect-file", protectFile],
+                { cwd: base, windowsHide: true, maxBuffer: 4 * 1024 * 1024, timeout: 12e4 },
+                (err, stdout, stderr) => {
+                  if (err) return reject(Error((stderr || err.message || "Duplikatpr\xFCfung fehlgeschlagen.").trim()));
+                  resolve(stdout);
+                }
+              );
+            });
+            let data;
+            try {
+              data = JSON.parse(out);
+            } catch (_) {
+              throw Error("Duplikatpr\xFCfung lieferte eine ung\xFCltige Antwort.");
+            }
+            refresh2(true);
+            if (data.moved > 0) {
+              status2(data.moved + " doppelte Memes in den Windows-Papierkorb verschoben (" + data.checked + " gepr\xFCft).");
+            } else {
+              status2("Keine doppelten Memes gefunden (" + data.checked + " gepr\xFCft).");
+            }
+          } finally {
+            try {
+              if (disk.existsSync(protectFile)) disk.unlinkSync(protectFile);
+            } catch (_) {
+            }
+          }
+        });
+        find("mClean").onclick = () => run2(() => tidy(false));
+        find("mRestore").onclick = () => run2(() => tidy(true));
+        let isVisible = false;
+        function stopVideos() {
+          for (const v of find("mGrid").querySelectorAll("video")) try {
+            v.pause();
+          } catch (_) {
+          }
+        }
+        document.addEventListener("visibilitychange", () => {
+          if (!isVisible) return;
+          clearInterval(timer);
+          if (document.hidden) {
+            stopVideos();
+            return;
+          }
+          guard(() => refresh2());
+          timer = setInterval(() => guard(() => refresh2()), 5e3);
+        });
+        return { setVisible(active) {
+          isVisible = !!active;
+          clearInterval(timer);
+          if (!active) {
+            stopVideos();
+            return;
+          }
+          guard(() => {
+            const nextFolder = require_studio_paths().library("07 Meme Library", "trippy.memeFolder");
+            const folderChanged = nextFolder !== folder2;
+            folder2 = nextFolder;
+            try {
+              const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
+              meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+            } catch (_) {
+              meta = {};
+            }
+            refresh2(folderChanged || stamp === void 0);
+            if (!document.hidden) timer = setInterval(() => guard(() => refresh2()), 5e3);
+          });
+        } };
+      }
+      module.exports = { init: init2 };
+    }
+  });
+
+  // src/waveform.js
+  var require_waveform = __commonJS({
+    "src/waveform.js"(exports, module) {
+      var CLIP = 0.999;
+      var db2 = (x) => x > 0 ? 20 * Math.log10(x) : -Infinity;
+      var fromDb = (d) => Math.pow(10, d / 20);
+      function analyze(channels, sampleRate, columns = 240) {
+        const length = channels.length ? channels[0].length : 0;
+        const per = Math.max(1, Math.ceil(length / columns));
+        const peaks = [], rmsCols = [];
+        let peak = 0, sum = 0, clipped = 0, count = 0;
+        for (let start = 0; start < length; start += per) {
+          const end = Math.min(length, start + per);
+          let colPeak = 0, colSum = 0;
+          for (let i = start; i < end; i++) {
+            let v = 0;
+            for (const ch of channels) {
+              const a = Math.abs(ch[i]);
+              if (a > v) v = a;
+            }
+            if (v > colPeak) colPeak = v;
+            if (v >= CLIP) clipped++;
+            colSum += v * v;
+          }
+          peaks.push(colPeak);
+          rmsCols.push(Math.sqrt(colSum / (end - start)));
+          if (colPeak > peak) peak = colPeak;
+          sum += colSum;
+          count += end - start;
+        }
+        return {
+          duration: sampleRate > 0 ? length / sampleRate : 0,
+          peaks,
+          rmsCols,
+          peak,
+          peakDb: db2(peak),
+          rms: count ? Math.sqrt(sum / count) : 0,
+          rmsDb: count ? db2(Math.sqrt(sum / count)) : -Infinity,
+          clippedShare: count ? clipped / count : 0
+        };
+      }
+      function suggestGain(stats) {
+        if (!(stats.peak > 0)) return 0;
+        const byLoudness = -20 - stats.rmsDb;
+        const byPeak = -1 - stats.peakDb;
+        const g = Math.min(byLoudness, byPeak);
+        return Math.max(-48, Math.min(6, Math.round(g * 2) / 2));
+      }
+      function verdict(stats, gainDb) {
+        const peakAfter = stats.peakDb + gainDb;
+        const loudAfter = stats.rmsDb + gainDb;
+        let level = "ok";
+        if (peakAfter > -1 || loudAfter > -10) level = "laut";
+        if (peakAfter >= -0.1 || loudAfter > -6 || stats.clippedShare > 1e-3 && gainDb > -3) level = "zu laut";
+        return { peakAfter, loudAfter, level, clippedInFile: stats.clippedShare > 1e-3 };
+      }
+      var fmt = (d) => isFinite(d) ? (d > 0 ? "+" : d < 0 ? "\u2212" : "") + Math.abs(d).toFixed(1).replace(".", ",") : "\u2212\u221E";
+      function describe(stats, gainDb) {
+        const v = verdict(stats, gainDb);
+        const parts = ["Spitze " + fmt(v.peakAfter) + " dBFS", "Lautheit " + fmt(v.loudAfter) + " dBFS"];
+        if (v.clippedInFile) parts.push((stats.clippedShare * 100).toFixed(1).replace(".", ",") + " % der Datei am Anschlag");
+        const label = v.level === "zu laut" ? "\u26A0 Zu laut / \xFCbersteuert" : v.level === "laut" ? "Laut" : "Pegel ok";
+        return { text: label + " \xB7 " + parts.join(" \xB7 "), level: v.level };
+      }
+      function draw(canvas, stats, gainDb) {
+        var _a;
+        const ctx = (_a = canvas.getContext) == null ? void 0 : _a.call(canvas, "2d");
+        if (!ctx) return false;
+        const w = canvas.width, h = canvas.height, mid = h / 2, scale = mid * 0.89, g = fromDb(gainDb);
+        ctx.fillStyle = "#101116";
+        ctx.fillRect(0, 0, w, h);
+        const amplitude = (v) => Math.sqrt(Math.min(1, v)) * scale;
+        const line = (y, c) => {
+          ctx.fillStyle = c;
+          ctx.fillRect(0, y, w, 1);
+        };
+        line(mid, "#56505a");
+        for (const sign of [-1, 1]) {
+          line(mid + sign * scale, "#773b40");
+          line(mid + sign * amplitude(fromDb(-6)), "#34283d");
+        }
+        const count = Math.max(1, Math.min(stats.peaks.length, Math.floor((canvas.clientWidth || w) / 3)));
+        const step = w / count;
+        for (let i = 0; i < count; i++) {
+          const start = Math.floor(i * stats.peaks.length / count), end = Math.floor((i + 1) * stats.peaks.length / count);
+          let p = 0, r = 0;
+          for (let j = start; j < end; j++) {
+            p = Math.max(p, stats.peaks[j]);
+            r = Math.max(r, stats.rmsCols[j]);
+          }
+          p *= g;
+          r *= g;
+          const bar = (height, color2) => {
+            ctx.fillStyle = color2;
+            ctx.fillRect((i + 0.12) * step, mid - height, step * 0.76, 2 * height);
+          };
+          bar(Math.max(1, amplitude(p)), p >= CLIP ? "#ff3b3b" : db2(p) > -6 ? "#ffd378" : "#ae47db");
+          bar(amplitude(r), p >= CLIP ? "#ff8585" : "#f193ff");
+        }
+        return true;
+      }
+      module.exports = { analyze, suggestGain, verdict, describe, draw, db: db2, fromDb, CLIP };
+    }
+  });
+
+  // src/sounds.js
+  var require_sounds = __commonJS({
+    "src/sounds.js"(exports, module) {
+      var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
+      var wave = require_waveform();
+      var CATEGORIES = ["Viral", "TikTok Trends", "Sound Effects", "Eigene"];
+      var PAGE = 20;
+      function init2(root, status2, run2) {
+        const find = (id) => root.querySelector("#" + id);
+        root.innerHTML = `
+    <div class="s-toolbar" id="sFirst">
+      <button id="sAdd" class="importAction">Datei ausw\xE4hlen</button>
+      <input id="sFiles" type="file" multiple hidden accept=".mp3,.wav,.json">
+      <button id="sReload">\u21BB Aktualisieren</button>
+      <button id="sStartImport" title="Sound-Import f\xFCr 90 Sekunden starten (beendet sich automatisch)">\u25B6 Import (90 s)</button>
+      <button id="sMyinstants" title="Instant Buttons (myinstants) im Browser \xF6ffnen">Instant Buttons \xF6ffnen</button>
+      <small>Exporter-Liste (JSON), WAV oder MP3</small>
+    </div>
+    <div class="s-toolbar">
+      <input id="sSearch" type="search" placeholder="Sound suchen" aria-label="Sounds suchen">
+      <button id="sFav" aria-pressed="false" title="Nur Favoriten" aria-label="Nur Favoriten">\u2606</button>
+      <button id="sFolder" title="Bibliotheksordner w\xE4hlen">Ordner\u2026</button>
+    </div>
+    <div id="sQuick" class="s-toolbar" role="group" aria-label="Kategorie"></div>
+    <small id="sSync" aria-live="polite"></small>
+    <div id="sList" role="listbox" aria-label="Sounds"></div>
+    <div id="sEmpty"><strong>Noch keine Sounds</strong><p>Mit \u201EInstant Buttons \xF6ffnen\u201C myinstants im Browser (Brave/Firefox) \xF6ffnen, \xFCber den TRIPPY Exporter (Bereich Sounds) exportieren und den Import starten.</p></div>
+    <div class="s-toolbar" id="sPages"><button id="sPrev" aria-label="Zur\xFCck">\u2039</button><small id="sCount"></small><button id="sNext" aria-label="Weiter">\u203A</button></div>
+    <section id="sOptions" hidden>
+      <div class="s-toolbar"><button id="sListen" aria-label="Vorh\xF6ren">\u25B6</button><strong id="sName"></strong><button id="sStar" aria-label="Favorit"></button></div>
+      <div class="waveBox">
+        <canvas id="sWave" width="960" height="224" aria-label="Wellenform mit Pegel"></canvas>
+        <div id="sCut"></div><div id="sCursor" hidden></div>
+      </div>
+      <div class="waveTime"><span id="sNow">0:00,0</span><span id="sFormat"></span><span id="sEnd"></span></div>
+      <div class="s-toolbar"><label for="sDuration">Dauer ab Anfang (s)</label>
+        <input id="sDuration" type="number" step="any" min="0.001">
+        <button id="sFull">Ganze Datei</button></div>
+      <input id="sTrim" type="range" min="0.001" step="0.001" aria-label="Sounddauer in Sekunden">
+      <div id="sLevel" aria-live="polite"></div>
+      <div class="field number-field">
+        <label for="sGain">Lautst\xE4rke</label>
+        <input type="text" id="sGain" inputmode="decimal" value="0"> dB
+      </div>
+      <input type="range" id="sGainRange" min="-48" max="6" step="0.5" value="0" aria-label="Lautst\xE4rke (dB)">
+      <div class="s-toolbar"><button id="sSuggest" hidden></button></div>
+      <label class="check"><input type="checkbox" id="sStrictA3"> Nur A3 nutzen (bei Belegung abbrechen)</label>
+      <button class="primary" id="sInsert">Am Abspielkopf einf\xFCgen (ab A3)</button>
+    </section>
+    <div class="s-toolbar">
+      <button id="sStart">Import starten</button>
+      <button id="sOpen" title="Bibliotheksordner im Explorer \xF6ffnen">Ordner \xF6ffnen</button>
+    </div>
+    <small>Sounds landen auf A3 oder automatisch auf der n\xE4chsten freien Tonspur (A4, A5 \u2026).</small>
+    <small id="sPath"></small>`;
+        const prefs = "trippy.sounds.v1";
+        let folder2, items = [], selected, timer, stamp, page = 0, favorites = false, category = "", meta = {};
+        const player = new Audio();
+        const analyses = /* @__PURE__ */ new Map();
+        const MAX_ANALYSES = 64;
+        let audioContext = null, shown2 = null;
+        function decode(item) {
+          if (analyses.has(item.id)) {
+            const hit = analyses.get(item.id);
+            analyses.delete(item.id);
+            analyses.set(item.id, hit);
+            return hit;
+          }
+          const job = new Promise((resolve, reject) => {
+            const Context = window.AudioContext || window.webkitAudioContext;
+            if (!Context) throw Error("Wellenform braucht Web Audio.");
+            audioContext = audioContext || new Context();
+            if (audioContext.state === "suspended" && typeof audioContext.resume === "function") {
+              audioContext.resume().catch(() => {
+              });
+            }
+            const raw = disk.readFileSync(item.file);
+            const bytes = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+            const done = (buffer) => {
+              const channels = [];
+              for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+              resolve(wave.analyze(channels, buffer.sampleRate));
+            };
+            const result = audioContext.decodeAudioData(bytes, done, () => reject(Error("Datei nicht lesbar.")));
+            if (result && result.then) result.then(() => {
+            }, () => {
+            });
+          });
+          job.catch(() => analyses.delete(item.id));
+          analyses.set(item.id, job);
+          while (analyses.size > MAX_ANALYSES) analyses.delete(analyses.keys().next().value);
+          return job;
+        }
+        function showLevel() {
+          const stats = shown2 && analyses.get(shown2.id) && shown2.stats;
+          const canvas = find("sWave"), suggest = find("sSuggest");
+          if (!stats) {
+            suggest.hidden = true;
+            return;
+          }
+          let db2;
+          try {
+            db2 = gain();
+          } catch (_) {
+            return;
+          }
+          wave.draw(canvas, stats, db2);
+          const info = wave.describe(stats, db2);
+          find("sLevel").replaceChildren(...info.text.split(" \xB7 ").map((text) => {
+            const part = document.createElement("span");
+            part.textContent = text;
+            return part;
+          }));
+          find("sLevel").dataset.level = info.level;
+          const proposal = wave.suggestGain(stats);
+          suggest.hidden = Math.abs(proposal - db2) < 0.5;
+          suggest.textContent = "Vorschlag \xFCbernehmen: " + (proposal > 0 ? "+" : "") + String(proposal).replace(".", ",") + " dB";
+          suggest.dataset.gain = String(proposal);
+        }
+        function loadWave(item) {
+          shown2 = { id: item.id, stats: null };
+          find("sLevel").textContent = "Wellenform wird berechnet \u2026";
+          find("sLevel").dataset.level = "";
+          find("sSuggest").hidden = true;
+          const ctx = find("sWave").getContext && find("sWave").getContext("2d");
+          if (ctx) ctx.clearRect(0, 0, find("sWave").width, find("sWave").height);
+          let job;
+          try {
+            job = decode(item);
+          } catch (e) {
+            find("sLevel").textContent = e.message;
+            return;
+          }
+          job.then((stats) => {
+            if (!shown2 || shown2.id !== item.id) return;
+            shown2.stats = stats;
+            showLevel();
+          }, (e) => {
+            if (shown2 && shown2.id === item.id) find("sLevel").textContent = "Wellenform nicht verf\xFCgbar: " + e.message;
+          });
+        }
+        let playing = null;
+        const save2 = () => localStorage.setItem(prefs, JSON.stringify(meta));
+        const guard = (fn) => {
+          try {
+            fn();
+          } catch (e) {
+            status2(e.message, true);
+          }
+        };
+        for (const name of ["", ...CATEGORIES]) {
+          const button = document.createElement("button");
+          button.textContent = name || "Alle";
+          button.dataset.category = name;
+          button.onclick = () => {
+            category = name;
+            page = 0;
+            render2();
+          };
+          find("sQuick").appendChild(button);
+        }
+        const gain = () => {
+          const value = Number(String(find("sGain").value).replace(",", "."));
+          if (!(value >= -60 && value <= 15)) throw Error("Lautst\xE4rke -60 bis +15 dB w\xE4hlen.");
+          return Math.round(value * 10) / 10;
+        };
+        const savedGain = Number(localStorage.getItem("trippy.sounds.gain"));
+        if (savedGain >= -48 && savedGain <= 6) find("sGain").value = find("sGainRange").value = String(savedGain);
+        find("sStrictA3").checked = localStorage.getItem("trippy.sounds.strictA3") === "1";
+        find("sStrictA3").onchange = () => localStorage.setItem("trippy.sounds.strictA3", find("sStrictA3").checked ? "1" : "0");
+        const applyGain = () => {
+          localStorage.setItem("trippy.sounds.gain", String(gain()));
+          player.volume = Math.min(1, Math.pow(10, gain() / 20));
+          showLevel();
+        };
+        find("sGainRange").oninput = () => guard(() => {
+          find("sGain").value = find("sGainRange").value;
+          applyGain();
+        });
+        find("sGain").onchange = () => guard(() => {
+          find("sGainRange").value = String(Math.max(-48, Math.min(6, gain())));
+          applyGain();
+        });
+        const time = (s2) => s2 >= 60 ? Math.floor(s2 / 60) + ":" + String(Math.round(s2 % 60)).padStart(2, "0") : s2.toFixed(1) + " s";
+        function refresh2(force = false) {
+          var _a;
+          const file = path.join(folder2, "Katalog.json");
+          const updated = disk.existsSync(file) ? disk.statSync(file).mtimeMs : 0;
+          const state = path.join(folder2, "Status.json");
+          let sync = disk.existsSync(path.join(folder2, "import.cjs")) ? "Import nicht gestartet \xB7 \u201EImport starten\u201C dr\xFCcken" : "import.cjs fehlt im Bibliotheksordner";
+          if (disk.existsSync(state)) {
+            try {
+              const data = JSON.parse(disk.readFileSync(state, "utf8"));
+              if (!data.watching || Date.now() - Date.parse(data.time) > 6e5) sync = "Import aus \xB7 \u201EImport starten\u201C dr\xFCcken";
+              else if ((_a = data.errors) == null ? void 0 : _a.length) sync = "Import aktiv \xB7 " + data.errors[0];
+              else sync = data.pending ? "Sounds werden geladen \u2026" : "Import aktiv \xB7 " + data.unique + " Sounds";
+            } catch (_) {
+              sync = "Importstatus wird aktualisiert \u2026";
+            }
+          }
+          find("sSync").textContent = sync;
+          find("sPath").textContent = folder2;
+          if (!force && updated === stamp) return;
+          let records = [];
+          if (updated) {
+            try {
+              records = JSON.parse(disk.readFileSync(file, "utf8"));
+            } catch (_) {
+              throw Error("Sound-Katalog (Katalog.json) ist besch\xE4digt.");
+            }
+            if (!Array.isArray(records)) throw Error("Sound-Katalog (Katalog.json) hat ein ung\xFCltiges Format.");
+          }
+          stamp = updated;
+          const unique = /* @__PURE__ */ new Map();
+          for (const row2 of Array.isArray(records) ? records : []) {
+            if (!row2 || !/^[a-f0-9]{64}$/.test(row2.sha256)) continue;
+            const match = /^Medien\/([a-f0-9]{64})\.(mp3|wav)$/.exec(row2.file);
+            if (!match || match[1] !== row2.sha256 || !(row2.duration > 0)) continue;
+            const full = path.join(folder2, row2.file);
+            if (!disk.existsSync(full)) continue;
+            const displayName = String(row2.name || row2.sha256).slice(0, 120);
+            unique.set(row2.sha256, {
+              id: row2.sha256,
+              name: displayName,
+              _search: displayName.toLowerCase(),
+              file: full,
+              duration: Number(row2.duration),
+              categories: Array.isArray(row2.categories) ? row2.categories.filter((c) => typeof c === "string") : []
+            });
+          }
+          items = Array.from(unique.values());
+          render2();
+        }
+        function render2() {
+          var _a;
+          const words = find("sSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+          for (const button of find("sQuick").children) button.setAttribute("aria-pressed", String(button.dataset.category === category));
+          const filtered = items.filter((item) => {
+            var _a2;
+            return (!category || item.categories.includes(category)) && (!favorites || ((_a2 = meta[item.id]) == null ? void 0 : _a2.favorite)) && (!words.length || words.every((w) => item._search.includes(w)));
+          });
+          page = Math.max(0, Math.min(page, Math.ceil(filtered.length / PAGE) - 1));
+          const visible = filtered.slice(page * PAGE, (page + 1) * PAGE);
+          const list = find("sList");
+          const frag = document.createDocumentFragment();
+          find("sEmpty").hidden = !!filtered.length;
+          find("sEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Noch keine Sounds";
+          find("sEmpty").querySelector("p").textContent = items.length ? "Suche oder Kategorie \xE4ndern." : "Mit \u201EInstant Buttons \xF6ffnen\u201C myinstants im Browser (Brave/Firefox) \xF6ffnen, \xFCber den TRIPPY Exporter (Bereich Sounds) exportieren und den Import starten.";
+          find("sPages").hidden = !filtered.length;
+          find("sCount").textContent = filtered.length + " Sounds \xB7 Seite " + (page + 1) + " / " + Math.max(1, Math.ceil(filtered.length / PAGE));
+          find("sPrev").disabled = page === 0;
+          find("sNext").disabled = (page + 1) * PAGE >= filtered.length;
+          for (const item of visible) {
+            const row2 = document.createElement("div");
+            row2.className = "s-row";
+            row2.setAttribute("role", "option");
+            row2.dataset.id = item.id;
+            const play = document.createElement("button");
+            play.className = "s-play";
+            play.textContent = playing === item.id ? "\u25A0" : "\u25B6";
+            play.setAttribute("aria-label", (playing === item.id ? "Stopp: " : "Anh\xF6ren: ") + item.name);
+            play.onclick = (e) => {
+              e.stopPropagation();
+              toggle(item);
+            };
+            const name = document.createElement("span");
+            name.className = "s-name";
+            name.textContent = (((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 " : "") + item.name;
+            name.title = item.name + " \xB7 " + item.categories.join(", ");
+            const length = document.createElement("small");
+            length.textContent = time(item.duration);
+            row2.append(play, name, length);
+            row2.onclick = () => choose(item);
+            frag.appendChild(row2);
+          }
+          list.replaceChildren(frag);
+          choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)) || visible[0]);
+        }
+        const clock = (seconds) => {
+          const t = Math.round(seconds * 10);
+          return Math.floor(t / 600) + ":" + String(Math.floor(t / 10) % 60).padStart(2, "0") + "," + t % 10;
+        };
+        function position() {
+          const active = !!playing && playing === (selected == null ? void 0 : selected.id);
+          const t = active ? player.currentTime || 0 : 0;
+          find("sCursor").hidden = !active;
+          find("sCursor").style.left = (active ? Math.min(100, t / selected.duration * 100) : 0) + "%";
+          find("sNow").textContent = clock(t);
+          find("sListen").textContent = active ? "\u25A0" : "\u25B6";
+          find("sListen").setAttribute("aria-label", active ? "Stoppen" : "Vorh\xF6ren");
+        }
+        function setDuration(value) {
+          if (!selected) return;
+          const length = Math.min(selected.duration, Math.max(1e-3, value));
+          find("sTrim").value = find("sDuration").value = String(length);
+          find("sCut").style.left = 100 * length / selected.duration + "%";
+        }
+        find("sFull").onclick = () => setDuration(selected.duration);
+        find("sTrim").oninput = () => setDuration(Number(find("sTrim").value));
+        find("sDuration").onchange = () => setDuration(Number(find("sDuration").value) || selected.duration);
+        player.ontimeupdate = () => {
+          if (playing && player.currentTime >= Number(find("sDuration").value) && Number(find("sDuration").value) < selected.duration) {
+            stop();
+            render2();
+          } else position();
+        };
+        find("sListen").onclick = () => {
+          if (selected) toggle(selected);
+        };
+        find("sReload").onclick = () => guard(() => {
+          const started = startImport(false);
+          refresh2(true);
+          status2("Sound-Bibliothek aktualisiert \xB7 " + items.length + " Sounds" + (started ? " \xB7 Import l\xE4uft 90 s" : ""));
+        });
+        find("sStartImport").onclick = () => guard(() => startImport(true));
+        find("sMyinstants").onclick = () => guard(() => {
+          const url = "https://www.myinstants.com/de/index/de/";
+          const env = nativeRequire("process").env || {};
+          const brave = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter(Boolean).map((dir) => path.join(dir, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")).find((file) => disk.existsSync(file));
+          if (brave) {
+            const child2 = nativeRequire("child_process").spawn(brave, [url], { detached: true, stdio: "ignore" });
+            child2.on("error", (err) => status2("Browser konnte nicht starten: " + err.message, true));
+            child2.unref();
+            status2("Instant Buttons (myinstants) in Brave ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+            return;
+          }
+          if (window.cep && window.cep.util && typeof window.cep.util.openURLInDefaultBrowser === "function") {
+            window.cep.util.openURLInDefaultBrowser(url);
+            status2("Instant Buttons (myinstants) im Standardbrowser ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+            return;
+          }
+          const child = nativeRequire("child_process").spawn("cmd.exe", ["/c", "start", "", url], { detached: true, stdio: "ignore", windowsHide: true });
+          child.on("error", (err) => status2("Browser konnte nicht starten: " + err.message, true));
+          child.unref();
+          status2("Instant Buttons (myinstants) im Browser ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+        });
+        function choose(item) {
+          var _a;
+          if (playing && playing !== (item == null ? void 0 : item.id)) stop();
+          const changed = (selected == null ? void 0 : selected.id) !== (item == null ? void 0 : item.id);
+          selected = item;
+          if (item && changed) {
+            find("sTrim").max = find("sDuration").max = String(item.duration);
+            setDuration(item.duration);
+          }
+          find("sOptions").hidden = !item;
+          if (!item) return;
+          for (const row2 of find("sList").children) row2.setAttribute("aria-selected", String(row2.dataset.id === item.id));
+          find("sName").textContent = item.name;
+          find("sName").title = item.name;
+          find("sFormat").textContent = item.file.split(".").pop().toUpperCase();
+          find("sEnd").textContent = clock(item.duration);
+          position();
+          find("sStar").textContent = ((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 Favorit" : "\u2606 Favorit";
+          if (!shown2 || shown2.id !== item.id) loadWave(item);
+        }
+        function stop() {
+          player.pause();
+          playing = null;
+          position();
+        }
+        function toggle(item) {
+          guard(() => {
+            if (playing === item.id) {
+              stop();
+              render2();
+              return;
+            }
+            stop();
+            applyGain();
+            player.src = mediaURL(item.file);
+            playing = item.id;
+            const result = player.play();
+            if (result && result.catch) result.catch(() => {
+              if (playing === item.id) {
+                playing = null;
+                render2();
+              }
+              status2("Vorh\xF6ren nicht m\xF6glich: " + item.name, true);
+            });
+            choose(item);
+            render2();
+          });
+        }
+        player.onended = () => {
+          playing = null;
+          render2();
+        };
+        find("sSuggest").onclick = () => guard(() => {
+          const value = Number(find("sSuggest").dataset.gain);
+          find("sGain").value = find("sGainRange").value = String(value);
+          applyGain();
+        });
+        find("sSearch").oninput = () => {
+          page = 0;
+          render2();
+        };
+        find("sFav").onclick = () => {
+          favorites = !favorites;
+          find("sFav").setAttribute("aria-pressed", String(favorites));
+          page = 0;
+          render2();
+        };
+        find("sPrev").onclick = () => {
+          page--;
+          render2();
+        };
+        find("sNext").onclick = () => {
+          page++;
+          render2();
+        };
+        find("sStar").onclick = () => guard(() => {
+          var _a;
+          meta[selected.id] = { ...meta[selected.id], favorite: !((_a = meta[selected.id]) == null ? void 0 : _a.favorite) };
+          save2();
+          render2();
+        });
+        find("sFolder").onclick = () => guard(() => {
+          var _a;
+          const chooser = window.cep && window.cep.fs;
+          if (!chooser || typeof chooser.showOpenDialog !== "function")
+            throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
+          const choice = chooser.showOpenDialog(false, true, "Sound-Bibliothek w\xE4hlen", folder2, []);
+          if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
+          if ((_a = choice.data) == null ? void 0 : _a[0]) {
+            folder2 = choice.data[0];
+            localStorage.setItem("trippy.soundFolder", folder2);
+            refresh2(true);
+          }
+        });
+        async function addFiles(files) {
+          const inbox = path.join(folder2, "Eingang");
+          disk.mkdirSync(inbox, { recursive: true });
+          const Buffer2 = nativeRequire("buffer").Buffer;
+          let sounds = 0, lists = 0, skipped = 0;
+          for (const file of files) {
+            const ext = (file.name.split(".").pop() || "").toLowerCase();
+            if (!["mp3", "wav", "json"].includes(ext) || !file.size || file.size > 20 * 1024 * 1024) {
+              skipped++;
+              continue;
+            }
+            const bytes = Buffer2.from(new Uint8Array(await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(Error("Datei nicht lesbar: " + file.name));
+              reader.readAsArrayBuffer(file);
+            })));
+            let name = file.name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 120);
+            if (ext === "json") {
+              let data;
+              try {
+                data = JSON.parse(bytes.toString("utf8"));
+              } catch (_) {
+                data = null;
+              }
+              if (!data || data.format !== "trippy-sounds" || !Array.isArray(data.sounds)) {
+                skipped++;
+                continue;
+              }
+              if (!/^sounds_.*\.json$/i.test(name)) name = "sounds_" + Date.now() + "_" + name;
+              lists++;
+            } else sounds++;
+            let target = path.join(inbox, name), n = 1;
+            while (disk.existsSync(target)) target = path.join(inbox, name.replace(/(\.\w+)$/, " (" + ++n + ")$1"));
+            disk.writeFileSync(target, bytes);
+          }
+          if (sounds || lists) startImport(false);
+          status2(sounds + " Sounds und " + lists + " Listen an den Import \xFCbergeben" + (skipped ? " \xB7 " + skipped + " \xFCbersprungen" : "") + ". Sie erscheinen in wenigen Sekunden.");
+        }
+        find("sAdd").onclick = () => find("sFiles").click();
+        find("sFiles").onchange = (e) => {
+          const files = Array.from(e.target.files);
+          e.target.value = "";
+          if (files.length) run2(() => addFiles(files));
+        };
+        root.ondragover = (e) => e.preventDefault();
+        root.ondrop = (e) => {
+          e.preventDefault();
+          const files = Array.from(e.dataTransfer.files);
+          if (files.length) run2(() => addFiles(files));
+        };
+        find("sOpen").onclick = () => guard(() => {
+          if (!disk.existsSync(folder2)) throw Error("Bibliotheksordner fehlt: " + folder2);
+          nativeRequire("child_process").spawn("explorer.exe", [folder2], { detached: true, stdio: "ignore" }).unref();
+        });
+        function importRunning() {
+          try {
+            const data = JSON.parse(disk.readFileSync(path.join(folder2, "Status.json"), "utf8"));
+            return data.watching && Date.now() - Date.parse(data.time) < 6e4;
+          } catch (_) {
+            return false;
+          }
+        }
+        function startImport(loud) {
+          if (!loud && importRunning()) return false;
+          const script = path.join(folder2, "import.cjs");
+          if (!disk.existsSync(script)) {
+            if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
+            return false;
+          }
+          const child = nativeRequire("child_process").spawn(
+            "node",
+            [script, "--watch", "--duration", "90"],
+            { cwd: folder2, detached: true, stdio: "ignore", windowsHide: true }
+          );
+          child.on("error", () => status2("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausf\xFChren.", true));
+          child.unref();
+          if (loud) status2("Sound-Import gestartet (90 s, beendet sich automatisch). Neue Listen aus Downloads\\TrippySounds und Desktop\\TrippySounds werden geladen.");
+          return true;
+        }
+        find("sStart").onclick = () => guard(() => startImport(true));
+        find("sInsert").onclick = () => run2(async () => {
+          const item = selected;
+          if (!item || !disk.existsSync(item.file)) throw Error("Sounddatei fehlt. Import pr\xFCfen.");
+          const db2 = gain(), duration = Number(find("sDuration").value);
+          if (!(duration > 0 && duration <= item.duration)) throw Error("G\xFCltige Sounddauer w\xE4hlen.");
+          stop();
+          render2();
+          const info = await call2("playhead");
+          if (!info.isShort) throw Error("Zuerst eine SHORT_-Sequenz \xF6ffnen.");
+          const strictA3 = !!find("sStrictA3").checked;
+          const placed = await call2("sound", info.projectId, info.seqId, { file: item.file, at: info.playhead, duration, gain: db2, trim: duration < item.duration, strictA3 });
+          meta[item.id] = { ...meta[item.id], inserted: true };
+          save2();
+          const trackLabel = placed.trackLabel || "A3";
+          status2(item.name + " auf " + trackLabel + " eingef\xFCgt \xB7 " + placed.start.toFixed(2) + "\u2013" + placed.end.toFixed(2) + " s" + (db2 ? " \xB7 " + db2 + " dB" : ""));
+        });
+        let isVisible = false;
+        function suspendAudio() {
+          if (audioContext && audioContext.state === "running" && typeof audioContext.suspend === "function") {
+            audioContext.suspend().catch(() => {
+            });
+          }
+        }
+        document.addEventListener("visibilitychange", () => {
+          if (!isVisible) return;
+          clearInterval(timer);
+          if (document.hidden) {
+            stop();
+            suspendAudio();
+            return;
+          }
+          guard(() => refresh2());
+          timer = setInterval(() => guard(() => refresh2()), 5e3);
+        });
+        return {
+          setVisible(active) {
+            isVisible = !!active;
+            clearInterval(timer);
+            if (!active) {
+              stop();
+              suspendAudio();
+              return;
+            }
+            guard(() => {
+              const nextFolder = require_studio_paths().library("09 Sound Library", "trippy.soundFolder");
+              const folderChanged = nextFolder !== folder2;
+              folder2 = nextFolder;
+              try {
+                const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
+                meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+              } catch (_) {
+                meta = {};
+              }
+              refresh2(folderChanged || stamp === void 0);
+              if (!document.hidden) timer = setInterval(() => guard(() => refresh2()), 5e3);
+            });
+          }
+        };
+      }
+      module.exports = { init: init2 };
+    }
+  });
+
   // src/main.js
   var { storage, call } = require_bridge();
   var fs = storage.localFileSystem;
@@ -3690,12 +7846,25 @@
   var { preview } = require_preview();
   var color = require_color();
   var { STANDARD, canvas2d, fonts: featured } = require_artwork();
-  function systemFonts() {
+  var deadlockFonts = require_deadlock_fonts();
+  var systemFontsLoaded = false;
+  var sortedInstalledFonts = null;
+  function systemFonts(loadNow = false) {
+    if (!systemFontsLoaded && !loadNow) return /* @__PURE__ */ new Map();
     try {
-      return require_fonts().installedFonts();
+      const map = require_fonts().installedFonts();
+      systemFontsLoaded = true;
+      return map;
     } catch (e) {
       return /* @__PURE__ */ new Map();
     }
+  }
+  function sortedSystemFonts() {
+    if (!systemFontsLoaded) return [];
+    if (!sortedInstalledFonts) {
+      sortedInstalledFonts = [...systemFonts(true).keys()].sort((a, b) => a.localeCompare(b, "de"));
+    }
+    return sortedInstalledFonts;
   }
   var needs = {
     stroke: "strokeOn",
@@ -3752,8 +7921,10 @@
   var loadedSources;
   var busy = false;
   var initialized = false;
+  var titleDraft = null;
   var chosen = "";
-  var open = /* @__PURE__ */ new Set();
+  var focusLayout = require_focus();
+  var open = focusLayout.sections;
   var update = require_update();
   var live = require_live_sync().liveSync(update.apply, status, () => status("Im Panel gespeichert. F\xFCr Live-Bearbeitung die SHORT_-Timeline \xF6ffnen und \u201EWerte aus aktivem Short laden\u201C w\xE4hlen."));
   var by = (id) => document.getElementById(id);
@@ -3799,25 +7970,93 @@
     db.activePreset = chosen;
     store.persist(db);
   }
-  function refresh(sync = true) {
+  function refresh(sync = true, onlyKey = null) {
     save();
     if (sync) live.edit(db.last);
-    preview(s, loadedSources?.game || main, cameraSource());
+    showLook();
+    syncFieldResets(by("panel"), onlyKey);
+  }
+  var resettableKeys = new Set(Object.keys(model.groups).flatMap((g) => model.resetKeys(g)));
+  function standardValues() {
+    var _a;
+    return ((_a = db.entries.find((entry) => entry.name === chosen)) == null ? void 0 : _a.settings) || store.withDefaults(db, model.preset(s.layout));
+  }
+  function same(a, b) {
+    return typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
+  }
+  function shown(key, v) {
+    if (typeof v === "number" && units.axes[key]) return units.toDisplay(key, v, dims()) + " px";
+    return typeof v === "boolean" ? v ? "Ein" : "Aus" : String(v);
+  }
+  function fieldLabel(key) {
+    const f = model.fields.find((x) => x[0] === key);
+    return units.labels[key] || (f ? f[1] : key);
+  }
+  function syncFieldResets(root = by("panel"), onlyKey = null) {
+    if (!s || !root) return;
+    const standard = standardValues();
+    const selector = onlyKey ? 'button.reset-field[data-reset-key="' + onlyKey + '"]' : "button.reset-field";
+    for (const b of root.querySelectorAll(selector)) {
+      const k = b.dataset.resetKey;
+      const diff = !same(s[k], standard[k]);
+      b.disabled = !diff;
+      if (chosen) {
+        b.title = fieldLabel(k) + " \xB7 " + chosen + " (" + shown(k, standard[k]) + ")";
+        b.setAttribute("aria-label", fieldLabel(k) + " auf " + chosen + " zur\xFCcksetzen");
+        continue;
+      }
+      b.title = diff ? fieldLabel(k) + " auf Standard zur\xFCcksetzen (" + shown(k, standard[k]) + ")" : "Auf Standardwert (" + shown(k, standard[k]) + ")";
+    }
+  }
+  function attachFieldReset(r, key, applyUi) {
+    if (!resettableKeys.has(key)) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "reset-field";
+    b.textContent = "\u21BA";
+    b.dataset.resetKey = key;
+    const label = fieldLabel(key);
+    b.setAttribute("aria-label", label + " auf Standard zur\xFCcksetzen");
+    r.insertBefore(b, r.firstChild);
+    b.addEventListener("click", () => {
+      if (busy || b.disabled) return;
+      const standard = standardValues();
+      if (same(s[key], standard[key])) return;
+      const next = { ...s, [key]: standard[key] };
+      try {
+        model.validate(next);
+      } catch (e) {
+        status(e.message || String(e), true);
+        return;
+      }
+      s[key] = standard[key];
+      if (applyUi) applyUi(s[key]);
+      try {
+        refresh();
+        if (switches.has(key) || key === "bg" || key === "brandType") render();
+        else status(label + " auf " + (chosen || "Standard") + " zur\xFCckgesetzt (" + shown(key, s[key]) + ").");
+      } catch (e) {
+        status(e.message || String(e), true);
+      }
+    });
   }
   function fold(parent, name, draw) {
     const group = el("div", parent);
     group.className = "group";
+    group.dataset.dock = name;
     const header = el("button", group);
     header.className = "fold";
     const body = el("div", group);
     function toggle() {
       const yes = open.has(name);
+      header.setAttribute("aria-expanded", String(yes));
       header.textContent = (yes ? "\u25BE  " : "\u25B8  ") + name;
       body.style.display = yes ? "block" : "none";
     }
     header.addEventListener("click", () => {
       if (open.has(name)) open.delete(name);
       else open.add(name);
+      focusLayout.save();
       toggle();
     });
     draw(body);
@@ -3836,31 +8075,52 @@
     i.setAttribute("aria-label", label);
     return i;
   }
-  function dims(source = loadedSources?.game || main) {
+  function dims(source = (loadedSources == null ? void 0 : loadedSources.game) || main) {
     const { W, H } = model.dimensions(s);
     return { W, H, SW: source && source.w || 1920, SH: source && source.h || 1080 };
   }
   function cameraSource() {
-    return s.camSource === "Separater Clip" ? loadedSources?.camera || cam : loadedSources?.game || main;
+    return s.camSource === "Separater Clip" ? (loadedSources == null ? void 0 : loadedSources.camera) || cam : (loadedSources == null ? void 0 : loadedSources.game) || main;
   }
   function fontField(parent, f) {
     const r = row(parent, f[1]), select = el("select", r);
     select.className = "font-select";
     select.setAttribute("aria-label", f[1]);
     const option = (parent2, name) => {
-      const o = el("option", parent2, name + (fontInstalled(name) === false ? " (nicht installiert)" : ""));
-      o.disabled = fontInstalled(name) === false;
+      const known = fontInstalled(name);
+      const o = el("option", parent2, name + (known === false ? " (nicht installiert)" : ""));
+      o.disabled = known === false;
       o.value = name;
       if (name !== STANDARD) o.style.fontFamily = '"' + name + '", Arial';
     };
-    const installed = [...systemFonts().keys()].sort((a, b) => a.localeCompare(b, "de"));
-    const top = installed.length ? el("optgroup", select) : select;
-    if (installed.length) top.label = "Empfohlen";
+    const deadlock = el("optgroup", select);
+    deadlock.label = "Deadlock";
+    for (const name of deadlockFonts) option(deadlock, name);
+    const top = el("optgroup", select);
+    top.label = "Empfohlen";
     for (const name of featured) option(top, name);
-    if (installed.length) {
-      const all = el("optgroup", select);
-      all.label = "Alle installierten Schriften";
-      for (const name of installed) if (!featured.includes(name)) option(all, name);
+    let allGroup = null;
+    function populateAllFonts() {
+      if (allGroup) return;
+      systemFonts(true);
+      const installed = sortedSystemFonts();
+      if (!installed.length) return;
+      allGroup = el("optgroup", select);
+      allGroup.label = "Alle installierten Schriften";
+      const frag = document.createDocumentFragment();
+      for (const name of installed) if (!featured.includes(name) && !deadlockFonts.includes(name)) option(frag, name);
+      allGroup.appendChild(frag);
+      select.value = s[f[0]];
+    }
+    if (systemFontsLoaded) populateAllFonts();
+    else {
+      const loadOnce = () => {
+        populateAllFonts();
+        select.removeEventListener("focus", loadOnce);
+        select.removeEventListener("pointerdown", loadOnce);
+      };
+      select.addEventListener("focus", loadOnce);
+      select.addEventListener("pointerdown", loadOnce);
     }
     if (![...select.options].some((o) => o.value === s[f[0]])) option(select, s[f[0]]);
     select.value = s[f[0]];
@@ -3882,6 +8142,10 @@
         status(e.message, true);
       }
     });
+    attachFieldReset(r, f[0], (v) => {
+      select.value = v;
+      explain();
+    });
   }
   function textField(parent, f) {
     if (f[0] === "font" || f[0] === "brandTextFont" || f[0] === "outroFont") return fontField(parent, f);
@@ -3897,6 +8161,9 @@
         refresh();
         if (switches.has(key) || key === "bg" || key === "brandType") render();
       };
+      attachFieldReset(r, key, (v) => {
+        toggle.checked = v;
+      });
     } else if (Array.isArray(options)) {
       const list = Array.isArray(options) ? options : [true, false], show = (v) => typeof v === "boolean" ? v ? "Ein" : "Aus" : String(v);
       const choices = el("div", parent);
@@ -3914,6 +8181,10 @@
           refresh();
           if (switches.has(key) || key === "bg" || key === "brandType") render();
         });
+      attachFieldReset(r, key, (v) => {
+        toggle.textContent = show(v) + " \u25BE";
+        choices.style.display = "none";
+      });
     } else {
       const px = typeof base === "number" && units.axes[key];
       const show = (v) => px ? units.toDisplay(key, v, dims()) : v;
@@ -3947,7 +8218,7 @@
           s[key] = px ? units.fromDisplay(key, v, dims()) : v;
           i.value = String(px ? show(s[key]) : v);
           try {
-            refresh();
+            refresh(true, key);
           } catch (e) {
             by("status").textContent = e.message;
           }
@@ -3958,10 +8229,14 @@
         s[key] = typeof base === "number" ? px ? units.fromDisplay(key, n, dims()) : n : i.value;
         if (range && Number.isFinite(n)) range.value = String(n);
         try {
-          refresh();
+          refresh(true, key);
         } catch (e) {
           by("status").textContent = e.message;
         }
+      });
+      attachFieldReset(r, key, (v) => {
+        i.value = String(show(v));
+        if (range) range.value = String(show(v));
       });
     }
   }
@@ -4039,6 +8314,9 @@
       box.hidden = !box.hidden;
     });
     set(s[key]);
+    attachFieldReset(r, key, (v) => {
+      set(v);
+    });
   }
   function sourceInfo(c) {
     return c.name + "\n" + (c.w ? c.w + " \xD7 " + c.h + " \xB7 " : "") + c.fps.toFixed(2) + " fps \xB7 " + (c.end - c.start).toFixed(2) + " s\nIn " + c.start.toFixed(2) + " s  /  Out " + c.end.toFixed(2) + " s";
@@ -4047,7 +8325,7 @@
     const area = el("div", body);
     btn(body, camera ? "Facecam im Quellbild markieren" : "Items im Quellbild markieren", async () => {
       if (!loadedSources && (!main || main.sequence)) main = await host.captureTimeline();
-      const source = camera ? cameraSource() : loadedSources?.game || main;
+      const source = camera ? cameraSource() : (loadedSources == null ? void 0 : loadedSources.game) || main;
       if (!source) throw Error(camera && s.camSource === "Separater Clip" ? "Zuerst \u201EAuswahl als Facecam\u201C verwenden." : "Zuerst den Gameplay-Clip \xFCbernehmen.");
       if (area.firstChild) {
         area.replaceChildren();
@@ -4174,7 +8452,6 @@
       refresh();
       render();
     });
-    el("h3", body, "Kamera im Short platzieren");
   }
   function pickProfile(body) {
     const r = row(body, "OBS-Profil"), name = input(r, "", "Profilname");
@@ -4218,6 +8495,7 @@
     render();
   }
   function saveNamedPreset(value) {
+    commitTitle();
     const name = store.nameOf(value), entry = store.find(db.entries, name);
     if (!entry) chosen = store.add(db.entries, name, s);
     else {
@@ -4234,7 +8512,7 @@
     select.value = chosen;
     select.onchange = () => run(() => {
       const entry = store.find(db.entries, select.value);
-      chosen = entry?.name || "";
+      chosen = (entry == null ? void 0 : entry.name) || "";
       if (entry) s = model.validate(entry.settings);
       done(entry ? "Preset geladen: " + chosen : "Preset-Auswahl aufgehoben.", !!entry);
     });
@@ -4375,7 +8653,7 @@
     return frames;
   }
   async function autoColor() {
-    const source = loadedSources?.game || main;
+    const source = (loadedSources == null ? void 0 : loadedSources.game) || main;
     if (!source) throw Error("Zuerst die Timeline oder einen Clip \xFCbernehmen.");
     status("Auto-Korrektur: Einzelbilder auswerten \u2026");
     const values = color.autoLook(color.analyze(await sampleFrames(source)));
@@ -4421,6 +8699,7 @@
       return { name: entry.name, settings: model.validate(entry.settings) };
     }
     if (value.startsWith("layout:")) {
+      commitTitle();
       const name = value.slice(7);
       const keep = [
         ...model.styleKeys.Textstil,
@@ -4438,37 +8717,55 @@
     }
     return { name: chosen, settings: s };
   }
+  function commitTitle() {
+    if (!titleDraft || titleDraft.owner !== s) return;
+    const { text, size } = titleDraft;
+    model.validate({ ...s, text, size });
+    Object.assign(s, { text, size });
+    titleDraft = null;
+  }
   function showLook() {
-    const state = s;
-    preview(state, loadedSources?.game || main, state.camSource === "Separater Clip" ? loadedSources?.camera || cam : loadedSources?.game || main);
+    if (titleDraft && titleDraft.owner !== s) titleDraft = null;
+    const state = titleDraft ? { ...s, text: titleDraft.text, size: titleDraft.size } : s;
+    by("titlePixels").textContent = state.size + " px";
+    by("titleSize").value = state.size;
+    by("applyTitle").disabled = !s.title || !titleDraft;
+    by("titleSize").disabled = !s.title;
+    preview(state, (loadedSources == null ? void 0 : loadedSources.game) || main, state.camSource === "Separater Clip" ? (loadedSources == null ? void 0 : loadedSources.camera) || cam : (loadedSources == null ? void 0 : loadedSources.game) || main);
   }
   function render() {
     const { W, H } = model.dimensions(s);
-    by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? (main?.sequence ? " \xB7 Timeline \u2192 " : " \xB7 Replay + ") + (chosen || s.layout) + " \xB7 " + W + " \xD7 " + H : " \xB7 Replay im Quellformat");
+    by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? ((main == null ? void 0 : main.sequence) ? " \xB7 Timeline \u2192 " : " \xB7 Replay + ") + (chosen || s.layout) + " \xB7 " + W + " \xD7 " + H : " \xB7 Replay im Quellformat");
     by("generate").textContent = !main || main.sequence ? "Short aus Timeline erstellen" : s.shortForm ? "Replay + Short erstellen" : "Replay erstellen";
     by("shortForm").checked = s.shortForm;
     by("shortControls").hidden = !s.shortForm;
     by("settings").hidden = !s.shortForm;
     by("aspect").value = s.aspect;
     by("withTitle").checked = s.title;
-    by("hookText").value = s.text;
+    by("hookText").value = (titleDraft == null ? void 0 : titleDraft.owner) === s ? titleDraft.text : s.text;
     by("hookText").disabled = !s.title;
     lookOptions();
     by("look").value = chosen ? "preset:" + chosen : "";
     by("hudName").placeholder = chosen || "Neues Preset";
-    by("hudPickers").innerHTML = "";
-    sourcePicker(by("hudPickers"), true);
-    sourcePicker(by("hudPickers"), false);
-    by("settings").innerHTML = "";
+    if (!by("hudPickers").children.length) {
+      sourcePicker(by("hudPickers"), true);
+      sourcePicker(by("hudPickers"), false);
+    }
+    const fineScroll = by("fine").scrollTop;
+    const panelScroll = by("panel").scrollTop;
+    const settingsFrag = document.createDocumentFragment();
     for (const [name, fields] of Object.entries(model.groups)) {
-      fold(by("settings"), name, (body) => {
-        if (name === "Item-Box" || name === "Facecam") sourcePicker(body, name === "Facecam");
-        if (name === "Facecam") cameraCrop(body);
+      const drawFields = (body) => {
+        const crop = ["Gameplay", "Item-Box", "Facecam"].includes(name) ? focusLayout.crop(body, name) : null;
+        if (name === "Item-Box" || name === "Facecam") sourcePicker(crop, name === "Facecam");
+        if (name === "Facecam") cameraCrop(crop);
         if (name === "Farbkorrektur") colorIntro(body);
         fields.filter((f) => !["cx", "cy", "cw", "ch", "logo", "logoW", "logoH", "aspect", "shortForm", "title", "text"].includes(f[0])).filter(([key]) => !key.startsWith("brandText") || s.brandType === "Benutzername").filter(([key]) => key !== "brandTextSize").filter(([key]) => !["bgTint", "bgTintAmount"].includes(key) || s.bg === "Gameplay Blur").filter((f) => !needs[f[0]] || s[needs[f[0]]]).forEach((f) => {
           if (headings[f[0]]) el("h3", body, headings[f[0]]);
-          textField(body, f);
+          const edge = /^(left|right|top|bottom|itemLeft|itemRight|itemTop|itemBottom)$/.test(f[0]);
+          textField(crop && edge ? crop : body, f);
         });
+        if (crop) body.appendChild(crop);
         if (name === "Textstil" || name === "Farbkorrektur") stylePresets(body, name);
         if (name === "Gameplay")
           btn(body, "Horizontal zentrieren", () => {
@@ -4512,6 +8809,9 @@
           btn(body, "Medienordner w\xE4hlen", async () => {
             await folder(true);
           });
+          btn(body, "Medienordner aufr\xE4umen", async () => {
+            status(await host.cleanMedia());
+          });
         }
         if (name === "Branding") {
           btn(body, "PNG-Logo w\xE4hlen", pickLogo);
@@ -4523,17 +8823,21 @@
             "Text & Stil im aktiven Short aktualisieren",
             async () => status(await host.updateHook(model.validate(s)))
           );
-        if (name === "Facecam" || name === "Gameplay")
-          btn(body, "Bereich zur\xFCcksetzen", () => {
-            const defaults = model.preset(s.layout);
-            for (const [k] of fields) s[k] = defaults[k];
-            refresh();
-            render();
-          });
-      });
+      };
+      if (name === "Ausgabe") {
+        const output = document.createDocumentFragment();
+        drawFields(output);
+        by("outputSettings").replaceChildren(output);
+      } else fold(settingsFrag, name, drawFields);
     }
-    by("presets").innerHTML = "";
-    fold(by("presets"), "Preset-Verwaltung", library);
+    by("settings").replaceChildren(settingsFrag);
+    require_workspace().fineGroups(by("settings"));
+    const presetsFrag = document.createDocumentFragment();
+    library(presetsFrag);
+    by("presets").replaceChildren(presetsFrag);
+    by("fine").scrollTop = fineScroll;
+    by("panel").scrollTop = panelScroll;
+    syncFieldResets();
     showLook();
   }
   function setFine(expanded) {
@@ -4563,6 +8867,7 @@
     return f;
   }
   async function init() {
+    var _a;
     if (initialized || !by("panel")) return;
     initialized = true;
     const screen = by("screen");
@@ -4599,18 +8904,25 @@
         }
       };
     }
-    by("hookText").oninput = () => {
-      s.text = by("hookText").value;
+    by("hookText").oninput = by("titleSize").oninput = () => {
+      titleDraft = { owner: s, text: by("hookText").value, size: Number(by("titleSize").value) };
       try {
-        refresh();
+        showLook();
       } catch (e) {
         status(e.message, true);
       }
     };
+    by("applyTitle").onclick = () => run(async () => {
+      commitTitle();
+      refresh();
+      render();
+      if (live.bound) await live.flush();
+      else status("Titel im Panel \xFCbernommen.");
+    });
     try {
       db = store.read();
       s = db.last;
-      chosen = db.entries.find((e) => e.name === db.activePreset)?.name || "";
+      chosen = ((_a = db.entries.find((e) => e.name === db.activePreset)) == null ? void 0 : _a.name) || "";
       if (!("activePreset" in db)) {
         const matches = db.entries.filter((e) => JSON.stringify(e.settings) === JSON.stringify(s));
         if (matches.length === 1) chosen = matches[0].name;
@@ -4632,7 +8944,7 @@
         by("hudName").value = "";
         status("UI-Bereiche als Preset gespeichert: " + chosen);
       });
-      by("fineButton").onclick = () => setFine(by("fine").hidden);
+      focusLayout.mount(setFine, render);
       render();
       if (db.notice) {
         const notice = db.notice;
@@ -4650,7 +8962,7 @@
         s.shortForm = true;
         save();
       }
-      if (main?.projectId !== c.projectId) {
+      if ((main == null ? void 0 : main.projectId) !== c.projectId) {
         cam = null;
         audio = null;
       }
@@ -4665,12 +8977,13 @@
     by("timeline").onclick = () => run(() => takeSource("", true));
     by("capture").onclick = () => run(() => takeSource());
     by("browseClip").onclick = () => run(async () => {
+      var _a2, _b;
       status("Videodatei auf diesem Rechner ausw\xE4hlen \u2026");
-      const chooser = window.cep?.fs;
+      const chooser = (_a2 = window.cep) == null ? void 0 : _a2.fs;
       let filename;
-      if (chooser?.showOpenDialog) {
+      if (chooser == null ? void 0 : chooser.showOpenDialog) {
         const result = chooser.showOpenDialog(false, false, "Gameplay-Clip ausw\xE4hlen", "", []);
-        filename = result.err ? await call("pick", "video") : result.data?.[0];
+        filename = result.err ? await call("pick", "video") : (_b = result.data) == null ? void 0 : _b[0];
       } else filename = await call("pick", "video");
       if (!filename) {
         status("Dateiauswahl abgebrochen.");
@@ -4679,11 +8992,12 @@
       await takeSource(filename);
     });
     by("loadShort").onclick = () => run(async () => {
+      var _a2;
       const c = await update.context();
       loadedSources = { game: c.clip("v2"), camera: c.old.camSource === "Separater Clip" ? c.clip("v3") : null };
       live.bind(c.p);
       s = c.old;
-      chosen = "";
+      chosen = ((_a2 = db.entries.find((e) => e.name === localStorage.getItem("trippy.preset." + c.p.id + "." + c.p.seqId))) == null ? void 0 : _a2.name) || "";
       refresh(false);
       render();
       status("Einstellungen geladen: " + c.p.seqName);
@@ -4691,6 +9005,7 @@
     by("generate").addEventListener(
       "click",
       () => run(async () => {
+        commitTitle();
         if (!main || main.sequence) {
           status("Aktive Timeline aus Premiere \xFCbernehmen \u2026");
           const current = await host.captureTimeline();
@@ -4712,11 +9027,36 @@
         live.bind(null);
         const result = await host.generate(settings, main, cam, audio, target, status, chosen);
         live.bind(result.target);
+        if (result.target) localStorage.setItem("trippy.preset." + result.target.id + "." + result.target.seqId, chosen);
         loadedSources = null;
         render();
         status(result.message);
       })
     );
+    const effectsTab = require_effects_tab().initEffectsTab({
+      root: by("effects"),
+      status,
+      run
+    });
+    const assets = require_assets_tab().init(by("assets"), status, run);
+    const memes = require_memes().init(by("memes"), status, run);
+    const sounds = require_sounds().init(by("sounds"), status, run);
+    require_workspace().libraries();
+    const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
+    for (const tab of tabs) {
+      tab.onclick = () => {
+        for (const button of tabs) {
+          const active = button === tab;
+          button.classList.toggle("active", active);
+          button.setAttribute("aria-selected", String(active));
+          by(button.getAttribute("aria-controls")).hidden = !active;
+        }
+        if (tab.id === "tabAssets") assets.show();
+        memes.setVisible(tab.id === "tabMemes");
+        sounds.setVisible(tab.id === "tabSounds");
+        if (tab.id === "tabEffects") effectsTab.onShow();
+      };
+    }
     by("project").textContent = "Projekt wird beim \xDCbernehmen des Quellclips gepr\xFCft.";
   }
   document.addEventListener("DOMContentLoaded", init);

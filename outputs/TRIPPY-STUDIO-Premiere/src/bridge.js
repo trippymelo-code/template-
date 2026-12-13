@@ -2,17 +2,50 @@ const nativeRequire =
   (window.cep_node && window.cep_node.require) || window.require;
 const disk = nativeRequire("fs"),
   path = nativeRequire("path");
-const allowed = new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage"]);
+const allowed = new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "memeDuration", "mediaPaths", "sound"]);
+const HOST_TIMEOUTS = { pick: 0, finish: 60000, mediaPaths: 60000 };
+const DEFAULT_HOST_TIMEOUT = 25000;
+const slowCalls = [];
+function recordDelay(method, elapsed) {
+  if (elapsed < 1000 || method === "pick" || typeof document === "undefined") return;
+  const output = document.getElementById("hostTimes");
+  if (!output) return;
+  slowCalls.unshift(new Date().toLocaleTimeString() + " · " + method + " · " + (elapsed/1000).toFixed(1).replace(".",",") + " s");
+  slowCalls.length = Math.min(5,slowCalls.length);
+  output.textContent = slowCalls.join("\n");
+  output.style.whiteSpace = "pre-line";
+}
 async function call(method, ...args) {
   if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
+  if (!window.__adobe_cep__ || typeof window.__adobe_cep__.evalScript !== "function")
+    throw Error("Premiere-Verbindung (CEP-Host) nicht verfügbar. Panel in Premiere neu öffnen.");
   const literal = (v) =>
     JSON.stringify(v)
       .replace(/\u2028/g, "\\u2028")
       .replace(/\u2029/g, "\\u2029");
   const code =
     "TrippyStudioCEP." + method + "(" + args.map(literal).join(",") + ")";
-  return new Promise((ok, fail) =>
+  const started = Date.now();
+  const timeoutMs = Object.prototype.hasOwnProperty.call(HOST_TIMEOUTS, method)
+    ? HOST_TIMEOUTS[method]
+    : DEFAULT_HOST_TIMEOUT;
+  return new Promise((ok, fail) => {
+    let settled = false;
+    let timer = null;
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        recordDelay(method + " (Timeout)", Date.now() - started);
+        fail(Error("Premiere antwortet nicht rechtzeitig (" + method + "). Vorgang abgebrochen; bitte Premiere prüfen und erneut versuchen."));
+      }, timeoutMs);
+      if (timer && typeof timer.unref === "function") timer.unref();
+    }
     window.__adobe_cep__.evalScript(code, (result) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      recordDelay(method, Date.now()-started);
       try {
         // 0.1.29: Leere oder fremde Antworten (Hostskript nicht geladen) verständlich melden
         // statt mit einer JSON-Fehlermeldung.
@@ -33,8 +66,8 @@ async function call(method, ...args) {
           ),
         );
       }
-    }),
-  );
+    });
+  });
 }
 function file(p) {
   return {
@@ -54,7 +87,7 @@ const storage = {
     getFolder: async () => {
       const chooser = window.cep && window.cep.fs;
       if (!chooser || typeof chooser.showOpenDialog !== "function")
-        throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar. Beim Generieren wird der Projektordner verwendet.");
+        throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar. Beim Generieren wird der zentrale Short-Medienordner verwendet.");
       const result = chooser.showOpenDialog(false,true,"Medienordner für TRIPPY STUDIO wählen","",[]);
       if (result.err) throw Error("CEP-Ordnerdialog meldet Fehler " + result.err);
       const p = result.data && result.data[0];

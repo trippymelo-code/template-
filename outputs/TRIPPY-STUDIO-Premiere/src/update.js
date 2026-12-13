@@ -3,6 +3,13 @@ const {pack,unpack,fields,neutralLumetri}=require("./core/model");
 const {artworkCache,plan,hookSrt,videoTracks}=require("./core/timeline");
 
 const sequenceKey=p=>"trippy.short."+p.id+"."+p.seqId;
+function parseJson(raw,fallback){
+  if(!raw)return fallback;
+  try{
+    const parsed=JSON.parse(raw);
+    return parsed&&typeof parsed==="object"?parsed:fallback;
+  }catch(_){return fallback;}
+}
 function remember(projectId,seqId,dir){
   localStorage.setItem(sequenceKey({id:projectId,seqId}),dir);
 }
@@ -11,30 +18,40 @@ async function context(expected){
   if(expected && (p.id !== expected.id || p.seqId !== expected.seqId))
     throw Error("Der aktive Short hat gewechselt. Zum Bearbeiten den gewünschten Short öffnen und seine Werte laden.");
   if(!p.seqId)throw Error("Zuerst die erzeugte Short-Timeline öffnen.");
-  const hook=JSON.parse(localStorage.getItem("trippy.cep.hook."+p.id+"."+p.seqId)||"null");
+  const hook=parseJson(localStorage.getItem("trippy.cep.hook."+p.id+"."+p.seqId),null);
   let dir=localStorage.getItem(sequenceKey(p))||(hook&&path.dirname(hook.path));
   if(!dir){
     if(!p.seqName.startsWith("SHORT_"))throw Error("Bitte die erzeugte SHORT_-Timeline öffnen.");
-    const root=localStorage.getItem("trippy.assets.token")||path.join(p.projectPath?path.dirname(p.projectPath):p.documents,"TRIPPY STUDIO Medien");
+    const legacy=path.join(p.projectPath?path.dirname(p.projectPath):p.documents,"TRIPPY STUDIO Medien");
+    const chosen=localStorage.getItem("trippy.assets.token");
+    const roots=chosen?[chosen]:[require("./studio-paths").media(p),legacy];
     // 0.1.9: Abgebrochene Erstellversuche hinterlassen Ordner mit demselben Sequenznamen
     // (z. B. drei Mal „…_Classic_002_…“). Statt abzubrechen wird der jüngste passende Ordner
     // gewählt und für diese Timeline gemerkt.
-    const dirs=disk.existsSync(root)?disk.readdirSync(root)
+    for (const root of roots) {
+      const dirs=disk.existsSync(root)?disk.readdirSync(root)
       .filter(n=>n.startsWith(p.seqName+"_")&&disk.existsSync(path.join(root,n,"Einstellungen.json")))
       .map(n=>({n,t:disk.statSync(path.join(root,n,"Einstellungen.json")).mtimeMs}))
       .sort((a,b)=>b.t-a.t).map(d=>d.n):[];
-    if(!dirs.length)throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den ursprünglichen Medienordner wählen.");
-    dir=path.join(root,dirs[0]);
+    if(dirs.length){dir=path.join(root,dirs[0]);break;}
+    }
+    if(!dir)throw Error("Medienordner dieses Shorts nicht gefunden. Unter Ausgabe den ursprünglichen Medienordner wählen.");
   }
-  const saved=disk.readFileSync(path.join(dir,"Einstellungen.json"),"utf8"),old=unpack(saved);
+  const settingsPath=path.join(dir,"Einstellungen.json");
+  if(!disk.existsSync(settingsPath))throw Error("Einstellungen.json dieses Shorts fehlt im Medienordner.");
+  let saved;
+  try{saved=disk.readFileSync(settingsPath,"utf8");}catch(_){throw Error("Einstellungen.json dieses Shorts ist nicht lesbar.");}
+  const old=unpack(saved);
   // 0.1.25: Shorts aus älteren Versionen haben weder Outro noch Einblend-Effekt.
-  const known=JSON.parse(saved).settings||{};
+  const known=parseJson(saved,{}).settings||{};
   if(!("outro" in known))old.outro=false;
   if(!("anim" in known))old.anim="Aus";
   // 0.1.26: Shorts aus 0.1.25 haben ein Outro ohne Pop-Effekt.
   if(!("outroAnim" in known))old.outroAnim="Aus";
   const xmlName=disk.readdirSync(dir).find(n=>/^SHORT_.*\.xml$/i.test(n))||"Timeline.xml";
-  const xml=new DOMParser().parseFromString(disk.readFileSync(path.join(dir,xmlName),"utf8"),"application/xml");
+  const xmlPath=path.join(dir,xmlName);
+  if(!disk.existsSync(xmlPath))throw Error("Vorlage ("+xmlName+") dieses Shorts fehlt im Medienordner.");
+  const xml=new DOMParser().parseFromString(disk.readFileSync(xmlPath,"utf8"),"application/xml");
   if(!localStorage.getItem(sequenceKey(p))){
     if(xml.querySelector("sequence > name")?.textContent!==p.seqName)throw Error("Sequenzname und gespeicherter Short stimmen nicht überein.");
     remember(p.id,p.seqId,dir);
@@ -52,19 +69,22 @@ async function context(expected){
       start:Number(l.querySelector("in").textContent)/fps,end:Number(l.querySelector("out").textContent)/fps,
       channels:Number(val("channelcount"))||0};
   }
-  // 0.1.25: Shorts bis 0.1.24 haben das Gameplay auf V2 und die Facecam auf V3.
+  // 0.1.25: Shorts bis 0.1.24 haben das Gameplay auf V2 und die Facecam auf V3 (legacyCam).
+  // 0.2.20: Neue Shorts haben Gameplay auf V6 (Items darunter auf V4/V5). Ältere Shorts bis 0.2.19 haben Gameplay auf V3 (legacyItems).
   const itemName=id=>xml.querySelector('clipitem[id="'+id+'"] > name')?.textContent||"";
   const legacyCam=itemName("v2")==="Gameplay";
-  if(!clip(legacyCam?"v2":"v3"))throw Error("Die gespeicherte Vorlage enthält keine Gameplay-Spur.");
+  const legacyItems=legacyCam||itemName("v3")==="Gameplay";
   const idsFile=path.join(dir,"Textebenen.json");
-  const textItems=disk.existsSync(idsFile)?JSON.parse(disk.readFileSync(idsFile,"utf8")):{};
+  const textItems=disk.existsSync(idsFile)?parseJson(disk.readFileSync(idsFile,"utf8"),{}):{};
   // 0.1.24: Shorts bis 0.1.23 haben den Titel auf V4 und das Branding auf V5.
   const named=(id,re)=>{const v=clip(id);return !!v&&re.test(String(v.name||"")+" "+path.basename(String(v.path||"")));};
-  const legacy=clip("v5")?!named("v5",/hook/i):named("v4",/hook/i);
-  const opts={legacyTitles:legacy,legacyCam};
+  const legacy=legacyItems&&(clip("v5")?!named("v5",/hook/i):named("v4",/hook/i));
+  const opts={legacyTitles:legacy,legacyCam,legacyItems};
+  const T=videoTracks(opts);
+  if(!clip("v"+(T.game+1)))throw Error("Die gespeicherte Vorlage enthält keine Gameplay-Spur.");
   // 0.1.27: Spuren, deren Premiere-Textebene durch die Bild-Fassung ersetzt wurde (Index -> Bildpfad).
-  const images=JSON.parse(localStorage.getItem(sequenceKey(p)+".images")||"{}");
-  return {p,dir,old,clip,hook,textItems,images,legacy,legacyCam,opts,T:videoTracks(opts)};
+  const images=parseJson(localStorage.getItem(sequenceKey(p)+".images"),{});
+  return {p,dir,old,clip,hook,textItems,images,legacy,legacyCam,legacyItems,opts,T};
 }
 const bitmap = artworkCache();
 function activePlan(settings,c){
@@ -96,7 +116,7 @@ async function apply(settings, target){
   if(Boolean(old.border)!==Boolean(settings.border))blocked.push("border");
   if(blocked.length)throw Error("Für Änderungen am Spuraufbau oder Format bitte neu erstellen. Betroffen: "+fields.filter(f=>blocked.includes(f[0])).map(f=>f[1]).join(", ")+". Einzelne Regler nach „Werte aus Short laden“ ändern.");
   const before=activePlan(old,c),after=activePlan(settings,c),edits=[],graphics=[];
-  const oldPaths=JSON.parse(localStorage.getItem(sequenceKey(c.p)+".graphics")||"{}");
+  const oldPaths=parseJson(localStorage.getItem(sequenceKey(c.p)+".graphics"),{});
   let hostResult;
   const swapNotes=[];
   for(let i=0;i<after.tracks.length;i++){
@@ -180,6 +200,10 @@ async function apply(settings, target){
     const file=path.join(c.dir,"Einstellungen.json"),tmp=file+"."+Date.now()+".tmp";
     disk.writeFileSync(tmp,pack(settings));disk.renameSync(tmp,file);
   }
+  // 0.2.4: Alte Bildfassungen dieses Shorts löschen. Es bleiben je Ebene die letzten 3 und alle Bilder,
+  // die die Timeline gerade benutzt. Ein Fehler beim Aufräumen bricht die Änderung nie ab.
+  const hookNow=parseJson(localStorage.getItem("trippy.cep.hook."+c.p.id+"."+c.p.seqId),null);
+  require("./cleanup").pruneSafe(disk,path,c.dir,[...Object.values(oldPaths),...Object.values(c.images),c.hook&&c.hook.path,hookNow&&hookNow.path]);
   return "Einstellungen in "+c.p.seqName+" übernommen."+(swapNotes.length?" "+swapNotes.join(" "):"")+(hostResult?.note?" "+hostResult.note:"")+outroNote;
 }
 module.exports={apply,context,remember};
