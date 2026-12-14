@@ -27,11 +27,16 @@ function init(root, status, run) {
         <select id="aGroup" aria-label="Kategorie"></select></div>
       <div class="a-row"><small id="aCount"></small><label>Vorschau <input type="range" min="64" max="140" value="90" id="aSize"></label></div>
       <div id="aGrid"></div>
+      <div class="a-row" id="aPages" hidden><button id="aPrev" aria-label="Zurück">‹</button><small id="aPageInfo"></small><button id="aNext" aria-label="Weiter">›</button></div>
       <section id="aDetail" hidden>
         <div class="a-row"><img id="aImage" alt=""><div><strong id="aName"></strong><small id="aMeta"></small></div>
           <button id="aStar" aria-label="Favorit umschalten"></button></div>
+        <div class="field number-field">
+          <label for="aDuration">Dauer (s)</label>
+          <input type="number" id="aDuration" min="0.1" max="60" step="0.1" value="2">
+          <input type="range" id="aDurationRange" min="0.1" max="15" step="0.1" value="2" aria-label="Asset-Dauer (s) Regler">
+        </div>
         <div class="a-row">
-          <label>Dauer (s)<input type="number" id="aDuration" min="0.1" max="60" step="0.1" value="2"></label>
           <label>Position<select id="aY"><option value=".25">Oben</option><option value=".5" selected>Mitte</option><option value=".75">Unten</option></select></label></div>
         <button class="primary" id="aInsert">Am Abspielkopf auf V12 einfügen</button>
         <small>V12 wird auch für Flash verwendet.</small>
@@ -44,11 +49,12 @@ function init(root, status, run) {
     </div>
     <div class="a-row"><button id="aFolder">Ordner wählen…</button><button id="aReload">Neu laden</button></div>
     <small id="aPath"></small>`;
-  let folder, base, list=[], selected, type="Alle", onlyFav=false, fav=new Set(), busy=false, catalogStamp=-1, loadedFolder="";
+  let folder, base, list=[], selected, type="Alle", onlyFav=false, fav=new Set(), busy=false, catalogStamp=-1, loadedFolder="", page=0, searchTimer=null;
+  const PAGE=60;
   const types = Array.from($("Types").querySelectorAll("button:not(#aFav)"));
   const prefs="trippy.assets.";
   function chooseType(next) {
-    type=next;
+    type=next; page=0;
     $("Grid").scrollTop=0;
     types.forEach(b=>b.setAttribute("aria-pressed",String(b.textContent===type)));
     const groups=["Alle Kategorien"];
@@ -73,13 +79,20 @@ function init(root, status, run) {
     const top=grid.scrollTop;
     const frag=document.createDocumentFragment();
     const groupIdx=$("Group").selectedIndex, groupVal=$("Group").value;
-    let count=0, found=false;
+    const filtered=[];
     for(const a of list) {
       if(type!=="Alle" && (a.kind==="item")!==(type==="Items")) continue;
       if(groupIdx>0 && a.group!==groupVal) continue;
       if(onlyFav&&!fav.has(a.key)) continue;
       const tags=a._search || [a.hero,a.group,a.name,a.slot,a.brawl?"Street Brawl":"",a.tier?"Tier "+a.tier:""].join(" ").toLowerCase();
       if(words.length && !words.every(w=>tags.includes(w))) continue;
+      filtered.push(a);
+    }
+    const pages=Math.max(1,Math.ceil(filtered.length/PAGE));
+    page=Math.max(0,Math.min(page,pages-1));
+    const slice=filtered.slice(page*PAGE,(page+1)*PAGE);
+    let found=false;
+    for(const a of slice) {
       const btn=document.createElement("button"), img=new Image(), label=document.createElement("span");
       btn.title=a.hero+" · "+a.name;
       img.alt=""; img.loading="lazy";
@@ -95,12 +108,16 @@ function init(root, status, run) {
         btn.setAttribute("aria-pressed","true");
         detail(a);
       };
-      frag.append(btn); count++;
+      frag.append(btn);
     }
     grid.replaceChildren(frag);
     if(!found) detail(null);
     grid.scrollTop=top;
-    $("Count").textContent=count?count+" von "+list.length:"Keine Treffer";
+    $("Count").textContent=filtered.length?filtered.length+" von "+list.length:"Keine Treffer";
+    $("Pages").hidden=pages<=1;
+    $("PageInfo").textContent="Seite "+(page+1)+" / "+pages;
+    $("Prev").disabled=page<=0;
+    $("Next").disabled=page>=pages-1;
   }
   function reload(force=true) {
     const catFile=path.join(folder,"catalog.json");
@@ -167,7 +184,11 @@ function init(root, status, run) {
     probe();
   }
   types.forEach(b=>b.onclick=()=>chooseType(b.textContent));
-  $("Fav").onclick=()=>{onlyFav=!onlyFav;$("Fav").setAttribute("aria-pressed",String(onlyFav));render();};
+  $("Fav").onclick=()=>{onlyFav=!onlyFav;page=0;$("Fav").setAttribute("aria-pressed",String(onlyFav));render();};
+  $("Prev").onclick=()=>{if(page>0){page--;$("Grid").scrollTop=0;render();}};
+  $("Next").onclick=()=>{page++;$("Grid").scrollTop=0;render();};
+  $("DurationRange").oninput=()=>{$("Duration").value=$("DurationRange").value;};
+  $("Duration").oninput=()=>{const v=Number(String($("Duration").value).replace(",","."));if(v>=0.1&&v<=60)$("DurationRange").value=String(Math.min(15,v));};
   $("Star").onclick=()=>{
     if(!selected)return;
     const k=selected.key;
@@ -179,20 +200,20 @@ function init(root, status, run) {
     root.style.setProperty("--thumb",$("Size").value+"px");
     localStorage.setItem(prefs+"size",$("Size").value);
   };
-  $("Group").onchange=$("Search").oninput=()=>{$("Grid").scrollTop=0;render();};
+  $("Group").onchange=()=>{page=0;$("Grid").scrollTop=0;render();};
+  $("Search").oninput=()=>{
+    clearTimeout(searchTimer);
+    searchTimer=setTimeout(()=>{page=0;$("Grid").scrollTop=0;render();},120);
+  };
   $("Folder").onclick=()=>{
-    const chooser=window.cep&&window.cep.fs;
-    if(!chooser||typeof chooser.showOpenDialog!=="function"){
-      status("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar.",true);
-      return;
-    }
-    const choice=chooser.showOpenDialog(false,true,"Deadlock Essentials auswählen",folder,[]);
-    if(choice.err){status("CEP-Ordnerdialog meldet Fehler "+choice.err,true);return;}
-    if(!choice.data?.[0])return;
-    folder=path.normalize(choice.data[0]);
-    localStorage.setItem(prefs+"folder",folder);
-    $("Rows").textContent="";$("Info").textContent="";
-    reload();
+    try {
+      const picked=require("./folder-picker").pickFolder("Deadlock Essentials auswählen",folder,true);
+      if(!picked)return;
+      folder=picked;
+      localStorage.setItem(prefs+"folder",folder);
+      $("Rows").textContent="";$("Info").textContent="";
+      reload();
+    } catch(e) { status(e.message,true); }
   };
   $("Reload").onclick=reload;
   $("Check").onclick=()=>sync("check");
@@ -203,7 +224,7 @@ function init(root, status, run) {
     $("Manage").textContent=open?"Bibliothek":"Pakete";
     if(open) sync("check");
   };
-  const liveScale=bindScale(root,"a","assetScale","V12",status);
+  const liveScale=bindScale(root,"a","assetScale","V12",status,{durationMethod:"assetDuration"});
   $("Insert").onclick=()=>run(async()=>{
     const a=selected, duration=Number($("Duration").value);
     if(!a||!disk.existsSync(a.file)) throw Error("PNG fehlt. Pakete prüfen.");

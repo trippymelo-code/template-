@@ -174,9 +174,15 @@ function mount(root,definitions){
   root.replaceChildren(tools,board);
   const saved = read(key);
   // Das frühere schmale Vorhörfeld einmalig in die breite obere Zeile verschieben.
+  if (saved?.layout) {
+    for (const lane of saved.layout) {
+      if (!Array.isArray(lane)) continue;
+      for (const e of lane) if (e && e.name === "Wellenform · A3") e.name = "Wellenform · ab A3";
+    }
+  }
   if (root.id==="sounds" && Array.isArray(saved.layout?.[0]) &&
-      !saved.layout.some(lane=>Array.isArray(lane)&&lane.some(e=>e?.name==="Wellenform · A3"))) {
-    saved.layout[0].unshift({name:"Wellenform · A3"});
+      !saved.layout.some(lane=>Array.isArray(lane)&&lane.some(e=>e?.name==="Wellenform · ab A3"))) {
+    saved.layout[0].unshift({name:"Wellenform · ab A3"});
   }
   restore(saved);
   reset.onclick=()=>{restore({});root.scrollTop=0;save();};
@@ -210,10 +216,10 @@ function libraries(){
     ["Verwaltung",2,[row("mClean"),row("mClean").nextElementSibling,by("mPath")]]
   ]);
   mount(by("sounds"),[
-    ["Wellenform · A3",0,detail("sOptions","Wähle einen Sound aus der Bibliothek.")],
+    ["Wellenform · ab A3",0,detail("sOptions","Wähle einen Sound aus der Bibliothek.")],
     ["Import",0,[by("sFirst"),by("sSync")]],
     ["Sound-Bibliothek",1,[row("sSearch"),by("sQuick"),by("sList"),by("sEmpty"),by("sPages")]],
-    ["Verwaltung",1,[row("sStart"),row("sStart").nextElementSibling,by("sPath")]]
+    ["Verwaltung",1,[row("sOpen"),row("sOpen").nextElementSibling,by("sPath")]]
   ]);
   mount(by("assets"),[
     ["Deadlock Essentials",1,[by("aLibrary")]],

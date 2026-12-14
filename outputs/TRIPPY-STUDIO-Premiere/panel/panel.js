@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "memeDuration", "mediaPaths", "sound"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
       var HOST_TIMEOUTS = { pick: 0, exportShort: 12e4, finish: 6e4, mediaPaths: 6e4 };
       var DEFAULT_HOST_TIMEOUT = 25e3;
       var slowCalls = [];
@@ -4304,8 +4304,14 @@
         }
         root.replaceChildren(tools, board);
         const saved = read(key);
-        if (root.id === "sounds" && Array.isArray((_a = saved.layout) == null ? void 0 : _a[0]) && !saved.layout.some((lane) => Array.isArray(lane) && lane.some((e) => (e == null ? void 0 : e.name) === "Wellenform \xB7 A3"))) {
-          saved.layout[0].unshift({ name: "Wellenform \xB7 A3" });
+        if (saved == null ? void 0 : saved.layout) {
+          for (const lane of saved.layout) {
+            if (!Array.isArray(lane)) continue;
+            for (const e of lane) if (e && e.name === "Wellenform \xB7 A3") e.name = "Wellenform \xB7 ab A3";
+          }
+        }
+        if (root.id === "sounds" && Array.isArray((_a = saved.layout) == null ? void 0 : _a[0]) && !saved.layout.some((lane) => Array.isArray(lane) && lane.some((e) => (e == null ? void 0 : e.name) === "Wellenform \xB7 ab A3"))) {
+          saved.layout[0].unshift({ name: "Wellenform \xB7 ab A3" });
         }
         restore(saved);
         reset.onclick = () => {
@@ -4344,10 +4350,10 @@
           ["Verwaltung", 2, [row2("mClean"), row2("mClean").nextElementSibling, by2("mPath")]]
         ]);
         mount(by2("sounds"), [
-          ["Wellenform \xB7 A3", 0, detail("sOptions", "W\xE4hle einen Sound aus der Bibliothek.")],
+          ["Wellenform \xB7 ab A3", 0, detail("sOptions", "W\xE4hle einen Sound aus der Bibliothek.")],
           ["Import", 0, [by2("sFirst"), by2("sSync")]],
           ["Sound-Bibliothek", 1, [row2("sSearch"), by2("sQuick"), by2("sList"), by2("sEmpty"), by2("sPages")]],
-          ["Verwaltung", 1, [row2("sStart"), row2("sStart").nextElementSibling, by2("sPath")]]
+          ["Verwaltung", 1, [row2("sOpen"), row2("sOpen").nextElementSibling, by2("sPath")]]
         ]);
         mount(by2("assets"), [
           ["Deadlock Essentials", 1, [by2("aLibrary")]],
@@ -4601,7 +4607,7 @@
           name: "Punch-In",
           role: "game",
           defaultTrack: 2,
-          trackLabel: "V3 (Gameplay)",
+          trackLabel: "V6 (Gameplay)",
           strength: 20,
           duration: 0.5,
           group: "zoom",
@@ -4614,7 +4620,7 @@
           name: "Smooth Zoom",
           role: "game",
           defaultTrack: 2,
-          trackLabel: "V3 (Gameplay)",
+          trackLabel: "V6 (Gameplay)",
           strength: 15,
           duration: 1,
           group: "zoom",
@@ -4644,7 +4650,7 @@
           name: "Shake",
           role: "game",
           defaultTrack: 2,
-          trackLabel: "V3 (Gameplay)",
+          trackLabel: "V6 (Gameplay)",
           group: "effect",
           param: "position",
           mode: "shake",
@@ -4659,7 +4665,7 @@
           name: "Pop",
           role: "game",
           defaultTrack: 2,
-          trackLabel: "V3 (Gameplay)",
+          trackLabel: "V6 (Gameplay)",
           group: "effect",
           param: "scale",
           mode: "pop",
@@ -5309,6 +5315,32 @@
         keepGameCheck.id = "effectKeepGameplay";
         keepGameCheck.checked = !!targetPrefs.keepGameplay;
         keepWrap.appendChild(document.createTextNode(" Gameplay bleibt gleich gro\xDF"));
+        const badges = /* @__PURE__ */ new Map();
+        function badgeLabelFor(eff) {
+          if (eff.role === "flash") return "V12 (Flash)";
+          const t = current && current.tracks;
+          const gameNum = t ? t[5] && t[5].clip ? 6 : t[2] && t[2].clip ? 3 : 6 : 6;
+          const faceNum = t ? t[1] && t[1].clip ? 2 : t[2] && t[2].clip && gameNum !== 3 ? 3 : 2 : 2;
+          const ovNum = 4;
+          const mode = targetPrefs.target;
+          if (mode === "all") {
+            const parts = [];
+            if (!targetPrefs.keepGameplay) parts.push("V" + gameNum);
+            parts.push("V" + faceNum, "V" + ovNum);
+            return parts.join(" + ");
+          }
+          if (mode === "game") return targetPrefs.keepGameplay ? "V" + gameNum + " (gesperrt)" : "V" + gameNum + " (Gameplay)";
+          if (mode === "face") return "V" + faceNum + " (Kamera)";
+          if (mode === "overlay") return "V" + ovNum + " (Overlay)";
+          if (eff.role === "face") return "V" + faceNum + " (Facecam)";
+          return "V" + gameNum + " (Gameplay)";
+        }
+        function updateTrackBadges() {
+          for (const eff of zoom.EFFECTS) {
+            const el2 = badges.get(eff.id);
+            if (el2) el2.textContent = badgeLabelFor(eff);
+          }
+        }
         const persistTarget = () => {
           targetPrefs = {
             target: targetSel.value,
@@ -5316,6 +5348,7 @@
             anchor: anchorSel.value
           };
           zoom.saveTargetPrefs(targetPrefs);
+          updateTrackBadges();
         };
         targetSel.addEventListener("change", persistTarget);
         anchorSel.addEventListener("change", persistTarget);
@@ -5345,120 +5378,99 @@
           const titleWrap = createEl("div", head, null, "zoom-card-title");
           createEffectGlyph(titleWrap, eff);
           createEl("strong", titleWrap, eff.name);
-          createEl("span", head, eff.trackLabel, "track-badge");
+          const badgeEl = createEl("span", head, badgeLabelFor(eff), "track-badge");
+          badges.set(eff.id, badgeEl);
           const body = createEl("div", card, null, "zoom-card-body");
           const controls = createEl("div", body, null, "zoom-controls");
+          const paramRow = ({ label, unit, min, max, step, value, param, ariaNum, ariaRange }) => {
+            const row2 = createEl("div", controls, null, "zoom-param-row");
+            createEl("span", row2, label, "zoom-param-label");
+            const valWrap = createEl("span", row2, null, "zoom-num-wrap");
+            const num = createEl("input", valWrap, null, "zoom-num");
+            num.type = "number";
+            num.min = String(min);
+            num.max = String(max);
+            num.step = String(step);
+            num.value = String(value);
+            num.dataset.param = param;
+            num.setAttribute("aria-label", ariaNum);
+            createEl("span", valWrap, unit, "zoom-unit");
+            const range = createEl("input", row2, null, "zoom-slider");
+            range.type = "range";
+            range.min = String(min);
+            range.max = String(max);
+            range.step = String(step);
+            range.value = String(value);
+            range.dataset.param = param;
+            range.setAttribute("aria-label", ariaRange);
+            return { row: row2, input: num, range };
+          };
           const sStep = L.minStrength < 1 ? "0.5" : "1";
           const sLabelText = (eff.strengthLabel || "St\xE4rke (%)").replace(/\s*\(%\)\s*$/, "");
-          const sRow = createEl("div", controls, null, "zoom-param-row");
-          createEl("span", sRow, sLabelText, "zoom-param-label");
-          const sRange = createEl("input", sRow, null, "zoom-slider");
-          sRange.type = "range";
-          sRange.min = String(L.minStrength);
-          sRange.max = String(L.maxStrength);
-          sRange.step = sStep;
-          sRange.value = String(prefs[eff.id].strength);
-          sRange.dataset.param = "strength";
-          sRange.setAttribute("aria-label", eff.name + " " + sLabelText + " Regler");
-          const sValWrap = createEl("span", sRow, null, "zoom-num-wrap");
-          const sInput = createEl("input", sValWrap, null, "zoom-num");
-          sInput.type = "number";
-          sInput.min = String(L.minStrength);
-          sInput.max = String(L.maxStrength);
-          sInput.step = sStep;
-          sInput.value = String(prefs[eff.id].strength);
-          sInput.dataset.param = "strength";
-          sInput.setAttribute("aria-label", eff.name + " " + (eff.strengthLabel || "St\xE4rke (%)"));
-          createEl("span", sValWrap, "%", "zoom-unit");
-          const dRow = createEl("div", controls, null, "zoom-param-row");
-          createEl("span", dRow, "Zeit", "zoom-param-label");
-          const dRange = createEl("input", dRow, null, "zoom-slider");
-          dRange.type = "range";
-          dRange.min = String(L.minDuration);
-          dRange.max = String(L.maxDuration);
-          dRange.step = "0.05";
-          dRange.value = String(prefs[eff.id].duration);
-          dRange.dataset.param = "duration";
-          dRange.setAttribute("aria-label", eff.name + " Zeit (s) Regler");
-          const dValWrap = createEl("span", dRow, null, "zoom-num-wrap");
-          const dInput = createEl("input", dValWrap, null, "zoom-num");
-          dInput.type = "number";
-          dInput.min = String(L.minDuration);
-          dInput.max = String(L.maxDuration);
-          dInput.step = "0.05";
-          dInput.value = String(prefs[eff.id].duration);
-          dInput.dataset.param = "duration";
-          dInput.setAttribute("aria-label", eff.name + " Zeit (s)");
-          createEl("span", dValWrap, "s", "zoom-unit");
+          const { input: sInput, range: sRange } = paramRow({
+            label: sLabelText,
+            unit: "%",
+            min: L.minStrength,
+            max: L.maxStrength,
+            step: sStep,
+            value: prefs[eff.id].strength,
+            param: "strength",
+            ariaNum: eff.name + " " + (eff.strengthLabel || "St\xE4rke (%)"),
+            ariaRange: eff.name + " " + sLabelText + " Regler"
+          });
+          const { row: dRow, input: dInput, range: dRange } = paramRow({
+            label: "Zeit",
+            unit: "s",
+            min: L.minDuration,
+            max: L.maxDuration,
+            step: "0.05",
+            value: prefs[eff.id].duration,
+            param: "duration",
+            ariaNum: eff.name + " Zeit (s)",
+            ariaRange: eff.name + " Zeit (s) Regler"
+          });
           const extraInputs = {};
           if (eff.id === "flash-pulse") {
-            const stRow = createEl("div", controls, null, "zoom-param-row");
-            createEl("span", stRow, "Stufen", "zoom-param-label");
-            const stRange = createEl("input", stRow, null, "zoom-slider");
-            stRange.type = "range";
-            stRange.min = "2";
-            stRange.max = "6";
-            stRange.step = "1";
-            stRange.value = String(prefs[eff.id].steps || 3);
-            stRange.dataset.param = "steps";
-            stRange.setAttribute("aria-label", eff.name + " Stufen Regler");
-            const stValWrap = createEl("span", stRow, null, "zoom-num-wrap");
-            const stInput = createEl("input", stValWrap, null, "zoom-num");
-            stInput.type = "number";
-            stInput.min = "2";
-            stInput.max = "6";
-            stInput.step = "1";
-            stInput.value = String(prefs[eff.id].steps || 3);
-            stInput.dataset.param = "steps";
-            stInput.setAttribute("aria-label", eff.name + " Anzahl Stufen");
-            createEl("span", stValWrap, "\xD7", "zoom-unit");
-            const duRow = createEl("div", controls, null, "zoom-param-row");
-            createEl("span", duRow, "Timing", "zoom-param-label");
-            const duRange = createEl("input", duRow, null, "zoom-slider");
-            duRange.type = "range";
-            duRange.min = "20";
-            duRange.max = "85";
-            duRange.step = "5";
-            duRange.value = String(prefs[eff.id].duty || 55);
-            duRange.dataset.param = "duty";
-            duRange.setAttribute("aria-label", eff.name + " Timing Regler");
-            const duValWrap = createEl("span", duRow, null, "zoom-num-wrap");
-            const duInput = createEl("input", duValWrap, null, "zoom-num");
-            duInput.type = "number";
-            duInput.min = "20";
-            duInput.max = "85";
-            duInput.step = "5";
-            duInput.value = String(prefs[eff.id].duty || 55);
-            duInput.dataset.param = "duty";
-            duInput.setAttribute("aria-label", eff.name + " Impulsanteil (%)");
-            createEl("span", duValWrap, "%", "zoom-unit");
-            extraInputs.stInput = stInput;
-            extraInputs.stRange = stRange;
-            extraInputs.duInput = duInput;
-            extraInputs.duRange = duRange;
+            const st = paramRow({
+              label: "Stufen",
+              unit: "\xD7",
+              min: 2,
+              max: 6,
+              step: 1,
+              value: prefs[eff.id].steps || 3,
+              param: "steps",
+              ariaNum: eff.name + " Anzahl Stufen",
+              ariaRange: eff.name + " Stufen Regler"
+            });
+            const du = paramRow({
+              label: "Timing",
+              unit: "%",
+              min: 20,
+              max: 85,
+              step: 5,
+              value: prefs[eff.id].duty || 55,
+              param: "duty",
+              ariaNum: eff.name + " Impulsanteil (%)",
+              ariaRange: eff.name + " Timing Regler"
+            });
+            extraInputs.stInput = st.input;
+            extraInputs.stRange = st.range;
+            extraInputs.duInput = du.input;
+            extraInputs.duRange = du.range;
           } else if (eff.mode === "shake") {
-            const fqRow = createEl("div", controls, null, "zoom-param-row");
-            createEl("span", fqRow, "Frequenz", "zoom-param-label");
-            const fqRange = createEl("input", fqRow, null, "zoom-slider");
-            fqRange.type = "range";
-            fqRange.min = "8";
-            fqRange.max = "40";
-            fqRange.step = "1";
-            fqRange.value = String(prefs[eff.id].freq || 24);
-            fqRange.dataset.param = "freq";
-            fqRange.setAttribute("aria-label", eff.name + " Frequenz Regler");
-            const fqValWrap = createEl("span", fqRow, null, "zoom-num-wrap");
-            const fqInput = createEl("input", fqValWrap, null, "zoom-num");
-            fqInput.type = "number";
-            fqInput.min = "8";
-            fqInput.max = "40";
-            fqInput.step = "1";
-            fqInput.value = String(prefs[eff.id].freq || 24);
-            fqInput.dataset.param = "freq";
-            fqInput.setAttribute("aria-label", eff.name + " Frequenz (Hz)");
-            createEl("span", fqValWrap, "Hz", "zoom-unit");
-            extraInputs.fqInput = fqInput;
-            extraInputs.fqRange = fqRange;
+            const fq = paramRow({
+              label: "Frequenz",
+              unit: "Hz",
+              min: 8,
+              max: 40,
+              step: 1,
+              value: prefs[eff.id].freq || 24,
+              param: "freq",
+              ariaNum: eff.name + " Frequenz (Hz)",
+              ariaRange: eff.name + " Frequenz Regler"
+            });
+            extraInputs.fqInput = fq.input;
+            extraInputs.fqRange = fq.range;
           } else if (eff.mode === "smooth") {
             const eaRow = createEl("div", controls, null, "zoom-param-row");
             createEl("span", eaRow, "Kurve", "zoom-param-label");
@@ -5728,6 +5740,7 @@
         const listEl = createEl("ul", historySection, null, "zoom-list");
         listEl.id = "zoomList";
         function renderContext() {
+          updateTrackBadges();
           if (!current || !current.seqId) {
             contextText.textContent = "Kein aktiver Short";
           } else {
@@ -6414,6 +6427,25 @@
     }
   });
 
+  // src/folder-picker.js
+  var require_folder_picker = __commonJS({
+    "src/folder-picker.js"(exports, module) {
+      var { path } = require_bridge();
+      function pickFolder(title, initial, normalize = false) {
+        const chooser = typeof window !== "undefined" && window.cep && window.cep.fs;
+        if (!chooser || typeof chooser.showOpenDialog !== "function") {
+          throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
+        }
+        const choice = chooser.showOpenDialog(false, true, title, initial, []);
+        if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
+        const picked = choice.data && choice.data[0];
+        if (!picked) return null;
+        return normalize ? path.normalize(picked) : picked;
+      }
+      module.exports = { pickFolder };
+    }
+  });
+
   // src/assets-tab.js
   var require_assets_tab = __commonJS({
     "src/assets-tab.js"(exports, module) {
@@ -6440,11 +6472,16 @@
         <select id="aGroup" aria-label="Kategorie"></select></div>
       <div class="a-row"><small id="aCount"></small><label>Vorschau <input type="range" min="64" max="140" value="90" id="aSize"></label></div>
       <div id="aGrid"></div>
+      <div class="a-row" id="aPages" hidden><button id="aPrev" aria-label="Zur\xFCck">\u2039</button><small id="aPageInfo"></small><button id="aNext" aria-label="Weiter">\u203A</button></div>
       <section id="aDetail" hidden>
         <div class="a-row"><img id="aImage" alt=""><div><strong id="aName"></strong><small id="aMeta"></small></div>
           <button id="aStar" aria-label="Favorit umschalten"></button></div>
+        <div class="field number-field">
+          <label for="aDuration">Dauer (s)</label>
+          <input type="number" id="aDuration" min="0.1" max="60" step="0.1" value="2">
+          <input type="range" id="aDurationRange" min="0.1" max="15" step="0.1" value="2" aria-label="Asset-Dauer (s) Regler">
+        </div>
         <div class="a-row">
-          <label>Dauer (s)<input type="number" id="aDuration" min="0.1" max="60" step="0.1" value="2"></label>
           <label>Position<select id="aY"><option value=".25">Oben</option><option value=".5" selected>Mitte</option><option value=".75">Unten</option></select></label></div>
         <button class="primary" id="aInsert">Am Abspielkopf auf V12 einf\xFCgen</button>
         <small>V12 wird auch f\xFCr Flash verwendet.</small>
@@ -6457,11 +6494,13 @@
     </div>
     <div class="a-row"><button id="aFolder">Ordner w\xE4hlen\u2026</button><button id="aReload">Neu laden</button></div>
     <small id="aPath"></small>`;
-        let folder2, base, list = [], selected, type = "Alle", onlyFav = false, fav = /* @__PURE__ */ new Set(), busy2 = false, catalogStamp = -1, loadedFolder = "";
+        let folder2, base, list = [], selected, type = "Alle", onlyFav = false, fav = /* @__PURE__ */ new Set(), busy2 = false, catalogStamp = -1, loadedFolder = "", page = 0, searchTimer = null;
+        const PAGE = 60;
         const types = Array.from($("Types").querySelectorAll("button:not(#aFav)"));
         const prefs = "trippy.assets.";
         function chooseType(next) {
           type = next;
+          page = 0;
           $("Grid").scrollTop = 0;
           types.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === type)));
           const groups = ["Alle Kategorien"];
@@ -6486,13 +6525,20 @@
           const top = grid.scrollTop;
           const frag = document.createDocumentFragment();
           const groupIdx = $("Group").selectedIndex, groupVal = $("Group").value;
-          let count = 0, found = false;
+          const filtered = [];
           for (const a of list) {
             if (type !== "Alle" && a.kind === "item" !== (type === "Items")) continue;
             if (groupIdx > 0 && a.group !== groupVal) continue;
             if (onlyFav && !fav.has(a.key)) continue;
             const tags = a._search || [a.hero, a.group, a.name, a.slot, a.brawl ? "Street Brawl" : "", a.tier ? "Tier " + a.tier : ""].join(" ").toLowerCase();
             if (words.length && !words.every((w) => tags.includes(w))) continue;
+            filtered.push(a);
+          }
+          const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
+          page = Math.max(0, Math.min(page, pages - 1));
+          const slice = filtered.slice(page * PAGE, (page + 1) * PAGE);
+          let found = false;
+          for (const a of slice) {
             const btn2 = document.createElement("button"), img = new Image(), label = document.createElement("span");
             btn2.title = a.hero + " \xB7 " + a.name;
             img.alt = "";
@@ -6513,12 +6559,15 @@
               detail(a);
             };
             frag.append(btn2);
-            count++;
           }
           grid.replaceChildren(frag);
           if (!found) detail(null);
           grid.scrollTop = top;
-          $("Count").textContent = count ? count + " von " + list.length : "Keine Treffer";
+          $("Count").textContent = filtered.length ? filtered.length + " von " + list.length : "Keine Treffer";
+          $("Pages").hidden = pages <= 1;
+          $("PageInfo").textContent = "Seite " + (page + 1) + " / " + pages;
+          $("Prev").disabled = page <= 0;
+          $("Next").disabled = page >= pages - 1;
         }
         function reload(force = true) {
           const catFile = path.join(folder2, "catalog.json");
@@ -6601,8 +6650,28 @@
         types.forEach((b) => b.onclick = () => chooseType(b.textContent));
         $("Fav").onclick = () => {
           onlyFav = !onlyFav;
+          page = 0;
           $("Fav").setAttribute("aria-pressed", String(onlyFav));
           render2();
+        };
+        $("Prev").onclick = () => {
+          if (page > 0) {
+            page--;
+            $("Grid").scrollTop = 0;
+            render2();
+          }
+        };
+        $("Next").onclick = () => {
+          page++;
+          $("Grid").scrollTop = 0;
+          render2();
+        };
+        $("DurationRange").oninput = () => {
+          $("Duration").value = $("DurationRange").value;
+        };
+        $("Duration").oninput = () => {
+          const v = Number(String($("Duration").value).replace(",", "."));
+          if (v >= 0.1 && v <= 60) $("DurationRange").value = String(Math.min(15, v));
         };
         $("Star").onclick = () => {
           if (!selected) return;
@@ -6617,28 +6686,31 @@
           root.style.setProperty("--thumb", $("Size").value + "px");
           localStorage.setItem(prefs + "size", $("Size").value);
         };
-        $("Group").onchange = $("Search").oninput = () => {
+        $("Group").onchange = () => {
+          page = 0;
           $("Grid").scrollTop = 0;
           render2();
         };
+        $("Search").oninput = () => {
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(() => {
+            page = 0;
+            $("Grid").scrollTop = 0;
+            render2();
+          }, 120);
+        };
         $("Folder").onclick = () => {
-          var _a;
-          const chooser = window.cep && window.cep.fs;
-          if (!chooser || typeof chooser.showOpenDialog !== "function") {
-            status2("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.", true);
-            return;
+          try {
+            const picked = require_folder_picker().pickFolder("Deadlock Essentials ausw\xE4hlen", folder2, true);
+            if (!picked) return;
+            folder2 = picked;
+            localStorage.setItem(prefs + "folder", folder2);
+            $("Rows").textContent = "";
+            $("Info").textContent = "";
+            reload();
+          } catch (e) {
+            status2(e.message, true);
           }
-          const choice = chooser.showOpenDialog(false, true, "Deadlock Essentials ausw\xE4hlen", folder2, []);
-          if (choice.err) {
-            status2("CEP-Ordnerdialog meldet Fehler " + choice.err, true);
-            return;
-          }
-          if (!((_a = choice.data) == null ? void 0 : _a[0])) return;
-          folder2 = path.normalize(choice.data[0]);
-          localStorage.setItem(prefs + "folder", folder2);
-          $("Rows").textContent = "";
-          $("Info").textContent = "";
-          reload();
         };
         $("Reload").onclick = reload;
         $("Check").onclick = () => sync("check");
@@ -6650,7 +6722,7 @@
           $("Manage").textContent = open2 ? "Bibliothek" : "Pakete";
           if (open2) sync("check");
         };
-        const liveScale = bindScale(root, "a", "assetScale", "V12", status2);
+        const liveScale = bindScale(root, "a", "assetScale", "V12", status2, { durationMethod: "assetDuration" });
         $("Insert").onclick = () => run2(async () => {
           const a = selected, duration = Number($("Duration").value);
           if (!a || !disk.existsSync(a.file)) throw Error("PNG fehlt. Pakete pr\xFCfen.");
@@ -6760,6 +6832,40 @@
         };
       }
       module.exports = { bindDiscord };
+    }
+  });
+
+  // src/lib-import.js
+  var require_lib_import = __commonJS({
+    "src/lib-import.js"(exports, module) {
+      var { disk, path, nativeRequire } = require_bridge();
+      function isImportRunning(folder2) {
+        try {
+          const data = JSON.parse(disk.readFileSync(path.join(folder2, "Status.json"), "utf8"));
+          return !!(data.watching && Date.now() - Date.parse(data.time) < 6e4);
+        } catch (_) {
+          return false;
+        }
+      }
+      function startLibImport({ folder: folder2, loud, status: status2, startedMsg }) {
+        if (!loud && isImportRunning(folder2)) return false;
+        const script = path.join(folder2, "import.cjs");
+        if (!disk.existsSync(script)) {
+          if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
+          return false;
+        }
+        const child = nativeRequire("child_process").spawn("node", [script, "--watch", "--duration", "90"], {
+          cwd: folder2,
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true
+        });
+        child.on("error", () => status2("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausf\xFChren.", true));
+        child.unref();
+        if (loud && startedMsg) status2(startedMsg);
+        return true;
+      }
+      module.exports = { isImportRunning, startLibImport };
     }
   });
 
@@ -6943,13 +7049,15 @@
             }
             if (!Array.isArray(records)) throw Error("Meme-Katalog (Katalog.json) hat ein ung\xFCltiges Format.");
           }
+          const mediaDir = path.join(folder2, "Medien");
+          const mediaFiles = disk.existsSync(mediaDir) ? new Set(disk.readdirSync(mediaDir).map((name) => name.toLowerCase())) : /* @__PURE__ */ new Set();
           const unique = /* @__PURE__ */ new Map();
           for (const row2 of records) {
             if (!row2 || typeof row2 !== "object" || typeof row2.file !== "string") continue;
             if (!/^[a-f0-9]{64}$/.test(row2.sha256) || !row2.file.startsWith("Medien/" + row2.sha256 + ".")) continue;
             const ext = row2.file.split(".").pop().toLowerCase();
             if (!types[ext] || row2.file !== "Medien/" + row2.sha256 + "." + ext) continue;
-            if (!disk.existsSync(path.join(folder2, row2.file))) continue;
+            if (!mediaFiles.has((row2.sha256 + "." + ext).toLowerCase())) continue;
             const rowSources = Array.isArray(row2.sources) ? row2.sources.map((s2) => s2 && typeof s2.channel === "string" ? s2.channel : "").filter(Boolean) : [];
             const rowTags = Array.isArray(row2.tags) ? row2.tags.filter((t) => typeof t === "string") : [];
             const rowName = String(row2.name || row2.sha256);
@@ -7152,30 +7260,15 @@
             status2(lists + " Discord-Exporte im Eingang \xB7 Import l\xE4uft automatisch (90 s) und aktualisiert den Katalog.");
           } else status2(count + " importiert \xB7 " + duplicates + " Duplikate \xB7 " + skipped + " \xFCbersprungen");
         }
-        function importRunning() {
-          try {
-            const data = JSON.parse(disk.readFileSync(path.join(folder2, "Status.json"), "utf8"));
-            return data.watching && Date.now() - Date.parse(data.time) < 6e4;
-          } catch (_) {
-            return false;
-          }
-        }
+        const { startLibImport } = require_lib_import();
+        const { pickFolder } = require_folder_picker();
         function startImport(loud) {
-          if (!loud && importRunning()) return false;
-          const script = path.join(folder2, "import.cjs");
-          if (!disk.existsSync(script)) {
-            if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
-            return false;
-          }
-          const child = nativeRequire("child_process").spawn(
-            "node",
-            [script, "--watch", "--duration", "90"],
-            { cwd: folder2, detached: true, stdio: "ignore", windowsHide: true }
-          );
-          child.on("error", () => status2("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausf\xFChren.", true));
-          child.unref();
-          if (loud) status2("Meme-Import gestartet (90 s, beendet sich automatisch). Neue Exporte aus Downloads\\DiscordExport und Eingang werden geladen.");
-          return true;
+          return startLibImport({
+            folder: folder2,
+            loud,
+            status: status2,
+            startedMsg: "Meme-Import gestartet (90 s, beendet sich automatisch). Neue Exporte aus Downloads\\DiscordExport und Eingang werden geladen."
+          });
         }
         function receive(files) {
           const list = Array.from(files);
@@ -7211,14 +7304,9 @@
           receive(e.clipboardData.files);
         });
         find("mFolder").onclick = () => guard(() => {
-          var _a;
-          const chooser = window.cep && window.cep.fs;
-          if (!chooser || typeof chooser.showOpenDialog !== "function")
-            throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
-          const choice = chooser.showOpenDialog(false, true, "Meme-Bibliothek w\xE4hlen", folder2, []);
-          if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
-          if ((_a = choice.data) == null ? void 0 : _a[0]) {
-            folder2 = choice.data[0];
+          const picked = pickFolder("Meme-Bibliothek w\xE4hlen", folder2);
+          if (picked) {
+            folder2 = picked;
             localStorage.setItem("trippy.memeFolder", folder2);
             refresh2(true);
           }
@@ -7581,22 +7669,23 @@
         <div id="sCut"></div><div id="sCursor" hidden></div>
       </div>
       <div class="waveTime"><span id="sNow">0:00,0</span><span id="sFormat"></span><span id="sEnd"></span></div>
-      <div class="s-toolbar"><label for="sDuration">Dauer ab Anfang (s)</label>
+      <div class="field number-field">
+        <label for="sDuration">Dauer (s)</label>
         <input id="sDuration" type="number" step="any" min="0.001">
-        <button id="sFull">Ganze Datei</button></div>
-      <input id="sTrim" type="range" min="0.001" step="0.001" aria-label="Sounddauer in Sekunden">
+        <input id="sTrim" type="range" min="0.001" step="0.001" aria-label="Sounddauer in Sekunden">
+        <button id="sFull">Ganze Datei</button>
+      </div>
       <div id="sLevel" aria-live="polite"></div>
       <div class="field number-field">
-        <label for="sGain">Lautst\xE4rke</label>
-        <input type="text" id="sGain" inputmode="decimal" value="0"> dB
+        <label for="sGain">Lautst\xE4rke (dB)</label>
+        <input type="text" id="sGain" inputmode="decimal" value="0">
+        <input type="range" id="sGainRange" min="-48" max="6" step="0.5" value="0" aria-label="Lautst\xE4rke (dB)">
       </div>
-      <input type="range" id="sGainRange" min="-48" max="6" step="0.5" value="0" aria-label="Lautst\xE4rke (dB)">
       <div class="s-toolbar"><button id="sSuggest" hidden></button></div>
       <label class="check"><input type="checkbox" id="sStrictA3"> Nur A3 nutzen (bei Belegung abbrechen)</label>
       <button class="primary" id="sInsert">Am Abspielkopf einf\xFCgen (ab A3)</button>
     </section>
     <div class="s-toolbar">
-      <button id="sStart">Import starten</button>
       <button id="sOpen" title="Bibliotheksordner im Explorer \xF6ffnen">Ordner \xF6ffnen</button>
     </div>
     <small>Sounds landen auf A3 oder automatisch auf der n\xE4chsten freien Tonspur (A4, A5 \u2026).</small>
@@ -7736,11 +7825,11 @@
           const file = path.join(folder2, "Katalog.json");
           const updated = disk.existsSync(file) ? disk.statSync(file).mtimeMs : 0;
           const state = path.join(folder2, "Status.json");
-          let sync = disk.existsSync(path.join(folder2, "import.cjs")) ? "Import nicht gestartet \xB7 \u201EImport starten\u201C dr\xFCcken" : "import.cjs fehlt im Bibliotheksordner";
+          let sync = disk.existsSync(path.join(folder2, "import.cjs")) ? "Import nicht gestartet \xB7 \u201E\u25B6 Import (90 s)\u201C dr\xFCcken" : "import.cjs fehlt im Bibliotheksordner";
           if (disk.existsSync(state)) {
             try {
               const data = JSON.parse(disk.readFileSync(state, "utf8"));
-              if (!data.watching || Date.now() - Date.parse(data.time) > 6e5) sync = "Import aus \xB7 \u201EImport starten\u201C dr\xFCcken";
+              if (!data.watching || Date.now() - Date.parse(data.time) > 6e5) sync = "Import aus \xB7 \u201E\u25B6 Import (90 s)\u201C dr\xFCcken";
               else if ((_a = data.errors) == null ? void 0 : _a.length) sync = "Import aktiv \xB7 " + data.errors[0];
               else sync = data.pending ? "Sounds werden geladen \u2026" : "Import aktiv \xB7 " + data.unique + " Sounds";
             } catch (_) {
@@ -7760,13 +7849,15 @@
             if (!Array.isArray(records)) throw Error("Sound-Katalog (Katalog.json) hat ein ung\xFCltiges Format.");
           }
           stamp = updated;
+          const mediaDir = path.join(folder2, "Medien");
+          const mediaFiles = disk.existsSync(mediaDir) ? new Set(disk.readdirSync(mediaDir).map((name) => name.toLowerCase())) : /* @__PURE__ */ new Set();
           const unique = /* @__PURE__ */ new Map();
           for (const row2 of Array.isArray(records) ? records : []) {
             if (!row2 || !/^[a-f0-9]{64}$/.test(row2.sha256)) continue;
             const match = /^Medien\/([a-f0-9]{64})\.(mp3|wav)$/.exec(row2.file);
             if (!match || match[1] !== row2.sha256 || !(row2.duration > 0)) continue;
+            if (!mediaFiles.has((match[1] + "." + match[2]).toLowerCase())) continue;
             const full = path.join(folder2, row2.file);
-            if (!disk.existsSync(full)) continue;
             const displayName = String(row2.name || row2.sha256).slice(0, 120);
             unique.set(row2.sha256, {
               id: row2.sha256,
@@ -7848,6 +7939,7 @@
         find("sTrim").oninput = () => setDuration(Number(find("sTrim").value));
         find("sDuration").onchange = () => setDuration(Number(find("sDuration").value) || selected.duration);
         player.ontimeupdate = () => {
+          if (!selected) return;
           if (playing && player.currentTime >= Number(find("sDuration").value) && Number(find("sDuration").value) < selected.duration) {
             stop();
             render2();
@@ -7952,14 +8044,9 @@
           render2();
         });
         find("sFolder").onclick = () => guard(() => {
-          var _a;
-          const chooser = window.cep && window.cep.fs;
-          if (!chooser || typeof chooser.showOpenDialog !== "function")
-            throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
-          const choice = chooser.showOpenDialog(false, true, "Sound-Bibliothek w\xE4hlen", folder2, []);
-          if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
-          if ((_a = choice.data) == null ? void 0 : _a[0]) {
-            folder2 = choice.data[0];
+          const picked = require_folder_picker().pickFolder("Sound-Bibliothek w\xE4hlen", folder2);
+          if (picked) {
+            folder2 = picked;
             localStorage.setItem("trippy.soundFolder", folder2);
             refresh2(true);
           }
@@ -8019,32 +8106,15 @@
           if (!disk.existsSync(folder2)) throw Error("Bibliotheksordner fehlt: " + folder2);
           nativeRequire("child_process").spawn("explorer.exe", [folder2], { detached: true, stdio: "ignore" }).unref();
         });
-        function importRunning() {
-          try {
-            const data = JSON.parse(disk.readFileSync(path.join(folder2, "Status.json"), "utf8"));
-            return data.watching && Date.now() - Date.parse(data.time) < 6e4;
-          } catch (_) {
-            return false;
-          }
-        }
+        const { startLibImport } = require_lib_import();
         function startImport(loud) {
-          if (!loud && importRunning()) return false;
-          const script = path.join(folder2, "import.cjs");
-          if (!disk.existsSync(script)) {
-            if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
-            return false;
-          }
-          const child = nativeRequire("child_process").spawn(
-            "node",
-            [script, "--watch", "--duration", "90"],
-            { cwd: folder2, detached: true, stdio: "ignore", windowsHide: true }
-          );
-          child.on("error", () => status2("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausf\xFChren.", true));
-          child.unref();
-          if (loud) status2("Sound-Import gestartet (90 s, beendet sich automatisch). Neue Listen aus Downloads\\TrippySounds und Desktop\\TrippySounds werden geladen.");
-          return true;
+          return startLibImport({
+            folder: folder2,
+            loud,
+            status: status2,
+            startedMsg: "Sound-Import gestartet (90 s, beendet sich automatisch). Neue Listen aus Downloads\\TrippySounds und Desktop\\TrippySounds werden geladen."
+          });
         }
-        find("sStart").onclick = () => guard(() => startImport(true));
         find("sInsert").onclick = () => run2(async () => {
           const item = selected;
           if (!item || !disk.existsSync(item.file)) throw Error("Sounddatei fehlt. Import pr\xFCfen.");
@@ -8699,9 +8769,33 @@
     hint.className = "hint";
     const values = [s.cx, s.cy, 1 - s.cx - s.cw, 1 - s.cy - s.ch];
     const labels = ["Links", "Oben", "Rechts", "Unten"];
+    const ranges = [];
     const controls = labels.map((label, i) => {
       const text = "Facecam-Crop " + label + " (px)";
-      return input(row(body, text), units.round(values[i] * axis[i]), text);
+      const r = row(body, text);
+      const val = units.round(values[i] * axis[i]);
+      const field = input(r, val, text);
+      const range = el("input", r);
+      range.type = "range";
+      range.min = "0";
+      range.max = String(Math.max(1, Math.floor(axis[i] * 0.95)));
+      range.step = "1";
+      range.value = String(val);
+      range.setAttribute("aria-label", text + " Regler");
+      range.oninput = () => {
+        field.value = range.value;
+        applyCrop();
+      };
+      ranges.push(range);
+      const resetBtn = btn(r, "\u21BA", () => {
+        field.value = "0";
+        range.value = "0";
+        applyCrop();
+      });
+      resetBtn.className = "ghost reset-field";
+      resetBtn.title = text + " zur\xFCcksetzen";
+      resetBtn.setAttribute("aria-label", text + " zur\xFCcksetzen");
+      return field;
     });
     controls.forEach((field, i) => scrub(field, 0, () => {
       const opposite = Number(controls[(i + 2) % 4].value.replace(",", "."));
@@ -8709,6 +8803,9 @@
     }, 1));
     const applyCrop = () => {
       const [left, top, right, bottom] = controls.map((f, i) => f.value.trim() ? Number(f.value.replace(",", ".")) / axis[i] : NaN);
+      controls.forEach((f, i) => {
+        if (ranges[i]) ranges[i].value = String(Math.max(0, Number(f.value.replace(",", ".")) || 0));
+      });
       Object.assign(s, { cx: left, cy: top, cw: +(1 - left - right).toFixed(12), ch: +(1 - top - bottom).toFixed(12) });
       try {
         if ([left, top, right, bottom].some((v) => !Number.isFinite(v) || v < 0) || s.cw < 1e-3 || s.ch < 1e-3)
@@ -8741,14 +8838,26 @@
       render();
       status("OBS-Profil gespeichert: " + n);
     });
-    for (const p of db.profiles)
-      btn(body, p.name, () => {
+    for (const p of db.profiles) {
+      const line = el("div", body);
+      line.className = "row";
+      btn(line, p.name, () => {
         [s.cx, s.cy, s.cw, s.ch] = p.rect;
         s.camRatio = p.ratio;
         if (p.placement) Object.assign(s, p.placement);
         refresh();
         render();
       });
+      const del = btn(line, "\u2715", () => {
+        db.profiles = db.profiles.filter((x) => x !== p);
+        store.persist(db);
+        render();
+        status("OBS-Profil gel\xF6scht: " + p.name);
+      });
+      del.className = "ghost";
+      del.title = "OBS-Profil \u201E" + p.name + "\u201C l\xF6schen";
+      del.setAttribute("aria-label", "OBS-Profil " + p.name + " l\xF6schen");
+    }
   }
   async function pickLogo() {
     const file = await fs.getFileForOpening({ types: ["png"] });

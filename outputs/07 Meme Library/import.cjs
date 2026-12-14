@@ -467,9 +467,23 @@ if (process.argv.includes('--check-images') || process.argv.includes('--dedupe-i
   const keepKeys = new Set(items.filter(i => diskPath(i)).map(i => i.sha256));
   prepare(new Map(images.map(i => [i.sha256, join(root, i.file)])), errors, keepKeys);
   const kept = [];
+  const buckets = new Map();
+  const bucketKey = (p) => (p && p.ratio > 0 ? Math.round(Math.log(p.ratio) / 0.005) : null);
   const toDelete = [];
   for (const item of images) {
-    const otherIdx = kept.findIndex(i => similar(previews.get(item.sha256), previews.get(i.sha256)));
+    const prev = previews.get(item.sha256);
+    const bKey = bucketKey(prev);
+    let otherIdx = -1;
+    if (bKey !== null) {
+      for (const delta of [-1, 0, 1]) {
+        const list = buckets.get(bKey + delta);
+        if (!list) continue;
+        for (const idx of list) {
+          if (similar(prev, previews.get(kept[idx].sha256))) { otherIdx = idx; break; }
+        }
+        if (otherIdx !== -1) break;
+      }
+    }
     if (otherIdx !== -1) {
       let keep = kept[otherIdx], dup = item;
       const keepProt = protection.isProtected(keep);
@@ -483,7 +497,13 @@ if (process.argv.includes('--check-images') || process.argv.includes('--dedupe-i
       matches.push([keep.name, dup.name]);
       if (dedupe && !errors.length) toDelete.push({ keep, dup, src: join(root, dup.file) });
     } else {
+      const idx = kept.length;
       kept.push(item);
+      if (bKey !== null) {
+        let list = buckets.get(bKey);
+        if (!list) { list = []; buckets.set(bKey, list); }
+        list.push(idx);
+      }
     }
   }
   let moved = 0;

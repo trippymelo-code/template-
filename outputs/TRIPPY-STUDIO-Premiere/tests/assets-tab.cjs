@@ -43,9 +43,12 @@ test("Assets: lazy catalog, filters, favorites, packages, V12",async t=>{
   assert.equal(by("aGrid").children.length,2);
   assert.deepEqual(calls,[]);assert.deepEqual(jobs,[]);
   by("aSearch").value="street brawl";by("aSearch").oninput();
+  await new Promise(r=>setTimeout(r,150));
   assert.equal(by("aGrid").children.length,1);
   by("aGrid").firstChild.click();by("aStar").click();
-  by("aSearch").value="";by("aSearch").oninput();by("aFav").click();by("aReload").click();
+  by("aSearch").value="";by("aSearch").oninput();
+  await new Promise(r=>setTimeout(r,150));
+  by("aFav").click();by("aReload").click();
   assert.equal(by("aGrid").children.length,1);
   by("aGrid").firstChild.click();assert.equal(by("aScale"),null);
   assert.equal(by("aLive").hidden,true);

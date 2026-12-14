@@ -144,7 +144,7 @@ test("Sounds-Tab: Katalog, Kategorien, Favorit, Vorhören und Einfügen auf A3",
   assert.match(by("status").textContent, /A3 ist hier schon belegt/);
   input("sGain", "99", "change");
   assert.match(by("status").textContent, /-60 bis \+15 dB/);
-  by("sStart").click();
+  by("sStartImport").click();
   assert.deepEqual(JSON.parse(JSON.stringify(spawns)), [["node", [path.join(dir, "import.cjs"), "--watch", "--duration", "90"], dir]]);
   assert.equal(JSON.parse(w.localStorage.getItem("trippy.sounds.v1"))[a].favorite, true);
 });

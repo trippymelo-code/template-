@@ -160,13 +160,17 @@ function init(root, status, run) {
       catch (_) { throw Error("Meme-Katalog (Katalog.json) ist beschädigt."); }
       if (!Array.isArray(records)) throw Error("Meme-Katalog (Katalog.json) hat ein ungültiges Format.");
     }
+    const mediaDir = path.join(folder, "Medien");
+    const mediaFiles = disk.existsSync(mediaDir)
+      ? new Set(disk.readdirSync(mediaDir).map(name => name.toLowerCase()))
+      : new Set();
     const unique = new Map();
     for (const row of records) {
       if (!row || typeof row !== "object" || typeof row.file !== "string") continue;
       if (!/^[a-f0-9]{64}$/.test(row.sha256) || !row.file.startsWith("Medien/" + row.sha256 + ".")) continue;
       const ext = row.file.split(".").pop().toLowerCase();
       if (!types[ext] || row.file !== "Medien/" + row.sha256 + "." + ext) continue;
-      if (!disk.existsSync(path.join(folder,row.file))) continue;
+      if (!mediaFiles.has((row.sha256 + "." + ext).toLowerCase())) continue;
       const rowSources = Array.isArray(row.sources) ? row.sources.map(s => s && typeof s.channel === "string" ? s.channel : "").filter(Boolean) : [];
       const rowTags = Array.isArray(row.tags) ? row.tags.filter(t => typeof t === "string") : [];
       const rowName = String(row.name || row.sha256);
@@ -334,25 +338,15 @@ function init(root, status, run) {
     }else status(count + " importiert · " + duplicates + " Duplikate · " + skipped + " übersprungen");
   }
 
-  function importRunning() {
-    try {
-      const data = JSON.parse(disk.readFileSync(path.join(folder, "Status.json"), "utf8"));
-      return data.watching && Date.now() - Date.parse(data.time) < 60000;
-    } catch (_) { return false; }
-  }
+  const { startLibImport } = require("./lib-import");
+  const { pickFolder } = require("./folder-picker");
   function startImport(loud) {
-    if (!loud && importRunning()) return false;
-    const script = path.join(folder, "import.cjs");
-    if (!disk.existsSync(script)) {
-      if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
-      return false;
-    }
-    const child = nativeRequire("child_process").spawn("node", [script, "--watch", "--duration", "90"],
-      { cwd: folder, detached: true, stdio: "ignore", windowsHide: true });
-    child.on("error", () => status("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausführen.", true));
-    child.unref();
-    if (loud) status("Meme-Import gestartet (90 s, beendet sich automatisch). Neue Exporte aus Downloads\\DiscordExport und Eingang werden geladen.");
-    return true;
+    return startLibImport({
+      folder,
+      loud,
+      status,
+      startedMsg: "Meme-Import gestartet (90 s, beendet sich automatisch). Neue Exporte aus Downloads\\DiscordExport und Eingang werden geladen.",
+    });
   }
 
   function receive(files) {
@@ -380,13 +374,9 @@ function init(root, status, run) {
     receive(e.clipboardData.files);
   });
   find("mFolder").onclick = () => guard(() => {
-    const chooser = window.cep && window.cep.fs;
-    if (!chooser || typeof chooser.showOpenDialog !== "function")
-      throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar.");
-    const choice = chooser.showOpenDialog(false, true, "Meme-Bibliothek wählen", folder, []);
-    if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
-    if (choice.data?.[0]) {
-      folder = choice.data[0];
+    const picked = pickFolder("Meme-Bibliothek wählen", folder);
+    if (picked) {
+      folder = picked;
       localStorage.setItem("trippy.memeFolder", folder);
       refresh(true);
     }

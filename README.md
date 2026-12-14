@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.22](https://github.com/trippymelo-code/template-/releases/tag/v0.2.22)** (Branch `v0.2-zoom-test`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
+**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.23](https://github.com/trippymelo-code/template-/releases/tag/v0.2.23)** (Branch `v0.2-zoom-test`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -17,10 +17,11 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 **Offen** · 0.2.21 wurde nach einem Nutzertest (Short erstellt und exportiert) als stabil freigegeben. Gezielte Live-Prüfungen in Premiere Pro 26 stehen weiter aus: Sound-Spurwahl A3→A4/A5, Spurreihenfolge mit Zoom, Effekte-Tab, Memes-Vorschau/Live-Dauer, Vergleichsmessung Projektöffnen/Timeline-Clip, dazu für 0.2.22 die Fixes A-01 und A-03 bis A-06, MP4-Export sowie Neuinstallation auf einem frischen Windows-PC und Firefox-Export. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-## Aktuelles Premiere-Panel · 0.2.22 (Code-Analyse Phase 1–3 + Stabilität)
+## Aktuelles Premiere-Panel · 0.2.23 (Code-Analyse Phase 4 · UI/UX, Performance & Code-Qualität)
 
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.22/TRIPPY-STUDIO-0.2.22-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.22/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.22)
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.23/TRIPPY-STUDIO-0.2.23-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.23/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.23)
 
+- **Phase 4 UI/UX, Performance & Code-Qualität (0.2.23):** Dynamische Spur-Badges im Effekte-Tab & `Wellenform · ab A3` (A-23), einheitliches Feldschema `Beschriftung | Zahl | Regler` inkl. Facecam-Crop-Regler/`↺` (A-24), doppelten `#sStart`-Button entfernt (A-25), OBS-Profile löschbar via `✕` (A-26), Live-Dauer für Deadlock-Assets auf V12 via `assetDuration` (A-27), Asset-Suche mit 120-ms-Debounce & 60er-Paginierung (A-28), `readdirSync`-Sets & Seitenverhältnis-Buckets beim Bildvergleich (A-29), gemeinsame Helfer `lib-import.js` & `folder-picker.js` (A-30), Bereinigung in `Pack-Komplett.ps1` & `package.json` (A-31) sowie Null-Guard in `player.ontimeupdate` (A-32). 218 Node-Tests.
 - **Phase 1–3 Bugfixes, Persistenz & Installer-Härtung (0.2.22):** Flash-`setOutPoint` auf Ticks umgestellt (A-01), Rollback bei Dauer-Änderung und Multi-Track-Effekten (A-02, A-07), dynamische Spuren in `#loadShort` (A-03), synthetische Premiere-Items in `mediaPaths(true)` (A-04), QE-DOM `addEffect()` nach Lücken (A-05), kurze Video-/GIF-Memes & `TRIPPY Memes`-Bin (A-06), `undefined`-Schutz in `bridge.js` (A-11); Windows-Known-Folders, `py -3`-Fallback, Deadlock-Scanner-Härtung & Test-Entkopplung (Phase 2); `AddFontResourceW`/`WM_FONTCHANGE`, `Install.bat`/Firefox-Hinweise, Pfadnormalisierung, Slider-Sync, XML-`parsererror`/TGA-Cleanup, einheitlicher Browser-Start, Preset-/Favoriten-Spiegelung unter `01 Studio/Presets/` und gehärtete `Import.pid`-Sperre (Phase 3).
 - **Neu ebenfalls in 0.2.22 (aus Phase 5 des Aktionsplans):** Button „9:16 als MP4 exportieren …“ im Tab Short übergibt die `SHORT_`-Sequenz an Adobe Media Encoder (H.264 „Match Source - High bitrate“, A-36). Memes (V11) und Assets (V12) lassen sich nach dem Einfügen live in X/Y verschieben und mit einer Einblend-Animation versehen (Mini-Pop, Plop, Einblenden, Von unten, Zoom; A-35). 213 Node-Tests.
 - **Auto-Import (90 s) ohne Start.cmd/Stopp.cmd (0.2.21):** Neuer Button **„▶ Import (90 s)“** direkt im Import-Menü von Memes und Sounds; auch **„↻ Aktualisieren“** und die Dateiauswahl starten den jeweiligen Importer automatisch mit `--watch --duration 90`, aktualisieren die Bibliothek laufend und beenden den Hintergrundprozess nach Ablauf selbstständig.

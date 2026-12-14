@@ -33,22 +33,23 @@ function init(root, status, run) {
         <div id="sCut"></div><div id="sCursor" hidden></div>
       </div>
       <div class="waveTime"><span id="sNow">0:00,0</span><span id="sFormat"></span><span id="sEnd"></span></div>
-      <div class="s-toolbar"><label for="sDuration">Dauer ab Anfang (s)</label>
+      <div class="field number-field">
+        <label for="sDuration">Dauer (s)</label>
         <input id="sDuration" type="number" step="any" min="0.001">
-        <button id="sFull">Ganze Datei</button></div>
-      <input id="sTrim" type="range" min="0.001" step="0.001" aria-label="Sounddauer in Sekunden">
+        <input id="sTrim" type="range" min="0.001" step="0.001" aria-label="Sounddauer in Sekunden">
+        <button id="sFull">Ganze Datei</button>
+      </div>
       <div id="sLevel" aria-live="polite"></div>
       <div class="field number-field">
-        <label for="sGain">Lautstärke</label>
-        <input type="text" id="sGain" inputmode="decimal" value="0"> dB
+        <label for="sGain">Lautstärke (dB)</label>
+        <input type="text" id="sGain" inputmode="decimal" value="0">
+        <input type="range" id="sGainRange" min="-48" max="6" step="0.5" value="0" aria-label="Lautstärke (dB)">
       </div>
-      <input type="range" id="sGainRange" min="-48" max="6" step="0.5" value="0" aria-label="Lautstärke (dB)">
       <div class="s-toolbar"><button id="sSuggest" hidden></button></div>
       <label class="check"><input type="checkbox" id="sStrictA3"> Nur A3 nutzen (bei Belegung abbrechen)</label>
       <button class="primary" id="sInsert">Am Abspielkopf einfügen (ab A3)</button>
     </section>
     <div class="s-toolbar">
-      <button id="sStart">Import starten</button>
       <button id="sOpen" title="Bibliotheksordner im Explorer öffnen">Ordner öffnen</button>
     </div>
     <small>Sounds landen auf A3 oder automatisch auf der nächsten freien Tonspur (A4, A5 …).</small>
@@ -160,11 +161,11 @@ function init(root, status, run) {
     const file = path.join(folder, "Katalog.json");
     const updated = disk.existsSync(file) ? disk.statSync(file).mtimeMs : 0;
     const state = path.join(folder, "Status.json");
-    let sync = disk.existsSync(path.join(folder, "import.cjs")) ? "Import nicht gestartet · „Import starten“ drücken" : "import.cjs fehlt im Bibliotheksordner";
+    let sync = disk.existsSync(path.join(folder, "import.cjs")) ? "Import nicht gestartet · „▶ Import (90 s)“ drücken" : "import.cjs fehlt im Bibliotheksordner";
     if (disk.existsSync(state)) {
       try {
         const data = JSON.parse(disk.readFileSync(state, "utf8"));
-        if (!data.watching || Date.now() - Date.parse(data.time) > 600000) sync = "Import aus · „Import starten“ drücken";
+        if (!data.watching || Date.now() - Date.parse(data.time) > 600000) sync = "Import aus · „▶ Import (90 s)“ drücken";
         else if (data.errors?.length) sync = "Import aktiv · " + data.errors[0];
         else sync = data.pending ? "Sounds werden geladen …" : "Import aktiv · " + data.unique + " Sounds";
       } catch (_) { sync = "Importstatus wird aktualisiert …"; }
@@ -179,13 +180,17 @@ function init(root, status, run) {
       if (!Array.isArray(records)) throw Error("Sound-Katalog (Katalog.json) hat ein ungültiges Format.");
     }
     stamp = updated;
+    const mediaDir = path.join(folder, "Medien");
+    const mediaFiles = disk.existsSync(mediaDir)
+      ? new Set(disk.readdirSync(mediaDir).map(name => name.toLowerCase()))
+      : new Set();
     const unique = new Map();
     for (const row of Array.isArray(records) ? records : []) {
       if (!row || !/^[a-f0-9]{64}$/.test(row.sha256)) continue;
       const match = /^Medien\/([a-f0-9]{64})\.(mp3|wav)$/.exec(row.file);
       if (!match || match[1] !== row.sha256 || !(row.duration > 0)) continue;
+      if (!mediaFiles.has((match[1] + "." + match[2]).toLowerCase())) continue;
       const full = path.join(folder, row.file);
-      if (!disk.existsSync(full)) continue;
       const displayName = String(row.name || row.sha256).slice(0, 120);
       unique.set(row.sha256, {
         id: row.sha256, name: displayName, _search: displayName.toLowerCase(), file: full, duration: Number(row.duration),
@@ -260,6 +265,7 @@ function init(root, status, run) {
   find("sTrim").oninput=()=>setDuration(Number(find("sTrim").value));
   find("sDuration").onchange=()=>setDuration(Number(find("sDuration").value)||selected.duration);
   player.ontimeupdate=()=>{
+    if(!selected) return;
     if(playing && player.currentTime>=Number(find("sDuration").value) && Number(find("sDuration").value)<selected.duration) {
       stop(); render();
     } else position();
@@ -335,13 +341,9 @@ function init(root, status, run) {
     render();
   });
   find("sFolder").onclick = () => guard(() => {
-    const chooser = window.cep && window.cep.fs;
-    if (!chooser || typeof chooser.showOpenDialog !== "function")
-      throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar.");
-    const choice = chooser.showOpenDialog(false, true, "Sound-Bibliothek wählen", folder, []);
-    if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
-    if (choice.data?.[0]) {
-      folder = choice.data[0];
+    const picked = require("./folder-picker").pickFolder("Sound-Bibliothek wählen", folder);
+    if (picked) {
+      folder = picked;
       localStorage.setItem("trippy.soundFolder", folder);
       refresh(true);
     }
@@ -392,27 +394,15 @@ function init(root, status, run) {
     if (!disk.existsSync(folder)) throw Error("Bibliotheksordner fehlt: " + folder);
     nativeRequire("child_process").spawn("explorer.exe", [folder], { detached: true, stdio: "ignore" }).unref();
   });
-  function importRunning() {
-    try {
-      const data = JSON.parse(disk.readFileSync(path.join(folder, "Status.json"), "utf8"));
-      return data.watching && Date.now() - Date.parse(data.time) < 60000;
-    } catch (_) { return false; }
-  }
+  const { startLibImport } = require("./lib-import");
   function startImport(loud) {
-    if (!loud && importRunning()) return false;
-    const script = path.join(folder, "import.cjs");
-    if (!disk.existsSync(script)) {
-      if (loud) throw Error("import.cjs fehlt im Bibliotheksordner.");
-      return false;
-    }
-    const child = nativeRequire("child_process").spawn("node", [script, "--watch", "--duration", "90"],
-      { cwd: folder, detached: true, stdio: "ignore", windowsHide: true });
-    child.on("error", () => status("Node.js nicht gefunden. Start.cmd im Bibliotheksordner ausführen.", true));
-    child.unref();
-    if (loud) status("Sound-Import gestartet (90 s, beendet sich automatisch). Neue Listen aus Downloads\\TrippySounds und Desktop\\TrippySounds werden geladen.");
-    return true;
+    return startLibImport({
+      folder,
+      loud,
+      status,
+      startedMsg: "Sound-Import gestartet (90 s, beendet sich automatisch). Neue Listen aus Downloads\\TrippySounds und Desktop\\TrippySounds werden geladen.",
+    });
   }
-  find("sStart").onclick = () => guard(() => startImport(true));
   find("sInsert").onclick = () => run(async () => {
     const item = selected;
     if (!item || !disk.existsSync(item.file)) throw Error("Sounddatei fehlt. Import prüfen.");

@@ -113,7 +113,7 @@ test("Fokus: Feintuning-Reihenfolge überlebt Neuaufbau und wird separat zurück
 test("Fokus: Discord-JSON per Drop landet separat und überschreibt keinen älteren Export",async t=>{
   const {w,q,calls}=setup(t);
   const dir=fs.mkdtempSync(path.join(require("os").tmpdir(),"focus-import-"));
-  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  t.after(()=>{try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:50});}catch(_){}});
   fs.writeFileSync(path.join(dir,"import.cjs"),"");
   fs.mkdirSync(path.join(dir,"Eingang"));
   fs.writeFileSync(path.join(dir,"Eingang","chat.json"),"vorher");

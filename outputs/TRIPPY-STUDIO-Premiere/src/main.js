@@ -566,9 +566,26 @@ function cameraCrop(body) {
   hint.className="hint";
   const values=[s.cx,s.cy,1-s.cx-s.cw,1-s.cy-s.ch];
   const labels=["Links","Oben","Rechts","Unten"];
+  const ranges = [];
   const controls=labels.map((label,i)=>{
     const text="Facecam-Crop "+label+" (px)";
-    return input(row(body,text),units.round(values[i]*axis[i]),text);
+    const r=row(body,text);
+    const val=units.round(values[i]*axis[i]);
+    const field=input(r,val,text);
+    const range=el("input",r);
+    range.type="range";
+    range.min="0";
+    range.max=String(Math.max(1,Math.floor(axis[i]*0.95)));
+    range.step="1";
+    range.value=String(val);
+    range.setAttribute("aria-label",text+" Regler");
+    range.oninput=()=>{ field.value=range.value; applyCrop(); };
+    ranges.push(range);
+    const resetBtn=btn(r,"↺",()=>{ field.value="0"; range.value="0"; applyCrop(); });
+    resetBtn.className="ghost reset-field";
+    resetBtn.title=text+" zurücksetzen";
+    resetBtn.setAttribute("aria-label",text+" zurücksetzen");
+    return field;
   });
   controls.forEach((field,i)=>scrub(field,0,()=>{
     const opposite=Number(controls[(i+2)%4].value.replace(",","."));
@@ -576,6 +593,7 @@ function cameraCrop(body) {
   },1));
   const applyCrop=()=>{
     const [left,top,right,bottom]=controls.map((f,i)=>f.value.trim()?Number(f.value.replace(",","."))/axis[i]:NaN);
+    controls.forEach((f,i)=>{ if(ranges[i]) ranges[i].value=String(Math.max(0,Number(f.value.replace(",","."))||0)); });
     Object.assign(s,{cx:left,cy:top,cw:+(1-left-right).toFixed(12),ch:+(1-top-bottom).toFixed(12)});
     try{
       if([left,top,right,bottom].some(v=>!Number.isFinite(v)||v<0)||s.cw<0.001||s.ch<0.001)
@@ -604,14 +622,26 @@ function pickProfile(body) {
     render();
     status("OBS-Profil gespeichert: " + n);
   });
-  for (const p of db.profiles)
-    btn(body, p.name, () => {
+  for (const p of db.profiles) {
+    const line = el("div", body);
+    line.className = "row";
+    btn(line, p.name, () => {
       [s.cx, s.cy, s.cw, s.ch] = p.rect;
       s.camRatio = p.ratio;
       if(p.placement)Object.assign(s,p.placement);
       refresh();
       render();
     });
+    const del = btn(line, "✕", () => {
+      db.profiles = db.profiles.filter(x => x !== p);
+      store.persist(db);
+      render();
+      status("OBS-Profil gelöscht: " + p.name);
+    });
+    del.className = "ghost";
+    del.title = "OBS-Profil „" + p.name + "“ löschen";
+    del.setAttribute("aria-label", "OBS-Profil " + p.name + " löschen");
+  }
 }
 async function pickLogo() {
   const file = await fs.getFileForOpening({ types: ["png"] });

@@ -2,7 +2,7 @@ const nativeRequire =
   (window.cep_node && window.cep_node.require) || window.require;
 const disk = nativeRequire("fs"),
   path = nativeRequire("path");
-const allowed = new Set(["project", "exportShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "memeDuration", "mediaPaths", "sound"]);
+const allowed = new Set(["project", "exportShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
 const HOST_TIMEOUTS = { pick: 0, exportShort: 120000, finish: 60000, mediaPaths: 60000 };
 const DEFAULT_HOST_TIMEOUT = 25000;
 const slowCalls = [];

@@ -183,6 +183,32 @@ function initEffectsTab({ root, status, run }) {
   keepGameCheck.checked = !!targetPrefs.keepGameplay;
   keepWrap.appendChild(document.createTextNode(" Gameplay bleibt gleich groß"));
 
+  const badges = new Map();
+  function badgeLabelFor(eff) {
+    if (eff.role === "flash") return "V12 (Flash)";
+    const t = current && current.tracks;
+    const gameNum = t ? (t[5] && t[5].clip ? 6 : t[2] && t[2].clip ? 3 : 6) : 6;
+    const faceNum = t ? (t[1] && t[1].clip ? 2 : t[2] && t[2].clip && gameNum !== 3 ? 3 : 2) : 2;
+    const ovNum = 4;
+    const mode = targetPrefs.target;
+    if (mode === "all") {
+      const parts = [];
+      if (!targetPrefs.keepGameplay) parts.push("V" + gameNum);
+      parts.push("V" + faceNum, "V" + ovNum);
+      return parts.join(" + ");
+    }
+    if (mode === "game") return targetPrefs.keepGameplay ? "V" + gameNum + " (gesperrt)" : "V" + gameNum + " (Gameplay)";
+    if (mode === "face") return "V" + faceNum + " (Kamera)";
+    if (mode === "overlay") return "V" + ovNum + " (Overlay)";
+    if (eff.role === "face") return "V" + faceNum + " (Facecam)";
+    return "V" + gameNum + " (Gameplay)";
+  }
+  function updateTrackBadges() {
+    for (const eff of zoom.EFFECTS) {
+      const el = badges.get(eff.id);
+      if (el) el.textContent = badgeLabelFor(eff);
+    }
+  }
   const persistTarget = () => {
     targetPrefs = {
       target: targetSel.value,
@@ -190,6 +216,7 @@ function initEffectsTab({ root, status, run }) {
       anchor: anchorSel.value,
     };
     zoom.saveTargetPrefs(targetPrefs);
+    updateTrackBadges();
   };
   targetSel.addEventListener("change", persistTarget);
   anchorSel.addEventListener("change", persistTarget);
@@ -224,127 +251,104 @@ function initEffectsTab({ root, status, run }) {
     const titleWrap = createEl("div", head, null, "zoom-card-title");
     createEffectGlyph(titleWrap, eff);
     createEl("strong", titleWrap, eff.name);
-    createEl("span", head, eff.trackLabel, "track-badge");
+    const badgeEl = createEl("span", head, badgeLabelFor(eff), "track-badge");
+    badges.set(eff.id, badgeEl);
 
     const body = createEl("div", card, null, "zoom-card-body");
     const controls = createEl("div", body, null, "zoom-controls");
 
+    const paramRow = ({ label, unit, min, max, step, value, param, ariaNum, ariaRange }) => {
+      const row = createEl("div", controls, null, "zoom-param-row");
+      createEl("span", row, label, "zoom-param-label");
+      const valWrap = createEl("span", row, null, "zoom-num-wrap");
+      const num = createEl("input", valWrap, null, "zoom-num");
+      num.type = "number";
+      num.min = String(min);
+      num.max = String(max);
+      num.step = String(step);
+      num.value = String(value);
+      num.dataset.param = param;
+      num.setAttribute("aria-label", ariaNum);
+      createEl("span", valWrap, unit, "zoom-unit");
+      const range = createEl("input", row, null, "zoom-slider");
+      range.type = "range";
+      range.min = String(min);
+      range.max = String(max);
+      range.step = String(step);
+      range.value = String(value);
+      range.dataset.param = param;
+      range.setAttribute("aria-label", ariaRange);
+      return { row, input: num, range };
+    };
+
     const sStep = L.minStrength < 1 ? "0.5" : "1";
     const sLabelText = (eff.strengthLabel || "Stärke (%)").replace(/\s*\(%\)\s*$/, "");
-    const sRow = createEl("div", controls, null, "zoom-param-row");
-    createEl("span", sRow, sLabelText, "zoom-param-label");
-    const sRange = createEl("input", sRow, null, "zoom-slider");
-    sRange.type = "range";
-    sRange.min = String(L.minStrength);
-    sRange.max = String(L.maxStrength);
-    sRange.step = sStep;
-    sRange.value = String(prefs[eff.id].strength);
-    sRange.dataset.param = "strength";
-    sRange.setAttribute("aria-label", eff.name + " " + sLabelText + " Regler");
+    const { input: sInput, range: sRange } = paramRow({
+      label: sLabelText,
+      unit: "%",
+      min: L.minStrength,
+      max: L.maxStrength,
+      step: sStep,
+      value: prefs[eff.id].strength,
+      param: "strength",
+      ariaNum: eff.name + " " + (eff.strengthLabel || "Stärke (%)"),
+      ariaRange: eff.name + " " + sLabelText + " Regler",
+    });
 
-    const sValWrap = createEl("span", sRow, null, "zoom-num-wrap");
-    const sInput = createEl("input", sValWrap, null, "zoom-num");
-    sInput.type = "number";
-    sInput.min = String(L.minStrength);
-    sInput.max = String(L.maxStrength);
-    sInput.step = sStep;
-    sInput.value = String(prefs[eff.id].strength);
-    sInput.dataset.param = "strength";
-    sInput.setAttribute("aria-label", eff.name + " " + (eff.strengthLabel || "Stärke (%)"));
-    createEl("span", sValWrap, "%", "zoom-unit");
-
-    const dRow = createEl("div", controls, null, "zoom-param-row");
-    createEl("span", dRow, "Zeit", "zoom-param-label");
-    const dRange = createEl("input", dRow, null, "zoom-slider");
-    dRange.type = "range";
-    dRange.min = String(L.minDuration);
-    dRange.max = String(L.maxDuration);
-    dRange.step = "0.05";
-    dRange.value = String(prefs[eff.id].duration);
-    dRange.dataset.param = "duration";
-    dRange.setAttribute("aria-label", eff.name + " Zeit (s) Regler");
-
-    const dValWrap = createEl("span", dRow, null, "zoom-num-wrap");
-    const dInput = createEl("input", dValWrap, null, "zoom-num");
-    dInput.type = "number";
-    dInput.min = String(L.minDuration);
-    dInput.max = String(L.maxDuration);
-    dInput.step = "0.05";
-    dInput.value = String(prefs[eff.id].duration);
-    dInput.dataset.param = "duration";
-    dInput.setAttribute("aria-label", eff.name + " Zeit (s)");
-    createEl("span", dValWrap, "s", "zoom-unit");
+    const { row: dRow, input: dInput, range: dRange } = paramRow({
+      label: "Zeit",
+      unit: "s",
+      min: L.minDuration,
+      max: L.maxDuration,
+      step: "0.05",
+      value: prefs[eff.id].duration,
+      param: "duration",
+      ariaNum: eff.name + " Zeit (s)",
+      ariaRange: eff.name + " Zeit (s) Regler",
+    });
 
     const extraInputs = {};
     if (eff.id === "flash-pulse") {
-      const stRow = createEl("div", controls, null, "zoom-param-row");
-      createEl("span", stRow, "Stufen", "zoom-param-label");
-      const stRange = createEl("input", stRow, null, "zoom-slider");
-      stRange.type = "range";
-      stRange.min = "2";
-      stRange.max = "6";
-      stRange.step = "1";
-      stRange.value = String(prefs[eff.id].steps || 3);
-      stRange.dataset.param = "steps";
-      stRange.setAttribute("aria-label", eff.name + " Stufen Regler");
-      const stValWrap = createEl("span", stRow, null, "zoom-num-wrap");
-      const stInput = createEl("input", stValWrap, null, "zoom-num");
-      stInput.type = "number";
-      stInput.min = "2";
-      stInput.max = "6";
-      stInput.step = "1";
-      stInput.value = String(prefs[eff.id].steps || 3);
-      stInput.dataset.param = "steps";
-      stInput.setAttribute("aria-label", eff.name + " Anzahl Stufen");
-      createEl("span", stValWrap, "×", "zoom-unit");
-
-      const duRow = createEl("div", controls, null, "zoom-param-row");
-      createEl("span", duRow, "Timing", "zoom-param-label");
-      const duRange = createEl("input", duRow, null, "zoom-slider");
-      duRange.type = "range";
-      duRange.min = "20";
-      duRange.max = "85";
-      duRange.step = "5";
-      duRange.value = String(prefs[eff.id].duty || 55);
-      duRange.dataset.param = "duty";
-      duRange.setAttribute("aria-label", eff.name + " Timing Regler");
-      const duValWrap = createEl("span", duRow, null, "zoom-num-wrap");
-      const duInput = createEl("input", duValWrap, null, "zoom-num");
-      duInput.type = "number";
-      duInput.min = "20";
-      duInput.max = "85";
-      duInput.step = "5";
-      duInput.value = String(prefs[eff.id].duty || 55);
-      duInput.dataset.param = "duty";
-      duInput.setAttribute("aria-label", eff.name + " Impulsanteil (%)");
-      createEl("span", duValWrap, "%", "zoom-unit");
-      extraInputs.stInput = stInput;
-      extraInputs.stRange = stRange;
-      extraInputs.duInput = duInput;
-      extraInputs.duRange = duRange;
+      const st = paramRow({
+        label: "Stufen",
+        unit: "×",
+        min: 2,
+        max: 6,
+        step: 1,
+        value: prefs[eff.id].steps || 3,
+        param: "steps",
+        ariaNum: eff.name + " Anzahl Stufen",
+        ariaRange: eff.name + " Stufen Regler",
+      });
+      const du = paramRow({
+        label: "Timing",
+        unit: "%",
+        min: 20,
+        max: 85,
+        step: 5,
+        value: prefs[eff.id].duty || 55,
+        param: "duty",
+        ariaNum: eff.name + " Impulsanteil (%)",
+        ariaRange: eff.name + " Timing Regler",
+      });
+      extraInputs.stInput = st.input;
+      extraInputs.stRange = st.range;
+      extraInputs.duInput = du.input;
+      extraInputs.duRange = du.range;
     } else if (eff.mode === "shake") {
-      const fqRow = createEl("div", controls, null, "zoom-param-row");
-      createEl("span", fqRow, "Frequenz", "zoom-param-label");
-      const fqRange = createEl("input", fqRow, null, "zoom-slider");
-      fqRange.type = "range";
-      fqRange.min = "8";
-      fqRange.max = "40";
-      fqRange.step = "1";
-      fqRange.value = String(prefs[eff.id].freq || 24);
-      fqRange.dataset.param = "freq";
-      fqRange.setAttribute("aria-label", eff.name + " Frequenz Regler");
-      const fqValWrap = createEl("span", fqRow, null, "zoom-num-wrap");
-      const fqInput = createEl("input", fqValWrap, null, "zoom-num");
-      fqInput.type = "number";
-      fqInput.min = "8";
-      fqInput.max = "40";
-      fqInput.step = "1";
-      fqInput.value = String(prefs[eff.id].freq || 24);
-      fqInput.dataset.param = "freq";
-      fqInput.setAttribute("aria-label", eff.name + " Frequenz (Hz)");
-      createEl("span", fqValWrap, "Hz", "zoom-unit");
-      extraInputs.fqInput = fqInput;
-      extraInputs.fqRange = fqRange;
+      const fq = paramRow({
+        label: "Frequenz",
+        unit: "Hz",
+        min: 8,
+        max: 40,
+        step: 1,
+        value: prefs[eff.id].freq || 24,
+        param: "freq",
+        ariaNum: eff.name + " Frequenz (Hz)",
+        ariaRange: eff.name + " Frequenz Regler",
+      });
+      extraInputs.fqInput = fq.input;
+      extraInputs.fqRange = fq.range;
     } else if (eff.mode === "smooth") {
       const eaRow = createEl("div", controls, null, "zoom-param-row");
       createEl("span", eaRow, "Kurve", "zoom-param-label");
@@ -606,6 +610,7 @@ function initEffectsTab({ root, status, run }) {
   listEl.id = "zoomList";
 
   function renderContext() {
+    updateTrackBadges();
     if (!current || !current.seqId) {
       contextText.textContent = "Kein aktiver Short";
     } else {

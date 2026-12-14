@@ -1053,12 +1053,14 @@ function animate(clip,v){
   return {clipNodeId:String(clip.nodeId||""),scale:scale,y:y,start:start/fps,duration:actualFrames/fps};
  }
  function memeScale(pid,sid,job){return scaleOverlay(pid,sid,job,11);}
- function memeDuration(pid,sid,job){
-  var p=project(),s=p.activeSequence,i,label="V11";
+ function memeDuration(pid,sid,job){return overlayDuration(pid,sid,job,11);}
+ function assetDuration(pid,sid,job){return overlayDuration(pid,sid,job,12);}
+ function overlayDuration(pid,sid,job,number){
+  var p=project(),s=p.activeSequence,i,label="V"+number,kind=number===12?"Asset":"Meme";
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen.");
   var fps=254016000000/Number(s.timebase),dur=Number(job&&job.duration);
   if(!(fps>0&&isFinite(fps)&&dur>=0.1&&dur<=60))throw Error("Dauer 0,1–60 s wählen.");
-  var track=s.videoTracks[10],clip=null;
+  var track=s.videoTracks[number-1],clip=null;
   if(track&&track.clips&&job&&job.clipNodeId){
    for(i=0;i<track.clips.numItems;i++)if(String(track.clips[i].nodeId)===String(job.clipNodeId)){clip=track.clips[i];break;}
   }
@@ -1075,7 +1077,7 @@ function animate(clip,v){
   var endTime=new Time();endTime.seconds=targetEnd;
   clip.end=endTime;
   var actual=seconds(clip.end)-seconds(clip.start);
-  if(!(actual>0&&Math.abs(actual-dur)<=.55/fps))throw Error("Premiere konnte die Meme-Dauer auf "+label+" nicht ändern.");
+  if(!(actual>0&&Math.abs(actual-dur)<=.55/fps))throw Error("Premiere konnte die "+kind+"-Dauer auf "+label+" nicht ändern.");
   return {clipNodeId:String(clip.nodeId||""),duration:actual,name:String(clip.name||"")};
  }
  // 0.2.20: Soundeffekte starten auf A3 und weichen bei Belegung/Sperre automatisch auf A4, A5 ... aus
@@ -1268,5 +1270,5 @@ function animate(clip,v){
   }
   return {jobId:String(job),output:file.fsName,started:started};
  }
- return {exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
+ return {exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
 })();
