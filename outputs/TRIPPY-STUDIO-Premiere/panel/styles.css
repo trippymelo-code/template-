@@ -359,6 +359,11 @@ summary {cursor:pointer}
 #aGrid span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px}
 #aDetail label,#aDetail .a-row div {flex:1;min-width:0}
 #aDetail input,#aDetail select,#aInsert {display:block;width:100%;margin-top:4px}
+/* 0.2.25: Dauerzeile wie bei Memes (Beschriftung | Zahl | Regler); sonst drückt width:100% die Beschriftung auf null Breite. */
+#aDetail .number-field {display:grid;grid-template-columns:auto 64px 1fr;align-items:center;gap:6px}
+#aDetail .number-field label {flex:none;white-space:nowrap;margin:0}
+#aDetail .number-field input {width:auto;min-width:0;margin:0}
+#aDetail .number-field input[type="range"] {width:100%;margin:0}
 #aImage {width:66px;height:66px;object-fit:contain}
 #aMeta,#aDetail small {display:block;margin-top:5px}
 #aStar {font-size:20px;color:#ffd675}

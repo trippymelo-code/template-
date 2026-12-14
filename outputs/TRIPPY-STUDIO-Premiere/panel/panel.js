@@ -5494,6 +5494,7 @@
           const gameNum = t ? t[5] && t[5].clip ? 6 : t[2] && t[2].clip ? 3 : 6 : 6;
           const faceNum = t ? t[1] && t[1].clip ? 2 : t[2] && t[2].clip && gameNum !== 3 ? 3 : 2 : 2;
           const ovNum = 4;
+          if (eff.role === "face") return "V" + faceNum + " (Facecam)";
           const mode = targetPrefs.target;
           if (mode === "all") {
             const parts = [];
@@ -5504,7 +5505,6 @@
           if (mode === "game") return targetPrefs.keepGameplay ? "V" + gameNum + " (gesperrt)" : "V" + gameNum + " (Gameplay)";
           if (mode === "face") return "V" + faceNum + " (Kamera)";
           if (mode === "overlay") return "V" + ovNum + " (Overlay)";
-          if (eff.role === "face") return "V" + faceNum + " (Facecam)";
           return "V" + gameNum + " (Gameplay)";
         }
         function updateTrackBadges() {
@@ -6039,6 +6039,13 @@
           const overlayIdx = info.tracks && info.tracks[itemsIdx] && info.tracks[itemsIdx].clip ? itemsIdx : info.tracks && info.tracks[10] && info.tracks[10].clip ? 10 : itemsIdx;
           if (eff.role === "flash") {
             return [{ trackIndex: FLASH_TRACK, refIndex: gameIdx, role: "flash" }];
+          }
+          if (eff.role === "face") {
+            const tr = info.tracks && info.tracks[faceIdx];
+            if (tr && tr.exists && !tr.clip) {
+              throw Error(`${eff.name} braucht eine Facecam auf V${faceIdx + 1}. Dieser Short hat dort keinen Clip.`);
+            }
+            return [{ trackIndex: faceIdx, refIndex: faceIdx, role: "face" }];
           }
           const mode = targetPrefs.target || "auto";
           let list;
