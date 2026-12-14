@@ -1,5 +1,6 @@
-TRIPPY STUDIO 0.2.21 – Schnellstart
-Im Arbeitsstand nach 0.2.21
+TRIPPY STUDIO 0.2.22 – Schnellstart
+Neu in 0.2.22:
+- Fehlerbehebungen aus der Code-Analyse (Flash-Länge auf V12, Rücknahme bei Effekt-Dauer, Laden von Shorts ohne Facecam, Aufräumen mit Farbflächen im Projekt, Effekte nach Lücken, kurze Video-/GIF-Memes), Windows-Ordner bei OneDrive, Python-Start über „py -3“, Schriften ohne Abmelden aktiv, Presets und Favoriten zusätzlich unter 01 Studio\Presets gesichert.
 
 Memes auf V11 und Assets auf V12
 Nach dem Einfügen unter „Live bearbeiten“ die Größe und die Position ändern. X läuft von links nach rechts, Y von oben nach unten. 50 % auf beiden Achsen entspricht der Mitte. „Zentrieren“ behält die Größe bei. Für den Clipanfang stehen Mini-Pop, Plop, Einblenden, Von unten und Zoom zur Wahl. „Aus“ entfernt die vom Panel gesetzte Animation. Bei nachträglich veränderten Keyframe-Werten in Premiere direkt weiterarbeiten.
@@ -27,12 +28,12 @@ Bei belegter V11 kann die nächste freie Lücke per Häkchen gewählt werden. Di
 Fokus: Bereiche an der gepunkteten Kopfzeile verschieben. Am unteren Griff die Höhe, zwischen zwei Spalten die Breite ändern. „UI zurücksetzen“ stellt die Anordnung der jeweiligen Seite wieder her und lässt Videowerte unverändert.
 Im Tab „Einstellungen“ findest du Quelle und Sequenz, Ausgabe einschließlich Bildformat und Preset-Verwaltung. Bei schmalem Panel heißt dieser Tab „Setup“. Die Preset-Auswahl bleibt im Short-Setup.
 Im Feintuning enthält „Zuschnitt“ die Crop-Werte für Gameplay, Facecam und Item-Box. Die einzelnen Gruppen lassen sich am Griff umsortieren.
-Memes und Sounds: Oben „Datei auswählen“ für den Export oder einzelne Medien, danach „Aktualisieren“ zum Neuladen des Katalogs. Für chat.json wird der Meme-Importer aus dem Komplettpaket benötigt. Im Ordner „07 Meme Library“ Start.cmd starten, wenn der Dienst nicht läuft. Nur Nachrichten der letzten 72 Stunden aus unterstützten Kanälen werden eingelesen.
+Memes und Sounds: Oben „Datei auswählen“ für den Export oder einzelne Medien, danach „Aktualisieren“ zum Neuladen des Katalogs. Für chat.json wird der Meme-Importer aus dem Komplettpaket benötigt. „▶ Import (90 s)“ startet den Importdienst bei Bedarf selbst; Start.cmd im Ordner „07 Meme Library“ bleibt als manueller Weg. Nur Nachrichten der letzten 72 Stunden aus unterstützten Kanälen werden eingelesen.
 ZIP vollständig entpacken, Install.bat ausführen und Premiere neu starten.
 Im fertigen Schnitt „Short aus Timeline erstellen“ drücken. Die aktive Timeline wird bei jedem Klick neu übernommen. In/Out begrenzt den Bereich.
 Unter „UIs auswählen“ Facecam und Items im Quellbild markieren und mit einem Namen als Preset speichern. Die Quellbereiche sind relativ zur Bildgröße.
 Im Feintuning unter Hintergrund den Modus Gameplay Blur wählen. Die RGB-Farbe und ihre Deckkraft tönen V1. Für ein leichtes Violett z. B. #8950DC und 15 % einstellen.
-Standard für neue Shorts sind Bild-Titel (V5) und Bild-Branding (V4), damit Text, Schrift, Kontur, Schatten und Hinterlegung jederzeit live im Panel geändert werden können. Optional lassen sich unter Textstil bzw. Branding Premiere-Textebenen aktivieren (benötigt Essential Graphics/Basic Title.mogrt). Ältere Shorts behalten ihre vorhandenen Ebenen.
+Standard für neue Shorts sind Bild-Titel (V8) und Bild-Branding (V7; Shorts bis 0.2.19: V5 und V4), damit Text, Schrift, Kontur, Schatten und Hinterlegung jederzeit live im Panel geändert werden können. Optional lassen sich unter Textstil bzw. Branding Premiere-Textebenen aktivieren (benötigt Essential Graphics/Basic Title.mogrt). Ältere Shorts behalten ihre vorhandenen Ebenen.
 Unter Branding / Benutzername sind Schrift, Schriftschnitt, Kursiv, Farbe, Kontur, Hinterlegung und Schatten unabhängig vom Titel einstellbar.
 
 TRIPPY STUDIO · Premiere-Panel für Windows · CEP 12 / Premiere 26.x

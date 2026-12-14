@@ -2,6 +2,10 @@
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Technik](Technik.md) · [Release](Release.md)
 
+**14.12.2026 · [v0.2.22](https://github.com/trippymelo-code/template-/releases/tag/v0.2.22) (Vorabversion)** — 213 Node-Tests. In einer sauberen Kopie des Tags bei laufendem Premiere 212 grün; `tests/focus.cjs` „Discord-JSON per Drop“ schlägt nur im Gesamtlauf fehl und ist einzeln grün. Neue Live-Gegenproben: zwei Flashes unter 5 s Abstand auf V12 (A-01), „Medienordner aufräumen“ mit Farbfläche oder Einstellungsebene im Projekt (A-04), Effekt nach einer Lücke vor dem Clip (A-05), kurzes MP4/GIF bei längerer Dauer auf V11 (A-06), 0.2.20-Short ohne Facecam laden (A-03), MP4-Export über Media Encoder.
+
+**14.12.2026 · [v0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21) (stabil auf `main`)** — Nutzertest in Premiere Pro 26: Short erstellt und exportiert, unauffällig. 189 Node-Tests, bei laufendem Premiere 187 grün (Installer-Test `qa-phase3.cjs`, in 0.2.22 behoben, und `focus.cjs`).
+
 **13.12.2026 · v0.2.19 (Release Candidate, Phase 3)** — 171/171 automatisierte Node-Tests sowie Python-Tests (`test_cli.py`, `test_manager.py`: 509/509 Assets) bestanden. Behoben: `library.py` (`media_path` über Junctions/Kurzpfade), `artwork.js` (Emoji-Fallback in `textArt`), `Studio-Pfade.ps1` (8.3-Kurzpfade). Live-Abnahme in Premiere Pro 26 und Zweit-PC-Test stehen vor Phase 4 noch aus.
 
 **13.12.2026 · [v0.2.16](https://github.com/trippymelo-code/template-/tree/v0.2.16)** — 154 automatisierte Tests bestanden. Premiere hat das Panel und alle drei Bibliotheken geladen. Der anschließende Nutzertest verlief ohne Auffälligkeiten. Sporadische Hänger bleiben unter Beobachtung. Der genaue Umfang des Nutzertests ist nicht dokumentiert.
@@ -28,7 +32,7 @@ Bei den bisherigen Versuchen reagierte Premiere zweimal erst nach mehreren Minut
 | Zoom | Abbrechen lässt die Timeline unverändert. 1 s und 2 s einfügen, am Clipende Kürzung prüfen, letzten Effekt zurücknehmen. |
 | V12 | Asset und Flash nacheinander einsetzen. Überschneidung muss abgewehrt werden. Dreifach-Flash nur bewusst testen, er enthält blinkendes Licht. |
 | V11 | PNG auf belegtem Zeitraum testen. Ohne Option erfolgt ein Hinweis, mit Option Platzierung in der ersten ausreichenden Lücke. Bestehende Clips bleiben unverändert. |
-| A3 | WAV und MP3 ganz sowie gekürzt einfügen. Start, tatsächliche Länge, dB und Exportende kontrollieren. Späteren Clip und A1/A2 vergleichen. |
+| A3 | WAV und MP3 ganz sowie gekürzt einfügen. Start, tatsächliche Länge, dB und Exportende kontrollieren. Späteren Clip und A1/A2 vergleichen. Bei belegter A3 das Ausweichen auf A4/A5 prüfen. |
 | Import | Discord- und Sound-Export getrennt durchlaufen. Katalog aktualisieren, erneut importieren und auf Duplikate prüfen. |
 | Zweiter Rechner | Entpacktes Komplettpaket, CLI-Einrichtung, Schriften und lokale Bibliotheken mit frischem Profil prüfen. |
 

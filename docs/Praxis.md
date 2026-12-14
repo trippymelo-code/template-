@@ -2,7 +2,7 @@
 
 [Projektübersicht](../README.md) · [Technik](Technik.md) · [Fehlersuche und Abnahme](Pruefung.md) · [Veröffentlichung](Release.md)
 
-Diese Anleitung gilt für **0.2.19 (Release Candidate)** unter Windows mit Premiere Pro 26. [Stabiler Stand 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) und [Vorabversion 0.2.19](https://github.com/trippymelo-code/template-/releases/tag/v0.2.19) haben unterschiedliche Funktionen.
+Diese Anleitung gilt für **0.2.21 (stabil)** und **0.2.22 (Vorabversion)** unter Windows mit Premiere Pro 26. [Stabiler Stand 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21) und [Vorabversion 0.2.22](https://github.com/trippymelo-code/template-/releases/tag/v0.2.22) unterscheiden sich vor allem durch die Fixes aus der Code-Analyse, den MP4-Export und die Live-Position für Memes und Assets.
 
 ## Ablage und Update
 
@@ -17,7 +17,7 @@ Unter `Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio` liegen das Panel, die dre
 | Quellcode prüfen | Testbranch für den laufenden Stand, Tag für eine bestimmte Auslieferung. |
 
 1. Projekt speichern und Premiere schließen. Laufende Bibliotheksimporte mit der jeweiligen `Stopp.cmd` beenden. Presets als JSON sichern, Projekt und Medien zusammen behalten.
-2. ZIP vollständig entpacken und die oberste `Install.bat` starten. Das Setup kopiert das CEP-Panel, aktiviert den CEP-Debugmodus für CSXS.12 im Benutzerkonto und installiert Schriften. Beim Komplettpaket nach der Panelinstallation fortfahren, damit die Zusatzwerkzeuge mitkopiert werden.
+2. ZIP vollständig entpacken und die oberste `Install.bat` starten. Das Setup kopiert das CEP-Panel, aktiviert den CEP-Debugmodus für CSXS.12 im Benutzerkonto und installiert Schriften. Das Komplettpaket richtet seit 0.2.20 Panel, Bibliotheken und beide Exporter in einem Durchgang ein.
 3. Premiere öffnen, **Fenster → Erweiterungen → TRIPPY STUDIO** wählen. Version im Kopf kontrollieren. Für den ersten Versuch eine Projektkopie verwenden.
 
 [Installer](../outputs/Komplettpaket/Install.bat) · [Einrichtung der Zusatzwerkzeuge](../outputs/Komplettpaket/LIESMICH.txt)
@@ -36,7 +36,7 @@ Unter `Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio` liegen das Panel, die dre
 | --- | --- | --- |
 | Effekte | Zoom wählen → Anwenden → 0,5 / 1 / 2 Sekunden oder eigene Dauer → Zoom einfügen. Abbrechen setzt keinen Effekt. | Überlappungen desselben Parameters prüfen. Ein Zoom kann am Clipende kürzer ausfallen. |
 | Memes | Datei auswählen, Katalog aktualisieren, Dauer und Position wählen. V11 startet bei 100 %. | Die nächste passende Lücke ausdrücklich aktivieren oder den Abspielkopf versetzen. Die Statuszeile zeigt die tatsächliche Position. |
-| Sounds | Wellenform und Pegel prüfen, leise vorhören. Dauer ab Dateianfang oder ganze Datei wählen. Lautstärke einstellen und auf A3 einfügen. | Kürzen oder freie Stelle wählen. Die Datei kann über das Bildende hinausreichen. Endpunkt vor dem Export prüfen. |
+| Sounds | Wellenform und Pegel prüfen, leise vorhören. Dauer ab Dateianfang oder ganze Datei wählen. Lautstärke einstellen und einfügen (ab A3). | Ist A3 belegt, weicht das Panel auf A4, A5 … aus. Mit „Nur A3 nutzen“ kürzen oder freie Stelle wählen. Die Datei kann über das Bildende hinausreichen. Endpunkt vor dem Export prüfen. |
 | Assets | Lokales Paket wählen und PNG auf V12 einsetzen. | V12 ist auch die Flash-Spur. Beide brauchen freie Zeit. |
 
 Die Live-Größe bei Memes und Assets greift auf den zuletzt im jeweiligen Tab eingefügten Clip zu. Der optionale Dreifach-Flash enthält blinkendes Licht. Seine drei Impulse brauchen die volle eingestellte Dauer von 1,2 bis 5 Sekunden.

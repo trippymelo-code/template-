@@ -1,4 +1,4 @@
-# Aufbau und Datenhaltung · 0.2.19
+# Aufbau und Datenhaltung · 0.2.22
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Diagnose](Pruefung.md) · [Release](Release.md)
 
@@ -9,22 +9,25 @@
 3. [bridge.js](../outputs/TRIPPY-STUDIO-Premiere/src/bridge.js) übergibt zugelassene Aufrufe über CEP an [host.jsx](../outputs/TRIPPY-STUDIO-Premiere/panel/jsx/host.jsx). Dort werden unter anderem Sequenz, Spur, Zeitfenster und Ergebnis geprüft.
 4. [update.js](../outputs/TRIPPY-STUDIO-Premiere/src/update.js) ordnet bestehende Shorts anhand der Projekt- und Sequenz-ID sowie der generierten Dateien zu. [live-sync.js](../outputs/TRIPPY-STUDIO-Premiere/src/live-sync.js) bündelt Reglerbewegungen nach 60 ms Ruhe. Während eines laufenden Aufrufs bleibt der neueste Folgewert vorgemerkt.
 
-## Spuren neuer Shorts
+## Spuren neuer Shorts (ab 0.2.20)
+
+Maßgeblich ist `videoTracks()` in [timeline.js](../outputs/TRIPPY-STUDIO-Premiere/src/core/timeline.js).
 
 | Spur | Inhalt und Abhängigkeit |
 | --- | --- |
 | V12 | Flash, Dreifach-Flash und Deadlock-PNGs teilen die Spur. |
 | V11 | Memes. Optionale Lückensuche ab Abspielkopf. |
 | V10 | Outro am Ende. |
-| V7–V9 | Item-Box und HUD-Ausschnitte. |
-| V6 | Für spätere Untertitel reserviert. |
-| V5 / V4 | Titel über Branding. Standard ist ein Bildtitel, Premiere-Textebene optional. |
-| V3 / V2 | Gameplay über Facecam. Punch-In, Smooth Zoom, Shake und Pop auf Gameplay, Reaction Zoom auf Facecam. |
+| V9 | Frei. Für KI-Untertitel ist noch keine Spur festgelegt. |
+| V8 / V7 | Titel über Branding. Standard ist ein Bildtitel, Premiere-Textebene optional. |
+| V6 | Gameplay über Facecam und Items. Punch-In, Smooth Zoom, Shake und Pop auf Gameplay. |
+| V5 / V4 | Item-Rahmen über Item-Box und HUD-Ausschnitten. |
+| V3 / V2 | Facecam-Rahmen über Facecam. Reaction Zoom auf Facecam. |
 | V1 | Hintergrund. |
 | A1 / A2 | Quellton und gegebenenfalls zusätzliche Tonspur. Ein gemischter Eingang liefert keine getrennten Stimmen. |
-| A3 | Sound Library ohne Ausweichspur. |
+| A3 (A4, A5 …) | Sound Library. Ist A3 belegt oder gesperrt, weicht das Panel auf die nächste freie Tonspur aus und legt bei Bedarf eine an. „Nur A3 nutzen“ stellt den Abbruch wieder her. |
 
-**Alte Projekte.** Bis einschließlich 0.1.23 lagen Titel und Branding auf V4/V5, bis 0.1.24 Gameplay und Facecam auf V2/V3. Die Zuordnung wird beim Laden aus den Medien und dem XML ermittelt. Vor manueller Umsortierung die Projektkopie prüfen. Die nullbasierten Indizes im Code liegen um eins unter der sichtbaren Spurnummer.
+**Alte Projekte.** Shorts bis 0.2.19 (`legacyItems`) haben Facecam V2, Gameplay V3, Branding V4, Titel V5, Facecam-Rahmen V7, Items V8 und Item-Rahmen V9. Bis einschließlich 0.1.23 lagen Titel und Branding auf V4/V5, bis 0.1.24 Gameplay und Facecam auf V2/V3. Die Zuordnung wird beim Laden aus den Medien und dem XML ermittelt. Vor manueller Umsortierung die Projektkopie prüfen. Die nullbasierten Indizes im Code liegen um eins unter der sichtbaren Spurnummer.
 
 ## Was wird live geändert?
 
