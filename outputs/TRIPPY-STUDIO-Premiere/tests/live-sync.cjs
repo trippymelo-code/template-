@@ -43,3 +43,16 @@ test("Ohne verbundenen Short erscheint genau ein Hinweis", async () => {
   sync.edit(5);
   assert.equal(hints, 2);
 });
+
+test("0.2.25: Mit interval kommen beim Ziehen gleichmäßige Aufrufe mit Pause für Premiere", async () => {
+  const starts = [], values = [];
+  const sync = liveSync(async (v) => { starts.push(Date.now()); values.push(v); await new Promise(r => setTimeout(r, 30)); return "ok"; }, () => {}, () => {}, { interval: 150 });
+  sync.bind({ id: "A" });
+  // Regler wird 600 ms lang alle 15 ms bewegt.
+  for (let i = 1; i <= 40; i++) { sync.edit(i); await new Promise(r => setTimeout(r, 15)); }
+  await sync.flush();
+  assert.ok(starts.length >= 3, "Auch während des Ziehens laufen Aufrufe (" + starts.length + ")");
+  assert.ok(starts.length <= 6, "Nicht im Dauerfeuer (" + starts.length + ")");
+  for (let i = 1; i < starts.length - 1; i++) assert.ok(starts[i] - starts[i - 1] >= 170, "Abstand " + (starts[i] - starts[i - 1]) + " ms");
+  assert.equal(values.at(-1), 40, "Der letzte Wert kommt immer an");
+});

@@ -4700,10 +4700,13 @@
     "src/live-sync.js"(exports, module) {
       var INTERVAL_MS = 60;
       function liveSync(apply, report, idle = () => {
-      }) {
-        let target = null, pending = null, timer = null, active = null, hinted = false, epoch = 0;
+      }, options = {}) {
+        const throttle = options.interval > 0 ? options.interval : 0;
+        let target = null, pending = null, timer = null, active = null, hinted = false, epoch = 0, lastEnd = 0;
         function schedule() {
-          if (pending && !active && timer === null) timer = setTimeout(start, INTERVAL_MS);
+          if (!pending || active || timer !== null) return;
+          const wait = throttle ? Math.max(0, lastEnd + throttle - Date.now()) : INTERVAL_MS;
+          timer = setTimeout(start, wait);
         }
         function start() {
           clearTimeout(timer);
@@ -4719,6 +4722,7 @@
             if (runEpoch === epoch) report(error.message, true);
           }).finally(() => {
             active = null;
+            lastEnd = Date.now();
             schedule();
           });
         }
@@ -4742,9 +4746,13 @@
               }
               return;
             }
+            pending = settings;
+            if (throttle) {
+              schedule();
+              return;
+            }
             clearTimeout(timer);
             timer = null;
-            pending = settings;
             schedule();
           },
           async flush() {
@@ -6467,6 +6475,7 @@
     "src/overlay-scale.js"(exports, module) {
       var { call: call2 } = require_bridge();
       var { liveSync } = require_live_sync();
+      var DRAG_INTERVAL_MS = 200;
       function bindScale(root, prefix, method, track, status2, opts = {}) {
         const box = root.querySelector("#" + prefix + "Live");
         const hasDur = !!opts.durationMethod;
@@ -6506,7 +6515,7 @@
           });
           target.keys = (result == null ? void 0 : result.keys) || "";
           return target.name + " auf " + track + " \xB7 " + values.scale + " % \xB7 " + values.animation;
-        }, status2);
+        }, status2, void 0, { interval: DRAG_INTERVAL_MS });
         function edit() {
           sync.edit({
             scale: Number(range.value),
@@ -6555,7 +6564,7 @@
             await call2(opts.durationMethod, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, duration });
             if (animation.value !== "Aus") edit();
             return target.name + " auf " + track + " \xB7 " + duration.toFixed(1).replace(".", ",") + " s";
-          }, status2);
+          }, status2, void 0, { interval: DRAG_INTERVAL_MS });
           const editDur = (value) => {
             const duration = Number(String(value).replace(",", "."));
             if (duration >= 0.1 && duration <= 60) durSync.edit(duration);

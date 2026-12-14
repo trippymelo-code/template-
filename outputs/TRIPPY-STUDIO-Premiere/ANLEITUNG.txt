@@ -2,6 +2,7 @@ TRIPPY STUDIO 0.2.25 – Schnellstart
 Neu in 0.2.25
 - Reaction Zoom zoomt immer die Facecam, auch wenn als Ziel-Ebene Gameplay gewählt ist. Ohne Facecam-Clip erscheint ein Hinweis.
 - Assets-Tab: Die Dauerzeile steht wieder waagerecht (Beschriftung | Zahl | Regler).
+- Memes und Assets live verschieben: Beim Ziehen geht höchstens alle 200 ms ein Wert an Premiere, und nur geänderte Werte werden geschrieben. Das Bild folgt dadurch stetig, und Premiere hängt nicht mehr.
 
 Neu in 0.2.24
 - Eigene H.264-Exportvorgaben auswählen und direkt in Premiere oder über Media Encoder exportieren. Die Vorgabe und der Exportweg bleiben beim nächsten Start erhalten.

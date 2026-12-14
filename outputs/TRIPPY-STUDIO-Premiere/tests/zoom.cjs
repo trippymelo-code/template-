@@ -1133,3 +1133,17 @@ test("A-35: Fehlgeschlagene Animation stellt die vorherigen Werte wieder her",()
   assert.deepEqual(Array.from(pos.getValue()),[.5,.25]);
   assert.equal(scale.getKeys().length,0);assert.equal(clip._opacity.getKeys().length,0);
 });
+
+test("0.2.25: X-Verschieben ohne Animation schreibt nur die Position (keine unnötige Skalierung)",()=>{
+  const env=createHostEnv({playhead:2});
+  const placed=env.callHost("asset","P1","S1",{file:"C:/Medien/test.png",at:2,duration:1,scale:100,y:.5}).value;
+  const [pos,scale]=env.tracks[11].clips[0].components[1].properties;
+  const sBefore=scale.writes.length,pBefore=pos.writes.length;
+  const r=env.callHost("assetScale","P1","S1",{clipNodeId:placed.clipNodeId,x:.6,y:.5,scale:100,animation:"Aus",previousKeys:""});
+  assert.ok(r.ok,r.error);
+  assert.equal(scale.writes.length,sBefore,"Skalierung unverändert, also nicht geschrieben");
+  assert.equal(pos.writes.length,pBefore+1);
+  assert.deepEqual(Array.from(pos.getValue()),[.6,.5]);
+  const same=env.callHost("assetScale","P1","S1",{clipNodeId:placed.clipNodeId,x:.6,y:.5,scale:100,animation:"Aus",previousKeys:""});
+  assert.ok(same.ok);assert.equal(pos.writes.length,pBefore+1,"Gleiche Position wird nicht erneut geschrieben");
+});

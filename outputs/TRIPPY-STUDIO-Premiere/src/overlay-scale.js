@@ -1,5 +1,7 @@
 const { call } = require("./bridge");
 const { liveSync } = require("./live-sync");
+// 0.2.25: Beim Ziehen höchstens alle 200 ms an Premiere senden, damit der Programmmonitor nachzeichnen kann.
+const DRAG_INTERVAL_MS = 200;
 
 // Capture the exact timeline clip, independently of later library selections.
 function bindScale(root, prefix, method, track, status, opts = {}) {
@@ -39,7 +41,7 @@ function bindScale(root, prefix, method, track, status, opts = {}) {
     });
     target.keys = result?.keys || "";
     return target.name + " auf " + track + " · " + values.scale + " % · " + values.animation;
-  }, status);
+  }, status, undefined, { interval: DRAG_INTERVAL_MS });
   function edit() {
     sync.edit({ scale: Number(range.value), x: Number(field("XRange").value)/100,
       y: Number(field("YRange").value)/100, animation: animation.value });
@@ -74,7 +76,7 @@ function bindScale(root, prefix, method, track, status, opts = {}) {
       await call(opts.durationMethod, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, duration });
       if(animation.value!=="Aus")edit();
       return target.name + " auf " + track + " · " + duration.toFixed(1).replace(".", ",") + " s";
-    }, status);
+    }, status, undefined, { interval: DRAG_INTERVAL_MS });
     const editDur = (value) => {
       const duration = Number(String(value).replace(",", "."));
       if (duration >= 0.1 && duration <= 60) durSync.edit(duration);

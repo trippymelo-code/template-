@@ -1219,8 +1219,10 @@ function animate(clip,v){
   }
   try{
    if(!animated){
-    setValue(sc,scale,"Skalierung");
-    setValue(pos,[x,y],"Position");
+    // 0.2.25: Nur geänderte Werte schreiben. Jeder Schreibvorgang lässt Premiere neu zeichnen.
+    var cs=Number(sc.getValue()),cp=pos.getValue();
+    if(!(Math.abs(cs-scale)<.055))setValue(sc,scale,"Skalierung");
+    if(!(cp&&Math.abs(cp[0]-x)<.0005&&Math.abs(cp[1]-y)<.0005))setValue(pos,[x,y],"Position");
    }else{
     animate(clip,{scale:scale/100,pos:[x,y],opacity:100,anim:type==="Aus"?null:{type:type,seconds:0.35}});
    }
