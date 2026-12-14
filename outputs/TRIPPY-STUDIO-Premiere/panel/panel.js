@@ -6475,7 +6475,7 @@
     "src/overlay-scale.js"(exports, module) {
       var { call: call2 } = require_bridge();
       var { liveSync } = require_live_sync();
-      var DRAG_INTERVAL_MS = 200;
+      var DRAG_INTERVAL_MS = 120;
       function bindScale(root, prefix, method, track, status2, opts = {}) {
         const box = root.querySelector("#" + prefix + "Live");
         const hasDur = !!opts.durationMethod;

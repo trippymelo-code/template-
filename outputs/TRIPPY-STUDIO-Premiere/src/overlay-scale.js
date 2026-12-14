@@ -1,7 +1,7 @@
 const { call } = require("./bridge");
 const { liveSync } = require("./live-sync");
-// 0.2.25: Beim Ziehen höchstens alle 200 ms an Premiere senden, damit der Programmmonitor nachzeichnen kann.
-const DRAG_INTERVAL_MS = 200;
+// 0.2.25: Beim Ziehen höchstens alle 120 ms an Premiere senden, damit der Programmmonitor nachzeichnen kann.
+const DRAG_INTERVAL_MS = 120;
 
 // Capture the exact timeline clip, independently of later library selections.
 function bindScale(root, prefix, method, track, status, opts = {}) {
