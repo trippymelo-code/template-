@@ -2,7 +2,7 @@
 
 [Projektübersicht](../README.md) · [Technik](Technik.md) · [Fehlersuche und Abnahme](Pruefung.md) · [Veröffentlichung](Release.md)
 
-Diese Anleitung gilt für **0.2.21 (stabil)** und **0.2.22 (Vorabversion)** unter Windows mit Premiere Pro 26. [Stabiler Stand 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21) und [Vorabversion 0.2.22](https://github.com/trippymelo-code/template-/releases/tag/v0.2.22) unterscheiden sich vor allem durch die Fixes aus der Code-Analyse, den MP4-Export und die Live-Position für Memes und Assets.
+Diese Anleitung gilt für **0.2.21 (stabil)** und **0.2.24 (Vorabversion)** unter Windows mit Premiere Pro 26. [Stabiler Stand 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21) und [Vorabversion 0.2.24](https://github.com/trippymelo-code/template-/releases/tag/v0.2.24) unterscheiden sich vor allem durch die Fixes aus der Code-Analyse, den MP4-Export und die Live-Position für Memes und Assets.
 
 ## Ablage und Update
 
@@ -47,3 +47,9 @@ Die Live-Größe bei Memes und Assets greift auf den zuletzt im jeweiligen Tab e
 - **Discord** erzeugt für unterstützte Kanäle `chat.json`. Der Meme-Importer lädt die Anhänge. Das Zeitfenster beträgt 72 Stunden. Bei manueller Übergabe die passende Datei auswählen, Dienst und Katalog prüfen.
 - **Sounds** liefert eine JSON-Liste unter `Downloads/TrippySounds`. Erst „Import starten“ lädt die MP3s. Eigene WAV/MP3 sind ebenfalls möglich. Der Pegelvorschlag kann bereits verzerrtes Material nicht reparieren.
 - **Deadlock Essentials** benötigt die lokale Steam-Installation, Python ab 3.10 und Windows x64. Über Assets → Pakete oder `Paketmanager.cmd` die Grafiken lokal erzeugen. Das Komplettpaket enthält die geprüfte Source 2 Viewer CLI 21.2. Spielgrafiken, persönliche Kataloge und heruntergeladene Sounds bleiben lokal.
+
+## MP4-Export
+
+Im Tab Short die fertige SHORT_-Sequenz und die angezeigte Vorgabe prüfen. Eine zusätzliche H.264-Datei lässt sich über „.epr wählen …“ einbinden. Mit ↻ werden die Dateien neu eingelesen. Bei einer fehlenden Auswahl die Datei neu wählen.
+
+„Direkt in Premiere“ rendert im Vordergrund. Für den zweiten Weg Adobe Media Encoder installieren und die Warteschlange dort starten. Das optionale Häkchen im Panel startet alle wartenden Aufträge. „9:16 als MP4 exportieren …“ öffnet die Ordnerwahl. Nach dem Export Bildformat, Ton und Dauer der MP4 prüfen.

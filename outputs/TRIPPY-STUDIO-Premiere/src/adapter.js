@@ -290,18 +290,21 @@ async function cleanMedia() {
   const cleanup = require("./cleanup");
   return cleanup.summary(cleanup.cleanTree(disk, path, root, { protect: used }));
 }
-async function exportShort(startQueue) {
+async function exportShort(startQueue,{file:preset="",direct=false}={}) {
   const p=await call("project");
   if(!p.seqId || !/^SHORT_/i.test(p.seqName))throw Error("Zum Export die fertige SHORT_-Sequenz in Premiere öffnen.");
-  const chooser=window.cep?.fs;
-  if(!chooser?.showOpenDialog)throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar.");
-  const result=chooser.showOpenDialog(false,true,"MP4-Ziel für "+p.seqName+" wählen","",[]);
-  if(result.err)throw Error("Exportordner konnte nicht geöffnet werden.");
-  if(!result.data?.[0])return "Export abgebrochen.";
+  const folder=require("./folder-picker").pickFolder("MP4-Ziel für "+p.seqName+" wählen","",true);
+  if(!folder)return "Export abgebrochen.";
+  if(preset)require("./export-presets").inspect(preset);
   const stem=p.seqName.replace(/[<>:"/\\|?*\x00-\x1f]/g,"_").slice(0,100);
   const stamp=new Date().toISOString().replace(/[-:.]/g,"");
-  const file=path.join(result.data[0],stem+"_"+stamp+".mp4");
-  const job=await call("exportShort",p.id,p.seqId,file,startQueue);
+  const file=path.join(folder,stem+"_"+stamp+".mp4");
+  if(direct){
+    const rendered=await call("renderShort",p.id,p.seqId,file,preset);
+    if(!rendered?.output)throw Error("Premiere hat den Export nicht bestätigt. Zielordner prüfen.");
+    return "MP4 exportiert · "+rendered.output;
+  }
+  const job=await call("exportShort",p.id,p.seqId,file,startQueue,preset);
   if(!job?.jobId)throw Error("Keine Auftragsnummer erhalten. Warteschlange in Media Encoder prüfen.");
   const state=job.started?"Warteschlange gestartet":startQueue?
     "Auftrag eingereiht, Start nicht bestätigt. Warteschlange in Media Encoder prüfen":

@@ -2,6 +2,8 @@
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Technik](Technik.md) · [Release](Release.md)
 
+**14.12.2026 · [v0.2.24](https://github.com/trippymelo-code/template-/releases/tag/v0.2.24) (Vorabversion)** · 220/220 Node-Tests und 2/2 Python-Tests bestanden. Lokale Adobe-Vorgaben und die automatische Auswahl wurden im simulierten Panel geprüft. In Premiere noch offen sind Auswahl nach Neustart, Direkt- und Warteschlangenexport, Bildformat, Ton und Dauer der MP4 sowie die Live-Regler auf V11 und V12.
+
 **14.12.2026 · [v0.2.22](https://github.com/trippymelo-code/template-/releases/tag/v0.2.22) (Vorabversion)** — 213 Node-Tests. In einer sauberen Kopie des Tags bei laufendem Premiere 212 grün; `tests/focus.cjs` „Discord-JSON per Drop“ schlägt nur im Gesamtlauf fehl und ist einzeln grün. Neue Live-Gegenproben: zwei Flashes unter 5 s Abstand auf V12 (A-01), „Medienordner aufräumen“ mit Farbfläche oder Einstellungsebene im Projekt (A-04), Effekt nach einer Lücke vor dem Clip (A-05), kurzes MP4/GIF bei längerer Dauer auf V11 (A-06), 0.2.20-Short ohne Facecam laden (A-03), MP4-Export über Media Encoder.
 
 **14.12.2026 · [v0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21) (stabil auf `main`)** — Nutzertest in Premiere Pro 26: Short erstellt und exportiert, unauffällig. 189 Node-Tests, bei laufendem Premiere 187 grün (Installer-Test `qa-phase3.cjs`, in 0.2.22 behoben, und `focus.cjs`).

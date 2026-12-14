@@ -1,4 +1,4 @@
-# Aufbau und Datenhaltung · 0.2.22
+# Aufbau und Datenhaltung · 0.2.24
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Diagnose](Pruefung.md) · [Release](Release.md)
 
@@ -48,3 +48,7 @@ Maßgeblich ist `videoTracks()` in [timeline.js](../outputs/TRIPPY-STUDIO-Premie
 | Premiere-Profil | Arbeitsbereiche und Tastenkürzel. Ein Reset der Panel-Anordnung stellt diese nicht wieder her. |
 
 [Grafikbereinigung](../outputs/TRIPPY-STUDIO-Premiere/src/cleanup.js) behält je Ebene drei jüngste Zeitstempelfassungen und zusätzlich geschützte Dateien. Ältere Undo-Schritte oder andere Projekte können weitere Fassungen benötigen. Die [Meme-Bereinigung](Pruefung.md) hat eigene Regeln.
+
+## Exportvorgaben
+
+`src/export-presets.js` liest die Preset-ID aus den lokalen Premiere-26-Einstellungen und gleicht sie mit H.264-Dateien in `Adobe/Adobe Media Encoder/26.0/Presets` unter Dokumente ab. Eine explizite Panel-Auswahl hat Vorrang. `Exportvorgaben.json` unter `01 Studio/Presets` spiegelt die Pfade und den Exportweg. Die Adobe-Dateien bleiben unverändert. `host.jsx` prüft die aktive 9:16-Sequenz und das MP4-Ziel. Der direkte Weg nutzt `exportAsMediaDirect`, der zweite Weg `encodeSequence`. Das Starten der gesamten Warteschlange erfordert ein separates Häkchen.

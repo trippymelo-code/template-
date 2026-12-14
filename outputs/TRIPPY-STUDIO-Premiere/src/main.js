@@ -1172,11 +1172,12 @@ async function init() {
   const assets = require("./assets-tab").init(by("assets"), status, run);
   const memes = require("./memes").init(by("memes"), status, run);
   const sounds = require("./sounds").init(by("sounds"), status, run);
+  const exportOptions=require("./export-presets").init(by,status);
   by("exportShort").onclick=()=>run(async()=>{
     await memes.flush();
     await assets.flush();
     status("MP4-Export vorbereiten …");
-    status(await host.exportShort(by("startQueue").checked));
+    status(await host.exportShort(by("startQueue").checked,exportOptions()));
   });
   require("./workspace").libraries();
   const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));

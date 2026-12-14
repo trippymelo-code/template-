@@ -52,3 +52,70 @@ test("A-36: Fremdsequenz, falsches Format, leere Timeline, fehlendes Preset, bel
   const m=mock();m.encoder.startBatch=()=>{throw Error("busy");};
   assert.equal(m.send().value.started,false);assert.equal(m.queue.length,1);
 });
+
+function epr(name="Hochformat",width=1080){
+  return '<PremiereData><PresetID>abc-123</PresetID><PresetName>'+name+'</PresetName>'+
+    '<ExporterClassID>1313424203</ExporterClassID><ExporterFileType>1211250228</ExporterFileType><DoVideo>true</DoVideo>'+
+    '<ExporterParam><ParamIdentifier>ADBEVideoWidth</ParamIdentifier><ParamValue>'+width+'</ParamValue></ExporterParam>'+
+    '<ExporterParam><ParamIdentifier>ADBEVideoHeight</ParamIdentifier><ParamValue>1920</ParamValue></ExporterParam></PremiereData>';
+}
+async function presetPanel(t,tmp,saved){
+  const m=mock();
+  const dom=new JSDOM(fs.readFileSync(path.join(panel,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
+  const w=dom.window,by=id=>w.document.getElementById(id);
+  t.after(()=>w.close());
+  if(saved)w.localStorage.setItem("trippy.export.presets.v1",saved);
+  w.cep_node={require:n=>n==="os"?{homedir:()=>tmp}:require(n)};
+  w.cep={fs:{showOpenDialog:(_,folder)=>({err:0,data:[folder?tmp:path.join(tmp,"Änderung.epr")]})}};
+  w.__adobe_cep__={evalScript(code,cb){cb(vm.runInContext(code,m.ctx));}};
+  w.eval(fs.readFileSync(path.join(panel,"panel.js"),"utf8"));
+  await new Promise(resolve=>w.addEventListener("load",resolve,{once:true}));
+  const click=async()=>{by("exportShort").click();await new Promise(r=>setImmediate(r));};
+  return {...m,w,by,click};
+}
+test("A-36: Adobe-Vorgabe per ID, freie EPR-Wahl, Neustart und keine stille Ersatzvorgabe",async t=>{
+  const tmp=fs.mkdtempSync(path.join(require("os").tmpdir(),"ame-selection-"));
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const adobe=path.join(tmp,"Documents","Adobe");
+  const presets=path.join(adobe,"Adobe Media Encoder","26.0","Presets");
+  const profile=path.join(adobe,"Premiere Pro","26.0","Profile-Test");
+  for(const d of [presets,profile])fs.mkdirSync(d,{recursive:true});
+  const first=path.join(presets,"Short.epr"),second=path.join(tmp,"Änderung.epr");
+  fs.writeFileSync(first,epr("Short/HD"));
+  fs.writeFileSync(path.join(profile,"Adobe Premiere Pro Prefs"),
+    "<ExportSettings.ExportedPreset.SaveAsFile>&lt;PresetID&gt;abc-123&lt;/PresetID&gt;</ExportSettings.ExportedPreset.SaveAsFile>");
+  const a=await presetPanel(t,tmp);
+  assert.equal(a.by("exportPreset").value,first);
+  assert.match(a.by("exportDetails").textContent,/1080 × 1920/);
+  await a.click();assert.equal(a.queue[0][2],first);
+  fs.writeFileSync(second,epr("Test",1920));a.by("browsePreset").click();
+  assert.match(a.by("status").textContent,/kein 9:16/);
+  assert.equal(a.by("exportPreset").value,first);
+  fs.writeFileSync(second,epr("Eigene Vorgabe"));a.by("browsePreset").click();
+  const b=await presetPanel(t,tmp,a.w.localStorage.getItem("trippy.export.presets.v1"));
+  assert.equal(b.by("exportPreset").value,second);
+  await b.click();assert.equal(b.queue[0][2],second);
+  fs.unlinkSync(second);b.by("refreshPresets").click();await b.click();
+  assert.equal(b.queue.length,1);assert.match(b.by("status").textContent,/fehlt/);
+});
+test("A-36: Premiere-Direktexport ohne AME prüft Ergebnis, Dateityp und Preset",async t=>{
+  const tmp=fs.mkdtempSync(path.join(require("os").tmpdir(),"ame-direct-"));
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const m=await presetPanel(t,tmp);
+  const preset=path.join(tmp,"Änderung.epr");
+  fs.writeFileSync(preset,epr());m.by("browsePreset").click();
+  m.ctx.app.encoder=null;
+  m.by("startQueue").checked=true;
+  const route=m.by("exportRoute");route.value="direct";route.onchange();
+  assert.equal(m.by("queueOption").hidden,true);assert.equal(m.by("startQueue").checked,false);
+  let output="",size=42,calls=0;
+  m.ctx.File=function(file){this.fsName=file;this.parent={exists:true};this.exists=file===preset||file===output;this.length=size;};
+  m.seq.exportAsMediaDirect=(file,selected,area)=>{
+    assert.equal(selected,preset);assert.equal(area,0);calls++;output=file;return true;
+  };
+  m.seq.getExportFileExtension=()=>"mov";await m.click();assert.equal(calls,0);
+  m.seq.getExportFileExtension=()=>".mp4";await m.click();
+  assert.equal(calls,1);assert.match(m.by("status").textContent,/MP4 exportiert/);
+  output="";size=0;await m.click();assert.match(m.by("status").textContent,/nicht bestätigt/);
+  assert.equal(m.queue.length,0);
+});

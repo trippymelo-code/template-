@@ -1246,7 +1246,10 @@ function animate(clip,v){
    throw err;
   }
  }
- function exportShort(pid,sid,destination,startQueue){
+ function renderShort(pid,sid,destination,presetPath){
+  return exportShort(pid,sid,destination,false,presetPath,true);
+ }
+ function exportShort(pid,sid,destination,startQueue,presetPath,direct){
   var p=project(),s=p.activeSequence;
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen. Sequenz hat gewechselt.");
   var st=s.getSettings(),w=Number(st.videoFrameWidth),h=Number(st.videoFrameHeight);
@@ -1255,8 +1258,20 @@ function animate(clip,v){
   var file=new File(destination);
   if(!/\.mp4$/i.test(destination)||!file.parent.exists||file.exists)throw Error("MP4-Ziel belegt oder Ordner nicht verfügbar.");
   var folder=Folder.startup.fsName+"/MediaIO/systempresets/4E49434B_48323634/";
-  var preset=new File(folder+"00 - Match Source - High bitrate.epr");
-  if(!preset.exists)throw Error("Adobe-Preset H.264 „Match Source - High bitrate“ fehlt in Premiere.");
+  if(presetPath&&!/\.epr$/i.test(presetPath))throw Error("Bitte eine .epr-Datei wählen.");
+  var preset=new File(presetPath||folder+"00 - Match Source - High bitrate.epr");
+  if(!preset.exists)throw Error("Exportvorgabe fehlt. Bitte die Vorgabe neu auswählen.");
+  if(typeof s.getExportFileExtension==="function"){
+   var ext=String(s.getExportFileExtension(preset.fsName));
+   if(!/^\.?mp4$/i.test(ext))throw Error("Die gewählte Vorgabe liefert keine MP4-Datei.");
+  }
+  if(direct===true){
+   if(!s.exportAsMediaDirect)throw Error("Direktexport ist in dieser Premiere-Version nicht verfügbar.");
+   var ok=s.exportAsMediaDirect(file.fsName,preset.fsName,0);
+   var output=new File(destination);
+   if(!ok||!output.exists||!(output.length>0))throw Error("Direktexport nicht bestätigt. MP4 im Zielordner prüfen.");
+   return {output:output.fsName};
+  }
   var encoder=app.encoder;
   if(!encoder||!encoder.launchEncoder||!encoder.encodeSequence)throw Error("Adobe Media Encoder fehlt. Passende Version zu Premiere installieren.");
   try{if(encoder.launchEncoder()!==0)throw Error("Start fehlgeschlagen");}
@@ -1270,5 +1285,5 @@ function animate(clip,v){
   }
   return {jobId:String(job),output:file.fsName,started:started};
  }
- return {exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
+ return {renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
 })();

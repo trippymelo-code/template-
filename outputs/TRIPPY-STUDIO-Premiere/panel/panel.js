@@ -20,8 +20,8 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
-      var HOST_TIMEOUTS = { pick: 0, exportShort: 12e4, finish: 6e4, mediaPaths: 6e4 };
+      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
+      var HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 12e4, finish: 6e4, mediaPaths: 6e4 };
       var DEFAULT_HOST_TIMEOUT = 25e3;
       var slowCalls = [];
       function recordDelay(method, elapsed) {
@@ -3224,6 +3224,392 @@
     }
   });
 
+  // src/folder-picker.js
+  var require_folder_picker = __commonJS({
+    "src/folder-picker.js"(exports, module) {
+      var { path } = require_bridge();
+      function pickFolder(title, initial, normalize = false) {
+        const chooser = typeof window !== "undefined" && window.cep && window.cep.fs;
+        if (!chooser || typeof chooser.showOpenDialog !== "function") {
+          throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
+        }
+        const choice = chooser.showOpenDialog(false, true, title, initial, []);
+        if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
+        const picked = choice.data && choice.data[0];
+        if (!picked) return null;
+        return normalize ? path.normalize(picked) : picked;
+      }
+      module.exports = { pickFolder };
+    }
+  });
+
+  // src/core/store.js
+  var require_store = __commonJS({
+    "src/core/store.js"(exports, module) {
+      var { validate, pack, unpack, preset, styleKeys, migrate } = require_model();
+      var key = "trippy.library.v1";
+      var empty = () => ({ version: 1, last: preset(), entries: [], profiles: [] });
+      function repair(s2, changed) {
+        try {
+          return validate(s2);
+        } catch (e) {
+        }
+        if (!s2 || typeof s2 !== "object") return null;
+        changed.n++;
+        try {
+          s2 = migrate(s2);
+        } catch (e) {
+        }
+        let clean;
+        try {
+          clean = preset(s2.layout);
+        } catch (e) {
+          clean = preset();
+        }
+        for (const k of Object.keys(s2)) {
+          if (!(k in clean) || k === "layout") continue;
+          try {
+            clean = validate({ ...clean, [k]: s2[k] });
+          } catch (e) {
+          }
+        }
+        try {
+          return validate(clean);
+        } catch (e) {
+          return validate(preset());
+        }
+      }
+      var pendingMirrors = /* @__PURE__ */ new Map();
+      var mirrorTimers = /* @__PURE__ */ new Map();
+      var pagehideBound = false;
+      function presetFile(name = "Bibliothek.json") {
+        var _a;
+        if (typeof window === "undefined" || ((_a = window.location) == null ? void 0 : _a.protocol) !== "file:" || !window.__adobe_cep__ || !window.cep_node) return;
+        const { disk, path } = require_bridge();
+        const dir = require_studio_paths().studio("Presets");
+        if (!path.isAbsolute(dir)) return;
+        return { disk, dir, file: path.join(dir, name) };
+      }
+      function flushOne(name) {
+        const entry = pendingMirrors.get(name);
+        if (!entry) return;
+        const { disk, dir, file, raw } = entry;
+        try {
+          disk.mkdirSync(dir, { recursive: true });
+          disk.writeFileSync(file + ".tmp", raw, "utf8");
+          disk.renameSync(file + ".tmp", file);
+          pendingMirrors.delete(name);
+        } catch (e) {
+          console.warn("Preset-Sicherung fehlgeschlagen (" + name + ")", e);
+        }
+      }
+      function flushAll() {
+        for (const name of Array.from(pendingMirrors.keys())) flushOne(name);
+      }
+      function ensurePagehide() {
+        if (!pagehideBound && typeof window !== "undefined") {
+          pagehideBound = true;
+          window.addEventListener("pagehide", flushAll);
+        }
+      }
+      function scheduleMirror(name, target, raw) {
+        ensurePagehide();
+        pendingMirrors.set(name, { ...target, raw });
+        clearTimeout(mirrorTimers.get(name));
+        mirrorTimers.set(name, setTimeout(() => flushOne(name), 450));
+      }
+      function readMirror(storageKey, fileName, storage2 = globalThis.localStorage) {
+        let raw = storage2 ? storage2.getItem(storageKey) : null;
+        const target = presetFile(fileName);
+        if (target) {
+          ensurePagehide();
+          if (!raw && target.disk.existsSync(target.file)) {
+            try {
+              raw = target.disk.readFileSync(target.file, "utf8");
+              if (raw && storage2) storage2.setItem(storageKey, raw);
+            } catch (e) {
+            }
+          } else if (raw && !target.disk.existsSync(target.file)) {
+            pendingMirrors.set(fileName, { ...target, raw });
+            flushOne(fileName);
+          }
+        }
+        return raw;
+      }
+      function writeMirror(storageKey, fileName, raw, storage2 = globalThis.localStorage) {
+        if (storage2) storage2.setItem(storageKey, raw);
+        const target = presetFile(fileName);
+        if (target) scheduleMirror(fileName, target, raw);
+      }
+      function read() {
+        const target = presetFile("Bibliothek.json");
+        let raw = localStorage.getItem(key);
+        if (target) {
+          ensurePagehide();
+          if (!raw && target.disk.existsSync(target.file)) {
+            try {
+              raw = target.disk.readFileSync(target.file, "utf8");
+            } catch (e) {
+            }
+          }
+        }
+        if (!raw) return styles(empty());
+        let data;
+        try {
+          data = JSON.parse(raw);
+        } catch (e) {
+          data = null;
+        }
+        if (!data || typeof data !== "object" || data.version !== 1 || !Array.isArray(data.entries) || !Array.isArray(data.profiles)) {
+          try {
+            localStorage.setItem(key + ".defekt", raw);
+          } catch (e) {
+          }
+          const fresh = styles(empty());
+          fresh.notice = "Preset-Bibliothek war besch\xE4digt und wurde neu angelegt. Die alte Fassung ist unter \u201E" + key + ".defekt\u201C gesichert.";
+          return fresh;
+        }
+        const changed = { n: 0 };
+        data.last = repair(data.last, changed) || preset();
+        data.entries = data.entries.filter((entry) => {
+          const settings = entry && typeof entry.name === "string" && repair(entry.settings, changed);
+          if (!settings) {
+            changed.n++;
+            return false;
+          }
+          entry.settings = settings;
+          return true;
+        });
+        data.profiles = data.profiles.filter((profile) => {
+          const ok = profile && typeof profile === "object" && typeof profile.name === "string" && profile.name.trim() && Array.isArray(profile.rect) && profile.rect.length === 4 && profile.rect.every((n) => typeof n === "number" && Number.isFinite(n));
+          if (!ok) {
+            changed.n++;
+            return false;
+          }
+          return true;
+        });
+        styles(data, changed);
+        if (target && !changed.n) {
+          if (!localStorage.getItem(key)) localStorage.setItem(key, raw);
+          if (!target.disk.existsSync(target.file)) {
+            pendingMirrors.set("Bibliothek.json", { ...target, raw });
+            flushOne("Bibliothek.json");
+          }
+        }
+        if (changed.n) data.notice = "Gespeicherte Presets enthielten ung\xFCltige Werte und wurden angepasst (" + changed.n + ").";
+        return data;
+      }
+      function pickStyle(kind, settings, changed) {
+        const clean = changed ? repair({ ...preset(), ...migrate(settings) }, changed) : validate({ ...preset(), ...migrate(settings) });
+        return Object.fromEntries(styleKeys[kind].map((k) => [k, clean[k]]));
+      }
+      function styles(data, changed) {
+        if (!data.styles || typeof data.styles !== "object") data.styles = {};
+        if (!data.defaults || typeof data.defaults !== "object") data.defaults = {};
+        for (const kind of Object.keys(styleKeys)) {
+          if (!Array.isArray(data.styles[kind])) data.styles[kind] = [];
+          if (changed) {
+            const before = data.styles[kind].length;
+            data.styles[kind] = data.styles[kind].filter((e) => e && typeof e.name === "string" && e.values && typeof e.values === "object");
+            changed.n += before - data.styles[kind].length;
+          }
+          for (const entry of data.styles[kind]) entry.values = pickStyle(kind, entry.values, changed);
+          if (data.defaults[kind] && !find(data.styles[kind], data.defaults[kind])) delete data.defaults[kind];
+        }
+        return data;
+      }
+      function withDefaults(data, settings) {
+        for (const kind of Object.keys(styleKeys)) {
+          const entry = data.defaults[kind] && find(data.styles[kind], data.defaults[kind]);
+          if (entry) Object.assign(settings, entry.values);
+        }
+        return settings;
+      }
+      function persist(data) {
+        const raw = JSON.stringify(data);
+        localStorage.setItem(key, raw);
+        const target = presetFile("Bibliothek.json");
+        if (target) scheduleMirror("Bibliothek.json", target, raw);
+      }
+      function nameOf(name) {
+        name = String(name).trim();
+        if (!name || name.length > 60)
+          throw Error("Namen mit 1\u201360 Zeichen eingeben.");
+        return name;
+      }
+      function find(entries, name) {
+        return entries.find((e) => e.name.toLowerCase() === name.toLowerCase());
+      }
+      function add(entries, name, settings) {
+        name = nameOf(name);
+        if (find(entries, name)) throw Error("Name bereits vergeben.");
+        entries.push({ name, settings: validate(settings) });
+        return name;
+      }
+      function rename(entries, old, name) {
+        name = nameOf(name);
+        const entry = find(entries, old);
+        if (!entry) throw Error("Gespeichertes Preset ausw\xE4hlen.");
+        const taken = find(entries, name);
+        if (taken && taken !== entry) throw Error("Name bereits vergeben.");
+        entry.name = name;
+        return name;
+      }
+      module.exports = { read, persist, nameOf, find, add, rename, pack, unpack, pickStyle, withDefaults, readMirror, writeMirror, flushAll };
+    }
+  });
+
+  // src/export-presets.js
+  var require_export_presets = __commonJS({
+    "src/export-presets.js"(exports, module) {
+      var { disk, path, nativeRequire } = require_bridge();
+      var { readMirror, writeMirror } = require_store();
+      var storageKey = "trippy.export.presets.v1";
+      var mirror = "Exportvorgaben.json";
+      function documentsFolder() {
+        var _a, _b;
+        try {
+          const raw = (_b = (_a = window.__adobe_cep__) == null ? void 0 : _a.getSystemPath) == null ? void 0 : _b.call(_a, "myDocuments");
+          const dir = /^file:/i.test(raw) ? decodeURIComponent(raw.replace(/^file:\/\/\/?/i, "")) : raw;
+          if (dir && path.isAbsolute(dir)) return dir;
+        } catch (_) {
+        }
+        return path.join(nativeRequire("os").homedir(), "Documents");
+      }
+      function preferredId(adobe) {
+        var _a;
+        try {
+          const root = path.join(adobe, "Premiere Pro", "26.0");
+          const profiles = disk.readdirSync(root).filter((n) => /^Profile-/i.test(n));
+          const profile = profiles.length === 1 ? profiles[0] : "Profile-" + path.basename(nativeRequire("os").homedir());
+          const prefs = path.join(root, profile, "Adobe Premiere Pro Prefs");
+          if (disk.statSync(prefs).size > 8 * 1024 * 1024) return "";
+          const text = disk.readFileSync(prefs, "utf8");
+          const saved = text.match(/<ExportSettings\.ExportedPreset\.SaveAsFile>([\s\S]*?)<\/ExportSettings\.ExportedPreset\.SaveAsFile>/);
+          return ((_a = saved == null ? void 0 : saved[1].match(/&lt;PresetID&gt;([\da-f-]+)&lt;\/PresetID&gt;/i)) == null ? void 0 : _a[1].toLowerCase()) || "";
+        } catch (_) {
+          return "";
+        }
+      }
+      function inspect(file) {
+        var _a;
+        if (!path.isAbsolute(file) || !/\.epr$/i.test(file) || !disk.existsSync(file))
+          throw Error("Exportvorgabe fehlt. Bitte die .epr-Datei neu w\xE4hlen.");
+        const stat = disk.statSync(file);
+        if (!stat.isFile() || stat.size > 8 * 1024 * 1024) throw Error("Ung\xFCltige oder zu gro\xDFe Adobe-Vorgabe.");
+        const raw = disk.readFileSync(file, "utf8");
+        if (/<!DOCTYPE/i.test(raw)) throw Error("Ung\xFCltige Adobe-Vorgabe.");
+        const doc = new DOMParser().parseFromString(raw, "application/xml");
+        const value = (key, root = doc) => {
+          var _a2;
+          return (_a2 = root.getElementsByTagName(key)[0]) == null ? void 0 : _a2.textContent.trim();
+        };
+        if (doc.documentElement.nodeName !== "PremiereData" || doc.getElementsByTagName("parsererror").length)
+          throw Error("Die .epr-Datei ist keine lesbare Adobe-Vorgabe.");
+        if (value("ExporterClassID") !== "1313424203" || value("ExporterFileType") !== "1211250228" || value("DoVideo") !== "true")
+          throw Error("Bitte eine H.264-Videovorgabe f\xFCr MP4 w\xE4hlen.");
+        const params = /* @__PURE__ */ new Map();
+        for (const param of doc.getElementsByTagName("ExporterParam")) {
+          if (value("ParamIsDisabled", param) !== "true") params.set(value("ParamIdentifier", param), value("ParamValue", param));
+        }
+        const mux = params.get("ADBEMPEGMultiplexer");
+        if (mux && mux !== "1297101856") throw Error("Diese Vorgabe erzeugt keine einzelne MP4-Datei.");
+        const w = Number(params.get("ADBEVideoWidth")), h = Number(params.get("ADBEVideoHeight"));
+        if (w && h && w * 16 !== h * 9) throw Error("Diese Vorgabe hat kein 9:16-Format (" + w + " \xD7 " + h + ").");
+        const size = w && h ? w + " \xD7 " + h : "Quellformat";
+        return {
+          file,
+          id: (_a = value("PresetID")) == null ? void 0 : _a.toLowerCase(),
+          name: value("PresetName") || path.basename(file),
+          detail: size + " \xB7 H.264" + (value("DoAudio") === "false" ? " \xB7 ohne Ton" : "")
+        };
+      }
+      function init2(by2, status2) {
+        const select = by2("exportPreset"), route = by2("exportRoute"), detail = by2("exportDetails");
+        let saved = {};
+        try {
+          saved = JSON.parse(readMirror(storageKey, mirror) || "{}") || {};
+        } catch (_) {
+        }
+        let extras = Array.isArray(saved.extra) ? saved.extra.filter((f) => typeof f === "string" && path.isAbsolute(f)) : [];
+        let selected = typeof saved.file === "string" ? saved.file : null;
+        const entries = /* @__PURE__ */ new Map();
+        const adobe = path.join(documentsFolder(), "Adobe");
+        const folder2 = path.join(adobe, "Adobe Media Encoder", "26.0", "Presets");
+        route.value = saved.direct ? "direct" : "encoder";
+        function save2() {
+          writeMirror(storageKey, mirror, JSON.stringify({ file: selected, extra: extras, direct: route.value === "direct" }));
+        }
+        function show() {
+          const direct = route.value === "direct";
+          by2("queueOption").hidden = direct;
+          if (direct) by2("startQueue").checked = false;
+          const entry = entries.get(select.value);
+          detail.textContent = ((entry == null ? void 0 : entry.detail) || "Quellformat \xB7 H.264") + " \xB7 " + (direct ? "Premiere rendert im Vordergrund" : "Gesamte Sequenz");
+          select.title = select.value || "Adobe \xB7 Match Source - High bitrate";
+        }
+        function refresh2() {
+          entries.clear();
+          select.replaceChildren(new Option("Adobe \xB7 Match Source \u2013 High bitrate", ""));
+          let names = [];
+          try {
+            names = disk.readdirSync(folder2).filter((n) => /\.epr$/i.test(n)).sort();
+          } catch (_) {
+          }
+          const preferred = selected === null ? preferredId(adobe) : "";
+          let first = "";
+          for (const file of /* @__PURE__ */ new Set([...names.map((n) => path.join(folder2, n)), ...extras, ...selected ? [selected] : []])) {
+            let item;
+            try {
+              item = inspect(file);
+            } catch (err) {
+              if (file !== selected) continue;
+              item = { file, name: path.basename(file), detail: err.message };
+            }
+            entries.set(file, item);
+            if (preferred && item.id === preferred) first = file;
+            const option = new Option(item.name, file);
+            option.title = file;
+            select.add(option);
+          }
+          select.value = selected != null ? selected : first;
+          show();
+        }
+        select.onchange = route.onchange = () => {
+          selected = select.value;
+          show();
+          save2();
+        };
+        by2("refreshPresets").onclick = refresh2;
+        by2("browsePreset").onclick = () => {
+          var _a, _b;
+          try {
+            const fs2 = (_a = window.cep) == null ? void 0 : _a.fs;
+            if (!(fs2 == null ? void 0 : fs2.showOpenDialog)) throw Error("Dateiauswahl nur in Premiere verf\xFCgbar.");
+            const result = fs2.showOpenDialog(false, false, "Adobe-Exportvorgabe ausw\xE4hlen", disk.existsSync(folder2) ? folder2 : "", ["epr"]);
+            if (result.err) throw Error("Dateiauswahl fehlgeschlagen.");
+            const file = (_b = result.data) == null ? void 0 : _b[0];
+            if (!file) return;
+            inspect(file);
+            selected = file;
+            extras = Array.from(/* @__PURE__ */ new Set([file, ...extras])).slice(0, 20);
+            refresh2();
+            save2();
+          } catch (err) {
+            status2(err.message, true);
+          }
+        };
+        refresh2();
+        return () => {
+          const file = select.value;
+          if (file) inspect(file);
+          return { file, direct: route.value === "direct" };
+        };
+      }
+      module.exports = { init: init2, inspect };
+    }
+  });
+
   // src/adapter.js
   var require_adapter = __commonJS({
     "src/adapter.js"(exports, module) {
@@ -3496,240 +3882,26 @@
         const cleanup = require_cleanup();
         return cleanup.summary(cleanup.cleanTree(disk, path, root, { protect: used }));
       }
-      async function exportShort(startQueue) {
-        var _a, _b;
+      async function exportShort(startQueue, { file: preset = "", direct = false } = {}) {
         const p = await call2("project");
         if (!p.seqId || !/^SHORT_/i.test(p.seqName)) throw Error("Zum Export die fertige SHORT_-Sequenz in Premiere \xF6ffnen.");
-        const chooser = (_a = window.cep) == null ? void 0 : _a.fs;
-        if (!(chooser == null ? void 0 : chooser.showOpenDialog)) throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
-        const result = chooser.showOpenDialog(false, true, "MP4-Ziel f\xFCr " + p.seqName + " w\xE4hlen", "", []);
-        if (result.err) throw Error("Exportordner konnte nicht ge\xF6ffnet werden.");
-        if (!((_b = result.data) == null ? void 0 : _b[0])) return "Export abgebrochen.";
+        const folder2 = require_folder_picker().pickFolder("MP4-Ziel f\xFCr " + p.seqName + " w\xE4hlen", "", true);
+        if (!folder2) return "Export abgebrochen.";
+        if (preset) require_export_presets().inspect(preset);
         const stem = p.seqName.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 100);
         const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:.]/g, "");
-        const file = path.join(result.data[0], stem + "_" + stamp + ".mp4");
-        const job = await call2("exportShort", p.id, p.seqId, file, startQueue);
+        const file = path.join(folder2, stem + "_" + stamp + ".mp4");
+        if (direct) {
+          const rendered = await call2("renderShort", p.id, p.seqId, file, preset);
+          if (!(rendered == null ? void 0 : rendered.output)) throw Error("Premiere hat den Export nicht best\xE4tigt. Zielordner pr\xFCfen.");
+          return "MP4 exportiert \xB7 " + rendered.output;
+        }
+        const job = await call2("exportShort", p.id, p.seqId, file, startQueue, preset);
         if (!(job == null ? void 0 : job.jobId)) throw Error("Keine Auftragsnummer erhalten. Warteschlange in Media Encoder pr\xFCfen.");
         const state = job.started ? "Warteschlange gestartet" : startQueue ? "Auftrag eingereiht, Start nicht best\xE4tigt. Warteschlange in Media Encoder pr\xFCfen" : "Eingereiht. In Media Encoder die Warteschlange starten";
         return state + " \xB7 " + job.output;
       }
       module.exports = { exportShort, active, capture, captureTimeline, generate, updateHook, defaultFolder, cleanMedia };
-    }
-  });
-
-  // src/core/store.js
-  var require_store = __commonJS({
-    "src/core/store.js"(exports, module) {
-      var { validate, pack, unpack, preset, styleKeys, migrate } = require_model();
-      var key = "trippy.library.v1";
-      var empty = () => ({ version: 1, last: preset(), entries: [], profiles: [] });
-      function repair(s2, changed) {
-        try {
-          return validate(s2);
-        } catch (e) {
-        }
-        if (!s2 || typeof s2 !== "object") return null;
-        changed.n++;
-        try {
-          s2 = migrate(s2);
-        } catch (e) {
-        }
-        let clean;
-        try {
-          clean = preset(s2.layout);
-        } catch (e) {
-          clean = preset();
-        }
-        for (const k of Object.keys(s2)) {
-          if (!(k in clean) || k === "layout") continue;
-          try {
-            clean = validate({ ...clean, [k]: s2[k] });
-          } catch (e) {
-          }
-        }
-        try {
-          return validate(clean);
-        } catch (e) {
-          return validate(preset());
-        }
-      }
-      var pendingMirrors = /* @__PURE__ */ new Map();
-      var mirrorTimers = /* @__PURE__ */ new Map();
-      var pagehideBound = false;
-      function presetFile(name = "Bibliothek.json") {
-        var _a;
-        if (typeof window === "undefined" || ((_a = window.location) == null ? void 0 : _a.protocol) !== "file:" || !window.__adobe_cep__ || !window.cep_node) return;
-        const { disk, path } = require_bridge();
-        const dir = require_studio_paths().studio("Presets");
-        if (!path.isAbsolute(dir)) return;
-        return { disk, dir, file: path.join(dir, name) };
-      }
-      function flushOne(name) {
-        const entry = pendingMirrors.get(name);
-        if (!entry) return;
-        const { disk, dir, file, raw } = entry;
-        try {
-          disk.mkdirSync(dir, { recursive: true });
-          disk.writeFileSync(file + ".tmp", raw, "utf8");
-          disk.renameSync(file + ".tmp", file);
-          pendingMirrors.delete(name);
-        } catch (e) {
-          console.warn("Preset-Sicherung fehlgeschlagen (" + name + ")", e);
-        }
-      }
-      function flushAll() {
-        for (const name of Array.from(pendingMirrors.keys())) flushOne(name);
-      }
-      function ensurePagehide() {
-        if (!pagehideBound && typeof window !== "undefined") {
-          pagehideBound = true;
-          window.addEventListener("pagehide", flushAll);
-        }
-      }
-      function scheduleMirror(name, target, raw) {
-        ensurePagehide();
-        pendingMirrors.set(name, { ...target, raw });
-        clearTimeout(mirrorTimers.get(name));
-        mirrorTimers.set(name, setTimeout(() => flushOne(name), 450));
-      }
-      function readMirror(storageKey, fileName, storage2 = globalThis.localStorage) {
-        let raw = storage2 ? storage2.getItem(storageKey) : null;
-        const target = presetFile(fileName);
-        if (target) {
-          ensurePagehide();
-          if (!raw && target.disk.existsSync(target.file)) {
-            try {
-              raw = target.disk.readFileSync(target.file, "utf8");
-              if (raw && storage2) storage2.setItem(storageKey, raw);
-            } catch (e) {
-            }
-          } else if (raw && !target.disk.existsSync(target.file)) {
-            pendingMirrors.set(fileName, { ...target, raw });
-            flushOne(fileName);
-          }
-        }
-        return raw;
-      }
-      function writeMirror(storageKey, fileName, raw, storage2 = globalThis.localStorage) {
-        if (storage2) storage2.setItem(storageKey, raw);
-        const target = presetFile(fileName);
-        if (target) scheduleMirror(fileName, target, raw);
-      }
-      function read() {
-        const target = presetFile("Bibliothek.json");
-        let raw = localStorage.getItem(key);
-        if (target) {
-          ensurePagehide();
-          if (!raw && target.disk.existsSync(target.file)) {
-            try {
-              raw = target.disk.readFileSync(target.file, "utf8");
-            } catch (e) {
-            }
-          }
-        }
-        if (!raw) return styles(empty());
-        let data;
-        try {
-          data = JSON.parse(raw);
-        } catch (e) {
-          data = null;
-        }
-        if (!data || typeof data !== "object" || data.version !== 1 || !Array.isArray(data.entries) || !Array.isArray(data.profiles)) {
-          try {
-            localStorage.setItem(key + ".defekt", raw);
-          } catch (e) {
-          }
-          const fresh = styles(empty());
-          fresh.notice = "Preset-Bibliothek war besch\xE4digt und wurde neu angelegt. Die alte Fassung ist unter \u201E" + key + ".defekt\u201C gesichert.";
-          return fresh;
-        }
-        const changed = { n: 0 };
-        data.last = repair(data.last, changed) || preset();
-        data.entries = data.entries.filter((entry) => {
-          const settings = entry && typeof entry.name === "string" && repair(entry.settings, changed);
-          if (!settings) {
-            changed.n++;
-            return false;
-          }
-          entry.settings = settings;
-          return true;
-        });
-        data.profiles = data.profiles.filter((profile) => {
-          const ok = profile && typeof profile === "object" && typeof profile.name === "string" && profile.name.trim() && Array.isArray(profile.rect) && profile.rect.length === 4 && profile.rect.every((n) => typeof n === "number" && Number.isFinite(n));
-          if (!ok) {
-            changed.n++;
-            return false;
-          }
-          return true;
-        });
-        styles(data, changed);
-        if (target && !changed.n) {
-          if (!localStorage.getItem(key)) localStorage.setItem(key, raw);
-          if (!target.disk.existsSync(target.file)) {
-            pendingMirrors.set("Bibliothek.json", { ...target, raw });
-            flushOne("Bibliothek.json");
-          }
-        }
-        if (changed.n) data.notice = "Gespeicherte Presets enthielten ung\xFCltige Werte und wurden angepasst (" + changed.n + ").";
-        return data;
-      }
-      function pickStyle(kind, settings, changed) {
-        const clean = changed ? repair({ ...preset(), ...migrate(settings) }, changed) : validate({ ...preset(), ...migrate(settings) });
-        return Object.fromEntries(styleKeys[kind].map((k) => [k, clean[k]]));
-      }
-      function styles(data, changed) {
-        if (!data.styles || typeof data.styles !== "object") data.styles = {};
-        if (!data.defaults || typeof data.defaults !== "object") data.defaults = {};
-        for (const kind of Object.keys(styleKeys)) {
-          if (!Array.isArray(data.styles[kind])) data.styles[kind] = [];
-          if (changed) {
-            const before = data.styles[kind].length;
-            data.styles[kind] = data.styles[kind].filter((e) => e && typeof e.name === "string" && e.values && typeof e.values === "object");
-            changed.n += before - data.styles[kind].length;
-          }
-          for (const entry of data.styles[kind]) entry.values = pickStyle(kind, entry.values, changed);
-          if (data.defaults[kind] && !find(data.styles[kind], data.defaults[kind])) delete data.defaults[kind];
-        }
-        return data;
-      }
-      function withDefaults(data, settings) {
-        for (const kind of Object.keys(styleKeys)) {
-          const entry = data.defaults[kind] && find(data.styles[kind], data.defaults[kind]);
-          if (entry) Object.assign(settings, entry.values);
-        }
-        return settings;
-      }
-      function persist(data) {
-        const raw = JSON.stringify(data);
-        localStorage.setItem(key, raw);
-        const target = presetFile("Bibliothek.json");
-        if (target) scheduleMirror("Bibliothek.json", target, raw);
-      }
-      function nameOf(name) {
-        name = String(name).trim();
-        if (!name || name.length > 60)
-          throw Error("Namen mit 1\u201360 Zeichen eingeben.");
-        return name;
-      }
-      function find(entries, name) {
-        return entries.find((e) => e.name.toLowerCase() === name.toLowerCase());
-      }
-      function add(entries, name, settings) {
-        name = nameOf(name);
-        if (find(entries, name)) throw Error("Name bereits vergeben.");
-        entries.push({ name, settings: validate(settings) });
-        return name;
-      }
-      function rename(entries, old, name) {
-        name = nameOf(name);
-        const entry = find(entries, old);
-        if (!entry) throw Error("Gespeichertes Preset ausw\xE4hlen.");
-        const taken = find(entries, name);
-        if (taken && taken !== entry) throw Error("Name bereits vergeben.");
-        entry.name = name;
-        return name;
-      }
-      module.exports = { read, persist, nameOf, find, add, rename, pack, unpack, pickStyle, withDefaults, readMirror, writeMirror, flushAll };
     }
   });
 
@@ -6424,25 +6596,6 @@
         };
       }
       module.exports = { bindScale };
-    }
-  });
-
-  // src/folder-picker.js
-  var require_folder_picker = __commonJS({
-    "src/folder-picker.js"(exports, module) {
-      var { path } = require_bridge();
-      function pickFolder(title, initial, normalize = false) {
-        const chooser = typeof window !== "undefined" && window.cep && window.cep.fs;
-        if (!chooser || typeof chooser.showOpenDialog !== "function") {
-          throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
-        }
-        const choice = chooser.showOpenDialog(false, true, title, initial, []);
-        if (choice.err) throw Error("CEP-Ordnerdialog meldet Fehler " + choice.err);
-        const picked = choice.data && choice.data[0];
-        if (!picked) return null;
-        return normalize ? path.normalize(picked) : picked;
-      }
-      module.exports = { pickFolder };
     }
   });
 
@@ -9429,11 +9582,12 @@
     const assets = require_assets_tab().init(by("assets"), status, run);
     const memes = require_memes().init(by("memes"), status, run);
     const sounds = require_sounds().init(by("sounds"), status, run);
+    const exportOptions = require_export_presets().init(by, status);
     by("exportShort").onclick = () => run(async () => {
       await memes.flush();
       await assets.flush();
       status("MP4-Export vorbereiten \u2026");
-      status(await host.exportShort(by("startQueue").checked));
+      status(await host.exportShort(by("startQueue").checked, exportOptions()));
     });
     require_workspace().libraries();
     const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));

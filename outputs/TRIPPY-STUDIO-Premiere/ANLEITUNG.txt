@@ -1,4 +1,10 @@
-TRIPPY STUDIO 0.2.22 – Schnellstart
+TRIPPY STUDIO 0.2.24 – Schnellstart
+Neu in 0.2.24
+- Eigene H.264-Exportvorgaben auswählen und direkt in Premiere oder über Media Encoder exportieren. Die Vorgabe und der Exportweg bleiben beim nächsten Start erhalten.
+
+Neu in 0.2.23
+- Dynamische Spurangaben, überarbeitete Bibliothekssteuerung und Live-Dauer für Assets.
+
 Neu in 0.2.22:
 - Fehlerbehebungen aus der Code-Analyse (Flash-Länge auf V12, Rücknahme bei Effekt-Dauer, Laden von Shorts ohne Facecam, Aufräumen mit Farbflächen im Projekt, Effekte nach Lücken, kurze Video-/GIF-Memes), Windows-Ordner bei OneDrive, Python-Start über „py -3“, Schriften ohne Abmelden aktiv, Presets und Favoriten zusätzlich unter 01 Studio\Presets gesichert.
 
@@ -6,7 +12,9 @@ Memes auf V11 und Assets auf V12
 Nach dem Einfügen unter „Live bearbeiten“ die Größe und die Position ändern. X läuft von links nach rechts, Y von oben nach unten. 50 % auf beiden Achsen entspricht der Mitte. „Zentrieren“ behält die Größe bei. Für den Clipanfang stehen Mini-Pop, Plop, Einblenden, Von unten und Zoom zur Wahl. „Aus“ entfernt die vom Panel gesetzte Animation. Bei nachträglich veränderten Keyframe-Werten in Premiere direkt weiterarbeiten.
 
 9:16 als MP4 exportieren
-Die fertige SHORT_-Sequenz in Premiere öffnen. Im Tab Short „9:16 als MP4 exportieren …“ anklicken und einen Zielordner wählen. TRIPPY STUDIO übergibt die gesamte Sequenz mit dem Adobe-Preset H.264 „Match Source - High bitrate“ an Adobe Media Encoder. Der Dateiname enthält den Sequenznamen und einen Zeitstempel. In Media Encoder die Warteschlange starten und den Abschluss prüfen. Die optionale Checkbox startet auch andere wartende Aufträge. Eine zum Premiere-Release passende Installation von Media Encoder ist erforderlich.
+Die fertige SHORT_-Sequenz in Premiere öffnen und im Tab Short die Exportvorgabe prüfen. Die Liste zeigt kompatible H.264-Vorgaben aus Dokumente/Adobe/Adobe Media Encoder/26.0/Presets. Beim ersten Start ist die in Premiere gespeicherte Dateivorgabe ausgewählt, sofern ihre ID zu einer lokalen Datei passt. Sonst steht „Adobe · Match Source – High bitrate“ bereit. Mit „.epr wählen …“ weitere Vorgaben hinzufügen und mit ↻ neu einlesen. Das Panel merkt sich die Auswahl und den Exportweg. Die Dateien bleiben am ursprünglichen Ort. Fehlt die gewählte Datei, bitte die Vorgabe neu wählen.
+
+„Direkt in Premiere“ rendert im Vordergrund. Bei „Adobe Media Encoder“ wird die gesamte Sequenz eingereiht. Die optionale Checkbox startet auch andere wartende Aufträge. Ohne Häkchen die Warteschlange in Media Encoder selbst starten. „9:16 als MP4 exportieren …“ öffnet die Zielordnerwahl. Der Dateiname enthält den Sequenznamen und einen Zeitstempel.
 
 Neu in 0.2.21:
 - Auto-Import im Panel (kein Start.cmd / Stopp.cmd mehr nötig): Im Memes- und Sounds-Tab gibt es oben neben „Datei auswählen“ und „↻ Aktualisieren“ den Button „▶ Import (90 s)“. Sowohl „▶ Import (90 s)“ als auch „↻ Aktualisieren“ oder das Auswählen einer Export-JSON starten den jeweiligen Importdienst automatisch für 90 Sekunden, aktualisieren den Katalog laufend und beenden den Prozess danach selbstständig.
