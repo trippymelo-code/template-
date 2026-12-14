@@ -108,11 +108,28 @@ var TrippyStudioCEP=(function(){
   if(Math.abs(seconds(clip.inPoint)-start)>.55/fps||Math.abs(seconds(clip.duration)-dur)>.55/fps)
    throw Error("Timeline-Ausschnitt auf "+label+" konnte nicht gesetzt werden. In-/Out-Marken der Quell-Timeline prüfen.");
  }
- // Fehlende Effekte (Crop, Gaußscher Weichzeichner) über das QE-DOM ergänzen. Liefert true bei Erfolg.
- function addEffect(index,names){
+ // Fehlende Effekte (Crop, Gaußscher Weichzeichner, Transform, Lumetri) über das QE-DOM ergänzen. Liefert true bei Erfolg.
+ function qeClipFor(qt,clip){
+  if(!qt)return null;
+  if(typeof qt.numItems!=="number")return qt.getItemAt(0);
+  var first=null,byName=null,targetStart=clip&&clip.start?seconds(clip.start):NaN,targetName=clip&&clip.name?String(clip.name):"";
+  for(var k=0;k<qt.numItems;k++){
+   var cand=qt.getItemAt(k);
+   if(!cand||String(cand.type||"")==="Empty")continue;
+   if(!first)first=cand;
+   if(isFinite(targetStart)&&cand.start){
+    var cs=typeof cand.start.secs==="number"?cand.start.secs:(typeof cand.start.seconds==="number"?cand.start.seconds:NaN);
+    if(isFinite(cs)&&Math.abs(cs-targetStart)<0.05)return cand;
+   }
+   if(!byName&&targetName&&String(cand.name||"")===targetName)byName=cand;
+  }
+  return byName||first;
+ }
+ function addEffect(index,names,clip){
   try{
    app.enableQE();
-   var qs=qe.project.getActiveSequence(),qi=qs.getVideoTrackAt(index).getItemAt(0);
+   var qs=qe.project.getActiveSequence(),qi=qeClipFor(qs.getVideoTrackAt(index),clip);
+   if(!qi)return false;
    for(var n=0;n<names.length;n++){try{var fx=qe.project.getVideoEffectByName(names[n]);if(fx){qi.addVideoEffect(fx);return true;}}catch(missing){}}
   }catch(ignore){}
   return false;
@@ -121,14 +138,14 @@ var TrippyStudioCEP=(function(){
  var BLUR_AMOUNT=/^(blurriness|weichheit|unschärfe|weichzeichnung|weichzeichnungsgrad|blur amount|amount|radius|blur radius|weichzeichnungsradius|stärke|stärke des weichzeichners|blur strength|blur)$/i;
  function blurComponent(clip,create){
   var c=component(clip,BLUR);
-  if(!c&&create&&addEffect(0,["Gaussian Blur","Gaußscher Weichzeichner","Blur (Gaussian)","Weichzeichnen (Gaußsch)","Gaußscher Weichzeichner (veraltet)","Gaussian Blur (Legacy)"]))c=component(clip,BLUR);
+  if(!c&&create&&addEffect(0,["Gaussian Blur","Gaußscher Weichzeichner","Blur (Gaussian)","Weichzeichnen (Gaußsch)","Gaußscher Weichzeichner (veraltet)","Gaussian Blur (Legacy)"],clip))c=component(clip,BLUR);
   return c;
  }
  // Both endpoints map to one RGB color. Amount blends the flat color over V1.
  function tintEdits(clip,tint,ops){
   var match=/AE.ADBE Tint|ADBE Tint|\bTint\b|Einfärben/i,c=component(clip,match);
   if(!c&&!tint.amount)return;
-  if(!c&&addEffect(0,["Tint","Einfärben"]))c=component(clip,match);
+  if(!c&&addEffect(0,["Tint","Einfärben"],clip))c=component(clip,match);
   var black=prop(c,/map black to|schwarz abbilden auf/i),white=prop(c,/map white to|weiß abbilden auf/i),
       amount=prop(c,/amount to tint|^stärke$|stärke der färbung/i);
   if(!black||!white||!amount)throw Error("V1: Effekt Einfärben oder RGB-Parameter fehlt.");
@@ -152,7 +169,7 @@ var TrippyStudioCEP=(function(){
   saturation:/^(Saturation|Sättigung)$/i,vibrance:/^(Vibrance|Dynamik)$/i,sharpen:/^(Sharpen|Schärfen|Scharfzeichnen)$/i};
  function lumetriComponent(index,clip,create){
   var comp=component(clip,LUMETRI);
-  if(!comp&&create&&addEffect(index,LUMETRI_NAMES))comp=component(clip,LUMETRI);
+  if(!comp&&create&&addEffect(index,LUMETRI_NAMES,clip))comp=component(clip,LUMETRI);
   return comp;
  }
  // Lumetri-Fehler brechen das Erstellen nicht ab; sie erscheinen als Hinweis im Panel.
@@ -317,7 +334,7 @@ function animate(clip,v){
   setValue(pr,base[i][1],base[i][2]);
  }
  if(!v.anim)return;
- var t0=seconds(clip.inPoint),d=Math.min(v.anim.seconds,seconds(clip.duration)*0.9),s=v.scale*100,o=v.opacity,p=v.pos,type=v.anim.type;
+ var t0=seconds(clip.inPoint),d=Math.min(v.anim.seconds,(clip.duration?seconds(clip.duration):seconds(clip.end)-seconds(clip.start))*0.9),s=v.scale*100,o=v.opacity,p=v.pos,type=v.anim.type;
  function keys(pr,list){
   if(!pr)throw Error("Parameter für den Einblend-Effekt fehlt.");
   pr.setTimeVarying(true);
@@ -340,7 +357,7 @@ function animate(clip,v){
   if(l.opacity!==100)setValue(prop(op,/^(Opacity|Deckkraft)$/i),l.opacity,"Deckkraft");
   var rect=l.crop,vals=[rect[0],rect[1],1-rect[0]-rect[2],1-rect[1]-rect[3]];
   if(vals[0]>.00001||vals[1]>.00001||vals[2]>.00001||vals[3]>.00001){
-   var crop=component(clip,CROP)||(addEffect(i,["Crop","Zuschneiden","Beschneiden"])?component(clip,CROP):null)||motion;
+   var crop=component(clip,CROP)||(addEffect(i,["Crop","Zuschneiden","Beschneiden"],clip)?component(clip,CROP):null)||motion;
    var side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i];
    var available=true;for(j=0;j<4;j++)if(!prop(crop,side[j]))available=false;
    if(available){for(j=0;j<4;j++)setValue(prop(crop,side[j]),Math.max(0,vals[j]*100),"Crop");}
@@ -614,6 +631,12 @@ function animate(clip,v){
  }
  // 0.2.4: Alle Medienpfade des geöffneten Projekts (samt Unterordnern) für „Medienordner aufräumen“:
  // was hier steht, wird nie gelöscht.
+ function isSyntheticItem(item){
+  try{if(item.isSequence&&item.isSequence())return true;}catch(ignore){}
+  try{if(typeof item.isAdjustmentLayer==="function"&&item.isAdjustmentLayer())return true;}catch(ignore){}
+  try{if(typeof item.canChangeMediaPath==="function"&&!item.canChangeMediaPath())return true;}catch(ignore){}
+  return false;
+ }
  function mediaPaths(strict){
   var p=project(),out=[],seen={};
   function walk(item,depth){
@@ -625,7 +648,7 @@ function animate(clip,v){
     return;
    }
    try{m=String(item.getMediaPath()||"");}catch(e){if(strict)throw Error("Medienpfad nicht lesbar.");m="";}
-   if(strict&&!m&&!(item.isSequence&&item.isSequence()))throw Error("Medienprüfung unvollständig. Keine Dateien verändert.");
+   if(strict&&!m&&!isSyntheticItem(item))throw Error("Medienprüfung unvollständig. Keine Dateien verändert.");
    if(m&&!nested(m)&&!seen[norm(m)]){seen[norm(m)]=true;out.push(m);}
   }
   walk(p.rootItem,0);
@@ -670,7 +693,7 @@ function animate(clip,v){
  }
  function transformComponent(index,clip,create){
   var c=component(clip,TRANSFORM);
-  if(!c&&create&&addEffect(index,TRANSFORM_NAMES))c=component(clip,TRANSFORM);
+  if(!c&&create&&addEffect(index,TRANSFORM_NAMES,clip))c=component(clip,TRANSFORM);
   return c;
  }
  function cropAnchorFromClip(clip){
@@ -912,9 +935,9 @@ function animate(clip,v){
    before.push(String(c.nodeId));
   }
   var item=sourceItem(p,auftrag.file);
-  // Standbilder kommen mit der Premiere-Standarddauer; vorher auf die Flash-Dauer kürzen, damit nichts
+  // Standbilder kommen mit der Premiere-Standarddauer; vorher auf die Flash-Dauer kürzen (Ticks!), damit nichts
   // Späteres auf der Spur überschrieben wird.
-  try{if(typeof item.setOutPoint==="function")item.setOutPoint(dur,4);}catch(ignore){}
+  try{if(typeof item.setOutPoint==="function")item.setOutPoint(ticks(dur),4);}catch(ignore){}
   var t=new Time();t.seconds=at;
   track.overwriteClip(item,t);
   var clip=null;
@@ -981,30 +1004,53 @@ function animate(clip,v){
     else throw Error(label+" belegt von "+(span.a/fps).toFixed(2)+" bis "+(span.b/fps).toFixed(2)+" s. "+(number===11?"Nächste freie Lücke wählen oder Abspielkopf verschieben.":"Dauer kürzen oder Abspielkopf verschieben."));
    }
   }
-  var item=sourceItem(p,job.file),video=/\.(mp4|mov|webm)$/i.test(job.file);
-  if(video)item=excerpt(item,"Meme",0,frames/fps,true,false);
+  var item=sourceItem(p,job.file),video=/\.(mp4|mov|webm)$/i.test(job.file),animated=video||/\.gif$/i.test(job.file);
+  if(video){
+   var reqSec=frames/fps,srcDur=0;
+   try{
+    if(typeof item.getOutPoint==="function"){
+     var outT=item.getOutPoint(1);
+     if(outT&&isFinite(seconds(outT))&&seconds(outT)>0)srcDur=seconds(outT);
+    }
+   }catch(ignore){}
+   var subDur=srcDur>0?Math.min(reqSec,srcDur):reqSec;
+   item=excerpt(item,"Meme",0,subDur,true,false);
+   try{
+    if(typeof item.moveBin==="function"&&p.rootItem){
+     var bin=null,rk=p.rootItem.children;
+     if(rk)for(i=0;i<rk.numItems;i++)if(rk[i].type===2&&String(rk[i].name)==="TRIPPY Memes"){bin=rk[i];break;}
+     if(!bin&&typeof p.rootItem.createBin==="function")bin=p.rootItem.createBin("TRIPPY Memes");
+     if(bin)item.moveBin(bin);
+    }
+   }catch(ignore){}
+  }
   var t=new Time();t.seconds=stage/fps;
   var count=track.clips.numItems;
   track.overwriteClip(item,t);
   if(track.clips.numItems!==count+1)throw Error("Einfügen auf "+label+" konnte nicht bestätigt werden. Timeline prüfen.");
   var clip=track.clips[count];
   if(Math.abs(seconds(clip.start)-t.seconds)>.55/fps)throw Error("Position auf "+label+" prüfen und bei Bedarf Strg+Z verwenden.");
+  var actualFrames=frames;
   try{
-   placeStill(clip,stage,frames,fps,kind);
+   if(animated){
+    var insertedDur=seconds(clip.end)-seconds(clip.start);
+    if(isFinite(insertedDur)&&insertedDur>0&&insertedDur<frames/fps-0.55/fps)actualFrames=Math.max(1,Math.round(insertedDur*fps));
+   }
+   placeStill(clip,stage,actualFrames,fps,kind);
    var motion=component(clip,MOTION);
    setValue(prop(motion,SCALE),scale,"Skalierung");
    setValue(prop(motion,/^Position$/i),[0.5,y],"Position");
    if(stage!==start){
     var delta=new Time();delta.seconds=(start-stage)/fps;
     clip.move(delta);
-    if(Math.abs(seconds(clip.start)-start/fps)>.55/fps||Math.abs(seconds(clip.end)-(start+frames)/fps)>.55/fps)
+    if(Math.abs(seconds(clip.start)-start/fps)>.55/fps||Math.abs(seconds(clip.end)-(start+actualFrames)/fps)>.55/fps)
      throw Error("Premiere konnte das "+kind+" nicht in die Lücke auf "+label+" verschieben.");
    }
   }catch(err){
    try{clip.remove(false,false);}catch(rollback){throw Error(errorText(err)+" Rücknahme fehlgeschlagen. "+label+" prüfen.");}
    throw err;
   }
-  return {clipNodeId:String(clip.nodeId||""),scale:scale,start:start/fps,duration:frames/fps};
+  return {clipNodeId:String(clip.nodeId||""),scale:scale,y:y,start:start/fps,duration:actualFrames/fps};
  }
  function memeScale(pid,sid,job){return scaleOverlay(pid,sid,job,11);}
  function memeDuration(pid,sid,job){
@@ -1135,8 +1181,92 @@ function animate(clip,v){
   if(!clip)throw Error("Der eingefügte Clip ist nicht mehr auf "+label+".");
   if(isTrackLocked(track))throw Error(label+" ist gesperrt.");
   var motion=component(clip,MOTION);
-  setValue(prop(motion,SCALE),scale,"Skalierung");
-  return {clipNodeId:String(clip.nodeId||""),scale:scale,name:String(clip.name||"")};
+  var sc=prop(motion,SCALE),pos=prop(motion,/^Position$/i);
+  if(typeof job.animation==="undefined"){
+   setValue(sc,scale,"Skalierung");
+   return {clipNodeId:String(clip.nodeId||""),scale:scale,name:String(clip.name||"")};
+  }
+  var x=job.x,y=job.y,type=job.animation;
+  if(typeof x!=="number"||typeof y!=="number"||!(x>=0&&x<=1&&y>=0&&y<=1))throw Error("Position zwischen 0 und 100 % wählen.");
+  if(!/^(Aus|Mini-Pop|Plop|Einblenden|Von unten|Zoom)$/.test(type))throw Error("Unbekannte Animation.");
+  var op=prop(component(clip,OPACITY),/^(Opacity|Deckkraft)$/i);
+  if(!sc||!pos||!op)throw Error("Bewegung oder Deckkraft fehlt auf "+label+".");
+  // Only replace keys that are unchanged since the last successful panel edit.
+  var params=[sc,pos,op];
+  function signature(){
+   var list=[],a,k,pr,keys;
+   for(a=0;a<params.length;a++){
+    pr=params[a];
+    if(!pr.isTimeVarying||!pr.isTimeVarying())continue;
+    keys=pr.getKeys();
+    if(keys)for(k=0;k<keys.length;k++){
+     list.push(a+":"+String(keys[k].ticks||keys[k])+":"+String(pr.getValueAtKey(keys[k])));
+    }
+   }
+   return list.join("|");
+  }
+  var previous=signature();
+  if(previous!==(job.previousKeys||""))throw Error("Keyframes auf "+label+" wurden in Premiere verändert. Clip dort bearbeiten.");
+  var before=[],a,k,keys,pr,animated=!!previous||type!=="Aus",count=animated?3:2;
+  for(a=0;a<count;a++){
+   pr=params[a];
+   keys=pr.isTimeVarying&&pr.isTimeVarying()?pr.getKeys():null;
+   var snapshot={value:keys&&keys.length?null:pr.getValue(),keys:[]};
+   if(keys)for(k=0;k<keys.length;k++)snapshot.keys.push({time:keys[k],value:pr.getValueAtKey(keys[k])});
+   before.push(snapshot);
+  }
+  try{
+   if(!animated){
+    setValue(sc,scale,"Skalierung");
+    setValue(pos,[x,y],"Position");
+   }else{
+    animate(clip,{scale:scale/100,pos:[x,y],opacity:100,anim:type==="Aus"?null:{type:type,seconds:0.35}});
+   }
+   var written=signature();
+   if(type!=="Aus"&&!written)throw Error("Premiere hat keine Keyframes übernommen.");
+   return {clipNodeId:String(clip.nodeId),scale:scale,keys:written};
+  }catch(err){
+   var failed=false;
+   for(a=0;a<count;a++){
+    try{
+     pr=params[a];keys=before[a].keys;
+     if(pr.isTimeVarying&&pr.isTimeVarying())pr.setTimeVarying(false);
+     if(!keys.length)setValue(pr,before[a].value,"Ausgangswert");
+     else{
+      pr.setTimeVarying(true);
+      for(k=0;k<keys.length;k++){
+       pr.addKey(keys[k].time);pr.setValueAtKey(keys[k].time,keys[k].value,1);
+      }
+     }
+    }catch(restoreError){failed=true;}
+   }
+   if(failed)throw Error(errorText(err)+" Rücknahme unvollständig. "+label+" prüfen.");
+   throw err;
+  }
  }
- return {asset:wrap(asset),assetScale:wrap(assetScale),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
+ function exportShort(pid,sid,destination,startQueue){
+  var p=project(),s=p.activeSequence;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(s.name))throw Error("Aktiven Short prüfen. Sequenz hat gewechselt.");
+  var st=s.getSettings(),w=Number(st.videoFrameWidth),h=Number(st.videoFrameHeight);
+  if(!(w>0&&h>0&&16*w===9*h))throw Error("Export benötigt eine 9:16-Sequenz. Aktuell "+w+" × "+h+".");
+  if(!(Number(s.end)>0))throw Error("Die aktive Sequenz ist leer.");
+  var file=new File(destination);
+  if(!/\.mp4$/i.test(destination)||!file.parent.exists||file.exists)throw Error("MP4-Ziel belegt oder Ordner nicht verfügbar.");
+  var folder=Folder.startup.fsName+"/MediaIO/systempresets/4E49434B_48323634/";
+  var preset=new File(folder+"00 - Match Source - High bitrate.epr");
+  if(!preset.exists)throw Error("Adobe-Preset H.264 „Match Source - High bitrate“ fehlt in Premiere.");
+  var encoder=app.encoder;
+  if(!encoder||!encoder.launchEncoder||!encoder.encodeSequence)throw Error("Adobe Media Encoder fehlt. Passende Version zu Premiere installieren.");
+  try{if(encoder.launchEncoder()!==0)throw Error("Start fehlgeschlagen");}
+  catch(e){throw Error("Adobe Media Encoder konnte nicht gestartet werden. Installation und Version prüfen.");}
+  if(!p.activeSequence||String(p.activeSequence.sequenceID)!==sid||id(project())!==pid)throw Error("Aktiver Short hat gewechselt.");
+  var job=encoder.encodeSequence(s,file.fsName,preset.fsName,0,0);
+  if(!job||String(job)==="0")throw Error("Media Encoder hat den Exportauftrag abgelehnt. Ziel und Preset prüfen.");
+  var started=false;
+  if(startQueue===true){
+   try{started=encoder.startBatch()===0;}catch(ignore){}
+  }
+  return {jobId:String(job),output:file.fsName,started:started};
+ }
+ return {exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
 })();

@@ -3,11 +3,31 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { join } = path;
+
+// Beide Importer werden auch einzeln als import.cjs ausgeliefert.
+function windowsFolders() {
+  const home = os.homedir();
+  const defaults = { Downloads: join(home, 'Downloads'), Desktop: join(home, 'Desktop') };
+  if (process.platform !== 'win32' || home !== os.userInfo().homedir) return defaults;
+  const command = String.raw`
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    $downloads = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders','{374DE290-123F-4565-9164-39C4925E467B}',$null)
+    @{ Downloads=$downloads; Desktop=[Environment]::GetFolderPath('DesktopDirectory','DoNotVerify') } | ConvertTo-Json -Compress
+  `;
+  try {
+    const raw = require('node:child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command],
+      { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    const dirs = JSON.parse(raw.trim());
+    for (const key of Object.keys(defaults)) if (dirs[key] && path.isAbsolute(dirs[key])) defaults[key] = dirs[key];
+  } catch (error) { console.warn('Windows-Ordner nicht lesbar, verwende Profilordner:', error.message); }
+  return defaults;
+}
+
 const root = __dirname;
 const inbox = join(root, 'Eingang');
 const library = join(root, 'Medien');
 const catalog = join(root, 'Katalog.json');
-const exportsDir = join(os.homedir(), 'Downloads', 'DiscordExport');
+const exportsDir = join(windowsFolders().Downloads, 'DiscordExport');
 const channels = new Map([
   ['1243977533133820045/1245526502901284935', 'Community - memes'],
   ['1243977533133820045/1244976268534091816', 'Community - general'],
@@ -277,16 +297,38 @@ function diskPath(item) {
   if (fs.existsSync(live)) return live;
   return null;
 }
+const LOCK_STALE_MS = 2 * 60 * 60 * 1000;
 function checkLock() {
   if (!fs.existsSync(lock)) return;
   const pid = Number(fs.readFileSync(lock, 'utf8'));
+  if (!Number.isInteger(pid) || pid <= 0) {
+    try { fs.unlinkSync(lock); } catch {}
+    return;
+  }
+  let alive = false;
   try {
     process.kill(pid, 0);
-    return pid;
+    alive = true;
   } catch (error) {
-    if (error.code !== 'ESRCH') throw error;
-    fs.unlinkSync(lock);
+    if (error.code !== 'ESRCH') alive = true;
   }
+  if (!alive) {
+    try { fs.unlinkSync(lock); } catch {}
+    return;
+  }
+  // A-22: Verwaiste PID-Sperre (z. B. nach Absturz + Windows-PID-Recycling) anhand Alter + Status.json erkennen.
+  try {
+    let lastActivity = fs.statSync(lock).mtimeMs;
+    const statusFile = join(root, 'Status.json');
+    if (fs.existsSync(statusFile)) {
+      lastActivity = Math.max(lastActivity, fs.statSync(statusFile).mtimeMs);
+    }
+    if (Date.now() - lastActivity > LOCK_STALE_MS) {
+      fs.unlinkSync(lock);
+      return;
+    }
+  } catch {}
+  return pid;
 }
 function mergeMetadata(target, dup) {
   for (const s of dup.sources || []) {
@@ -630,8 +672,20 @@ if (checkLock()) {
   console.log('Import läuft bereits.');
   process.exit(0);
 }
-fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
-process.on('exit', () => { try { fs.unlinkSync(lock); } catch {} });
+try {
+  fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+} catch (error) {
+  if (error && error.code === 'EEXIST') {
+    console.log('Import läuft bereits.');
+    process.exit(0);
+  }
+  throw error;
+}
+process.on('exit', () => {
+  try {
+    if (fs.existsSync(lock) && fs.readFileSync(lock, 'utf8').trim() === String(process.pid)) fs.unlinkSync(lock);
+  } catch {}
+});
 fs.rmSync(stop, { force: true });
 async function tick() {
   const expired = deadline && Date.now() >= deadline;

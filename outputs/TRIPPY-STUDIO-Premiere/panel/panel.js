@@ -20,8 +20,8 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "memeDuration", "mediaPaths", "sound"]);
-      var HOST_TIMEOUTS = { pick: 0, finish: 6e4, mediaPaths: 6e4 };
+      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "memeDuration", "mediaPaths", "sound"]);
+      var HOST_TIMEOUTS = { pick: 0, exportShort: 12e4, finish: 6e4, mediaPaths: 6e4 };
       var DEFAULT_HOST_TIMEOUT = 25e3;
       var slowCalls = [];
       function recordDelay(method, elapsed) {
@@ -37,7 +37,7 @@
         if (!allowed.has(method)) throw Error("Unbekannter Hostbefehl.");
         if (!window.__adobe_cep__ || typeof window.__adobe_cep__.evalScript !== "function")
           throw Error("Premiere-Verbindung (CEP-Host) nicht verf\xFCgbar. Panel in Premiere neu \xF6ffnen.");
-        const literal = (v) => JSON.stringify(v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+        const literal = (v) => JSON.stringify(v === void 0 ? null : v).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
         const code = "TrippyStudioCEP." + method + "(" + args.map(literal).join(",") + ")";
         const started = Date.now();
         const timeoutMs = Object.prototype.hasOwnProperty.call(HOST_TIMEOUTS, method) ? HOST_TIMEOUTS[method] : DEFAULT_HOST_TIMEOUT;
@@ -49,6 +49,7 @@
               if (settled) return;
               settled = true;
               recordDelay(method + " (Timeout)", Date.now() - started);
+              if (method === "exportShort") return fail(Error("Keine Exportbest\xE4tigung. Vor erneutem Export die Warteschlange in Media Encoder pr\xFCfen."));
               fail(Error("Premiere antwortet nicht rechtzeitig (" + method + "). Vorgang abgebrochen; bitte Premiere pr\xFCfen und erneut versuchen."));
             }, timeoutMs);
             if (timer && typeof timer.unref === "function") timer.unref();
@@ -2801,8 +2802,20 @@
   var require_studio_paths = __commonJS({
     "src/studio-paths.js"(exports, module) {
       var { nativeRequire, path } = require_bridge();
+      function desktop() {
+        const cep = window.__adobe_cep__;
+        if (cep && cep.getSystemPath) {
+          try {
+            const raw = cep.getSystemPath("desktop");
+            const dir = /^file:/i.test(raw) ? decodeURIComponent(raw.replace(/^file:\/\/\/?/i, "")) : raw;
+            if (dir && path.isAbsolute(dir)) return dir;
+          } catch (_) {
+          }
+        }
+        return path.join(nativeRequire("os").homedir(), "Desktop");
+      }
       function studio(...parts) {
-        return path.join(nativeRequire("os").homedir(), "Desktop", "TRIPPY STUDIO - Lokale Daten", "01 Studio", ...parts);
+        return path.join(desktop(), "TRIPPY STUDIO - Lokale Daten", "01 Studio", ...parts);
       }
       function library2(name, key) {
         const saved = localStorage.getItem(key);
@@ -2994,6 +3007,7 @@
         const xmlPath = path.join(dir, xmlName);
         if (!disk.existsSync(xmlPath)) throw Error("Vorlage (" + xmlName + ") dieses Shorts fehlt im Medienordner.");
         const xml = new DOMParser().parseFromString(disk.readFileSync(xmlPath, "utf8"), "application/xml");
+        if (xml.querySelector("parsererror")) throw Error("Vorlage (" + xmlName + ") dieses Shorts ist besch\xE4digt (XML-Fehler).");
         if (!localStorage.getItem(sequenceKey(p))) {
           if (((_a = xml.querySelector("sequence > name")) == null ? void 0 : _a.textContent) !== p.seqName) throw Error("Sequenzname und gespeicherter Short stimmen nicht \xFCberein.");
           remember(p.id, p.seqId, dir);
@@ -3173,8 +3187,22 @@
           edits.push(edit);
         }
         if (edits.length) {
-          for (const g of graphics) disk.writeFileSync(g.filename, g.bytes);
-          hostResult = await call2("apply", c.p.id, c.p.seqId, after.g.W, after.g.H, edits);
+          const written = [];
+          try {
+            for (const g of graphics) {
+              disk.writeFileSync(g.filename, g.bytes);
+              written.push(g.filename);
+            }
+            hostResult = await call2("apply", c.p.id, c.p.seqId, after.g.W, after.g.H, edits);
+          } catch (err) {
+            for (const f of written) {
+              try {
+                disk.unlinkSync(f);
+              } catch (_) {
+              }
+            }
+            throw err;
+          }
           for (const e of edits) if (e.replace) {
             oldPaths[e.index] = e.replace;
             if (e.index === c.T.hook) localStorage.setItem("trippy.cep.hook." + c.p.id + "." + c.p.seqId, JSON.stringify({ path: e.replace, width: after.g.W }));
@@ -3468,7 +3496,24 @@
         const cleanup = require_cleanup();
         return cleanup.summary(cleanup.cleanTree(disk, path, root, { protect: used }));
       }
-      module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder, cleanMedia };
+      async function exportShort(startQueue) {
+        var _a, _b;
+        const p = await call2("project");
+        if (!p.seqId || !/^SHORT_/i.test(p.seqName)) throw Error("Zum Export die fertige SHORT_-Sequenz in Premiere \xF6ffnen.");
+        const chooser = (_a = window.cep) == null ? void 0 : _a.fs;
+        if (!(chooser == null ? void 0 : chooser.showOpenDialog)) throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
+        const result = chooser.showOpenDialog(false, true, "MP4-Ziel f\xFCr " + p.seqName + " w\xE4hlen", "", []);
+        if (result.err) throw Error("Exportordner konnte nicht ge\xF6ffnet werden.");
+        if (!((_b = result.data) == null ? void 0 : _b[0])) return "Export abgebrochen.";
+        const stem = p.seqName.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 100);
+        const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:.]/g, "");
+        const file = path.join(result.data[0], stem + "_" + stamp + ".mp4");
+        const job = await call2("exportShort", p.id, p.seqId, file, startQueue);
+        if (!(job == null ? void 0 : job.jobId)) throw Error("Keine Auftragsnummer erhalten. Warteschlange in Media Encoder pr\xFCfen.");
+        const state = job.started ? "Warteschlange gestartet" : startQueue ? "Auftrag eingereiht, Start nicht best\xE4tigt. Warteschlange in Media Encoder pr\xFCfen" : "Eingereiht. In Media Encoder die Warteschlange starten";
+        return state + " \xB7 " + job.output;
+      }
+      module.exports = { exportShort, active, capture, captureTimeline, generate, updateHook, defaultFolder, cleanMedia };
     }
   });
 
@@ -3508,37 +3553,73 @@
           return validate(preset());
         }
       }
-      var timer;
-      var pending;
+      var pendingMirrors = /* @__PURE__ */ new Map();
+      var mirrorTimers = /* @__PURE__ */ new Map();
       var pagehideBound = false;
-      function presetFile() {
+      function presetFile(name = "Bibliothek.json") {
         var _a;
         if (typeof window === "undefined" || ((_a = window.location) == null ? void 0 : _a.protocol) !== "file:" || !window.__adobe_cep__ || !window.cep_node) return;
         const { disk, path } = require_bridge();
         const dir = require_studio_paths().studio("Presets");
         if (!path.isAbsolute(dir)) return;
-        return { disk, dir, file: path.join(dir, "Bibliothek.json") };
+        return { disk, dir, file: path.join(dir, name) };
       }
-      function flush() {
-        if (!pending) return;
-        const { disk, dir, file, raw } = pending;
+      function flushOne(name) {
+        const entry = pendingMirrors.get(name);
+        if (!entry) return;
+        const { disk, dir, file, raw } = entry;
         try {
           disk.mkdirSync(dir, { recursive: true });
           disk.writeFileSync(file + ".tmp", raw, "utf8");
           disk.renameSync(file + ".tmp", file);
-          pending = null;
+          pendingMirrors.delete(name);
         } catch (e) {
-          console.warn("Preset-Sicherung fehlgeschlagen", e);
+          console.warn("Preset-Sicherung fehlgeschlagen (" + name + ")", e);
         }
       }
+      function flushAll() {
+        for (const name of Array.from(pendingMirrors.keys())) flushOne(name);
+      }
+      function ensurePagehide() {
+        if (!pagehideBound && typeof window !== "undefined") {
+          pagehideBound = true;
+          window.addEventListener("pagehide", flushAll);
+        }
+      }
+      function scheduleMirror(name, target, raw) {
+        ensurePagehide();
+        pendingMirrors.set(name, { ...target, raw });
+        clearTimeout(mirrorTimers.get(name));
+        mirrorTimers.set(name, setTimeout(() => flushOne(name), 450));
+      }
+      function readMirror(storageKey, fileName, storage2 = globalThis.localStorage) {
+        let raw = storage2 ? storage2.getItem(storageKey) : null;
+        const target = presetFile(fileName);
+        if (target) {
+          ensurePagehide();
+          if (!raw && target.disk.existsSync(target.file)) {
+            try {
+              raw = target.disk.readFileSync(target.file, "utf8");
+              if (raw && storage2) storage2.setItem(storageKey, raw);
+            } catch (e) {
+            }
+          } else if (raw && !target.disk.existsSync(target.file)) {
+            pendingMirrors.set(fileName, { ...target, raw });
+            flushOne(fileName);
+          }
+        }
+        return raw;
+      }
+      function writeMirror(storageKey, fileName, raw, storage2 = globalThis.localStorage) {
+        if (storage2) storage2.setItem(storageKey, raw);
+        const target = presetFile(fileName);
+        if (target) scheduleMirror(fileName, target, raw);
+      }
       function read() {
-        const target = presetFile();
+        const target = presetFile("Bibliothek.json");
         let raw = localStorage.getItem(key);
         if (target) {
-          if (!pagehideBound) {
-            pagehideBound = true;
-            window.addEventListener("pagehide", flush);
-          }
+          ensurePagehide();
           if (!raw && target.disk.existsSync(target.file)) {
             try {
               raw = target.disk.readFileSync(target.file, "utf8");
@@ -3585,8 +3666,8 @@
         if (target && !changed.n) {
           if (!localStorage.getItem(key)) localStorage.setItem(key, raw);
           if (!target.disk.existsSync(target.file)) {
-            pending = { ...target, raw };
-            flush();
+            pendingMirrors.set("Bibliothek.json", { ...target, raw });
+            flushOne("Bibliothek.json");
           }
         }
         if (changed.n) data.notice = "Gespeicherte Presets enthielten ung\xFCltige Werte und wurden angepasst (" + changed.n + ").";
@@ -3621,12 +3702,8 @@
       function persist(data) {
         const raw = JSON.stringify(data);
         localStorage.setItem(key, raw);
-        const target = presetFile();
-        if (target) {
-          pending = { ...target, raw };
-          clearTimeout(timer);
-          timer = setTimeout(flush, 450);
-        }
+        const target = presetFile("Bibliothek.json");
+        if (target) scheduleMirror("Bibliothek.json", target, raw);
       }
       function nameOf(name) {
         name = String(name).trim();
@@ -3652,7 +3729,7 @@
         entry.name = name;
         return name;
       }
-      module.exports = { read, persist, nameOf, find, add, rename, pack, unpack, pickStyle, withDefaults };
+      module.exports = { read, persist, nameOf, find, add, rename, pack, unpack, pickStyle, withDefaults, readMirror, writeMirror, flushAll };
     }
   });
 
@@ -4972,7 +5049,7 @@
       function readEffectPresets(storage2 = globalThis.localStorage) {
         if (!storage2) return [];
         try {
-          const raw = storage2.getItem(EFFECT_PRESETS_KEY);
+          const raw = storage2 === globalThis.localStorage ? require_store().readMirror(EFFECT_PRESETS_KEY, "Effekt-Presets.json", storage2) : storage2.getItem(EFFECT_PRESETS_KEY);
           if (!raw) return [];
           const parsed = JSON.parse(raw);
           const list = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.items) ? parsed.items : [];
@@ -4991,7 +5068,12 @@
       }
       function saveEffectPresets(items, storage2 = globalThis.localStorage) {
         if (!storage2) return;
-        storage2.setItem(EFFECT_PRESETS_KEY, JSON.stringify({ version: 1, items }));
+        const raw = JSON.stringify({ version: 1, items });
+        if (storage2 === globalThis.localStorage) {
+          require_store().writeMirror(EFFECT_PRESETS_KEY, "Effekt-Presets.json", raw, storage2);
+        } else {
+          storage2.setItem(EFFECT_PRESETS_KEY, raw);
+        }
       }
       function exportEffectPreset(name, values, target) {
         const cleanName = String(name || "").trim().slice(0, 60);
@@ -5846,6 +5928,13 @@
           const notes = [];
           const appliedTracks = [];
           let lastPlan = null;
+          const existing = zoom.zoomsForSequence(
+            zoom.readZooms(),
+            info.projectId,
+            info.seqId
+          );
+          const planned = [];
+          const plannedRecords = existing.slice();
           for (const target of targets) {
             const trackIndex = target.trackIndex;
             const trackName = "V" + (trackIndex + 1);
@@ -5863,11 +5952,6 @@
             const flashInfo = isFlash && info.tracks && info.tracks[trackIndex];
             if (flashInfo && flashInfo.exists && flashInfo.locked)
               throw Error(`Bildspur ${trackName} ist gesperrt. Spur zuerst entsperren.`);
-            const existing = zoom.zoomsForSequence(
-              zoom.readZooms(),
-              info.projectId,
-              info.seqId
-            );
             let anchor = null;
             if (targetPrefs.anchor === "center") anchor = [0.5, 0.5];
             else if (targetPrefs.anchor === "facecam") anchor = resolved.faceAnchor || resolved.anchor;
@@ -5879,49 +5963,101 @@
               playhead: info.playhead,
               clip: trackInfo.clip,
               fps: info.fps,
-              existing,
+              existing: plannedRecords,
               trackIndex,
               anchor,
               ...extraOpts
             });
-            let hostResult;
-            if (isFlash) {
-              if (!resolved.dir)
-                throw Error("Flash braucht einen mit TRIPPY STUDIO erstellten Short (Medienordner nicht gefunden).");
-              const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
-              hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
-            } else {
-              hostResult = await call2("zoom", info.projectId, info.seqId, Object.assign({}, plan, { role: target.role }));
-            }
-            const record = {
-              id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
-              projectId: info.projectId,
-              seqId: info.seqId,
+            if (isFlash && !resolved.dir)
+              throw Error("Flash braucht einen mit TRIPPY STUDIO erstellten Short (Medienordner nicht gefunden).");
+            planned.push({ target, plan });
+            plannedRecords.push({
               trackIndex: plan.trackIndex,
-              trackName: plan.trackName,
-              role: target.role,
-              clipNodeId: hostResult && hostResult.clipNodeId || plan.clipNodeId,
-              type: plan.effectId,
               param: plan.param,
-              base: hostResult && hostResult.base || null,
-              anchor: plan.anchor || null,
-              label: plan.label,
-              strength: plan.strength,
-              duration: plan.duration,
               timelineStart: plan.timelineStart,
-              timelineEnd: plan.timelineEnd,
-              clipStart: plan.clipStart,
-              clipEnd: plan.clipEnd,
-              keys: plan.keys.map((k) => k.time),
-              shortened: plan.shortened,
-              ...extraOpts
-            };
-            zoom.addZoomRecord(record);
-            appliedTracks.push(plan.trackName);
-            lastPlan = plan;
-            if (hostResult && hostResult.note) notes.push(hostResult.note);
+              timelineEnd: plan.timelineEnd
+            });
           }
-          renderList();
+          const applied = [];
+          try {
+            for (const item of planned) {
+              const { target, plan } = item;
+              let hostResult;
+              if (isFlash) {
+                const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
+                hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
+              } else {
+                hostResult = await call2("zoom", info.projectId, info.seqId, Object.assign({}, plan, { role: target.role }));
+              }
+              const record = {
+                id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+                projectId: info.projectId,
+                seqId: info.seqId,
+                trackIndex: plan.trackIndex,
+                trackName: plan.trackName,
+                role: target.role,
+                clipNodeId: hostResult && hostResult.clipNodeId || plan.clipNodeId,
+                type: plan.effectId,
+                param: plan.param,
+                base: hostResult && hostResult.base || null,
+                anchor: plan.anchor || null,
+                label: plan.label,
+                strength: plan.strength,
+                duration: plan.duration,
+                timelineStart: plan.timelineStart,
+                timelineEnd: plan.timelineEnd,
+                clipStart: plan.clipStart,
+                clipEnd: plan.clipEnd,
+                keys: plan.keys.map((k) => k.time),
+                shortened: plan.shortened,
+                ...extraOpts
+              };
+              zoom.addZoomRecord(record);
+              applied.push(record);
+              appliedTracks.push(plan.trackName);
+              lastPlan = plan;
+              if (hostResult && hostResult.note) notes.push(hostResult.note);
+            }
+          } catch (err) {
+            if (applied.length) {
+              const failedRollback = [];
+              for (let i = applied.length - 1; i >= 0; i--) {
+                const rec = applied[i];
+                const remainingOnTrack = zoom.zoomsForSequence(zoom.readZooms(), info.projectId, info.seqId).filter(
+                  (z) => z.id !== rec.id && z.trackIndex === rec.trackIndex && zoom.paramOf(z) === zoom.paramOf(rec)
+                ).length;
+                try {
+                  if (zoom.paramOf(rec) === "opacity") {
+                    await call2("unflash", info.projectId, info.seqId, {
+                      trackIndex: rec.trackIndex,
+                      clipNodeId: rec.clipNodeId
+                    });
+                  } else {
+                    await call2("unzoom", info.projectId, info.seqId, {
+                      trackIndex: rec.trackIndex,
+                      clipNodeId: rec.clipNodeId,
+                      keys: rec.keys,
+                      remainingCount: remainingOnTrack,
+                      param: zoom.paramOf(rec),
+                      base: rec.base || null
+                    });
+                  }
+                  zoom.removeZoomRecord(rec.id);
+                } catch (_) {
+                  failedRollback.push(rec.trackName);
+                }
+              }
+              if (failedRollback.length) {
+                throw Error(
+                  `${err.message} R\xFCcknahme auf ${failedRollback.join(", ")} fehlgeschlagen; bitte Verlauf/Timeline pr\xFCfen.`
+                );
+              }
+              throw Error(`${err.message} Bereits gesetzte Spuren wurden zur\xFCckgenommen.`);
+            }
+            throw err;
+          } finally {
+            renderList();
+          }
           const tc = zoom.formatTimecode(lastPlan.timelineStart, info.fps);
           showConfirmation(effectId, tc);
           const parts = [
@@ -5997,11 +6133,53 @@
           const remainingOnTrack = others.filter(
             (z) => z.trackIndex === target.trackIndex && zoom.paramOf(z) === zoom.paramOf(target)
           ).length;
+          let oldPlan = null;
+          try {
+            oldPlan = zoom.planZoom({
+              effectId: target.type,
+              strength: target.strength,
+              duration: target.duration,
+              playhead: target.timelineStart,
+              clip: trackInfo.clip,
+              fps: info.fps,
+              existing: others,
+              trackIndex: target.trackIndex,
+              anchor: target.anchor || null,
+              steps: target.steps,
+              duty: target.duty,
+              freq: target.freq,
+              ease: target.ease
+            });
+          } catch (_) {
+            oldPlan = null;
+          }
           if (isFlash) {
             if (!resolved.dir) throw Error("Flash-Medienordner nicht gefunden.");
-            await call2("unflash", info.projectId, info.seqId, { trackIndex: target.trackIndex, clipNodeId: target.clipNodeId });
             const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
-            const hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, newPlan, { file }));
+            await call2("unflash", info.projectId, info.seqId, { trackIndex: target.trackIndex, clipNodeId: target.clipNodeId });
+            let hostResult;
+            try {
+              hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, newPlan, { file }));
+            } catch (err) {
+              let restored = null;
+              if (oldPlan) {
+                try {
+                  restored = await call2("flash", info.projectId, info.seqId, Object.assign({}, oldPlan, { file }));
+                } catch (_) {
+                  restored = null;
+                }
+              }
+              if (restored) {
+                zoom.updateZoomRecord(target.id, {
+                  clipNodeId: restored.clipNodeId || target.clipNodeId
+                });
+                renderList();
+                throw Error(`Dauer-\xC4nderung fehlgeschlagen (${err.message}). Alter Effekt wurde wiederhergestellt.`);
+              }
+              zoom.removeZoomRecord(target.id);
+              renderList();
+              throw Error(`Dauer-\xC4nderung fehlgeschlagen (${err.message}). Alter Effekt konnte nicht wiederhergestellt werden und wurde aus dem Verlauf entfernt.`);
+            }
             zoom.updateZoomRecord(target.id, {
               clipNodeId: hostResult && hostResult.clipNodeId || newPlan.clipNodeId,
               duration: newPlan.duration,
@@ -6019,7 +6197,30 @@
               param: zoom.paramOf(target),
               base: target.base || null
             });
-            const hostResult = await call2("zoom", info.projectId, info.seqId, Object.assign({}, newPlan, { role: target.role || eff.role }));
+            let hostResult;
+            try {
+              hostResult = await call2("zoom", info.projectId, info.seqId, Object.assign({}, newPlan, { role: target.role || eff.role }));
+            } catch (err) {
+              let restored = null;
+              if (oldPlan) {
+                try {
+                  restored = await call2("zoom", info.projectId, info.seqId, Object.assign({}, oldPlan, { role: target.role || eff.role }));
+                } catch (_) {
+                  restored = null;
+                }
+              }
+              if (restored) {
+                zoom.updateZoomRecord(target.id, {
+                  clipNodeId: restored.clipNodeId || target.clipNodeId,
+                  base: restored.base || target.base || null
+                });
+                renderList();
+                throw Error(`Dauer-\xC4nderung fehlgeschlagen (${err.message}). Alter Effekt wurde wiederhergestellt.`);
+              }
+              zoom.removeZoomRecord(target.id);
+              renderList();
+              throw Error(`Dauer-\xC4nderung fehlgeschlagen (${err.message}). Alter Effekt konnte nicht wiederhergestellt werden und wurde aus dem Verlauf entfernt.`);
+            }
             zoom.updateZoomRecord(target.id, {
               clipNodeId: hostResult && hostResult.clipNodeId || newPlan.clipNodeId,
               base: hostResult && hostResult.base || target.base || null,
@@ -6084,6 +6285,17 @@
       <input id="${prefix}LiveScale" type="number" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe auf ${track} in Prozent"> %
       <input id="${prefix}LiveRange" type="range" min="1" max="1000" value="100" aria-label="Gr\xF6\xDFe auf ${track} live \xE4ndern">
     </div>
+    ${["X", "Y"].map((axis) => `
+    <div class="overlay-size">
+      <span class="overlay-label">${axis === "X" ? "X \u2194" : "Y \u2195"}</span>
+      <input id="${prefix}Live${axis}" type="number" min="0" max="100" step="0.1" value="50" aria-label="${axis}-Position auf ${track} in Prozent"> %
+      <input id="${prefix}Live${axis}Range" type="range" min="0" max="100" step="0.1" value="50" aria-label="${axis}-Position auf ${track} live \xE4ndern">
+    </div>`).join("")}
+    <div class="overlay-size">
+      <label for="${prefix}LiveAnim">Einblenden</label>
+      <select id="${prefix}LiveAnim">${require_model().animations.map((a) => `<option>${a}</option>`).join("")}</select>
+      <button type="button" id="${prefix}LiveCenter">Zentrieren</button>
+    </div>
     ${hasDur ? `
     <div class="overlay-size">
       <span class="overlay-label">Dauer</span>
@@ -6092,22 +6304,53 @@
     </div>` : ""}`;
         const range = box.querySelector("#" + prefix + "LiveRange");
         const number = box.querySelector("#" + prefix + "LiveScale");
-        const sync = liveSync(async (scale, target) => {
-          await call2(method, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, scale });
-          return target.name + " auf " + track + " \xB7 " + scale + " %";
+        const field = (key) => box.querySelector("#" + prefix + "Live" + key);
+        const animation = field("Anim");
+        const sync = liveSync(async (values, target) => {
+          const result = await call2(method, target.projectId, target.seqId, {
+            clipNodeId: target.clipNodeId,
+            ...values,
+            previousKeys: target.keys || ""
+          });
+          target.keys = (result == null ? void 0 : result.keys) || "";
+          return target.name + " auf " + track + " \xB7 " + values.scale + " % \xB7 " + values.animation;
         }, status2);
-        function edit(value) {
-          const scale = Number(value);
-          if (scale >= 1 && scale <= 1e3) sync.edit(scale);
+        function edit() {
+          sync.edit({
+            scale: Number(range.value),
+            x: Number(field("XRange").value) / 100,
+            y: Number(field("YRange").value) / 100,
+            animation: animation.value
+          });
         }
+        for (const key of ["X", "Y"]) {
+          const input2 = field(key), slider = field(key + "Range");
+          slider.oninput = () => {
+            input2.value = slider.value;
+            edit();
+          };
+          input2.oninput = () => {
+            if (!input2.value || !input2.validity.valid) return;
+            slider.value = input2.value;
+            edit();
+          };
+          input2.onchange = () => {
+            input2.value = slider.value;
+          };
+        }
+        animation.onchange = edit;
+        field("Center").onclick = () => {
+          for (const key of ["X", "Y"]) field(key).value = field(key + "Range").value = "50";
+          edit();
+        };
         range.oninput = () => {
           number.value = range.value;
-          edit(range.value);
+          edit();
         };
         number.oninput = () => {
           if (!number.value || !number.validity.valid) return;
           range.value = number.value;
-          edit(number.value);
+          edit();
         };
         number.onchange = () => {
           number.value = range.value;
@@ -6118,6 +6361,7 @@
           durNumber = box.querySelector("#" + prefix + "LiveDur");
           durSync = liveSync(async (duration, target) => {
             await call2(opts.durationMethod, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, duration });
+            if (animation.value !== "Aus") edit();
             return target.name + " auf " + track + " \xB7 " + duration.toFixed(1).replace(".", ",") + " s";
           }, status2);
           const editDur = (value) => {
@@ -6141,25 +6385,28 @@
         }
         return {
           async flush() {
-            await sync.flush();
             if (durSync) await durSync.flush();
+            await sync.flush();
           },
           attach(info, placed, name, initialDuration) {
-            var _a;
+            var _a, _b;
             box.hidden = true;
             if (!(placed == null ? void 0 : placed.clipNodeId)) throw Error("Clip eingef\xFCgt, aber nicht eindeutig erkannt. Gr\xF6\xDFe in Premiere \xE4ndern.");
             const target = { projectId: info.projectId, seqId: info.seqId, clipNodeId: placed.clipNodeId, name };
             sync.bind(target);
-            range.value = number.value = "100";
+            range.value = number.value = String(placed.scale || 100);
+            field("X").value = field("XRange").value = "50";
+            field("Y").value = field("YRange").value = String(Math.round(((_a = placed.y) != null ? _a : 0.5) * 1e3) / 10);
+            animation.value = "Aus";
             if (durSync) {
               durSync.bind(target);
-              const d = Number(initialDuration || placed.duration || 2);
+              const d = Number(placed.duration || initialDuration || 2);
               durNumber.value = String(d);
               durRange.value = String(Math.min(15, Math.max(0.1, d)));
             }
-            box.querySelector("strong").textContent = (hasDur ? "Live-Gr\xF6\xDFe & Dauer \xB7 " : "Live-Gr\xF6\xDFe \xB7 ") + track + " \xB7 " + name;
+            box.querySelector("strong").textContent = "Live bearbeiten \xB7 " + track + " \xB7 " + name;
             box.hidden = false;
-            (_a = box.scrollIntoView) == null ? void 0 : _a.call(box, { block: "nearest" });
+            (_b = box.scrollIntoView) == null ? void 0 : _b.call(box, { block: "nearest" });
           }
         };
       }
@@ -6293,7 +6540,7 @@
         }
         function sync(action) {
           if (busy2) return;
-          if (folder2 !== base) {
+          if (path.resolve(folder2).toLowerCase() !== path.resolve(base).toLowerCase()) {
             $("Info").textContent = "Eigene Ordner sind nur zum Lesen. F\xFCr Updates den lokalen Standardordner w\xE4hlen.";
             return;
           }
@@ -6308,6 +6555,7 @@
           toggle();
           function finish(err, out) {
             try {
+              if (err && err.noPython) throw err;
               if (err) throw Error("Paketabgleich fehlgeschlagen. Python, Steam und Source 2 Viewer CLI pr\xFCfen.");
               const data = JSON.parse(out);
               $("Rows").textContent = "";
@@ -6334,16 +6582,21 @@
               toggle();
             }
           }
-          try {
-            nativeRequire("child_process").execFile(
-              "python.exe",
-              ["-I", script, action],
-              { windowsHide: true, timeout: 3e5, encoding: "utf8" },
-              finish
-            );
-          } catch (e) {
-            finish(e);
+          const candidates = [["py.exe", "-3"], ["python.exe"]];
+          function probe() {
+            if (!candidates.length) {
+              finish(Object.assign(Error("Python 3.10+ installieren und Python Launcher oder PATH aktivieren."), { noPython: true }));
+              return;
+            }
+            const [exe, ...args] = candidates.shift();
+            const options = { windowsHide: true, timeout: 1e4, encoding: "utf8" };
+            const cp = nativeRequire("child_process");
+            cp.execFile(exe, [...args, "-I", "-c", "import sys; sys.exit(sys.version_info < (3,10))"], options, (err) => {
+              if (err) return probe();
+              cp.execFile(exe, [...args, "-I", script, action], { ...options, timeout: 3e5 }, finish);
+            });
           }
+          probe();
         }
         types.forEach((b) => b.onclick = () => chooseType(b.textContent));
         $("Fav").onclick = () => {
@@ -6356,7 +6609,7 @@
           const k = selected.key;
           if (fav.has(k)) fav.delete(k);
           else fav.add(k);
-          localStorage.setItem(prefs + "favorites", JSON.stringify([...fav]));
+          require_store().writeMirror(prefs + "favorites", "Assets-Favoriten.json", JSON.stringify([...fav]));
           detail(selected);
           render2();
         };
@@ -6409,12 +6662,12 @@
           liveScale.attach(info, placed, a.hero + " \xB7 " + a.name);
           status2(a.name + " auf V12 eingef\xFCgt.");
         });
-        return { show() {
+        return { flush: liveScale.flush, show() {
           if (!base) {
             base = require_studio_paths().studio("08 Deadlock Essentials");
             folder2 = localStorage.getItem(prefs + "folder") || base;
             try {
-              fav = new Set(JSON.parse(localStorage.getItem(prefs + "favorites") || "[]"));
+              fav = new Set(JSON.parse(require_store().readMirror(prefs + "favorites", "Assets-Favoriten.json") || "[]"));
             } catch (e) {
             }
             $("Size").value = localStorage.getItem(prefs + "size") || 90;
@@ -6425,6 +6678,39 @@
         } };
       }
       module.exports = { init: init2, readAssets };
+    }
+  });
+
+  // src/open-browser.js
+  var require_open_browser = __commonJS({
+    "src/open-browser.js"(exports, module) {
+      var { nativeRequire, disk, path } = require_bridge();
+      function findBrave() {
+        const env = nativeRequire("process") && nativeRequire("process").env || {};
+        return [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter(Boolean).map((dir) => path.join(dir, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")).find((file) => disk.existsSync(file));
+      }
+      function openUrl(url, onError) {
+        const brave = findBrave();
+        if (brave) {
+          const child2 = nativeRequire("child_process").spawn(brave, [url], { detached: true, stdio: "ignore" });
+          if (typeof onError === "function") child2.on("error", (err) => onError(err, "brave"));
+          child2.unref();
+          return "brave";
+        }
+        if (typeof window !== "undefined" && window.cep && window.cep.util && typeof window.cep.util.openURLInDefaultBrowser === "function") {
+          window.cep.util.openURLInDefaultBrowser(url);
+          return "cep";
+        }
+        const child = nativeRequire("child_process").spawn("cmd.exe", ["/c", "start", "", url], {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true
+        });
+        if (typeof onError === "function") child.on("error", (err) => onError(err, "cmd"));
+        child.unref();
+        return "cmd";
+      }
+      module.exports = { findBrave, openUrl };
     }
   });
 
@@ -6442,7 +6728,7 @@
   // src/discord.js
   var require_discord = __commonJS({
     "src/discord.js"(exports, module) {
-      var { nativeRequire, disk, path } = require_bridge();
+      var { openUrl } = require_open_browser();
       function bindDiscord(root, status2) {
         const selector = root.querySelector("#mChannel");
         const key = "trippy.discord.channel";
@@ -6458,18 +6744,16 @@
           const channel = selector.value;
           if (!Object.prototype.hasOwnProperty.call(channels, channel)) return;
           const url = "https://discord.com/channels/" + channel + "#trippy-export";
-          const env = nativeRequire("process").env;
-          const brave = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter(Boolean).map((dir) => path.join(dir, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")).find((file) => disk.existsSync(file));
-          if (!brave) {
-            window.cep.util.openURLInDefaultBrowser(url);
-            status2("Discord im Standardbrowser ge\xF6ffnet. Dort muss der TRIPPY Exporter aktiviert sein.");
-            return;
-          }
           button.disabled = true;
-          const child = nativeRequire("child_process").spawn(brave, [url], { detached: true, stdio: "ignore" });
-          child.on("error", (err) => status2("Brave konnte nicht starten: " + err.message, true));
-          child.unref();
-          status2(channels[channel] + " \xB7 Export in Brave best\xE4tigen. Falls das Fenster fehlt, den TRIPPY Exporter \xFCber das Erweiterungsmen\xFC \xF6ffnen (Bereich Discord).");
+          const via = openUrl(
+            url,
+            (err, kind) => status2((kind === "brave" ? "Brave" : "Browser") + " konnte nicht starten: " + err.message, true)
+          );
+          if (via === "brave") {
+            status2(channels[channel] + " \xB7 Export in Brave best\xE4tigen. Falls das Fenster fehlt, den TRIPPY Exporter \xFCber das Erweiterungsmen\xFC \xF6ffnen (Bereich Discord).");
+          } else {
+            status2(channels[channel] + " \xB7 Discord im Browser ge\xF6ffnet. Dort den TRIPPY Exporter \xFCber das Erweiterungs-Icon \xF6ffnen (Bereich Discord).");
+          }
           setTimeout(() => {
             button.disabled = false;
           }, 2e3);
@@ -6534,7 +6818,8 @@
         let meta = {};
         const pageSize = 12;
         const types = { png: "Bild", jpg: "Bild", jpeg: "Bild", webp: "Bild", gif: "GIF", mp4: "Video", mov: "Video", webm: "Video" };
-        const save2 = () => localStorage.setItem(prefs, JSON.stringify(meta));
+        const { readMirror, writeMirror } = require_store();
+        const save2 = () => writeMirror(prefs, "Memes-Metadaten.json", JSON.stringify(meta));
         const guard = (fn) => {
           try {
             fn();
@@ -7130,7 +7415,7 @@
           guard(() => refresh2());
           timer = setInterval(() => guard(() => refresh2()), 5e3);
         });
-        return { setVisible(active) {
+        return { flush: liveScale.flush, setVisible(active) {
           isVisible = !!active;
           clearInterval(timer);
           if (!active) {
@@ -7142,7 +7427,7 @@
             const folderChanged = nextFolder !== folder2;
             folder2 = nextFolder;
             try {
-              const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
+              const parsed = JSON.parse(readMirror(prefs, "Memes-Metadaten.json") || "{}");
               meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
             } catch (_) {
               meta = {};
@@ -7403,7 +7688,8 @@
           });
         }
         let playing = null;
-        const save2 = () => localStorage.setItem(prefs, JSON.stringify(meta));
+        const { readMirror, writeMirror } = require_store();
+        const save2 = () => writeMirror(prefs, "Sounds-Metadaten.json", JSON.stringify(meta));
         const guard = (fn) => {
           try {
             fn();
@@ -7578,24 +7864,11 @@
         find("sStartImport").onclick = () => guard(() => startImport(true));
         find("sMyinstants").onclick = () => guard(() => {
           const url = "https://www.myinstants.com/de/index/de/";
-          const env = nativeRequire("process").env || {};
-          const brave = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter(Boolean).map((dir) => path.join(dir, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")).find((file) => disk.existsSync(file));
-          if (brave) {
-            const child2 = nativeRequire("child_process").spawn(brave, [url], { detached: true, stdio: "ignore" });
-            child2.on("error", (err) => status2("Browser konnte nicht starten: " + err.message, true));
-            child2.unref();
-            status2("Instant Buttons (myinstants) in Brave ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
-            return;
-          }
-          if (window.cep && window.cep.util && typeof window.cep.util.openURLInDefaultBrowser === "function") {
-            window.cep.util.openURLInDefaultBrowser(url);
-            status2("Instant Buttons (myinstants) im Standardbrowser ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
-            return;
-          }
-          const child = nativeRequire("child_process").spawn("cmd.exe", ["/c", "start", "", url], { detached: true, stdio: "ignore", windowsHide: true });
-          child.on("error", (err) => status2("Browser konnte nicht starten: " + err.message, true));
-          child.unref();
-          status2("Instant Buttons (myinstants) im Browser ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+          const { openUrl } = require_open_browser();
+          const via = openUrl(url, (err) => status2("Browser konnte nicht starten: " + err.message, true));
+          if (via === "brave") status2("Instant Buttons (myinstants) in Brave ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+          else if (via === "cep") status2("Instant Buttons (myinstants) im Standardbrowser ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+          else status2("Instant Buttons (myinstants) im Browser ge\xF6ffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
         });
         function choose(item) {
           var _a;
@@ -7820,7 +8093,7 @@
               const folderChanged = nextFolder !== folder2;
               folder2 = nextFolder;
               try {
-                const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
+                const parsed = JSON.parse(readMirror(prefs, "Sounds-Metadaten.json") || "{}");
                 meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
               } catch (_) {
                 meta = {};
@@ -8879,11 +9152,17 @@
       if (!width || !height) return;
       const startX = s[x], startY = s[y];
       return (dx, dy) => {
+        var _a2;
         s[x] = bounded(startX + 100 * dx / width, -100, 200);
         s[y] = bounded(startY + 100 * dy / height, -100, 200);
         for (const key of [x, y]) {
           const field = by("settings").querySelector('[data-setting="' + key + '"]');
-          if (field) field.value = String(units.toDisplay(key, s[key], dims()));
+          if (field) {
+            const displayVal = String(units.toDisplay(key, s[key], dims()));
+            field.value = displayVal;
+            const range = (_a2 = field.closest(".field")) == null ? void 0 : _a2.querySelector('input[type="range"]');
+            if (range) range.value = displayVal;
+          }
         }
         try {
           refresh();
@@ -8994,7 +9273,7 @@
     by("loadShort").onclick = () => run(async () => {
       var _a2;
       const c = await update.context();
-      loadedSources = { game: c.clip("v2"), camera: c.old.camSource === "Separater Clip" ? c.clip("v3") : null };
+      loadedSources = { game: c.clip("v" + (c.T.game + 1)), camera: c.old.camSource === "Separater Clip" ? c.clip("v" + (c.T.face + 1)) : null };
       live.bind(c.p);
       s = c.old;
       chosen = ((_a2 = db.entries.find((e) => e.name === localStorage.getItem("trippy.preset." + c.p.id + "." + c.p.seqId))) == null ? void 0 : _a2.name) || "";
@@ -9041,6 +9320,12 @@
     const assets = require_assets_tab().init(by("assets"), status, run);
     const memes = require_memes().init(by("memes"), status, run);
     const sounds = require_sounds().init(by("sounds"), status, run);
+    by("exportShort").onclick = () => run(async () => {
+      await memes.flush();
+      await assets.flush();
+      status("MP4-Export vorbereiten \u2026");
+      status(await host.exportShort(by("startQueue").checked));
+    });
     require_workspace().libraries();
     const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
     for (const tab of tabs) {

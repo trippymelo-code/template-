@@ -221,9 +221,12 @@ test("Phase 3 (3.1–3.3): Studio-Pfade.ps1 unterstützt 8.3-Kurzpfade, Umlaute,
   // Bewusst os.tmpdir() verwenden (enthält unter Windows ggf. 8.3-Kurzpfad wie DANIAL~1)
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "trippy-qa-paths-"));
   try {
-    const runPs = (userProfile, appData) =>
-      cp.spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
-        env: { ...process.env, USERPROFILE: userProfile, APPDATA: appData },
+    const runPs = (userProfile, appData, running=false) =>
+      cp.spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+        "function Get-Process { if ($env:MOCK_RUNNING -eq 'yes') { 'Adobe Premiere Pro' } }; & $env:TEST_SCRIPT"], {
+        env: { ...process.env, USERPROFILE: userProfile, APPDATA: appData,
+          TRIPPY_DESKTOP: path.join(userProfile,"Desktop"), TRIPPY_DOWNLOADS: path.join(userProfile,"Downloads"),
+          MOCK_RUNNING: running?"yes":"no", TEST_SCRIPT: script },
         encoding: "utf8",
       });
 
@@ -231,6 +234,10 @@ test("Phase 3 (3.1–3.3): Studio-Pfade.ps1 unterstützt 8.3-Kurzpfade, Umlaute,
     const u1 = path.join(tmpRoot, "Max Müller (Test)");
     const a1 = path.join(u1, "AppData", "Roaming");
     fs.mkdirSync(a1, { recursive: true });
+    const blocked = runPs(u1, a1, true);
+    assert.notEqual(blocked.status,0);
+    assert.match(blocked.stderr,/Premiere zuerst schliessen/);
+    assert.ok(!fs.existsSync(path.join(u1,"Desktop")));
     const r1 = runPs(u1, a1);
     assert.equal(r1.status, 0, r1.stderr || r1.stdout);
     const studio1 = path.join(u1, "Desktop", "TRIPPY STUDIO - Lokale Daten", "01 Studio");

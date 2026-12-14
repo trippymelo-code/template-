@@ -8,6 +8,26 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const { join } = path;
 
+// Beide Importer werden auch einzeln als import.cjs ausgeliefert.
+function windowsFolders() {
+  const home = os.homedir();
+  const defaults = { Downloads: join(home, 'Downloads'), Desktop: join(home, 'Desktop') };
+  if (process.platform !== 'win32' || home !== os.userInfo().homedir) return defaults;
+  const command = String.raw`
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    $downloads = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders','{374DE290-123F-4565-9164-39C4925E467B}',$null)
+    @{ Downloads=$downloads; Desktop=[Environment]::GetFolderPath('DesktopDirectory','DoNotVerify') } | ConvertTo-Json -Compress
+  `;
+  try {
+    const raw = require('node:child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command],
+      { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    const dirs = JSON.parse(raw.trim());
+    for (const key of Object.keys(defaults)) if (dirs[key] && path.isAbsolute(dirs[key])) defaults[key] = dirs[key];
+  } catch (error) { console.warn('Windows-Ordner nicht lesbar, verwende Profilordner:', error.message); }
+  return defaults;
+}
+
+
 const ORIGIN = 'https://www.myinstants.com';
 const FORMATS = new Set(['.mp3', '.wav']);
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -159,9 +179,10 @@ function createLibrary(root, options) {
   const inbox = join(root, 'Eingang');
   const catalogFile = join(root, 'Katalog.json');
   const stateFile = join(root, '.downloads.json');
+  const dirs = opts.lists ? null : windowsFolders();
   const lists = opts.lists || [
-    join(os.homedir(), 'Downloads', 'TrippySounds'),
-    join(os.homedir(), 'Desktop', 'TrippySounds'),
+    join(dirs.Downloads, 'TrippySounds'),
+    join(dirs.Desktop, 'TrippySounds'),
     inbox
   ];
   const fetcher = opts.fetch || fetch;
@@ -311,15 +332,37 @@ if (require.main === module) {
   }
   const lock = join(root, 'Import.pid');
   const stop = join(root, 'Import.stop');
+  const LOCK_STALE_MS = 2 * 60 * 60 * 1000;
   if (fs.existsSync(lock)) {
     const pid = Number(fs.readFileSync(lock, 'utf8'));
     let alive = false;
-    try { process.kill(pid, 0); alive = true; } catch (e) { if (e.code !== 'ESRCH') alive = true; }
+    if (Number.isInteger(pid) && pid > 0) {
+      try { process.kill(pid, 0); alive = true; } catch (e) { if (e.code !== 'ESRCH') alive = true; }
+    }
+    if (alive) {
+      try {
+        let lastActivity = fs.statSync(lock).mtimeMs;
+        const statusFile = join(root, 'Status.json');
+        if (fs.existsSync(statusFile)) {
+          lastActivity = Math.max(lastActivity, fs.statSync(statusFile).mtimeMs);
+        }
+        if (Date.now() - lastActivity > LOCK_STALE_MS) alive = false;
+      } catch { /* Sperre vorsichtshalber behalten */ }
+    }
     if (alive) { console.log('Import läuft bereits.'); process.exit(0); }
-    fs.unlinkSync(lock);
+    try { fs.unlinkSync(lock); } catch { /* schon weg */ }
   }
-  fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
-  process.on('exit', () => { try { fs.unlinkSync(lock); } catch { /* schon weg */ } });
+  try {
+    fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+  } catch (e) {
+    if (e && e.code === 'EEXIST') { console.log('Import läuft bereits.'); process.exit(0); }
+    throw e;
+  }
+  process.on('exit', () => {
+    try {
+      if (fs.existsSync(lock) && fs.readFileSync(lock, 'utf8').trim() === String(process.pid)) fs.unlinkSync(lock);
+    } catch { /* schon weg */ }
+  });
   fs.rmSync(stop, { force: true });
   const library = createLibrary(root, { watch, max });
   const tick = async () => {

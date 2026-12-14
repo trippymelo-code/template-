@@ -1,4 +1,4 @@
-const { nativeRequire, disk, path } = require("./bridge");
+const { openUrl } = require("./open-browser");
 
 function bindDiscord(root, status) {
   const selector = root.querySelector("#mChannel");
@@ -15,21 +15,15 @@ function bindDiscord(root, status) {
     const channel = selector.value;
     if (!Object.prototype.hasOwnProperty.call(channels, channel)) return;
     const url = "https://discord.com/channels/" + channel + "#trippy-export";
-    const env = nativeRequire("process").env;
-    const brave = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA]
-      .filter(Boolean)
-      .map(dir => path.join(dir, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"))
-      .find(file => disk.existsSync(file));
-    if (!brave) {
-      window.cep.util.openURLInDefaultBrowser(url);
-      status("Discord im Standardbrowser geöffnet. Dort muss der TRIPPY Exporter aktiviert sein.");
-      return;
-    }
     button.disabled = true;
-    const child = nativeRequire("child_process").spawn(brave, [url], { detached: true, stdio: "ignore" });
-    child.on("error", err => status("Brave konnte nicht starten: " + err.message, true));
-    child.unref();
-    status(channels[channel] + " · Export in Brave bestätigen. Falls das Fenster fehlt, den TRIPPY Exporter über das Erweiterungsmenü öffnen (Bereich Discord).");
+    const via = openUrl(url, (err, kind) =>
+      status((kind === "brave" ? "Brave" : "Browser") + " konnte nicht starten: " + err.message, true),
+    );
+    if (via === "brave") {
+      status(channels[channel] + " · Export in Brave bestätigen. Falls das Fenster fehlt, den TRIPPY Exporter über das Erweiterungsmenü öffnen (Bereich Discord).");
+    } else {
+      status(channels[channel] + " · Discord im Browser geöffnet. Dort den TRIPPY Exporter über das Erweiterungs-Icon öffnen (Bereich Discord).");
+    }
     setTimeout(() => { button.disabled = false; }, 2000);
   };
 }

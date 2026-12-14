@@ -1,6 +1,18 @@
 const {nativeRequire, path} = require("./bridge");
+function desktop() {
+  // CEP liefert unter Windows auch file:///C:/... als URI.
+  const cep=window.__adobe_cep__;
+  if(cep && cep.getSystemPath) {
+    try {
+      const raw=cep.getSystemPath("desktop");
+      const dir=/^file:/i.test(raw)?decodeURIComponent(raw.replace(/^file:\/\/\/?/i,"")):raw;
+      if(dir && path.isAbsolute(dir)) return dir;
+    } catch(_) {}
+  }
+  return path.join(nativeRequire("os").homedir(),"Desktop");
+}
 function studio(...parts) {
-  return path.join(nativeRequire("os").homedir(),"Desktop","TRIPPY STUDIO - Lokale Daten","01 Studio",...parts);
+  return path.join(desktop(),"TRIPPY STUDIO - Lokale Daten","01 Studio",...parts);
 }
 function library(name,key) {
   const saved = localStorage.getItem(key);

@@ -115,7 +115,7 @@ def plan(vpk, folder, index):
         for field,title in [('IconHeroCard','Porträt'),('TopBarVertical','Hochformat'),
                             ('IconImageSmall','Profil'),('MinimapImage','Minimap')]:
             add(body,'m_str'+field,'Minimap' if title=='Minimap' else 'Porträts',title)
-        for slot,skill in re.findall(r'ESlot_Signature_([1-4]) = "(\w+)"',body):
+        for slot,skill in re.findall(r'ESlot_Signature_([1-9]\d*) = "(\w+)"',body):
             add(abilities.get(skill,''),'m_strAbilityImage','Fähigkeiten',names.get(skill,skill))
     return sorted(rows,key=lambda a:a['hero'].casefold())
 
@@ -129,7 +129,7 @@ def scan(vpk):
         index=vpk_index(cli(vpk,'--vpk_list'))
         rows=plan(vpk,Path(tmp),index)
         items=shop_items(vpk,Path(tmp),index)
-    if not rows or any(len([r for r in rows if r['id']==key])!=8 for key in {r['id'] for r in rows}):
+    if not rows or any(len([r for r in rows if r['id']==key])<8 for key in {r['id'] for r in rows}):
         raise ValueError('Unvollständige Spieldaten. Katalog bleibt erhalten.')
     return items+rows
 
@@ -225,8 +225,12 @@ def shop_items(vpk, folder, index):
         if not icon:
             continue
         slot=re.search(r'm_eItemSlotType = "EItemSlotType_(\w+)"',body)
+        if not slot or slot[1] not in slots:
+            continue
         group=slots[slot[1]]
         source='panorama/images/'+icon[1].replace('.','_')+'.vtex_c'
+        if source not in index:
+            continue
         tier=re.search(r'm_iItemTier = "EModTier_(\d+)"',body)
         legendary='/brawl/' in icon[1] and tier and tier[1]=='5'
         category='Legendary' if legendary else group

@@ -114,7 +114,7 @@ function init(root, status, run) {
   }
   function sync(action) {
     if(busy) return;
-    if(folder!==base) {
+    if(path.resolve(folder).toLowerCase()!==path.resolve(base).toLowerCase()) {
       $("Info").textContent="Eigene Ordner sind nur zum Lesen. Für Updates den lokalen Standardordner wählen.";
       return;
     }
@@ -126,6 +126,7 @@ function init(root, status, run) {
     toggle();
     function finish(err,out) {
       try {
+        if(err && err.noPython) throw err;
         if(err) throw Error("Paketabgleich fehlgeschlagen. Python, Steam und Source 2 Viewer CLI prüfen.");
         const data=JSON.parse(out);
         $("Rows").textContent="";
@@ -148,10 +149,22 @@ function init(root, status, run) {
       } catch(e) { $("Info").textContent=e.message; }
       finally { busy=false;toggle(); }
     }
-    try {
-      nativeRequire("child_process").execFile("python.exe",["-I",script,action],
-        {windowsHide:true,timeout:300000,encoding:"utf8"},finish);
-    } catch(e) { finish(e); }
+    // Nur die Versionsprüfung wiederholen, niemals einen begonnenen Paketabgleich.
+    const candidates=[["py.exe","-3"],["python.exe"]];
+    function probe() {
+      if(!candidates.length) {
+        finish(Object.assign(Error("Python 3.10+ installieren und Python Launcher oder PATH aktivieren."),{noPython:true}));
+        return;
+      }
+      const [exe,...args]=candidates.shift();
+      const options={windowsHide:true,timeout:10000,encoding:"utf8"};
+      const cp=nativeRequire("child_process");
+      cp.execFile(exe,[...args,"-I","-c","import sys; sys.exit(sys.version_info < (3,10))"],options,err=>{
+        if(err) return probe();
+        cp.execFile(exe,[...args,"-I",script,action],{...options,timeout:300000},finish);
+      });
+    }
+    probe();
   }
   types.forEach(b=>b.onclick=()=>chooseType(b.textContent));
   $("Fav").onclick=()=>{onlyFav=!onlyFav;$("Fav").setAttribute("aria-pressed",String(onlyFav));render();};
@@ -159,7 +172,7 @@ function init(root, status, run) {
     if(!selected)return;
     const k=selected.key;
     if(fav.has(k)) fav.delete(k); else fav.add(k);
-    localStorage.setItem(prefs+"favorites",JSON.stringify([...fav]));
+    require("./core/store").writeMirror(prefs+"favorites","Assets-Favoriten.json",JSON.stringify([...fav]));
     detail(selected);render();
   };
   $("Size").oninput=()=>{
@@ -202,11 +215,11 @@ function init(root, status, run) {
     liveScale.attach(info,placed,a.hero+" · "+a.name);
     status(a.name+" auf V12 eingefügt.");
   });
-  return {show(){
+  return {flush:liveScale.flush,show(){
     if(!base){
       base=require("./studio-paths").studio("08 Deadlock Essentials");
       folder=localStorage.getItem(prefs+"folder")||base;
-      try{fav=new Set(JSON.parse(localStorage.getItem(prefs+"favorites")||"[]"));}catch(e){}
+      try{fav=new Set(JSON.parse(require("./core/store").readMirror(prefs+"favorites","Assets-Favoriten.json")||"[]"));}catch(e){}
       $("Size").value=localStorage.getItem(prefs+"size")||90;
       $("Size").oninput();chooseType("Alle");
     }

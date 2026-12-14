@@ -26,6 +26,9 @@ test("Assets: lazy catalog, filters, favorites, packages, V12",async t=>{
   w.cep_node={require(name){
     if(name==="os")return {...os,homedir:()=>home};
     if(name==="child_process")return {execFile(exe,args,opts,cb){
+      if(args.includes("-c"))return cb(exe==="py.exe" && jobs.length ? Error("kein Launcher") : null);
+      assert.equal(exe,jobs.length?"python.exe":"py.exe");
+      if(exe==="py.exe")assert.equal(args[0],"-3");
       jobs.push(args.at(-1));cb(null,JSON.stringify({packages:{items_legendary:{hero:"Legendary",count:0,total:1,updates:0}}}));
     }};
     return require(name);
@@ -58,6 +61,13 @@ test("Assets: lazy catalog, filters, favorites, packages, V12",async t=>{
   assert.equal(by("aLiveRange").value,"45");
   await new Promise(r=>setTimeout(r,110));
   assert.match(calls.at(-1),/"scale":45/);
+  by("aLiveXRange").value="82";by("aLiveXRange").oninput();
+  by("aLiveY").value="12";by("aLiveY").oninput();
+  by("aLiveAnim").value="Plop";by("aLiveAnim").onchange();
+  await new Promise(r=>setTimeout(r,110));
+  assert.match(calls.at(-1),/"scale":45,"x":0.82,"y":0.12,"animation":"Plop"/);
+  by("aLiveCenter").click();await new Promise(r=>setTimeout(r,110));
+  assert.match(calls.at(-1),/"x":0.5,"y":0.5/);
   by("aManage").click();by("aRows").querySelector("button").click();
   assert.deepEqual(jobs,["check","items_legendary"]);
 });

@@ -18,33 +18,70 @@ function repair(s, changed) {
   try { return validate(clean); } catch (e) { return validate(preset()); }
 }
 // CEP bleibt der schnelle Speicher beim Ziehen. Nur ruhende Werte spiegeln.
-let timer, pending, pagehideBound = false;
-function presetFile() {
+const pendingMirrors = new Map();
+const mirrorTimers = new Map();
+let pagehideBound = false;
+function presetFile(name = "Bibliothek.json") {
   if (typeof window==="undefined" || window.location?.protocol!=="file:" ||
       !window.__adobe_cep__ || !window.cep_node) return;
   const {disk,path}=require("../bridge");
   const dir=require("../studio-paths").studio("Presets");
   if (!path.isAbsolute(dir)) return;
-  return {disk,dir,file:path.join(dir,"Bibliothek.json")};
+  return {disk,dir,file:path.join(dir,name)};
 }
-function flush() {
-  if (!pending) return;
-  const {disk,dir,file,raw}=pending;
+function flushOne(name) {
+  const entry = pendingMirrors.get(name);
+  if (!entry) return;
+  const {disk,dir,file,raw}=entry;
   try {
     disk.mkdirSync(dir,{recursive:true});
     disk.writeFileSync(file+".tmp",raw,"utf8");
     disk.renameSync(file+".tmp",file);
-    pending=null;
-  } catch(e) { console.warn("Preset-Sicherung fehlgeschlagen",e); }
+    pendingMirrors.delete(name);
+  } catch(e) { console.warn("Preset-Sicherung fehlgeschlagen ("+name+")",e); }
+}
+function flushAll() {
+  for (const name of Array.from(pendingMirrors.keys())) flushOne(name);
+}
+function ensurePagehide() {
+  if (!pagehideBound && typeof window !== "undefined") {
+    pagehideBound = true;
+    window.addEventListener("pagehide", flushAll);
+  }
+}
+function scheduleMirror(name, target, raw) {
+  ensurePagehide();
+  pendingMirrors.set(name, { ...target, raw });
+  clearTimeout(mirrorTimers.get(name));
+  mirrorTimers.set(name, setTimeout(() => flushOne(name), 450));
+}
+function readMirror(storageKey, fileName, storage = globalThis.localStorage) {
+  let raw = storage ? storage.getItem(storageKey) : null;
+  const target = presetFile(fileName);
+  if (target) {
+    ensurePagehide();
+    if (!raw && target.disk.existsSync(target.file)) {
+      try {
+        raw = target.disk.readFileSync(target.file, "utf8");
+        if (raw && storage) storage.setItem(storageKey, raw);
+      } catch (e) {}
+    } else if (raw && !target.disk.existsSync(target.file)) {
+      pendingMirrors.set(fileName, { ...target, raw });
+      flushOne(fileName);
+    }
+  }
+  return raw;
+}
+function writeMirror(storageKey, fileName, raw, storage = globalThis.localStorage) {
+  if (storage) storage.setItem(storageKey, raw);
+  const target = presetFile(fileName);
+  if (target) scheduleMirror(fileName, target, raw);
 }
 function read() {
-  const target=presetFile();
+  const target=presetFile("Bibliothek.json");
   let raw = localStorage.getItem(key);
   if(target) {
-    if (!pagehideBound) {
-      pagehideBound = true;
-      window.addEventListener("pagehide",flush);
-    }
+    ensurePagehide();
     if(!raw && target.disk.existsSync(target.file)) {
       try { raw=target.disk.readFileSync(target.file,"utf8"); } catch (e) {}
     }
@@ -80,7 +117,7 @@ function read() {
   styles(data, changed);
   if(target && !changed.n) {
     if(!localStorage.getItem(key)) localStorage.setItem(key,raw);
-    if(!target.disk.existsSync(target.file)) { pending={...target,raw}; flush(); }
+    if(!target.disk.existsSync(target.file)) { pendingMirrors.set("Bibliothek.json",{...target,raw}); flushOne("Bibliothek.json"); }
   }
   if (changed.n) data.notice = "Gespeicherte Presets enthielten ungültige Werte und wurden angepasst (" + changed.n + ").";
   return data;
@@ -116,12 +153,8 @@ function withDefaults(data, settings) {
 function persist(data) {
   const raw=JSON.stringify(data);
   localStorage.setItem(key,raw);
-  const target=presetFile();
-  if(target) {
-    pending={...target,raw};
-    clearTimeout(timer);
-    timer=setTimeout(flush,450);
-  }
+  const target=presetFile("Bibliothek.json");
+  if(target) scheduleMirror("Bibliothek.json",target,raw);
 }
 function nameOf(name) {
   name = String(name).trim();
@@ -147,4 +180,4 @@ function rename(entries, old, name) {
   entry.name = name;
   return name;
 }
-module.exports = { read, persist, nameOf, find, add, rename, pack, unpack, pickStyle, withDefaults };
+module.exports = { read, persist, nameOf, find, add, rename, pack, unpack, pickStyle, withDefaults, readMirror, writeMirror, flushAll };

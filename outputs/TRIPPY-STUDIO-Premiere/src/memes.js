@@ -52,7 +52,8 @@ function init(root, status, run) {
   let meta = {};
   const pageSize = 12;
   const types = { png:"Bild", jpg:"Bild", jpeg:"Bild", webp:"Bild", gif:"GIF", mp4:"Video", mov:"Video", webm:"Video" };
-  const save = () => localStorage.setItem(prefs, JSON.stringify(meta));
+  const { readMirror, writeMirror } = require("./core/store");
+  const save = () => writeMirror(prefs, "Memes-Metadaten.json", JSON.stringify(meta));
   const guard = fn => {
     try { fn(); } catch (e) { status(e.message, true); }
   };
@@ -542,7 +543,7 @@ function init(root, status, run) {
     guard(() => refresh());
     timer = setInterval(() => guard(() => refresh()), 5000);
   });
-  return { setVisible(active) {
+  return { flush: liveScale.flush, setVisible(active) {
     isVisible = !!active;
     clearInterval(timer);
     if (!active) { stopVideos(); return; }
@@ -551,7 +552,7 @@ function init(root, status, run) {
       const folderChanged = nextFolder !== folder;
       folder = nextFolder;
       try {
-        const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
+        const parsed = JSON.parse(readMirror(prefs, "Memes-Metadaten.json") || "{}");
         meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
       } catch (_) { meta = {}; }
       refresh(folderChanged || stamp === undefined);

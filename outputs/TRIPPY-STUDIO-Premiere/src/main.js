@@ -1017,7 +1017,12 @@ async function init() {
       s[y]=bounded(startY+100*dy/height,-100,200);
       for(const key of [x,y]){
         const field=by("settings").querySelector('[data-setting="'+key+'"]');
-        if(field)field.value=String(units.toDisplay(key,s[key],dims()));
+        if(field){
+          const displayVal=String(units.toDisplay(key,s[key],dims()));
+          field.value=displayVal;
+          const range=field.closest(".field")?.querySelector('input[type="range"]');
+          if(range)range.value=displayVal;
+        }
       }
       try{refresh();}
       catch(e){status(e.message,true);}
@@ -1100,7 +1105,7 @@ async function init() {
   });
   by("loadShort").onclick=()=>run(async()=>{
     const c=await update.context();
-    loadedSources={game:c.clip("v2"),camera:c.old.camSource==="Separater Clip"?c.clip("v3"):null};
+    loadedSources={game:c.clip("v"+(c.T.game+1)),camera:c.old.camSource==="Separater Clip"?c.clip("v"+(c.T.face+1)):null};
     live.bind(c.p);
     s=c.old;chosen=db.entries.find(e=>e.name===localStorage.getItem("trippy.preset."+c.p.id+"."+c.p.seqId))?.name||"";refresh(false);render();status("Einstellungen geladen: "+c.p.seqName);
   });
@@ -1137,6 +1142,12 @@ async function init() {
   const assets = require("./assets-tab").init(by("assets"), status, run);
   const memes = require("./memes").init(by("memes"), status, run);
   const sounds = require("./sounds").init(by("sounds"), status, run);
+  by("exportShort").onclick=()=>run(async()=>{
+    await memes.flush();
+    await assets.flush();
+    status("MP4-Export vorbereiten …");
+    status(await host.exportShort(by("startQueue").checked));
+  });
   require("./workspace").libraries();
   const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
   for (const tab of tabs) {

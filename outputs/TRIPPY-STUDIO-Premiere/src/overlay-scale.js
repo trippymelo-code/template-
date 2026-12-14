@@ -12,6 +12,17 @@ function bindScale(root, prefix, method, track, status, opts = {}) {
       <input id="${prefix}LiveScale" type="number" min="1" max="1000" value="100" aria-label="Größe auf ${track} in Prozent"> %
       <input id="${prefix}LiveRange" type="range" min="1" max="1000" value="100" aria-label="Größe auf ${track} live ändern">
     </div>
+    ${["X","Y"].map(axis=>`
+    <div class="overlay-size">
+      <span class="overlay-label">${axis==="X"?"X ↔":"Y ↕"}</span>
+      <input id="${prefix}Live${axis}" type="number" min="0" max="100" step="0.1" value="50" aria-label="${axis}-Position auf ${track} in Prozent"> %
+      <input id="${prefix}Live${axis}Range" type="range" min="0" max="100" step="0.1" value="50" aria-label="${axis}-Position auf ${track} live ändern">
+    </div>`).join("")}
+    <div class="overlay-size">
+      <label for="${prefix}LiveAnim">Einblenden</label>
+      <select id="${prefix}LiveAnim">${require("./core/model").animations.map(a=>`<option>${a}</option>`).join("")}</select>
+      <button type="button" id="${prefix}LiveCenter">Zentrieren</button>
+    </div>
     ${hasDur ? `
     <div class="overlay-size">
       <span class="overlay-label">Dauer</span>
@@ -20,19 +31,38 @@ function bindScale(root, prefix, method, track, status, opts = {}) {
     </div>` : ""}`;
   const range = box.querySelector("#" + prefix + "LiveRange");
   const number = box.querySelector("#" + prefix + "LiveScale");
-  const sync = liveSync(async (scale, target) => {
-    await call(method, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, scale });
-    return target.name + " auf " + track + " · " + scale + " %";
+  const field = key => box.querySelector("#" + prefix + "Live" + key);
+  const animation = field("Anim");
+  const sync = liveSync(async (values, target) => {
+    const result = await call(method, target.projectId, target.seqId, {
+      clipNodeId: target.clipNodeId, ...values, previousKeys: target.keys || ""
+    });
+    target.keys = result?.keys || "";
+    return target.name + " auf " + track + " · " + values.scale + " % · " + values.animation;
   }, status);
-  function edit(value) {
-    const scale = Number(value);
-    if (scale >= 1 && scale <= 1000) sync.edit(scale);
+  function edit() {
+    sync.edit({ scale: Number(range.value), x: Number(field("XRange").value)/100,
+      y: Number(field("YRange").value)/100, animation: animation.value });
   }
-  range.oninput = () => { number.value = range.value; edit(range.value); };
+  for(const key of ["X","Y"]) {
+    const input=field(key), slider=field(key+"Range");
+    slider.oninput=()=>{ input.value=slider.value; edit(); };
+    input.oninput=()=>{
+      if(!input.value || !input.validity.valid)return;
+      slider.value=input.value; edit();
+    };
+    input.onchange=()=>{ input.value=slider.value; };
+  }
+  animation.onchange=edit;
+  field("Center").onclick=()=>{
+    for(const key of ["X","Y"])field(key).value=field(key+"Range").value="50";
+    edit();
+  };
+  range.oninput = () => { number.value = range.value; edit(); };
   number.oninput = () => {
     if (!number.value || !number.validity.valid) return;
     range.value = number.value;
-    edit(number.value);
+    edit();
   };
   number.onchange = () => { number.value = range.value; };
 
@@ -42,6 +72,7 @@ function bindScale(root, prefix, method, track, status, opts = {}) {
     durNumber = box.querySelector("#" + prefix + "LiveDur");
     durSync = liveSync(async (duration, target) => {
       await call(opts.durationMethod, target.projectId, target.seqId, { clipNodeId: target.clipNodeId, duration });
+      if(animation.value!=="Aus")edit();
       return target.name + " auf " + track + " · " + duration.toFixed(1).replace(".", ",") + " s";
     }, status);
     const editDur = (value) => {
@@ -63,22 +94,25 @@ function bindScale(root, prefix, method, track, status, opts = {}) {
 
   return {
     async flush() {
-      await sync.flush();
       if (durSync) await durSync.flush();
+      await sync.flush();
     },
     attach(info, placed, name, initialDuration) {
       box.hidden = true;
       if (!placed?.clipNodeId) throw Error("Clip eingefügt, aber nicht eindeutig erkannt. Größe in Premiere ändern.");
       const target = { projectId: info.projectId, seqId: info.seqId, clipNodeId: placed.clipNodeId, name };
       sync.bind(target);
-      range.value = number.value = "100";
+      range.value = number.value = String(placed.scale || 100);
+      field("X").value=field("XRange").value="50";
+      field("Y").value=field("YRange").value=String(Math.round((placed.y ?? 0.5)*1000)/10);
+      animation.value="Aus";
       if (durSync) {
         durSync.bind(target);
-        const d = Number(initialDuration || placed.duration || 2);
+        const d = Number(placed.duration || initialDuration || 2);
         durNumber.value = String(d);
         durRange.value = String(Math.min(15, Math.max(0.1, d)));
       }
-      box.querySelector("strong").textContent = (hasDur ? "Live-Größe & Dauer · " : "Live-Größe · ") + track + " · " + name;
+      box.querySelector("strong").textContent = "Live bearbeiten · " + track + " · " + name;
       box.hidden = false;
       box.scrollIntoView?.({ block: "nearest" });
     }

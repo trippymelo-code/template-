@@ -36,6 +36,14 @@ header span {margin-left:auto;font-size:12px}
 #divider:before {width:4px;height:52px}
 #editor .heightGrip:hover:before,#editor #divider:hover:before {background:var(--accent)}
 #editor #generate {position:sticky;bottom:0;z-index:2;margin:12px 0 0;background:var(--action);border:0;border-radius:9px;color:var(--action-ink);letter-spacing:.2px;font-size:14px;box-shadow:0 4px 0 5px #111217}
+.mp4-export {display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:12px;padding:10px;border:1px solid var(--edge);border-radius:9px;background:#1f2027}
+.mp4-export small,.mp4-export label {color:var(--muted);font-size:11px}
+.mp4-export label {display:flex;gap:6px;align-items:center}
+.mp4-export input {width:auto;accent-color:var(--accent)}
+#editor #exportShort {margin:0;color:var(--accent);border:1px solid var(--edge);border-radius:6px;background:#292633}
+#editor #exportShort:hover {border-color:var(--accent)}
+.overlay-size select {flex:1;min-width:0}
+.overlay-size input[type=range] {min-width:0;accent-color:var(--accent)}
 #editor #generate:hover {background:#f18aff}
 #editor .preview-band {background:radial-gradient(ellipse at 12% 10%,#402447,transparent 68%),#131419;border:1px solid var(--edge);border-radius:9px;margin:0 0 12px;padding:12px;gap:10px;flex-wrap:wrap}
 #editor .legend {padding:0;min-width:95px;overflow-wrap:anywhere}

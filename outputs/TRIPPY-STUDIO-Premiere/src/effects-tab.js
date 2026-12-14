@@ -827,6 +827,14 @@ function initEffectsTab({ root, status, run }) {
     const appliedTracks = [];
     let lastPlan = null;
 
+    // Alle Zielspuren vor dem ersten Host-Aufruf komplett validieren und planen (A-07).
+    const existing = zoom.zoomsForSequence(
+      zoom.readZooms(),
+      info.projectId,
+      info.seqId,
+    );
+    const planned = [];
+    const plannedRecords = existing.slice();
     for (const target of targets) {
       const trackIndex = target.trackIndex;
       const trackName = "V" + (trackIndex + 1);
@@ -845,11 +853,6 @@ function initEffectsTab({ root, status, run }) {
       if (flashInfo && flashInfo.exists && flashInfo.locked)
         throw Error(`Bildspur ${trackName} ist gesperrt. Spur zuerst entsperren.`);
 
-      const existing = zoom.zoomsForSequence(
-        zoom.readZooms(),
-        info.projectId,
-        info.seqId,
-      );
       let anchor = null;
       if (targetPrefs.anchor === "center") anchor = [0.5, 0.5];
       else if (targetPrefs.anchor === "facecam") anchor = resolved.faceAnchor || resolved.anchor;
@@ -862,51 +865,104 @@ function initEffectsTab({ root, status, run }) {
         playhead: info.playhead,
         clip: trackInfo.clip,
         fps: info.fps,
-        existing,
+        existing: plannedRecords,
         trackIndex,
         anchor,
         ...extraOpts,
       });
-
-      let hostResult;
-      if (isFlash) {
-        if (!resolved.dir)
-          throw Error("Flash braucht einen mit TRIPPY STUDIO erstellten Short (Medienordner nicht gefunden).");
-        const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
-        hostResult = await call("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
-      } else {
-        hostResult = await call("zoom", info.projectId, info.seqId, Object.assign({}, plan, { role: target.role }));
-      }
-      const record = {
-        id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
-        projectId: info.projectId,
-        seqId: info.seqId,
+      if (isFlash && !resolved.dir)
+        throw Error("Flash braucht einen mit TRIPPY STUDIO erstellten Short (Medienordner nicht gefunden).");
+      planned.push({ target, plan });
+      plannedRecords.push({
         trackIndex: plan.trackIndex,
-        trackName: plan.trackName,
-        role: target.role,
-        clipNodeId: (hostResult && hostResult.clipNodeId) || plan.clipNodeId,
-        type: plan.effectId,
         param: plan.param,
-        base: (hostResult && hostResult.base) || null,
-        anchor: plan.anchor || null,
-        label: plan.label,
-        strength: plan.strength,
-        duration: plan.duration,
         timelineStart: plan.timelineStart,
         timelineEnd: plan.timelineEnd,
-        clipStart: plan.clipStart,
-        clipEnd: plan.clipEnd,
-        keys: plan.keys.map((k) => k.time),
-        shortened: plan.shortened,
-        ...extraOpts,
-      };
-      zoom.addZoomRecord(record);
-      appliedTracks.push(plan.trackName);
-      lastPlan = plan;
-      if (hostResult && hostResult.note) notes.push(hostResult.note);
+      });
     }
 
-    renderList();
+    const applied = [];
+    try {
+      for (const item of planned) {
+        const { target, plan } = item;
+        let hostResult;
+        if (isFlash) {
+          const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
+          hostResult = await call("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
+        } else {
+          hostResult = await call("zoom", info.projectId, info.seqId, Object.assign({}, plan, { role: target.role }));
+        }
+        const record = {
+          id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+          projectId: info.projectId,
+          seqId: info.seqId,
+          trackIndex: plan.trackIndex,
+          trackName: plan.trackName,
+          role: target.role,
+          clipNodeId: (hostResult && hostResult.clipNodeId) || plan.clipNodeId,
+          type: plan.effectId,
+          param: plan.param,
+          base: (hostResult && hostResult.base) || null,
+          anchor: plan.anchor || null,
+          label: plan.label,
+          strength: plan.strength,
+          duration: plan.duration,
+          timelineStart: plan.timelineStart,
+          timelineEnd: plan.timelineEnd,
+          clipStart: plan.clipStart,
+          clipEnd: plan.clipEnd,
+          keys: plan.keys.map((k) => k.time),
+          shortened: plan.shortened,
+          ...extraOpts,
+        };
+        zoom.addZoomRecord(record);
+        applied.push(record);
+        appliedTracks.push(plan.trackName);
+        lastPlan = plan;
+        if (hostResult && hostResult.note) notes.push(hostResult.note);
+      }
+    } catch (err) {
+      if (applied.length) {
+        const failedRollback = [];
+        for (let i = applied.length - 1; i >= 0; i--) {
+          const rec = applied[i];
+          const remainingOnTrack = zoom
+            .zoomsForSequence(zoom.readZooms(), info.projectId, info.seqId)
+            .filter(
+              (z) => z.id !== rec.id && z.trackIndex === rec.trackIndex && zoom.paramOf(z) === zoom.paramOf(rec),
+            ).length;
+          try {
+            if (zoom.paramOf(rec) === "opacity") {
+              await call("unflash", info.projectId, info.seqId, {
+                trackIndex: rec.trackIndex,
+                clipNodeId: rec.clipNodeId,
+              });
+            } else {
+              await call("unzoom", info.projectId, info.seqId, {
+                trackIndex: rec.trackIndex,
+                clipNodeId: rec.clipNodeId,
+                keys: rec.keys,
+                remainingCount: remainingOnTrack,
+                param: zoom.paramOf(rec),
+                base: rec.base || null,
+              });
+            }
+            zoom.removeZoomRecord(rec.id);
+          } catch (_) {
+            failedRollback.push(rec.trackName);
+          }
+        }
+        if (failedRollback.length) {
+          throw Error(
+            `${err.message} Rücknahme auf ${failedRollback.join(", ")} fehlgeschlagen; bitte Verlauf/Timeline prüfen.`,
+          );
+        }
+        throw Error(`${err.message} Bereits gesetzte Spuren wurden zurückgenommen.`);
+      }
+      throw err;
+    } finally {
+      renderList();
+    }
     const tc = zoom.formatTimecode(lastPlan.timelineStart, info.fps);
     showConfirmation(effectId, tc);
 
@@ -989,11 +1045,53 @@ function initEffectsTab({ root, status, run }) {
     const remainingOnTrack = others.filter(
       (z) => z.trackIndex === target.trackIndex && zoom.paramOf(z) === zoom.paramOf(target),
     ).length;
+    let oldPlan = null;
+    try {
+      oldPlan = zoom.planZoom({
+        effectId: target.type,
+        strength: target.strength,
+        duration: target.duration,
+        playhead: target.timelineStart,
+        clip: trackInfo.clip,
+        fps: info.fps,
+        existing: others,
+        trackIndex: target.trackIndex,
+        anchor: target.anchor || null,
+        steps: target.steps,
+        duty: target.duty,
+        freq: target.freq,
+        ease: target.ease,
+      });
+    } catch (_) {
+      oldPlan = null;
+    }
     if (isFlash) {
       if (!resolved.dir) throw Error("Flash-Medienordner nicht gefunden.");
-      await call("unflash", info.projectId, info.seqId, { trackIndex: target.trackIndex, clipNodeId: target.clipNodeId });
       const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
-      const hostResult = await call("flash", info.projectId, info.seqId, Object.assign({}, newPlan, { file }));
+      await call("unflash", info.projectId, info.seqId, { trackIndex: target.trackIndex, clipNodeId: target.clipNodeId });
+      let hostResult;
+      try {
+        hostResult = await call("flash", info.projectId, info.seqId, Object.assign({}, newPlan, { file }));
+      } catch (err) {
+        let restored = null;
+        if (oldPlan) {
+          try {
+            restored = await call("flash", info.projectId, info.seqId, Object.assign({}, oldPlan, { file }));
+          } catch (_) {
+            restored = null;
+          }
+        }
+        if (restored) {
+          zoom.updateZoomRecord(target.id, {
+            clipNodeId: restored.clipNodeId || target.clipNodeId,
+          });
+          renderList();
+          throw Error(`Dauer-Änderung fehlgeschlagen (${err.message}). Alter Effekt wurde wiederhergestellt.`);
+        }
+        zoom.removeZoomRecord(target.id);
+        renderList();
+        throw Error(`Dauer-Änderung fehlgeschlagen (${err.message}). Alter Effekt konnte nicht wiederhergestellt werden und wurde aus dem Verlauf entfernt.`);
+      }
       zoom.updateZoomRecord(target.id, {
         clipNodeId: (hostResult && hostResult.clipNodeId) || newPlan.clipNodeId,
         duration: newPlan.duration,
@@ -1011,7 +1109,30 @@ function initEffectsTab({ root, status, run }) {
         param: zoom.paramOf(target),
         base: target.base || null,
       });
-      const hostResult = await call("zoom", info.projectId, info.seqId, Object.assign({}, newPlan, { role: target.role || eff.role }));
+      let hostResult;
+      try {
+        hostResult = await call("zoom", info.projectId, info.seqId, Object.assign({}, newPlan, { role: target.role || eff.role }));
+      } catch (err) {
+        let restored = null;
+        if (oldPlan) {
+          try {
+            restored = await call("zoom", info.projectId, info.seqId, Object.assign({}, oldPlan, { role: target.role || eff.role }));
+          } catch (_) {
+            restored = null;
+          }
+        }
+        if (restored) {
+          zoom.updateZoomRecord(target.id, {
+            clipNodeId: restored.clipNodeId || target.clipNodeId,
+            base: restored.base || target.base || null,
+          });
+          renderList();
+          throw Error(`Dauer-Änderung fehlgeschlagen (${err.message}). Alter Effekt wurde wiederhergestellt.`);
+        }
+        zoom.removeZoomRecord(target.id);
+        renderList();
+        throw Error(`Dauer-Änderung fehlgeschlagen (${err.message}). Alter Effekt konnte nicht wiederhergestellt werden und wurde aus dem Verlauf entfernt.`);
+      }
       zoom.updateZoomRecord(target.id, {
         clipNodeId: (hostResult && hostResult.clipNodeId) || newPlan.clipNodeId,
         base: (hostResult && hostResult.base) || target.base || null,

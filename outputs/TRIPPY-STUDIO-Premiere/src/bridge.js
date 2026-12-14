@@ -2,8 +2,8 @@ const nativeRequire =
   (window.cep_node && window.cep_node.require) || window.require;
 const disk = nativeRequire("fs"),
   path = nativeRequire("path");
-const allowed = new Set(["project", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "memeDuration", "mediaPaths", "sound"]);
-const HOST_TIMEOUTS = { pick: 0, finish: 60000, mediaPaths: 60000 };
+const allowed = new Set(["project", "exportShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "meme", "asset", "assetScale", "memeScale", "memeDuration", "mediaPaths", "sound"]);
+const HOST_TIMEOUTS = { pick: 0, exportShort: 120000, finish: 60000, mediaPaths: 60000 };
 const DEFAULT_HOST_TIMEOUT = 25000;
 const slowCalls = [];
 function recordDelay(method, elapsed) {
@@ -20,7 +20,7 @@ async function call(method, ...args) {
   if (!window.__adobe_cep__ || typeof window.__adobe_cep__.evalScript !== "function")
     throw Error("Premiere-Verbindung (CEP-Host) nicht verfügbar. Panel in Premiere neu öffnen.");
   const literal = (v) =>
-    JSON.stringify(v)
+    JSON.stringify(v === undefined ? null : v)
       .replace(/\u2028/g, "\\u2028")
       .replace(/\u2029/g, "\\u2029");
   const code =
@@ -37,6 +37,7 @@ async function call(method, ...args) {
         if (settled) return;
         settled = true;
         recordDelay(method + " (Timeout)", Date.now() - started);
+        if(method==="exportShort")return fail(Error("Keine Exportbestätigung. Vor erneutem Export die Warteschlange in Media Encoder prüfen."));
         fail(Error("Premiere antwortet nicht rechtzeitig (" + method + "). Vorgang abgebrochen; bitte Premiere prüfen und erneut versuchen."));
       }, timeoutMs);
       if (timer && typeof timer.unref === "function") timer.unref();

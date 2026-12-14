@@ -501,7 +501,10 @@ function sanitizePresetValues(values) {
 function readEffectPresets(storage = globalThis.localStorage) {
   if (!storage) return [];
   try {
-    const raw = storage.getItem(EFFECT_PRESETS_KEY);
+    const raw =
+      storage === globalThis.localStorage
+        ? require("./store").readMirror(EFFECT_PRESETS_KEY, "Effekt-Presets.json", storage)
+        : storage.getItem(EFFECT_PRESETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     const list = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.items) ? parsed.items : [];
@@ -523,7 +526,12 @@ function readEffectPresets(storage = globalThis.localStorage) {
 
 function saveEffectPresets(items, storage = globalThis.localStorage) {
   if (!storage) return;
-  storage.setItem(EFFECT_PRESETS_KEY, JSON.stringify({ version: 1, items }));
+  const raw = JSON.stringify({ version: 1, items });
+  if (storage === globalThis.localStorage) {
+    require("./store").writeMirror(EFFECT_PRESETS_KEY, "Effekt-Presets.json", raw, storage);
+  } else {
+    storage.setItem(EFFECT_PRESETS_KEY, raw);
+  }
 }
 
 function exportEffectPreset(name, values, target) {

@@ -290,4 +290,22 @@ async function cleanMedia() {
   const cleanup = require("./cleanup");
   return cleanup.summary(cleanup.cleanTree(disk, path, root, { protect: used }));
 }
-module.exports = { active, capture, captureTimeline, generate, updateHook, defaultFolder, cleanMedia };
+async function exportShort(startQueue) {
+  const p=await call("project");
+  if(!p.seqId || !/^SHORT_/i.test(p.seqName))throw Error("Zum Export die fertige SHORT_-Sequenz in Premiere öffnen.");
+  const chooser=window.cep?.fs;
+  if(!chooser?.showOpenDialog)throw Error("Ordnerwahl in dieser CEP-Sitzung nicht verfügbar.");
+  const result=chooser.showOpenDialog(false,true,"MP4-Ziel für "+p.seqName+" wählen","",[]);
+  if(result.err)throw Error("Exportordner konnte nicht geöffnet werden.");
+  if(!result.data?.[0])return "Export abgebrochen.";
+  const stem=p.seqName.replace(/[<>:"/\\|?*\x00-\x1f]/g,"_").slice(0,100);
+  const stamp=new Date().toISOString().replace(/[-:.]/g,"");
+  const file=path.join(result.data[0],stem+"_"+stamp+".mp4");
+  const job=await call("exportShort",p.id,p.seqId,file,startQueue);
+  if(!job?.jobId)throw Error("Keine Auftragsnummer erhalten. Warteschlange in Media Encoder prüfen.");
+  const state=job.started?"Warteschlange gestartet":startQueue?
+    "Auftrag eingereiht, Start nicht bestätigt. Warteschlange in Media Encoder prüfen":
+    "Eingereiht. In Media Encoder die Warteschlange starten";
+  return state+" · "+job.output;
+}
+module.exports = { exportShort, active, capture, captureTimeline, generate, updateHook, defaultFolder, cleanMedia };

@@ -2,7 +2,7 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {JSDOM}=require("jsdom"),fs=require("fs"),path=require("path"),vm=require("vm"),os=require("os");
 const root=path.resolve(__dirname,"../panel"),sourcePath="C:\\Videos\\fixture.mp4";
-for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl","Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel","Timeline","Textstil & Farbe","Preset aktualisieren","Native Textebenen"]){
+for(const variant of ["Laden Gameplay Only","Laden Separater Clip","Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl","Maussteuerung","Bestehenden Short aktualisieren","Videodatei","Projektordner","Ungespeichert","Eigener Ordner","Dialog abbrechen","Nur Replay","19:8 mit Titel","19:16 ohne Titel","Timeline","Textstil & Farbe","Preset aktualisieren","Native Textebenen"]){
  test(variant,async()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-cep-"));
   const doc=new JSDOM(fs.readFileSync(path.join(root,"index.html"),"utf8"),{url:"https://test.invalid",runScripts:"outside-only"});
@@ -11,23 +11,36 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
   const project={name:"Test",documentID:"A",path:variant==="Ungespeichert"?"":path.join(tmp,"film.prproj"),sequences:{numSequences:0},rootItem:{}};
   const sandbox=vm.createContext({app:{project},Folder:{startup:{fsName:process.env.TRIPPY_PREMIERE_DIR || "C:/Program Files/Adobe/Adobe Premiere Pro 2026"},myDocuments:{fsName:tmp}}});
   vm.runInContext(fs.readFileSync(path.join(root,"jsx/host.jsx"),"utf8"),sandbox);
+  const timeline=require("./helpers/premiere")(sandbox,()=>selectedPath);
+  const native=variant==="Bestehenden Short aktualisieren"||variant.startsWith("Laden ");
+  if(variant==="Timeline"||variant==="Native Textebenen")timeline();
   w.cep_node={require:n=>n==="os"?{...os,homedir:()=>tmp}:require(n)};
   w.cep={fs:{showOpenDialog(){calls.push("dialog");return {err:0,data:variant==="Videodatei"?[sourcePath]:[]};}}};
   w.__adobe_cep__={evalScript(code,cb){
    const method=code.match(/^TrippyStudioCEP\.(\w+)/)[1];calls.push(method);
    if(method==="pick")throw Error("Unerwarteter modaler Hostdialog");
    if(method==="capture"&&variant==="Videodatei")assert.equal(JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]")[1],sourcePath);
-   if(method==="timeline")return cb(JSON.stringify({ok:true,value:{projectId:"A",projectName:"Test",seqName:"Schnitt",seqId:null,sequence:true,path:"sequence:7",name:"Schnitt",start:1,end:3,fps:30,w:1920,h:1080,channels:2,preview:sourcePath,previewStart:0,previewEnd:2}}));
-   if(method==="capture")return cb(JSON.stringify({ok:true,value:{projectId:"A",name:"fixture.mp4",path:selectedPath,start:0,end:2,fps:30,columns:JSON.stringify([{ColumnID:"VideoInfo",ColumnValue:"1920 x 1080"},{ColumnID:"AudioInfo",ColumnValue:"Stereo"}])}}));
    if(method==="apply"){
      const args=JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]");
      assert.equal(args[1],"NEW");assert.ok(args[4].length>=3);assert.equal(args[4][0].index,0);
      assert.equal(args[4][0].path,sourcePath);assert.ok(args[4][0].heightScale>2);
-     return cb(JSON.stringify({ok:true,value:true}));
+     const reply=vm.runInContext(code,sandbox);
+     const scale=project.activeSequence.videoTracks[0].clips[0].components[0].properties[1];
+     assert.equal(scale.getValue(),args[4][0].heightScale*100,reply);
+     return cb(reply);
    }
    if(method==="finish"){
     const args=JSON.parse("["+code.slice(code.indexOf("(")+1,-1)+"]");writes.push(args[2]);imports.push(args);
-    return cb(JSON.stringify({ok:true,value:{id:"NEW",note:""}}));
+    if(!native)return cb(JSON.stringify({ok:true,value:{id:"NEW",note:""}}));
+    const reply=vm.runInContext(code,sandbox);
+    assert.ok(JSON.parse(reply).ok,reply);
+    const tracks=project.activeSequence.videoTracks;
+    assert.equal(tracks[5].clips[0].projectItem.getMediaPath(),args[3][5].path);
+    assert.equal(tracks[5].clips[0].components[0].properties[1].getValue(),args[3][5].scale*100);
+    for(const [index,layer] of args[3].entries()){
+      if(layer?.anim)assert.ok(tracks[index].clips[0].components[1].properties[0].keys.size>=2);
+    }
+    return cb(reply);
    }
    cb(vm.runInContext(code,sandbox));
   }};
@@ -129,6 +142,26 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      return;
    }
    if(!["Item-Auswahl","Videodatei"].includes(variant)&&!variant.startsWith("Facecam aus")){el("capture").click();await settle();}
+   if(variant.startsWith("Laden ")){
+     const button=text=>Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent===text);
+     const separate=variant==="Laden Separater Clip";
+     if(separate){
+       selectedPath="C:\\Videos\\kamera.mp4";button("Auswahl als Facecam").click();await settle();
+     } else await chooseGameplay();
+     el("generate").click();await settle();
+     assert.match(el("status").textContent,/Erstellt/);
+     // Die aktuelle Auswahl darf einen fehlenden XML-Clip nicht verdecken.
+     selectedPath="C:\\Videos\\andere.mp4";el("capture").click();await settle();
+     el("loadShort").click();await settle();
+     assert.match(el("status").textContent,/geladen/);
+     button("Items im Quellbild markieren").click();await settle();
+     assert.match(w.document.querySelector(".item-source video")?.src||"",/fixture\.mp4/);
+     if(separate){
+       button("Facecam im Quellbild markieren").click();await settle();
+       assert.ok([...w.document.querySelectorAll(".item-source video")].some(v=>v.src.includes("kamera.mp4")));
+     }
+     return;
+   }
    if(variant==="Item-Auswahl"||variant.startsWith("Facecam aus")){
      el("capture").click();await settle();
      const button=text=>Array.from(w.document.querySelectorAll("button")).find(b=>b.textContent===text);
@@ -197,7 +230,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
    if(variant==="Nur Replay")el("shortForm").click();
    el("generate").click();await settle();
    if(variant==="Bestehenden Short aktualisieren"){
-     const args=imports[0];assert.ok(args);project.activeSequence={sequenceID:"NEW",name:args[1]};
+     const args=imports[0];assert.ok(args);assert.equal(project.activeSequence?.sequenceID,"NEW",el("status").textContent);
      // 0.2.4: Liegengebliebene Bildfassungen werden bei der nächsten Live-Änderung aufgeräumt (letzte 3 bleiben).
      const shortDir=path.dirname(args[2]),stale=[1,2,3,4,5].map(n=>(Date.now()-n*60000).toString(36)+"_Branding.tga");
      for(const n of stale)fs.writeFileSync(path.join(shortDir,n),"x");
@@ -235,7 +268,7 @@ for(const variant of ["Facecam aus OBS","Facecam aus Kameraclip","Item-Auswahl",
      await new Promise(r=>setTimeout(r,120));
      assert.match(el("status").textContent,/gewechselt/);
      assert.equal(JSON.parse(fs.readFileSync(settingsFile)).settings.bgZoom,180);
-     project.activeSequence={sequenceID:"NEW",name:args[1]};
+     project.openSequence("NEW");
      el("loadShort").click();await settle();
      selectedPath="C:\\Videos\\zweites-video.mp4";
      el("capture").click();await settle();

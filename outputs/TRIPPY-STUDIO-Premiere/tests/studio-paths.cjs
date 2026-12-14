@@ -11,6 +11,9 @@ test("Migration, eigene Ordner, Projekttrennung und Wiederherstellung ohne CEP-C
     cep_node:{require:n=>n==="os"?{homedir:()=>tmp}:require(n)}};
   t.after(()=>{delete global.window;delete global.localStorage;fs.rmSync(tmp,{recursive:true,force:true});});
   const {studio,library,media}=require("../src/studio-paths");
+  window.__adobe_cep__.getSystemPath=key=>key==="desktop"?"file:///C:/OneDrive/Max%20M%C3%BCller/Desktop":"";
+  if(process.platform==="win32")assert.equal(studio(),path.join("C:/OneDrive/Max Müller/Desktop","TRIPPY STUDIO - Lokale Daten","01 Studio"));
+  delete window.__adobe_cep__.getSystemPath;
   const name="09 Sound Library";
   values.set("sound",path.join(path.dirname(studio()),name).toUpperCase()+"/");
   assert.equal(library(name,"sound"),studio(name));

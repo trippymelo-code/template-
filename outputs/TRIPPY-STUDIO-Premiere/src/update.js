@@ -52,6 +52,7 @@ async function context(expected){
   const xmlPath=path.join(dir,xmlName);
   if(!disk.existsSync(xmlPath))throw Error("Vorlage ("+xmlName+") dieses Shorts fehlt im Medienordner.");
   const xml=new DOMParser().parseFromString(disk.readFileSync(xmlPath,"utf8"),"application/xml");
+  if(xml.querySelector("parsererror"))throw Error("Vorlage ("+xmlName+") dieses Shorts ist beschädigt (XML-Fehler).");
   if(!localStorage.getItem(sequenceKey(p))){
     if(xml.querySelector("sequence > name")?.textContent!==p.seqName)throw Error("Sequenzname und gespeicherter Short stimmen nicht überein.");
     remember(p.id,p.seqId,dir);
@@ -186,8 +187,14 @@ async function apply(settings, target){
     edits.push(edit);
   }
   if(edits.length){
-    for(const g of graphics)disk.writeFileSync(g.filename,g.bytes);
-    hostResult=await call("apply",c.p.id,c.p.seqId,after.g.W,after.g.H,edits);
+    const written=[];
+    try{
+      for(const g of graphics){disk.writeFileSync(g.filename,g.bytes);written.push(g.filename);}
+      hostResult=await call("apply",c.p.id,c.p.seqId,after.g.W,after.g.H,edits);
+    }catch(err){
+      for(const f of written){try{disk.unlinkSync(f);}catch(_){}}
+      throw err;
+    }
     for(const e of edits)if(e.replace){
       oldPaths[e.index]=e.replace;
       if(e.index===c.T.hook)localStorage.setItem("trippy.cep.hook."+c.p.id+"."+c.p.seqId,JSON.stringify({path:e.replace,width:after.g.W}));

@@ -88,3 +88,33 @@ test("Panel Memes & Sounds: Button ▶ Import (90 s) und ↻ Aktualisieren start
   assert.deepEqual(lastArgs(), [path.join(soundDir, "import.cjs"), "--watch", "--duration", "90"]);
   assert.match(by("status").textContent, /Import läuft 90 s/);
 });
+
+// Run the standalone importers with redirected shell folders and no access to real exports.
+test("Windows: beide Importer lesen umgeleitete Downloads, Sounds auch den OneDrive-Desktop",
+  {skip:process.platform!=="win32"},t=>{
+    const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"trippy-folders-"));
+    t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+    const dirs={Desktop:path.join(tmp,"OneDrive","Desktop"),Downloads:path.join(tmp,"Downloads Müller")};
+    const preload=path.join(tmp,"folders.cjs");
+    fs.writeFileSync(preload,`
+      const fs=require("node:fs"), os=require("node:os");
+      os.homedir=()=>__dirname;
+      os.userInfo=()=>({homedir:__dirname});
+      require("node:child_process").execFileSync=()=>process.env.TEST_DIRS;
+      const exists=fs.existsSync;
+      fs.existsSync=file=>{
+        fs.appendFileSync("paths.log",String(file)+"\\n");
+        return exists(file);
+      };
+    `);
+    for(const name of ["07 Meme Library","09 Sound Library"]){
+      const cwd=path.join(tmp,name);
+      fs.mkdirSync(cwd);
+      fs.copyFileSync(path.join(outputsDir,name,"import.cjs"),path.join(cwd,"import.cjs"));
+      execFileSync(process.execPath,["-r",preload,"import.cjs"],{cwd,env:{...process.env,TEST_DIRS:JSON.stringify(dirs)}});
+      const paths=fs.readFileSync(path.join(cwd,"paths.log"),"utf8").split("\n");
+      const sound=name.startsWith("09");
+      assert.ok(paths.includes(path.join(dirs.Downloads,sound?"TrippySounds":"DiscordExport")));
+      if(sound)assert.ok(paths.includes(path.join(dirs.Desktop,"TrippySounds")));
+    }
+  });

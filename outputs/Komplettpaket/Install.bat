@@ -1,6 +1,9 @@
 @echo off
-setlocal
-set "BASE=%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten"
+setlocal DisableDelayedExpansion
+for /f "tokens=1,* delims==" %%A in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Premiere\Studio-Pfade.ps1" -PrintFolders') do set "%%A=%%B"
+if not defined TRIPPY_DESKTOP goto failed
+if not defined TRIPPY_DOWNLOADS goto failed
+set "BASE=%TRIPPY_DESKTOP%\TRIPPY STUDIO - Lokale Daten"
 set "ROOT=%BASE%\01 Studio"
 set "LIB=%ROOT%\07 Meme Library"
 set "OLDEXT=%BASE%\discord-exporter"
@@ -25,7 +28,7 @@ if /I "%~1"=="--tools-only" (
 call "%~dp0Premiere\Install.bat" --no-pause
 if errorlevel 1 exit /b 1
 :copytools
-for %%D in ("%LIB%\Eingang" "%LIB%\Medien" "%LIB%\Papierkorb" "%SND%\Eingang" "%SND%\Medien" "%ROOT%\Short-Medien" "%ROOT%\08 Deadlock Essentials\Tools" "%EXT%" "%EXTFF%" "%USERPROFILE%\Downloads\DiscordExport" "%USERPROFILE%\Downloads\TrippySounds") do if not exist "%%~D\" (
+for %%D in ("%LIB%\Eingang" "%LIB%\Medien" "%LIB%\Papierkorb" "%SND%\Eingang" "%SND%\Medien" "%ROOT%\Short-Medien" "%ROOT%\08 Deadlock Essentials\Tools" "%EXT%" "%EXTFF%" "%TRIPPY_DOWNLOADS%\DiscordExport" "%TRIPPY_DOWNLOADS%\TrippySounds") do if not exist "%%~D\" (
  mkdir "%%~D"
  if errorlevel 1 goto failed
 )
@@ -58,6 +61,8 @@ echo Brave / Chrome: brave://extensions - Entwicklermodus - Entpackte Erweiterun
 echo   "%EXT%"
 echo Firefox: about:debugging#/runtime/this-firefox - Temporaeres Add-on laden (manifest.json):
 echo   "%EXTFF%\manifest.json"
+echo   Hinweis Firefox: Temporaere Add-ons muessen nach einem Firefox-Neustart neu geladen werden;
+echo   das Exporter-Popup dort bei Bedarf manuell ueber das Erweiterungs-Icon oeffnen.
 echo Assets: Python 3.10+ noetig. Source 2 Viewer CLI wird beim ersten Start eingerichtet.
 set "OLD="
 if exist "%OLDEXT%\.trippy-exporter" set "OLD=1"
@@ -65,8 +70,8 @@ if exist "%OLDSEXT%\.trippy-exporter" set "OLD=1"
 if defined OLD echo Alte Erweiterungen "Discord Chat Exporter" und "TRIPPY Sound Exporter" in Brave entfernen. Ihre Ordner discord-exporter und sound-exporter werden nicht mehr gebraucht.
 node.exe -e "process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)" 2>nul
 if errorlevel 1 echo Fuer Discord- und Sound-Import zuerst Node.js 20 oder neuer installieren.
-echo Meme-Import starten:  "%LIB%\Start.cmd"
-echo Sound-Import starten: im Panel Tab Sounds "Import starten" oder "%SND%\Start.cmd"
+echo Meme-Import:  im Panel Tab Memes "Import (90 s)" klicken (alternativ "%LIB%\Start.cmd")
+echo Sound-Import: im Panel Tab Sounds "Import (90 s)" klicken (alternativ "%SND%\Start.cmd")
 if /I "%~1"=="--tools-only" exit /b 0
 if /I "%~1"=="--no-pause" exit /b 0
 pause

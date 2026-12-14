@@ -1,6 +1,19 @@
-﻿param([switch]$ToolsOnly)
+﻿param([switch]$ToolsOnly,[switch]$PrintFolders)
 $ErrorActionPreference='Stop'
-$base=[IO.Path]::GetFullPath((Join-Path $env:USERPROFILE 'Desktop\TRIPPY STUDIO - Lokale Daten'))
+$desktop=[Environment]::GetFolderPath('DesktopDirectory','DoNotVerify')
+$downloads=[Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders','{374DE290-123F-4565-9164-39C4925E467B}',$null)
+if (!$downloads) {$downloads=Join-Path $env:USERPROFILE 'Downloads'}
+if ($env:TRIPPY_DESKTOP) {$desktop=$env:TRIPPY_DESKTOP}
+if ($env:TRIPPY_DOWNLOADS) {$downloads=$env:TRIPPY_DOWNLOADS}
+foreach ($folder in $desktop,$downloads) {
+    if (!$folder -or ![IO.Path]::IsPathRooted($folder)) {throw 'Windows-Ordner nicht gefunden.'}
+}
+if ($PrintFolders) {
+    "TRIPPY_DESKTOP=$desktop"
+    "TRIPPY_DOWNLOADS=$downloads"
+    return
+}
+$base=[IO.Path]::GetFullPath((Join-Path $desktop 'TRIPPY STUDIO - Lokale Daten'))
 $studio=[IO.Path]::GetFullPath((Join-Path $base '01 Studio'))
 function Assert-StudioDirectory([string]$folder) {
     if (Test-Path -LiteralPath $folder) {

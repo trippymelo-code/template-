@@ -1,6 +1,9 @@
 @echo off
-setlocal
-set "TRIPPY_DEST=%USERPROFILE%\Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\Premiere-Panel"
+setlocal DisableDelayedExpansion
+for /f "tokens=1,* delims==" %%A in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Studio-Pfade.ps1" -PrintFolders') do set "%%A=%%B"
+if not defined TRIPPY_DESKTOP goto failed
+if not defined TRIPPY_DOWNLOADS goto failed
+set "TRIPPY_DEST=%TRIPPY_DESKTOP%\TRIPPY STUDIO - Lokale Daten\01 Studio\Premiere-Panel"
 if not exist "%~dp0panel\CSXS\manifest.xml" goto incomplete
 if exist "%TRIPPY_DEST%\" if not exist "%TRIPPY_DEST%\TrippyStudio.id" goto occupied
 if not exist "%~dp0Studio-Pfade.ps1" goto incomplete

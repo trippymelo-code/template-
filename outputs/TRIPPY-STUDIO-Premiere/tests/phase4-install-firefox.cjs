@@ -66,8 +66,8 @@ test("Komplettpaket Install.bat: richtet alle Ordner, Start-JSONs und Brave+Fire
   const pkg = path.join(tmp, "pkg");
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-  fs.mkdirSync(path.join(fakeHome, "Desktop"), { recursive: true });
-  fs.mkdirSync(path.join(fakeHome, "Downloads"), { recursive: true });
+  fs.mkdirSync(path.join(fakeHome, "OneDrive", "Desktop"), { recursive: true });
+  fs.mkdirSync(path.join(fakeHome, "Meine Downloads"), { recursive: true });
   fs.mkdirSync(path.join(pkg, "Premiere", "panel"), { recursive: true });
   fs.mkdirSync(path.join(pkg, "07 Meme Library"), { recursive: true });
   fs.mkdirSync(path.join(pkg, "09 Sound Library"), { recursive: true });
@@ -97,11 +97,12 @@ test("Komplettpaket Install.bat: richtet alle Ordner, Start-JSONs und Brave+Fire
   }
 
   execFileSync("cmd.exe", ["/c", path.join(pkg, "Install.bat"), "--tools-only"], {
-    env: { ...process.env, USERPROFILE: fakeHome },
+    env: { ...process.env, USERPROFILE: fakeHome,
+      TRIPPY_DESKTOP: path.join(fakeHome,"OneDrive","Desktop"), TRIPPY_DOWNLOADS: path.join(fakeHome,"Meine Downloads") },
     stdio: "pipe"
   });
 
-  const studio = path.join(fakeHome, "Desktop", "TRIPPY STUDIO - Lokale Daten", "01 Studio");
+  const studio = path.join(fakeHome, "OneDrive", "Desktop", "TRIPPY STUDIO - Lokale Daten", "01 Studio");
   assert.ok(fs.existsSync(path.join(studio, "07 Meme Library", "Katalog.json")), "Meme Katalog.json angelegt");
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(studio, "07 Meme Library", "Katalog.json"), "utf8")), []);
   assert.ok(fs.existsSync(path.join(studio, "07 Meme Library", "Papierkorb")), "Meme Papierkorb angelegt");
@@ -109,8 +110,8 @@ test("Komplettpaket Install.bat: richtet alle Ordner, Start-JSONs und Brave+Fire
   assert.ok(fs.existsSync(path.join(studio, "09 Sound Library", "Einstellungen.json")), "Sound Einstellungen.json angelegt");
   assert.ok(fs.existsSync(path.join(studio, "09 Sound Library", "Eingang")), "Sound Eingang angelegt");
   assert.ok(fs.existsSync(path.join(studio, "09 Sound Library", "Medien")), "Sound Medien angelegt");
-  assert.ok(fs.existsSync(path.join(fakeHome, "Downloads", "DiscordExport")), "Downloads\\DiscordExport angelegt");
-  assert.ok(fs.existsSync(path.join(fakeHome, "Downloads", "TrippySounds")), "Downloads\\TrippySounds angelegt");
+  assert.ok(fs.existsSync(path.join(fakeHome, "Meine Downloads", "DiscordExport")), "Downloads\\DiscordExport angelegt");
+  assert.ok(fs.existsSync(path.join(fakeHome, "Meine Downloads", "TrippySounds")), "Downloads\\TrippySounds angelegt");
 
   const braveManifest = JSON.parse(fs.readFileSync(path.join(studio, "trippy-exporter", "manifest.json"), "utf8"));
   const ffManifest = JSON.parse(fs.readFileSync(path.join(studio, "trippy-exporter-firefox", "manifest.json"), "utf8"));

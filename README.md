@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Release Candidate 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** · [Roadmap](Roadmap.md)
+**[Stabil 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30)** · **[Release Candidate 0.2.22](https://github.com/trippymelo-code/template-/releases/tag/v0.2.22)** · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -16,10 +16,11 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 **Offen** · Live-Abnahme direkt in Premiere Pro 26 (Sound-Spurwahl A3→A4/A5, Spurreihenfolge mit Zoom, Effekte-Tab, Memes-Vorschau/Live-Dauer, Vergleichsmessung Projektöffnen/Timeline-Clip) sowie Neuinstallation auf einem frischen Windows-PC und Firefox-Export vor dem stabilen Merge nach `main`. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-## Aktuelles Premiere-Panel · 0.2.21 (Auto-Import im Panel + Phase 4 RC)
+## Aktuelles Premiere-Panel · 0.2.22 (Code-Analyse Phase 1–3 + Stabilität)
 
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.21/TRIPPY-STUDIO-0.2.21-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.21/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.22/TRIPPY-STUDIO-0.2.22-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.22/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.22)
 
+- **Phase 1–3 Bugfixes, Persistenz & Installer-Härtung (0.2.22):** Flash-`setOutPoint` auf Ticks umgestellt (A-01), Rollback bei Dauer-Änderung und Multi-Track-Effekten (A-02, A-07), dynamische Spuren in `#loadShort` (A-03), synthetische Premiere-Items in `mediaPaths(true)` (A-04), QE-DOM `addEffect()` nach Lücken (A-05), kurze Video-/GIF-Memes & `TRIPPY Memes`-Bin (A-06), `undefined`-Schutz in `bridge.js` (A-11); Windows-Known-Folders, `py -3`-Fallback, Deadlock-Scanner-Härtung & Test-Entkopplung (Phase 2); `AddFontResourceW`/`WM_FONTCHANGE`, `Install.bat`/Firefox-Hinweise, Pfadnormalisierung, Slider-Sync, XML-`parsererror`/TGA-Cleanup, einheitlicher Browser-Start, Preset-/Favoriten-Spiegelung unter `01 Studio/Presets/` und gehärtete `Import.pid`-Sperre (Phase 3).
 - **Auto-Import (90 s) ohne Start.cmd/Stopp.cmd (0.2.21):** Neuer Button **„▶ Import (90 s)“** direkt im Import-Menü von Memes und Sounds; auch **„↻ Aktualisieren“** und die Dateiauswahl starten den jeweiligen Importer automatisch mit `--watch --duration 90`, aktualisieren die Bibliothek laufend und beenden den Hintergrundprozess nach Ablauf selbstständig.
 
 ### Phase 4 · Stabile Veröffentlichung vorbereiten & Nutzertest-Ergänzungen (0.2.20)

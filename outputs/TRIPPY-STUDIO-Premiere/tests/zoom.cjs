@@ -233,7 +233,15 @@ const tfParam = (tf, key, german = false) =>
   tf.properties.find((p) => p.displayName === (german ? TF_NAMES.de : TF_NAMES.en)[key]);
 
 function createHostEnv(options = {}) {
-  const ctx = vm.createContext({ Folder: {}, File: function () { this.exists = true; }, Time: function () {} });
+  function MockTime() {
+    this.seconds = 0;
+  }
+  Object.defineProperty(MockTime.prototype, "ticks", {
+    get() {
+      return String(Math.round(this.seconds * 254016000000));
+    },
+  });
+  const ctx = vm.createContext({ Folder: {}, File: function () { this.exists = true; }, Time: MockTime });
   function makeClip(nodeId, mediaPath, cropVals = [0, 0, 0, 0]) {
     const motionPos = makeParam(ctx, "Position", [0.5, 0.5]);
     const motionScale = makeParam(ctx, "Scale", 170);
@@ -332,8 +340,8 @@ function createHostEnv(options = {}) {
         for (const p of paths)
           imported.set(p, {
             getMediaPath: () => p,
-            setOutPoint(sec) {
-              if (!options.ignoreOutPoint) this.out = Number(sec);
+            setOutPoint(tickVal) {
+              if (!options.ignoreOutPoint) this.out = Number(tickVal) / 254016000000;
             },
           });
       },
@@ -1090,4 +1098,38 @@ test("V11 sucht nur auf Wunsch die nächste ausreichend große Lücke",()=>{
   assert.match(insert(2).error,/1\.00 bis 3\.00/);
   assert.equal(insert(2,true).value.start,6);
   assert.equal(env.tracks[10].clips.length,3);
+});
+
+for(const [kind,index] of [["meme",10],["asset",11]]){
+  test("A-35: Position, Animation und manuelle Keyframes auf V"+(index+1),()=>{
+    const env=createHostEnv({playhead:2});
+    const placed=env.callHost(kind,"P1","S1",{file:"C:/Medien/test.png",at:2,duration:1,scale:100,y:.25}).value;
+    assert.equal(placed.y,.25);
+    const clip=env.tracks[index].clips[0];
+    const [pos,scale]=clip.components[1].properties;
+    const job={clipNodeId:placed.clipNodeId,x:.8,y:.15,scale:75,animation:"Mini-Pop"};
+    const apply=()=>env.callHost(kind+"Scale","P1","S1",job);
+    let result=apply();assert.ok(result.ok,result.error);
+    assert.deepEqual(Array.from(pos.getValue()),[.8,.15]);
+    assert.equal(scale.getKeys().length,3);assert.equal(clip._opacity.getKeys().length,2);
+    job.previousKeys=result.value.keys;job.animation="Von unten";job.y=.9;
+    result=apply();assert.ok(result.ok,result.error);
+    assert.equal(scale.getKeys().length,0);assert.equal(pos.getKeys().length,3);
+    job.previousKeys=result.value.keys;job.animation="Aus";
+    assert.ok(apply().ok);assert.equal(pos.getKeys().length,0);assert.equal(clip._opacity.getKeys().length,0);
+    job.previousKeys="";job.x=1.2;assert.equal(apply().ok,false);
+    job.x=0;scale.setTimeVarying(true);scale.addKey(.7);
+    assert.match(apply().error,/Keyframes/);assert.deepEqual(scale.getKeys(),[.7]);
+  });
+}
+
+test("A-35: Fehlgeschlagene Animation stellt die vorherigen Werte wieder her",()=>{
+  const env=createHostEnv({playhead:2,flashOpacityOpts:{failOnAddKey:()=>true}});
+  const placed=env.callHost("asset","P1","S1",{file:"C:/Medien/test.png",at:2,duration:1,scale:95,y:.25}).value;
+  const clip=env.tracks[11].clips[0];
+  const [pos,scale]=clip.components[1].properties;
+  const result=env.callHost("assetScale","P1","S1",{clipNodeId:placed.clipNodeId,x:.8,y:.9,scale:180,animation:"Plop"});
+  assert.equal(result.ok,false);assert.equal(scale.getValue(),95);
+  assert.deepEqual(Array.from(pos.getValue()),[.5,.25]);
+  assert.equal(scale.getKeys().length,0);assert.equal(clip._opacity.getKeys().length,0);
 });

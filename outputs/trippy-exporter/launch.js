@@ -12,9 +12,12 @@
         !document.querySelector('[data-list-id="chat-messages"], li[id^="chat-messages-"]')) return;
     clearInterval(timer);
     try {
-      await chrome.runtime.sendMessage({ type: 'TRIPPY_OPEN', target });
+      const opened = await chrome.runtime.sendMessage({ type: 'TRIPPY_OPEN', target });
+      if (!opened) {
+        console.info('TRIPPY Exporter: Popup nicht automatisch geöffnet (z. B. in Firefox). Bitte manuell über das Erweiterungs-Icon öffnen.');
+      }
     } catch (error) {
-      console.warn('Discord Chat Exporter:', error.message);
+      console.warn('TRIPPY Exporter:', error.message);
     }
   }, 500);
 })();

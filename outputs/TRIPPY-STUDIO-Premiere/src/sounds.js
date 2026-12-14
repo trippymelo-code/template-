@@ -122,7 +122,8 @@ function init(root, status, run) {
     }, e => { if (shown && shown.id === item.id) find("sLevel").textContent = "Wellenform nicht verfügbar: " + e.message; });
   }
   let playing = null;
-  const save = () => localStorage.setItem(prefs, JSON.stringify(meta));
+  const { readMirror, writeMirror } = require("./core/store");
+  const save = () => writeMirror(prefs, "Sounds-Metadaten.json", JSON.stringify(meta));
   const guard = fn => { try { fn(); } catch (e) { status(e.message, true); } };
 
   for (const name of ["", ...CATEGORIES]) {
@@ -268,27 +269,11 @@ function init(root, status, run) {
   find("sStartImport").onclick=()=>guard(()=>startImport(true));
   find("sMyinstants").onclick=()=>guard(()=>{
     const url="https://www.myinstants.com/de/index/de/";
-    const env=nativeRequire("process").env||{};
-    const brave=[env.ProgramFiles,env["ProgramFiles(x86)"],env.LOCALAPPDATA]
-      .filter(Boolean)
-      .map(dir=>path.join(dir,"BraveSoftware","Brave-Browser","Application","brave.exe"))
-      .find(file=>disk.existsSync(file));
-    if(brave){
-      const child=nativeRequire("child_process").spawn(brave,[url],{detached:true,stdio:"ignore"});
-      child.on("error",err=>status("Browser konnte nicht starten: "+err.message,true));
-      child.unref();
-      status("Instant Buttons (myinstants) in Brave geöffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
-      return;
-    }
-    if(window.cep&&window.cep.util&&typeof window.cep.util.openURLInDefaultBrowser==="function"){
-      window.cep.util.openURLInDefaultBrowser(url);
-      status("Instant Buttons (myinstants) im Standardbrowser geöffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
-      return;
-    }
-    const child=nativeRequire("child_process").spawn("cmd.exe",["/c","start","",url],{detached:true,stdio:"ignore",windowsHide:true});
-    child.on("error",err=>status("Browser konnte nicht starten: "+err.message,true));
-    child.unref();
-    status("Instant Buttons (myinstants) im Browser geöffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+    const { openUrl } = require("./open-browser");
+    const via = openUrl(url, err => status("Browser konnte nicht starten: "+err.message,true));
+    if(via==="brave") status("Instant Buttons (myinstants) in Brave geöffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+    else if(via==="cep") status("Instant Buttons (myinstants) im Standardbrowser geöffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
+    else status("Instant Buttons (myinstants) im Browser geöffnet. Dort den TRIPPY Exporter (Bereich Sounds) starten.");
   });
   function choose(item) {
     if(playing && playing!==item?.id)stop();
@@ -468,7 +453,7 @@ function init(root, status, run) {
         const folderChanged = nextFolder !== folder;
         folder = nextFolder;
         try {
-          const parsed = JSON.parse(localStorage.getItem(prefs) || "{}");
+          const parsed = JSON.parse(readMirror(prefs, "Sounds-Metadaten.json") || "{}");
           meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
         } catch (_) { meta = {}; }
         refresh(folderChanged || stamp === undefined);

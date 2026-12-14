@@ -26,6 +26,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   (async () => {
     const current = await chrome.tabs.get(sender.tab.id);
     if (!current.active || new URL(current.url).pathname !== source.pathname) return false;
+    if (!chrome.action || typeof chrome.action.openPopup !== 'function') return false;
     await chrome.action.openPopup({ windowId: current.windowId });
     return true;
   })().then(reply, () => reply(false));
