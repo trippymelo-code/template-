@@ -171,8 +171,9 @@ function planSpeedUp(opts = {}) {
     actualDuration = round6(remaining);
     shortened = true;
   }
-  const newDuration = round6(actualDuration / clean.speed);
-  if (newDuration < 1 / fps) {
+  actualDuration = round6(Math.round(actualDuration * fps) / fps);
+  const newDuration = round6(Math.ceil(Math.round(actualDuration * fps) / clean.speed) / fps);
+  if (actualDuration * fps + 0.0001 < clean.speed) {
     throw Error("Speed-Up: Ergebnis wäre kürzer als ein Frame. Tempo reduzieren oder Bereich vergrößern.");
   }
   const timelineStart = round6(playhead);
@@ -220,9 +221,11 @@ function planRewind(opts = {}) {
     actualDuration = round6(remaining);
     shortened = true;
   }
-  const rewindDuration = round6(actualDuration / clean.speed);
-  const replayDuration = round6(actualDuration / clean.replaySpeed);
-  if (rewindDuration < 1 / fps) {
+  const frames = Math.round(actualDuration * fps);
+  actualDuration = round6(frames / fps);
+  const rewindDuration = round6(Math.ceil(frames / clean.speed) / fps);
+  const replayDuration = round6(Math.ceil(frames / clean.replaySpeed) / fps);
+  if (actualDuration * fps + 0.0001 < clean.speed) {
     throw Error("Rewind: Rückspul-Abschnitt wäre kürzer als ein Frame. Tempo reduzieren oder Bereich vergrößern.");
   }
   const timelineStart = round6(playhead);

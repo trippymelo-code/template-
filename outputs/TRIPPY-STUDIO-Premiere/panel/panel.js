@@ -5488,8 +5488,9 @@
           actualDuration = round6(remaining);
           shortened = true;
         }
-        const newDuration = round6(actualDuration / clean.speed);
-        if (newDuration < 1 / fps) {
+        actualDuration = round6(Math.round(actualDuration * fps) / fps);
+        const newDuration = round6(Math.ceil(Math.round(actualDuration * fps) / clean.speed) / fps);
+        if (actualDuration * fps + 1e-4 < clean.speed) {
           throw Error("Speed-Up: Ergebnis w\xE4re k\xFCrzer als ein Frame. Tempo reduzieren oder Bereich vergr\xF6\xDFern.");
         }
         const timelineStart = round6(playhead);
@@ -5535,9 +5536,11 @@
           actualDuration = round6(remaining);
           shortened = true;
         }
-        const rewindDuration = round6(actualDuration / clean.speed);
-        const replayDuration = round6(actualDuration / clean.replaySpeed);
-        if (rewindDuration < 1 / fps) {
+        const frames = Math.round(actualDuration * fps);
+        actualDuration = round6(frames / fps);
+        const rewindDuration = round6(Math.ceil(frames / clean.speed) / fps);
+        const replayDuration = round6(Math.ceil(frames / clean.replaySpeed) / fps);
+        if (actualDuration * fps + 1e-4 < clean.speed) {
           throw Error("Rewind: R\xFCckspul-Abschnitt w\xE4re k\xFCrzer als ein Frame. Tempo reduzieren oder Bereich vergr\xF6\xDFern.");
         }
         const timelineStart = round6(playhead);
@@ -6325,6 +6328,7 @@
             applyBtn.dataset.applyEffect = "speed-up";
             const confirmEl = createEl("span", actions, "", "zoom-confirm");
             confirmEl.setAttribute("aria-live", "polite");
+            applyBtn.title = "Auf einer neuen Sequenzkopie anwenden. Das Original bleibt erhalten.";
             applyBtn.addEventListener("click", () => run2(() => applyTimeEffect("speed-up")));
             timeInputs["speed-up"] = { sp, du, fcSel, auSel, applyBtn, confirmEl };
             inputs.set("speed-up", { applyBtn, confirmEl });
@@ -6453,6 +6457,7 @@
             applyBtn.dataset.applyEffect = "rewind";
             const confirmEl = createEl("span", actions, "", "zoom-confirm");
             confirmEl.setAttribute("aria-live", "polite");
+            applyBtn.title = "Auf einer neuen Sequenzkopie anwenden. Das Original bleibt erhalten.";
             applyBtn.addEventListener("click", () => run2(() => applyTimeEffect("rewind")));
             timeInputs.rewind = { sp, du, rp, replaySel, auSel, lookSel, sndSel, applyBtn, confirmEl };
             inputs.set("rewind", { applyBtn, confirmEl });
@@ -7035,11 +7040,15 @@
               itemsIndex
             });
             const hostResult2 = await call2("speedUp", info.projectId, info.seqId, plan2);
+            if (hostResult2 && hostResult2.seqId) {
+              current = { ...info, seqId: hostResult2.seqId, seqName: hostResult2.seqName };
+              renderContext();
+            }
             const tracksLabel2 = hostResult2 && Array.isArray(hostResult2.tracks) && hostResult2.tracks.length ? hostResult2.tracks.join(" + ") : `V${gameIndex + 1}`;
             zoom.addZoomRecord({
               id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
               projectId: info.projectId,
-              seqId: info.seqId,
+              seqId: current.seqId,
               trackIndex: gameIndex,
               trackName: tracksLabel2,
               type: "speed-up",
@@ -7088,11 +7097,15 @@
             itemsIndex
           });
           const hostResult = await call2("rewind", info.projectId, info.seqId, plan);
+          if (hostResult && hostResult.seqId) {
+            current = { ...info, seqId: hostResult.seqId, seqName: hostResult.seqName };
+            renderContext();
+          }
           const tracksLabel = hostResult && Array.isArray(hostResult.tracks) && hostResult.tracks.length ? hostResult.tracks.join(" + ") : `V${gameIndex + 1}`;
           zoom.addZoomRecord({
             id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
             projectId: info.projectId,
-            seqId: info.seqId,
+            seqId: current.seqId,
             trackIndex: gameIndex,
             trackName: tracksLabel,
             type: "rewind",

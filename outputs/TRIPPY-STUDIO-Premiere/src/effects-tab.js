@@ -643,6 +643,7 @@ function initEffectsTab({ root, status, run }) {
       applyBtn.dataset.applyEffect = "speed-up";
       const confirmEl = createEl("span", actions, "", "zoom-confirm");
       confirmEl.setAttribute("aria-live", "polite");
+      applyBtn.title = "Auf einer neuen Sequenzkopie anwenden. Das Original bleibt erhalten.";
       applyBtn.addEventListener("click", () => run(() => applyTimeEffect("speed-up")));
       timeInputs["speed-up"] = { sp, du, fcSel, auSel, applyBtn, confirmEl };
       inputs.set("speed-up", { applyBtn, confirmEl });
@@ -754,6 +755,7 @@ function initEffectsTab({ root, status, run }) {
       applyBtn.dataset.applyEffect = "rewind";
       const confirmEl = createEl("span", actions, "", "zoom-confirm");
       confirmEl.setAttribute("aria-live", "polite");
+      applyBtn.title = "Auf einer neuen Sequenzkopie anwenden. Das Original bleibt erhalten.";
       applyBtn.addEventListener("click", () => run(() => applyTimeEffect("rewind")));
       timeInputs.rewind = { sp, du, rp, replaySel, auSel, lookSel, sndSel, applyBtn, confirmEl };
       inputs.set("rewind", { applyBtn, confirmEl });
@@ -1382,13 +1384,17 @@ function initEffectsTab({ root, status, run }) {
         itemsIndex,
       });
       const hostResult = await call("speedUp", info.projectId, info.seqId, plan);
+      if (hostResult && hostResult.seqId) {
+        current = { ...info, seqId: hostResult.seqId, seqName: hostResult.seqName };
+        renderContext();
+      }
       const tracksLabel = (hostResult && Array.isArray(hostResult.tracks) && hostResult.tracks.length)
         ? hostResult.tracks.join(" + ")
         : `V${gameIndex + 1}`;
       zoom.addZoomRecord({
         id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
         projectId: info.projectId,
-        seqId: info.seqId,
+        seqId: current.seqId,
         trackIndex: gameIndex,
         trackName: tracksLabel,
         type: "speed-up",
@@ -1438,13 +1444,17 @@ function initEffectsTab({ root, status, run }) {
       itemsIndex,
     });
     const hostResult = await call("rewind", info.projectId, info.seqId, plan);
+    if (hostResult && hostResult.seqId) {
+      current = { ...info, seqId: hostResult.seqId, seqName: hostResult.seqName };
+      renderContext();
+    }
     const tracksLabel = (hostResult && Array.isArray(hostResult.tracks) && hostResult.tracks.length)
       ? hostResult.tracks.join(" + ")
       : `V${gameIndex + 1}`;
     zoom.addZoomRecord({
       id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
       projectId: info.projectId,
-      seqId: info.seqId,
+      seqId: current.seqId,
       trackIndex: gameIndex,
       trackName: tracksLabel,
       type: "rewind",

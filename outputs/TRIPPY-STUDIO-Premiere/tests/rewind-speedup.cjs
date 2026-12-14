@@ -273,7 +273,9 @@ function createTimeHostEnv(options = {}) {
           start: { secs: domClip.start.seconds, seconds: domClip.start.seconds },
           setSpeed: options.disableSetSpeed
             ? undefined
-            : (spd, _dur, _ripple, _pitch, rev) => {
+            : (spd, duration, rev, _pitch, ripple) => {
+                assert.equal(duration, domClip.duration.ticks);
+                assert.equal(ripple, false);
                 if (options.rejectSetSpeed) throw new Error("Bad argument list");
                 domClip._setSpeedState(Number(spd), !!rev);
               },
@@ -361,11 +363,22 @@ function createTimeHostEnv(options = {}) {
       path: "C:\\Test.prproj",
       sequences: list("numSequences", [seq]),
       activeSequence: seq,
+      openSequence(id) { this.activeSequence = this.sequences.find(s => s.sequenceID === id); },
       rootItem: {
         findItemsMatchingMediaPath: (p) => [makeItem(p, 0, 1.5)],
       },
     },
   };
+  // Die vorbereiteten Spuren gehören der Arbeitskopie. Das Original bleibt separat.
+  const original = { ...seq, videoTracks: list("numTracks", videoTracks.map(t => makeTrack(
+    t.clips.map(c => makeClip(c.projectItem.getMediaPath(), c.start.seconds, c.end.seconds)), t.isLocked()
+  ))), audioTracks: list("numTracks", audioTracks.map(t => makeTrack(
+    t.clips.map(c => makeClip(c.projectItem.getMediaPath(), c.start.seconds, c.end.seconds))
+  ))), clone() {
+    seq.sequenceID = "S2";
+    ctx.app.project.sequences.push(seq);
+  }};
+  ctx.app.project.sequences[0] = ctx.app.project.activeSequence = original;
   ctx.qe = {
     project: {
       getActiveSequence: () => ({
@@ -385,7 +398,7 @@ function createTimeHostEnv(options = {}) {
 
   vm.runInContext(fs.readFileSync(path.resolve(__dirname, "../panel/jsx/host.jsx"), "utf8"), ctx);
   const callHost = (method, ...args) => JSON.parse(ctx.TrippyStudioCEP[method](...args));
-  return { ctx, seq, videoTracks, audioTracks, callHost };
+  return { ctx, seq, videoTracks, audioTracks, callHost, makeClip, original };
 }
 
 test("Host speedUp: schneidet & beschleunigt V6/V2/V4, stummt A1, zieht Outro/Meme/Sound synchron nach", () => {
@@ -585,4 +598,41 @@ test("Tab Effekte (jsdom): Abschnitt Zeit-Effekte mit Speed-Up und Rewind anwend
   items[0].querySelector(".zoom-item-del").click();
   await new Promise((r) => setTimeout(r, 30));
   assert.match(by("status").textContent, /Strg\+Z/);
+});
+const windowArgs = {playhead:2, clip:{start:0,end:12,inPoint:0},fps:60,speed:3,duration:1.5};
+test("Rewind verschiebt nachfolgende Schnitte auf Video und Audio genau einmal", () => {
+  const env = createTimeHostEnv();
+  for (const track of [env.videoTracks[5],env.audioTracks[0]]) {
+    track.clips.push(env.makeClip("next.mp4",12,15),env.makeClip("next2.mp4",17,19));
+  }
+  const plan = speed.planRewind({...windowArgs, audioMode:"reverse", repeats:2});
+  const result = env.callHost("rewind","P1","S1",plan);
+  assert.ok(result.ok,result.error);
+  assert.equal(result.value.seqId,"S2");
+  for (const track of [env.videoTracks[5],env.audioTracks[0]]) {
+    assert.equal(track.clips.find(c=>c.name==="next.mp4").start.seconds,12+plan.delta);
+    assert.equal(track.clips.find(c=>c.name==="next2.mp4").start.seconds,17+plan.delta);
+  }
+});
+test("Zeit-Effekte lassen das Original bei QE-Fehlern aktiv und ungeschnitten", () => {
+  for(const [method,plan] of [["speedUp",speed.planSpeedUp(windowArgs)],["rewind",speed.planRewind(windowArgs)]]){
+    const env=createTimeHostEnv({rejectSetSpeed:true});
+    const result=env.callHost(method,"P1","S1",plan);
+    assert.equal(result.ok,false);
+    assert.match(result.error,/Bad argument list/);
+    assert.equal(env.ctx.app.project.activeSequence,env.original);
+    assert.equal(env.original.videoTracks[1].clips.length,1);
+    assert.equal(env.original.videoTracks[0].clips[0].end.seconds,12);
+  }
+});
+test("Speed-Up und Rewind planen ganze Frames bei nicht teilbarer Länge",()=>{
+  const opts={...windowArgs,duration:1,speed:8};
+  assert.equal(speed.planSpeedUp(opts).newDuration,0.133333);
+  assert.equal(speed.planRewind(opts).rewindDuration,0.133333);
+});
+test("Am Schnitt gehört der Playhead zum beginnenden Clip",()=>{
+  const env=createTimeHostEnv();
+  const result=env.callHost("speedUp","P1","S1",speed.planSpeedUp(windowArgs));
+  assert.ok(result.ok,result.error);
+  assert.equal(env.callHost("playhead").value.tracks[5].clipAtPlayhead.start,2);
 });
