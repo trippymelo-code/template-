@@ -5,6 +5,8 @@ const { tga } = require("./core/artwork");
 const update = require("./update");
 const model = require("./core/model");
 const zoom = require("./core/zoom");
+const speed = require("./core/speed");
+const studioPaths = require("./studio-paths");
 
 function createEl(tag, parent, text, cls) {
   const node = document.createElement(tag);
@@ -66,6 +68,22 @@ const EFFECT_VISUALS = {
       { d: "M2 18 L8 4 L32 18", stroke: true, width: 2 },
     ],
     dots: [[8, 4]],
+  },
+  "speed-up": {
+    color: "#38bdf8",
+    paths: [
+      { d: "M6 5 L15 11 L6 17", stroke: true, width: 2 },
+      { d: "M17 5 L26 11 L17 17", stroke: true, width: 2 },
+    ],
+    dots: [[29, 11]],
+  },
+  rewind: {
+    color: "#fb923c",
+    paths: [
+      { d: "M16 5 L7 11 L16 17", stroke: true, width: 2 },
+      { d: "M27 5 L18 11 L27 17", stroke: true, width: 2 },
+    ],
+    dots: [[4, 11]],
   },
 };
 
@@ -136,6 +154,7 @@ function initEffectsTab({ root, status, run }) {
   let current = null;
   let prefs = zoom.readPrefs();
   let targetPrefs = zoom.readTargetPrefs();
+  let timePrefs = speed.readTimePrefs();
 
   const bar = createEl("div", root, null, "effects-bar");
   const contextText = createEl("span", bar, "Noch nicht abgefragt", "effects-context");
@@ -230,6 +249,7 @@ function initEffectsTab({ root, status, run }) {
   const groups = [
     { id: "zoom", title: "Zoom" },
     { id: "effect", title: "Effekte" },
+    { id: "time", title: "Zeit-Effekte" },
   ];
   const cardHosts = {};
   for (const grp of groups) {
@@ -455,6 +475,326 @@ function initEffectsTab({ root, status, run }) {
     inputs.set(eff.id, { sInput, sRange, dInput, dRange, applyBtn, confirmEl, ...extraInputs });
   }
 
+  // Zeit-Effekte: Speed-Up (Zeitraffer) und Rewind (Zurückspulen)
+  const timeInputs = {};
+  let soundCatalogCache = { file: "", stamp: -1, items: [] };
+  function readSoundLibraryOptions() {
+    try {
+      const folder = studioPaths.library("09 Sound Library", "trippy.sounds.folder");
+      const catalogFile = path.join(folder, "Katalog.json");
+      if (!disk.existsSync(catalogFile)) {
+        soundCatalogCache = { file: catalogFile, stamp: 0, items: [] };
+        return [];
+      }
+      const stamp = disk.statSync(catalogFile).mtimeMs;
+      if (soundCatalogCache.file === catalogFile && soundCatalogCache.stamp === stamp) {
+        return soundCatalogCache.items;
+      }
+      const records = JSON.parse(disk.readFileSync(catalogFile, "utf8"));
+      if (!Array.isArray(records)) return [];
+      const out = [];
+      for (const row of records) {
+        if (!row || typeof row.file !== "string" || !/\.(mp3|wav)$/i.test(row.file)) continue;
+        const full = path.join(folder, row.file);
+        if (!disk.existsSync(full)) continue;
+        out.push({ name: String(row.name || path.basename(full)).slice(0, 80), file: full });
+      }
+      out.sort((a, b) => {
+        const ra = /rewind|tape|whoosh|back/i.test(a.name) ? 0 : 1;
+        const rb = /rewind|tape|whoosh|back/i.test(b.name) ? 0 : 1;
+        return ra - rb || a.name.localeCompare(b.name, "de");
+      });
+      soundCatalogCache = { file: catalogFile, stamp, items: out };
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function makeTimeParamRow(controls, { label, unit, min, max, step, value, param, ariaNum, ariaRange }) {
+    const row = createEl("div", controls, null, "zoom-param-row");
+    createEl("span", row, label, "zoom-param-label");
+    const valWrap = createEl("span", row, null, "zoom-num-wrap");
+    const num = createEl("input", valWrap, null, "zoom-num");
+    num.type = "number";
+    num.min = String(min);
+    num.max = String(max);
+    num.step = String(step);
+    num.value = String(value);
+    num.dataset.param = param;
+    num.setAttribute("aria-label", ariaNum);
+    createEl("span", valWrap, unit, "zoom-unit");
+    const range = createEl("input", row, null, "zoom-slider");
+    range.type = "range";
+    range.min = String(min);
+    range.max = String(max);
+    range.step = String(step);
+    range.value = String(value);
+    range.dataset.param = param;
+    range.setAttribute("aria-label", ariaRange);
+    return { row, input: num, range };
+  }
+
+  function makeTimeSelectRow(controls, { label, param, aria, options, value }) {
+    const row = createEl("div", controls, null, "zoom-param-row");
+    createEl("span", row, label, "zoom-param-label");
+    const sel = createEl("select", row, null, "zoom-ease-select");
+    sel.dataset.param = param;
+    sel.setAttribute("aria-label", aria);
+    for (const [val, txt] of options) sel.add(new Option(txt, val));
+    sel.value = String(value);
+    return sel;
+  }
+
+  for (const teff of speed.TIME_EFFECTS) {
+    const vis = EFFECT_VISUALS[teff.id];
+    const card = createEl("div", cardHosts.time, null, "zoom-card");
+    card.dataset.effect = teff.id;
+    card.dataset.role = "time";
+    card.style.setProperty("--eff-accent", vis.color);
+
+    const head = createEl("div", card, null, "zoom-card-head");
+    const titleWrap = createEl("div", head, null, "zoom-card-title");
+    createEffectGlyph(titleWrap, teff);
+    createEl("strong", titleWrap, teff.name);
+    createEl("span", head, teff.trackLabel, "track-badge");
+
+    const body = createEl("div", card, null, "zoom-card-body");
+    const controls = createEl("div", body, null, "zoom-controls");
+    const tp = timePrefs[teff.id];
+
+    if (teff.id === "speed-up") {
+      const sp = makeTimeParamRow(controls, {
+        label: "Tempo",
+        unit: "×",
+        min: speed.SPEED_LIMITS.minSpeed,
+        max: speed.SPEED_LIMITS.maxSpeed,
+        step: "0.5",
+        value: tp.speed,
+        param: "speed",
+        ariaNum: "Speed-Up Tempo (Faktor)",
+        ariaRange: "Speed-Up Tempo Regler",
+      });
+      const quickRow = createEl("div", controls, null, "time-quick-row");
+      for (const factor of [2, 4, 8]) {
+        const qb = createEl("button", quickRow, `${factor}×`, "small");
+        qb.type = "button";
+        qb.dataset.speedPreset = String(factor);
+        qb.addEventListener("click", () => {
+          sp.input.value = sp.range.value = String(factor);
+          persistSpeedUp();
+        });
+      }
+      const du = makeTimeParamRow(controls, {
+        label: "Bereich",
+        unit: "s",
+        min: speed.SPEED_LIMITS.minDuration,
+        max: speed.SPEED_LIMITS.maxDuration,
+        step: "0.25",
+        value: tp.duration,
+        param: "duration",
+        ariaNum: "Speed-Up Bereich (s)",
+        ariaRange: "Speed-Up Bereich Regler",
+      });
+      const fcSel = makeTimeSelectRow(controls, {
+        label: "Facecam",
+        param: "facecamMode",
+        aria: "Facecam-Verhalten beim Speed-Up",
+        options: [
+          ["sync", "Mitbeschleunigen (synchron)"],
+          ["freeze", "Originaltempo (1×, kein Zeitraffer)"],
+        ],
+        value: tp.facecamMode,
+      });
+      const auSel = makeTimeSelectRow(controls, {
+        label: "Ton",
+        param: "audioMode",
+        aria: "Ton beim Speed-Up",
+        options: [
+          ["mute", "Stumm"],
+          ["pitch", "Hochgepitcht (mitbeschleunigen)"],
+          ["keep", "Originalton kürzen (1×)"],
+        ],
+        value: tp.audioMode,
+      });
+      createEl("small", controls, "Konstantes Clip-Tempo ab Playhead (Premiere erlaubt keine Ramp-Keyframes per Script).", "time-note");
+
+      const persistSpeedUp = () => {
+        try {
+          timePrefs["speed-up"] = speed.validateSpeedUp({
+            speed: Number(String(sp.input.value).replace(",", ".")),
+            duration: Number(String(du.input.value).replace(",", ".")),
+            facecamMode: fcSel.value,
+            audioMode: auSel.value,
+          });
+          speed.saveTimePrefs(timePrefs);
+        } catch (_) {}
+      };
+      sp.range.addEventListener("input", () => { sp.input.value = sp.range.value; persistSpeedUp(); });
+      sp.input.addEventListener("input", () => { sp.range.value = sp.input.value; persistSpeedUp(); });
+      du.range.addEventListener("input", () => { du.input.value = du.range.value; persistSpeedUp(); });
+      du.input.addEventListener("input", () => { du.range.value = du.input.value; persistSpeedUp(); });
+      fcSel.addEventListener("change", persistSpeedUp);
+      auSel.addEventListener("change", persistSpeedUp);
+
+      const actions = createEl("div", body, null, "zoom-actions");
+      const applyBtn = createEl("button", actions, "Anwenden", "zoom-apply");
+      applyBtn.type = "button";
+      applyBtn.dataset.applyEffect = "speed-up";
+      const confirmEl = createEl("span", actions, "", "zoom-confirm");
+      confirmEl.setAttribute("aria-live", "polite");
+      applyBtn.addEventListener("click", () => run(() => applyTimeEffect("speed-up")));
+      timeInputs["speed-up"] = { sp, du, fcSel, auSel, applyBtn, confirmEl };
+      inputs.set("speed-up", { applyBtn, confirmEl });
+    } else {
+      const sp = makeTimeParamRow(controls, {
+        label: "Rücklauf",
+        unit: "×",
+        min: speed.REWIND_LIMITS.minSpeed,
+        max: speed.REWIND_LIMITS.maxSpeed,
+        step: "0.5",
+        value: tp.speed,
+        param: "speed",
+        ariaNum: "Rewind Rückspul-Tempo (Faktor)",
+        ariaRange: "Rewind Rückspul-Tempo Regler",
+      });
+      const du = makeTimeParamRow(controls, {
+        label: "Bereich",
+        unit: "s",
+        min: speed.REWIND_LIMITS.minDuration,
+        max: speed.REWIND_LIMITS.maxDuration,
+        step: "0.1",
+        value: tp.duration,
+        param: "duration",
+        ariaNum: "Rewind Bereich (s)",
+        ariaRange: "Rewind Bereich Regler",
+      });
+      const rp = makeTimeParamRow(controls, {
+        label: "Wdh.",
+        unit: "×",
+        min: speed.REWIND_LIMITS.minRepeats,
+        max: speed.REWIND_LIMITS.maxRepeats,
+        step: "1",
+        value: tp.repeats,
+        param: "repeats",
+        ariaNum: "Rewind Anzahl Wiederholungen",
+        ariaRange: "Rewind Wiederholungen Regler",
+      });
+      const replaySel = makeTimeSelectRow(controls, {
+        label: "Replay",
+        param: "replaySpeed",
+        aria: "Tempo der Wiederholung nach dem Rewind",
+        options: [
+          ["1", "1× Normaltempo"],
+          ["0.75", "0,75× Langsam"],
+          ["0.5", "0,5× Zeitlupe"],
+        ],
+        value: tp.replaySpeed,
+      });
+      const auSel = makeTimeSelectRow(controls, {
+        label: "Ton",
+        param: "audioMode",
+        aria: "Ton im Rücklauf",
+        options: [
+          ["mute", "Stumm"],
+          ["reverse", "Rückwärts abspielen"],
+        ],
+        value: tp.audioMode,
+      });
+      const lookSel = makeTimeSelectRow(controls, {
+        label: "Look",
+        param: "look",
+        aria: "Optionaler Look im Rücklauf",
+        options: [
+          ["none", "Keiner"],
+          ["vhs", "VHS-Look (Lumetri)"],
+          ["glitch", "Glitch-Shake (Transform)"],
+        ],
+        value: tp.look,
+      });
+      const sndSel = makeTimeSelectRow(controls, {
+        label: "Sound A3",
+        param: "soundFile",
+        aria: "Optionaler Rewind-Sound aus Sound Library (A3)",
+        options: [["", "Kein Sound"]],
+        value: tp.soundFile || "",
+      });
+      sndSel.addEventListener("focus", populateRewindSounds);
+      sndSel.addEventListener("mousedown", populateRewindSounds);
+
+      const persistRewind = () => {
+        try {
+          timePrefs.rewind = speed.validateRewind({
+            speed: Number(String(sp.input.value).replace(",", ".")),
+            duration: Number(String(du.input.value).replace(",", ".")),
+            repeats: Number(rp.input.value),
+            replaySpeed: Number(replaySel.value),
+            audioMode: auSel.value,
+            look: lookSel.value,
+            soundFile: sndSel.value,
+            soundGain: 0,
+          });
+          speed.saveTimePrefs(timePrefs);
+        } catch (_) {}
+      };
+      sp.range.addEventListener("input", () => { sp.input.value = sp.range.value; persistRewind(); });
+      sp.input.addEventListener("input", () => { sp.range.value = sp.input.value; persistRewind(); });
+      du.range.addEventListener("input", () => { du.input.value = du.range.value; persistRewind(); });
+      du.input.addEventListener("input", () => { du.range.value = du.input.value; persistRewind(); });
+      rp.range.addEventListener("input", () => { rp.input.value = rp.range.value; persistRewind(); });
+      rp.input.addEventListener("input", () => { rp.range.value = rp.input.value; persistRewind(); });
+      replaySel.addEventListener("change", persistRewind);
+      auSel.addEventListener("change", persistRewind);
+      lookSel.addEventListener("change", persistRewind);
+      sndSel.addEventListener("change", persistRewind);
+
+      const actions = createEl("div", body, null, "zoom-actions");
+      const applyBtn = createEl("button", actions, "Anwenden", "zoom-apply");
+      applyBtn.type = "button";
+      applyBtn.dataset.applyEffect = "rewind";
+      const confirmEl = createEl("span", actions, "", "zoom-confirm");
+      confirmEl.setAttribute("aria-live", "polite");
+      applyBtn.addEventListener("click", () => run(() => applyTimeEffect("rewind")));
+      timeInputs.rewind = { sp, du, rp, replaySel, auSel, lookSel, sndSel, applyBtn, confirmEl };
+      inputs.set("rewind", { applyBtn, confirmEl });
+    }
+  }
+
+  function populateRewindSounds() {
+    const rw = timeInputs.rewind;
+    if (!rw || !rw.sndSel) return;
+    const prev = rw.sndSel.value || (timePrefs.rewind && timePrefs.rewind.soundFile) || "";
+    const sounds = readSoundLibraryOptions();
+    rw.sndSel.replaceChildren();
+    rw.sndSel.add(new Option("Kein Sound", ""));
+    for (const s of sounds) rw.sndSel.add(new Option(s.name, s.file));
+    if (prev && sounds.some((s) => s.file === prev)) rw.sndSel.value = prev;
+    else rw.sndSel.value = "";
+  }
+
+  function syncTimeUIFromPrefs() {
+    const su = timeInputs["speed-up"];
+    if (su && timePrefs["speed-up"]) {
+      su.sp.input.value = su.sp.range.value = String(timePrefs["speed-up"].speed);
+      su.du.input.value = su.du.range.value = String(timePrefs["speed-up"].duration);
+      su.fcSel.value = timePrefs["speed-up"].facecamMode;
+      su.auSel.value = timePrefs["speed-up"].audioMode;
+    }
+    const rw = timeInputs.rewind;
+    if (rw && timePrefs.rewind) {
+      rw.sp.input.value = rw.sp.range.value = String(timePrefs.rewind.speed);
+      rw.du.input.value = rw.du.range.value = String(timePrefs.rewind.duration);
+      rw.rp.input.value = rw.rp.range.value = String(timePrefs.rewind.repeats);
+      rw.replaySel.value = String(timePrefs.rewind.replaySpeed);
+      rw.auSel.value = timePrefs.rewind.audioMode;
+      rw.lookSel.value = timePrefs.rewind.look;
+      if (timePrefs.rewind.soundFile && !Array.from(rw.sndSel.options).some((o) => o.value === timePrefs.rewind.soundFile)) {
+        rw.sndSel.add(new Option(path.basename(timePrefs.rewind.soundFile), timePrefs.rewind.soundFile));
+      }
+      rw.sndSel.value = timePrefs.rewind.soundFile || "";
+    }
+  }
+
   // 0.2.20: Effekt-Presets speichern, laden, löschen, exportieren und importieren
   const presetSection = createEl("section", sectionsHost, null, "effects-section");
   presetSection.dataset.section = "effect-presets";
@@ -643,26 +983,34 @@ function initEffectsTab({ root, status, run }) {
     const fps = (current && current.fps) || 60;
     for (let i = items.length - 1; i >= 0; i--) {
       const z = items[i];
-      const effDef = zoom.getEffect(z.type);
-      const L = zoom.limitsOf(effDef);
+      const isTime = zoom.paramOf(z) === "time";
+      const effDef = isTime ? speed.getTimeEffect(z.type) : zoom.getEffect(z.type);
       const li = createEl("li", listEl, null, "zoom-item");
       li.dataset.recordId = z.id;
       const vis = EFFECT_VISUALS[z.type];
       if (vis) li.style.setProperty("--eff-accent", vis.color);
-      const durText = Number(z.duration).toFixed(2).replace(".", ",");
       const mainRow = createEl("div", li, null, "zoom-item-main");
       createEl("strong", mainRow, z.label);
-      createEl(
-        "span",
-        mainRow,
-        `${z.trackName} · ${zoom.formatTimecode(z.timelineStart, fps)} · ${zoom.paramOf(z) === "scale" ? "+" : ""}${String(z.strength).replace(".", ",")} % (${durText} s)`,
-      );
+      if (isTime) {
+        createEl("span", mainRow, speed.formatTimeSummary(z, fps));
+      } else {
+        const durText = Number(z.duration).toFixed(2).replace(".", ",");
+        createEl(
+          "span",
+          mainRow,
+          `${z.trackName} · ${zoom.formatTimecode(z.timelineStart, fps)} · ${zoom.paramOf(z) === "scale" ? "+" : ""}${String(z.strength).replace(".", ",")} % (${durText} s)`,
+        );
+      }
       const delBtn = createEl("button", mainRow, "✕", "small zoom-item-del");
       delBtn.type = "button";
       delBtn.dataset.deleteEffect = z.id;
       delBtn.title = `Effekt entfernen: ${z.label}`;
       delBtn.setAttribute("aria-label", `Effekt löschen: ${z.label} auf ${z.trackName}`);
       delBtn.addEventListener("click", () => run(() => removeEffectById(z.id)));
+
+      if (isTime) continue;
+
+      const L = zoom.limitsOf(effDef);
 
       const durRow = createEl("div", li, null, "zoom-item-dur-row");
       createEl("span", durRow, "Dauer (s)", "zoom-item-dur-label");
@@ -992,6 +1340,140 @@ function initEffectsTab({ root, status, run }) {
     status(parts.join(" "));
   }
 
+  async function applyTimeEffect(effectId) {
+    const info = await call("playhead");
+    current = info;
+    renderContext();
+    if (!info.seqId) throw Error("Zuerst eine SHORT_-Timeline in Premiere öffnen.");
+    if (!info.isShort) {
+      throw Error(`Aktive Sequenz „${info.seqName}“ ist kein Short. Bitte eine SHORT_-Timeline öffnen.`);
+    }
+    const resolved = await resolveShortLayout(info, "game");
+    const fallbackGame = info.tracks && info.tracks[5] && (info.tracks[5].clipAtPlayhead || info.tracks[5].clip) ? 5 : 2;
+    const gameIndex = resolved.gameIndex !== null ? resolved.gameIndex : fallbackGame;
+    const faceIndex = resolved.faceIndex !== null ? resolved.faceIndex : 1;
+    const itemsIndex = resolved.itemsIndex !== null ? resolved.itemsIndex : 3;
+    const gameTrack = info.tracks && info.tracks[gameIndex];
+    const gameClip = gameTrack && (gameTrack.clipAtPlayhead || gameTrack.clip);
+    if (!gameTrack || !gameTrack.exists || !gameClip) {
+      throw Error(`Auf V${gameIndex + 1} (Gameplay) wurde am Playhead kein Clip gefunden.`);
+    }
+    if (gameTrack.locked) {
+      throw Error(`Bildspur V${gameIndex + 1} ist gesperrt. Spur zuerst entsperren.`);
+    }
+
+    if (effectId === "speed-up") {
+      const ui = timeInputs["speed-up"];
+      const opts = speed.validateSpeedUp({
+        speed: Number(String(ui.sp.input.value).replace(",", ".")),
+        duration: Number(String(ui.du.input.value).replace(",", ".")),
+        facecamMode: ui.fcSel.value,
+        audioMode: ui.auSel.value,
+      });
+      timePrefs["speed-up"] = opts;
+      speed.saveTimePrefs(timePrefs);
+      const plan = speed.planSpeedUp({
+        ...opts,
+        playhead: info.playhead,
+        clip: gameClip,
+        fps: info.fps,
+        gameIndex,
+        faceIndex,
+        itemsIndex,
+      });
+      const hostResult = await call("speedUp", info.projectId, info.seqId, plan);
+      const tracksLabel = (hostResult && Array.isArray(hostResult.tracks) && hostResult.tracks.length)
+        ? hostResult.tracks.join(" + ")
+        : `V${gameIndex + 1}`;
+      zoom.addZoomRecord({
+        id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+        projectId: info.projectId,
+        seqId: info.seqId,
+        trackIndex: gameIndex,
+        trackName: tracksLabel,
+        type: "speed-up",
+        param: "time",
+        label: "Speed-Up",
+        speed: plan.speed,
+        duration: plan.duration,
+        newDuration: plan.newDuration,
+        delta: plan.delta,
+        facecamMode: plan.facecamMode,
+        audioMode: plan.audioMode,
+        timelineStart: plan.timelineStart,
+        timelineEnd: plan.resultEnd,
+      });
+      renderList();
+      const tc = zoom.formatTimecode(plan.timelineStart, info.fps);
+      showConfirmation("speed-up", tc);
+      const parts = [
+        `Speed-Up (${String(plan.speed).replace(".", ",")}×) auf ${tracksLabel} bei ${tc} gesetzt (${plan.duration.toFixed(2).replace(".", ",")} s → ${plan.newDuration.toFixed(2).replace(".", ",")} s).`,
+      ];
+      if (plan.shortened) parts.push("Auf Clipende gekürzt.");
+      if (hostResult && hostResult.note) parts.push(hostResult.note);
+      status(parts.join(" "));
+      return;
+    }
+
+    const ui = timeInputs.rewind;
+    const opts = speed.validateRewind({
+      speed: Number(String(ui.sp.input.value).replace(",", ".")),
+      duration: Number(String(ui.du.input.value).replace(",", ".")),
+      repeats: Number(ui.rp.input.value),
+      replaySpeed: Number(ui.replaySel.value),
+      audioMode: ui.auSel.value,
+      look: ui.lookSel.value,
+      soundFile: ui.sndSel.value,
+      soundGain: 0,
+    });
+    timePrefs.rewind = opts;
+    speed.saveTimePrefs(timePrefs);
+    const plan = speed.planRewind({
+      ...opts,
+      playhead: info.playhead,
+      clip: gameClip,
+      fps: info.fps,
+      gameIndex,
+      faceIndex,
+      itemsIndex,
+    });
+    const hostResult = await call("rewind", info.projectId, info.seqId, plan);
+    const tracksLabel = (hostResult && Array.isArray(hostResult.tracks) && hostResult.tracks.length)
+      ? hostResult.tracks.join(" + ")
+      : `V${gameIndex + 1}`;
+    zoom.addZoomRecord({
+      id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+      projectId: info.projectId,
+      seqId: info.seqId,
+      trackIndex: gameIndex,
+      trackName: tracksLabel,
+      type: "rewind",
+      param: "time",
+      label: "Rewind",
+      speed: plan.speed,
+      duration: plan.duration,
+      repeats: plan.repeats,
+      replaySpeed: plan.replaySpeed,
+      delta: plan.delta,
+      audioMode: plan.audioMode,
+      look: plan.look,
+      timelineStart: plan.timelineStart,
+      timelineEnd: plan.resultEnd,
+    });
+    renderList();
+    const tc = zoom.formatTimecode(plan.timelineStart, info.fps);
+    showConfirmation("rewind", tc);
+    const parts = [
+      `Rewind (${String(plan.speed).replace(".", ",")}×, ${plan.repeats}× Wdh.) auf ${tracksLabel} bei ${tc} gesetzt (Timeline +${plan.delta.toFixed(2).replace(".", ",")} s).`,
+    ];
+    if (hostResult && Array.isArray(hostResult.soundTracks) && hostResult.soundTracks.length) {
+      parts.push(`Rewind-Sound auf ${hostResult.soundTracks.join(", ")}.`);
+    }
+    if (plan.shortened) parts.push("Auf Clipende gekürzt.");
+    if (hostResult && hostResult.note) parts.push(hostResult.note);
+    status(parts.join(" "));
+  }
+
   async function removeEffectById(recordId) {
     const info = await call("playhead");
     current = info;
@@ -1000,6 +1482,12 @@ function initEffectsTab({ root, status, run }) {
     const items = zoom.zoomsForSequence(zoom.readZooms(), info.projectId, info.seqId);
     const target = items.find((z) => z.id === recordId);
     if (!target) throw Error("Effekt im Verlauf nicht mehr gefunden.");
+    if (zoom.paramOf(target) === "time") {
+      zoom.removeZoomRecord(target.id);
+      renderList();
+      status(`Verlaufseintrag entfernt: ${target.label}. Timeline-Änderungen von Rewind/Speed-Up direkt in Premiere mit Strg+Z rückgängig machen.`);
+      return;
+    }
     const remainingOnTrack = items.filter(
       (z) => z.id !== target.id && z.trackIndex === target.trackIndex && zoom.paramOf(z) === zoom.paramOf(target),
     ).length;
@@ -1188,7 +1676,9 @@ function initEffectsTab({ root, status, run }) {
     onShow() {
       prefs = zoom.readPrefs();
       targetPrefs = zoom.readTargetPrefs();
+      timePrefs = speed.readTimePrefs();
       syncUIFromPrefs();
+      syncTimeUIFromPrefs();
       renderPresetOptions();
       renderList();
       run(() => refresh(true));

@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.25](https://github.com/trippymelo-code/template-/releases/tag/v0.2.25)** (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
+**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.26](https://github.com/trippymelo-code/template-/releases/tag/v0.2.26)** (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -17,10 +17,11 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 **Offen** · 0.2.21 wurde nach einem Nutzertest (Short erstellt und exportiert) als stabil freigegeben. Gezielte Live-Prüfungen in Premiere Pro 26 stehen weiter aus: Sound-Spurwahl A3→A4/A5, Spurreihenfolge mit Zoom, Effekte-Tab, Memes-Vorschau/Live-Dauer, Vergleichsmessung Projektöffnen/Timeline-Clip, dazu für 0.2.22 die Fixes A-01 und A-03 bis A-06, MP4-Export sowie Neuinstallation auf einem frischen Windows-PC und Firefox-Export. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-## Aktuelles Premiere-Panel · 0.2.25 (Korrekturen aus dem Live-Test)
+## Aktuelles Premiere-Panel · 0.2.26 (Zeit-Effekte: Speed-Up & Rewind)
 
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.25/TRIPPY-STUDIO-0.2.25-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.25/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.25)
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.26/TRIPPY-STUDIO-0.2.26-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.26/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.26)
 
+- **Zeit-Effekte in 0.2.26** · Neuer Abschnitt „Zeit-Effekte“ im Tab „Effekte“ mit **Speed-Up** (1,5×–8×, Schnellwahl 2×/4×/8×, Facecam synchron oder 1×, Ton stumm/hochgepitcht/gekürzt) und **Rewind** (1,5×–8×, 1–3 Wiederholungen, Replay-Tempo 1×/0,75×/0,5×, optionaler VHS- oder Glitch-Look, optionaler Rewind-Sound auf A3). Alle Video- und Tonspuren (V1–V12, A1–A16) werden synchron mitverschoben. 233 Node-Tests + 2 Python-Tests.
 - **Live-Test-Korrekturen in 0.2.25** · Reaction Zoom zoomt immer die Facecam, auch wenn als Ziel-Ebene Gameplay gewählt ist. Memes und Assets lassen sich live ohne starkes Ruckeln verschieben (höchstens alle 120 ms ein Wert an Premiere, nur geänderte Werte). Die Dauerzeile im Assets-Tab steht wieder waagerecht. 224 Node-Tests.
 - **MP4-Export in 0.2.24** · Das Panel erkennt lokale H.264-Vorgaben von Adobe, merkt sich die Auswahl und exportiert wahlweise direkt in Premiere oder über Media Encoder. Eigene .epr-Dateien bleiben lokal. [Ablauf](docs/Praxis.md#mp4-export)
 - **Phase 4 UI/UX, Performance & Code-Qualität (0.2.23):** Dynamische Spur-Badges im Effekte-Tab & `Wellenform · ab A3` (A-23), einheitliches Feldschema `Beschriftung | Zahl | Regler` inkl. Facecam-Crop-Regler/`↺` (A-24), doppelten `#sStart`-Button entfernt (A-25), OBS-Profile löschbar via `✕` (A-26), Live-Dauer für Deadlock-Assets auf V12 via `assetDuration` (A-27), Asset-Suche mit 120-ms-Debounce & 60er-Paginierung (A-28), `readdirSync`-Sets & Seitenverhältnis-Buckets beim Bildvergleich (A-29), gemeinsame Helfer `lib-import.js` & `folder-picker.js` (A-30), Bereinigung in `Pack-Komplett.ps1` & `package.json` (A-31) sowie Null-Guard in `player.ontimeupdate` (A-32). 218 Node-Tests.

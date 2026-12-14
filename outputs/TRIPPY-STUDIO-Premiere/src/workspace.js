@@ -206,6 +206,7 @@ function libraries(){
     ["Zoom",1,[q('[data-section="zoom"]')]],
     ["Effekt-Presets",1,[q('[data-section="effect-presets"]')]],
     ["Effekte",2,[q('[data-section="effect"]')]],
+    ["Zeit-Effekte",2,[q('[data-section="time"]')]],
     ["Verlauf",2,[q('[data-section="zoom-history"]')]]
   ]);
   mount(by("memes"),[

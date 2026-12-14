@@ -1,0 +1,588 @@
+// Tests für Zeit-Effekte: Speed-Up (Zeitraffer) und Rewind (Zurückspulen) – Logik, Hostskript und UI.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { JSDOM } = require("jsdom");
+const speed = require("../src/core/speed");
+
+// --- 1. Reine Logik (src/core/speed.js) ---
+
+test("Speed-Up-Plan: berechnet Ziel-Dauer, negatives Delta und Quellbereich exakt", () => {
+  const clip = { start: 0, end: 20, inPoint: 5, duration: 20, nodeId: "g1" };
+  const plan = speed.planSpeedUp({
+    playhead: 4.0,
+    clip,
+    fps: 60,
+    speed: 4,
+    duration: 4.0,
+    facecamMode: "sync",
+    audioMode: "mute",
+  });
+  assert.equal(plan.effectId, "speed-up");
+  assert.equal(plan.timelineStart, 4.0);
+  assert.equal(plan.timelineEnd, 8.0);
+  assert.equal(plan.newDuration, 1.0);
+  assert.equal(plan.delta, -3.0);
+  assert.equal(plan.resultEnd, 5.0);
+  assert.equal(plan.sourceStart, 9.0);
+  assert.equal(plan.sourceEnd, 13.0);
+  assert.equal(plan.shortened, false);
+});
+
+test("Speed-Up-Plan: kürzt am Clipende und lehnt ungültige Parameter ab", () => {
+  const clip = { start: 0, end: 6.0, inPoint: 0, duration: 6.0, nodeId: "g1" };
+  const plan = speed.planSpeedUp({
+    playhead: 4.0,
+    clip,
+    fps: 60,
+    speed: 2,
+    duration: 5.0,
+    facecamMode: "freeze",
+    audioMode: "pitch",
+  });
+  assert.equal(plan.shortened, true);
+  assert.equal(plan.duration, 2.0);
+  assert.equal(plan.newDuration, 1.0);
+  assert.equal(plan.delta, -1.0);
+  assert.equal(plan.facecamMode, "freeze");
+  assert.equal(plan.audioMode, "pitch");
+
+  assert.throws(() => speed.validateSpeedUp({ speed: 12, duration: 2 }), /Tempo muss zwischen/);
+  assert.throws(() => speed.validateSpeedUp({ speed: 4, duration: 0.1 }), /Bereich muss zwischen/);
+  assert.throws(() => speed.planSpeedUp({ playhead: 7, clip, fps: 60, speed: 2, duration: 1 }), /außerhalb/);
+});
+
+test("Rewind-Plan: erzeugt Rewind+Replay-Segmente, positives Delta und optional Glitch-Keys", () => {
+  const clip = { start: 0, end: 15, inPoint: 2, duration: 15, nodeId: "g1" };
+  const plan = speed.planRewind({
+    playhead: 3.0,
+    clip,
+    fps: 60,
+    speed: 3,
+    duration: 1.5,
+    repeats: 2,
+    replaySpeed: 0.5,
+    audioMode: "mute",
+    look: "glitch",
+  });
+  assert.equal(plan.effectId, "rewind");
+  assert.equal(plan.timelineStart, 3.0);
+  assert.equal(plan.timelineEnd, 4.5);
+  assert.equal(plan.rewindDuration, 0.5);
+  assert.equal(plan.replayDuration, 3.0);
+  assert.equal(plan.delta, 7.0); // 2 * (0.5 + 3.0)
+  assert.equal(plan.segments.length, 4);
+  assert.deepEqual(
+    plan.segments.map((s) => [s.kind, s.start, s.end, s.speed, s.reverse]),
+    [
+      ["rewind", 4.5, 5.0, 3, true],
+      ["replay", 5.0, 8.0, 0.5, false],
+      ["rewind", 8.0, 8.5, 3, true],
+      ["replay", 8.5, 11.5, 0.5, false],
+    ],
+  );
+  assert.ok(Array.isArray(plan.glitchKeys) && plan.glitchKeys.length >= 4);
+  assert.throws(() => speed.validateRewind({ speed: 3, duration: 1, repeats: 5 }), /Wiederholungen/);
+});
+
+test("Zeit-Effekt-Einstellungen: Persistenz und sicherer Fallback bei kaputten Daten", () => {
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+  };
+  speed.saveTimePrefs(
+    {
+      "speed-up": { speed: 8, duration: 5, facecamMode: "freeze", audioMode: "pitch" },
+      rewind: { speed: 4, duration: 2, repeats: 2, replaySpeed: 0.75, audioMode: "reverse", look: "vhs", soundFile: "", soundGain: 0 },
+    },
+    storage,
+  );
+  const loaded = speed.readTimePrefs(storage);
+  assert.equal(loaded["speed-up"].speed, 8);
+  assert.equal(loaded["speed-up"].facecamMode, "freeze");
+  assert.equal(loaded.rewind.repeats, 2);
+  assert.equal(loaded.rewind.look, "vhs");
+
+  storage.setItem(speed.TIME_PREFS_KEY, "{kaputt");
+  const fallback = speed.readTimePrefs(storage);
+  assert.equal(fallback["speed-up"].speed, 4);
+  assert.equal(fallback.rewind.speed, 3);
+});
+
+// --- 2. Hostskript-Tests (panel/jsx/host.jsx im vm-Kontext) ---
+
+function list(key, items = []) {
+  Object.defineProperty(items, key, {
+    get() {
+      return this.length;
+    },
+  });
+  return items;
+}
+
+function createTimeHostEnv(options = {}) {
+  const TICKS = 254016000000;
+  function MockTime(s = 0) {
+    this.seconds = s;
+  }
+  Object.defineProperty(MockTime.prototype, "ticks", {
+    get() {
+      return String(Math.round(this.seconds * TICKS));
+    },
+  });
+
+  let nextId = 1;
+  const ctx = vm.createContext({
+    Folder: { startup: { fsName: "C:\\Premiere" }, myDocuments: { fsName: "C:\\Docs" } },
+    File: function (p) { this.fsName = p; this.exists = true; },
+    Time: MockTime,
+  });
+
+  function makeParam(displayName, initial) {
+    let val = Array.isArray(initial) ? vm.runInContext(JSON.stringify(initial), ctx) : initial;
+    let varying = false;
+    const keys = new Map();
+    return {
+      displayName,
+      keys,
+      getValue: () => val,
+      setValue: (v) => { val = v; },
+      isTimeVarying: () => varying,
+      setTimeVarying: (f) => { varying = !!f; if (!varying) keys.clear(); },
+      addKey: (t) => keys.set(Number(t), val),
+      setValueAtKey: (t, v) => keys.set(Number(t), v),
+      getValueAtKey: (t) => keys.get(Number(t)),
+      getKeys: () => Array.from(keys.keys()).sort((a, b) => a - b),
+    };
+  }
+
+  function makeItem(mediaPath, inSec = 0, outSec = 20) {
+    return {
+      nodeId: "item-" + nextId++,
+      name: path.win32.basename(mediaPath),
+      isSequence: () => false,
+      isOffline: () => false,
+      getMediaPath: () => mediaPath,
+      getInPoint: () => new MockTime(inSec),
+      getOutPoint: () => new MockTime(outSec),
+      createSubClip(name, aTicks, bTicks) {
+        return makeItem(mediaPath, Number(aTicks) / TICKS, Number(bTicks) / TICKS);
+      },
+    };
+  }
+
+  function makeClip(mediaPath, startSec, endSec, inSec = 0, cropVals = [0, 0, 0, 0]) {
+    let speedVal = 1;
+    let revVal = false;
+    const motion = {
+      matchName: "ADBE Motion",
+      displayName: "Motion",
+      properties: list("numItems", [
+        makeParam("Position", [0.5, 0.5]),
+        makeParam("Uniform Scale", true),
+        makeParam("Scale Width", 100),
+        makeParam("Scale", 170),
+      ]),
+    };
+    const opacity = {
+      matchName: "ADBE Opacity",
+      displayName: "Opacity",
+      properties: list("numItems", [makeParam("Opacity", 100)]),
+    };
+    const crop = {
+      matchName: "ADBE Crop",
+      displayName: "Crop",
+      properties: list("numItems", [
+        makeParam("Left", cropVals[0]),
+        makeParam("Top", cropVals[1]),
+        makeParam("Right", cropVals[2]),
+        makeParam("Bottom", cropVals[3]),
+      ]),
+    };
+    const vol = {
+      matchName: "ADBE Volume",
+      displayName: "Volume",
+      properties: list("numItems", [makeParam("Level", Math.pow(10, -15 / 20))]),
+    };
+    const clip = {
+      nodeId: "c-" + nextId++,
+      name: path.win32.basename(mediaPath),
+      start: new MockTime(startSec),
+      end: new MockTime(endSec),
+      inPoint: new MockTime(inSec),
+      outPoint: new MockTime(inSec + (endSec - startSec)),
+      disabled: false,
+      projectItem: makeItem(mediaPath, inSec, inSec + (endSec - startSec)),
+      components: list("numItems", [motion, opacity, crop, vol]),
+      get duration() {
+        return new MockTime(this.end.seconds - this.start.seconds);
+      },
+      getSpeed: () => speedVal,
+      isSpeedReversed: () => revVal,
+      _setSpeedState(s, r) {
+        speedVal = s;
+        revVal = !!r;
+        const srcDur = this.outPoint.seconds - this.inPoint.seconds;
+        this.end = new MockTime(this.start.seconds + srcDur / s);
+      },
+      move(deltaTime) {
+        const d = Number(deltaTime.seconds);
+        this.start = new MockTime(this.start.seconds + d);
+        this.end = new MockTime(this.end.seconds + d);
+      },
+      remove() {
+        // handled by track if needed
+      },
+    };
+    return clip;
+  }
+
+  function parseTC(tc, fps = 60) {
+    const [hh, mm, ss, ff] = String(tc).split(":").map(Number);
+    return hh * 3600 + mm * 60 + ss + ff / fps;
+  }
+
+  function makeTrack(clipsArr = [], locked = false) {
+    const track = {
+      clips: list("numItems", clipsArr),
+      isLocked: () => locked,
+      overwriteClip(item, atTime) {
+        const st = atTime instanceof MockTime ? atTime.seconds : Number(atTime) / TICKS;
+        const dur = Math.max(0.1, item.getOutPoint().seconds - item.getInPoint().seconds);
+        const c = makeClip(item.getMediaPath(), st, st + dur, item.getInPoint().seconds);
+        c.projectItem = item;
+        track.clips.push(c);
+      },
+    };
+    return track;
+  }
+
+  function makeQETrack(domTrack, fps = 60) {
+    return {
+      get numItems() {
+        return domTrack.clips.length;
+      },
+      getItemAt(idx) {
+        const domClip = domTrack.clips[idx];
+        if (!domClip) return null;
+        return {
+          name: domClip.name,
+          start: { secs: domClip.start.seconds, seconds: domClip.start.seconds },
+          setSpeed: options.disableSetSpeed
+            ? undefined
+            : (spd, _dur, _ripple, _pitch, rev) => {
+                if (options.rejectSetSpeed) throw new Error("Bad argument list");
+                domClip._setSpeedState(Number(spd), !!rev);
+              },
+          addVideoEffect(fx) {
+            if (fx.name === "Transform") {
+              domClip.components.push({
+                matchName: "ADBE Geometry2",
+                displayName: "Transform",
+                properties: list("numItems", [
+                  makeParam("Anchor Point", [0.5, 0.5]),
+                  makeParam("Position", [0.5, 0.5]),
+                  makeParam("Uniform Scale", true),
+                  makeParam("Scale Height", 100),
+                ]),
+              });
+            } else if (fx.name === "Lumetri Color") {
+              domClip.components.push({
+                matchName: "AE.ADBE Lumetri",
+                displayName: "Lumetri Color",
+                properties: list("numItems", [
+                  makeParam("Saturation", 100),
+                  makeParam("Contrast", 0),
+                  makeParam("Sharpen", 0),
+                ]),
+              });
+            }
+          },
+        };
+      },
+      razor(tc) {
+        const t = parseTC(tc, fps);
+        for (let i = 0; i < domTrack.clips.length; i++) {
+          const c = domTrack.clips[i];
+          if (c.start.seconds < t - 0.005 && c.end.seconds > t + 0.005) {
+            const oldEnd = c.end.seconds;
+            const offset = t - c.start.seconds;
+            const right = makeClip(c.projectItem.getMediaPath(), t, oldEnd, c.inPoint.seconds + offset);
+            right.projectItem = c.projectItem;
+            c.end = new MockTime(t);
+            c.outPoint = new MockTime(c.inPoint.seconds + offset);
+            domTrack.clips.splice(i + 1, 0, right);
+            return true;
+          }
+        }
+        return false;
+      },
+    };
+  }
+
+  // Standard 0.2.20 Short-Spurbelegung: V1 BG, V2 Facecam, V4 Items, V6 Gameplay, V7 Branding, V10 Outro, V11 Meme, A1 Main, A3 Sound
+  const videoTracks = Array.from({ length: 12 }, (_, idx) => {
+    if (idx === 0) return makeTrack([makeClip("C:\\Medien\\BG.tga", 0, 12, 0)]);
+    if (idx === 1) return makeTrack([makeClip("C:\\Medien\\Spiel.mp4", 0, 12, 0, [0, 33, 85, 52.5])], !!options.lockFacecam);
+    if (idx === 3) return makeTrack([makeClip("C:\\Medien\\Spiel.mp4", 0, 12, 0)]);
+    if (idx === 5) return makeTrack([makeClip("C:\\Medien\\Spiel.mp4", 0, 12, 0)]);
+    if (idx === 6) return makeTrack([makeClip("C:\\Medien\\Branding.tga", 0, 12, 0)]);
+    if (idx === 9) return makeTrack([makeClip("C:\\Medien\\Outro.tga", 12, 13, 0)]);
+    if (idx === 10) return makeTrack([makeClip("C:\\Medien\\Meme.png", 9, 10.5, 0)]);
+    return makeTrack([]);
+  });
+  const audioTracks = [
+    makeTrack([makeClip("C:\\Medien\\Spiel.mp4", 0, 12, 0)]),
+    makeTrack([]),
+    makeTrack([makeClip("C:\\Sounds\\Hit.mp3", 9, 9.8, 0)]),
+    makeTrack([]),
+  ];
+
+  let playerPos = new MockTime(2.0);
+  const seq = {
+    sequenceID: "S1",
+    name: "SHORT_ZeitTest",
+    timebase: String(TICKS / 60),
+    videoTracks: list("numTracks", videoTracks),
+    audioTracks: list("numTracks", audioTracks),
+    getSettings: () => ({ videoFrameWidth: 1080, videoFrameHeight: 1920 }),
+    getPlayerPosition: () => playerPos,
+    setPlayerPosition: (tTicks) => { playerPos = new MockTime(Number(tTicks) / TICKS); },
+  };
+
+  ctx.app = {
+    enableQE() {},
+    project: {
+      documentID: "P1",
+      name: "Test.prproj",
+      path: "C:\\Test.prproj",
+      sequences: list("numSequences", [seq]),
+      activeSequence: seq,
+      rootItem: {
+        findItemsMatchingMediaPath: (p) => [makeItem(p, 0, 1.5)],
+      },
+    },
+  };
+  ctx.qe = {
+    project: {
+      getActiveSequence: () => ({
+        get CTI() {
+          const total = Math.round(playerPos.seconds * 60);
+          const ff = total % 60;
+          const s = Math.floor(total / 60);
+          const pad = (n) => String(n).padStart(2, "0");
+          return { timecode: `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(ff)}` };
+        },
+        getVideoTrackAt: (i) => makeQETrack(videoTracks[i], 60),
+        getAudioTrackAt: (i) => makeQETrack(audioTracks[i], 60),
+      }),
+      getVideoEffectByName: (name) => (name === "Transform" || name === "Lumetri Color" ? { name } : null),
+    },
+  };
+
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname, "../panel/jsx/host.jsx"), "utf8"), ctx);
+  const callHost = (method, ...args) => JSON.parse(ctx.TrippyStudioCEP[method](...args));
+  return { ctx, seq, videoTracks, audioTracks, callHost };
+}
+
+test("Host speedUp: schneidet & beschleunigt V6/V2/V4, stummt A1, zieht Outro/Meme/Sound synchron nach", () => {
+  const { videoTracks, audioTracks, callHost } = createTimeHostEnv();
+  const plan = speed.planSpeedUp({
+    playhead: 2.0,
+    clip: { start: 0, end: 12, inPoint: 0 },
+    fps: 60,
+    speed: 4,
+    duration: 4.0,
+    facecamMode: "sync",
+    audioMode: "mute",
+    gameIndex: 5,
+    faceIndex: 1,
+    itemsIndex: 3,
+  });
+  const res = callHost("speedUp", "P1", "S1", plan);
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.value.delta, -3.0);
+  // Gameplay V6: 3 Clips ([0..2], [2..3 bei 4x], [3..9])
+  assert.equal(videoTracks[5].clips.length, 3);
+  assert.equal(videoTracks[5].clips[1].getSpeed(), 4);
+  assert.equal(videoTracks[5].clips[1].end.seconds, 3.0);
+  assert.equal(videoTracks[5].clips[2].start.seconds, 3.0);
+  // Facecam V2 synchron auf 4x
+  assert.equal(videoTracks[1].clips[1].getSpeed(), 4);
+  // Audio A1 im Bereich stumm geschaltet
+  assert.equal(audioTracks[0].clips[1].disabled, true);
+  // Nachfolgende Clips synchron um -3 s vorgezogen: Outro (12 -> 9), Meme (9 -> 6), Sound A3 (9 -> 6)
+  assert.equal(videoTracks[9].clips[0].start.seconds, 9.0);
+  assert.equal(videoTracks[10].clips[0].start.seconds, 6.0);
+  assert.equal(audioTracks[2].clips[0].start.seconds, 6.0);
+  // Statisches Branding V7 auf neue Short-Länge (12 -> 9) gekürzt
+  assert.equal(videoTracks[6].clips[0].end.seconds, 9.0);
+});
+
+test("Host speedUp: facecamMode=freeze lässt Facecam auf 1× und audioMode=pitch beschleunigt Ton", () => {
+  const { videoTracks, audioTracks, callHost } = createTimeHostEnv();
+  const plan = speed.planSpeedUp({
+    playhead: 2.0,
+    clip: { start: 0, end: 12, inPoint: 0 },
+    fps: 60,
+    speed: 2,
+    duration: 4.0,
+    facecamMode: "freeze",
+    audioMode: "pitch",
+  });
+  const res = callHost("speedUp", "P1", "S1", plan);
+  assert.equal(res.ok, true, res.error);
+  assert.equal(videoTracks[1].clips[1].getSpeed(), 1);
+  assert.equal(videoTracks[1].clips[1].end.seconds, 4.0);
+  assert.equal(audioTracks[0].clips[1].getSpeed(), 2);
+  assert.equal(audioTracks[0].clips[1].disabled, false);
+});
+
+test("Host speedUp: gesperrte Spur und fehlendes QE setSpeed melden klar ohne stille Fehler", () => {
+  const envLocked = createTimeHostEnv({ lockFacecam: true });
+  const plan = speed.planSpeedUp({ playhead: 2.0, clip: { start: 0, end: 12, inPoint: 0 }, fps: 60, speed: 4, duration: 4.0 });
+  const rLocked = envLocked.callHost("speedUp", "P1", "S1", plan);
+  assert.equal(rLocked.ok, false);
+  assert.match(rLocked.error, /gesperrt/);
+
+  const envNoSetSpeed = createTimeHostEnv({ disableSetSpeed: true });
+  const rNoApi = envNoSetSpeed.callHost("speedUp", "P1", "S1", plan);
+  assert.equal(rNoApi.ok, false);
+  assert.match(rNoApi.error, /QE setSpeed|Strg\+R/);
+});
+
+test("Host rewind: verschiebt alle Spuren synchron nach rechts, fügt Rückwärts+Replay, VHS-Look und A3-Sound ein", () => {
+  const { videoTracks, audioTracks, callHost } = createTimeHostEnv();
+  const plan = speed.planRewind({
+    playhead: 2.0,
+    clip: { start: 0, end: 12, inPoint: 0 },
+    fps: 60,
+    speed: 3,
+    duration: 1.5,
+    repeats: 1,
+    replaySpeed: 0.5,
+    audioMode: "mute",
+    look: "vhs",
+    soundFile: "C:\\Sounds\\RewindTape.mp3",
+    soundGain: 0,
+  });
+  // delta = 0.5 (rewind) + 3.0 (replay) = +3.5 s
+  const res = callHost("rewind", "P1", "S1", plan);
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.value.delta, 3.5);
+  assert.deepEqual(res.value.soundTracks, ["A3"]);
+
+  // Outro (12 -> 15.5), Meme (9 -> 12.5), bestehender Sound A3 (9 -> 12.5) synchron verschoben
+  assert.equal(videoTracks[9].clips[0].start.seconds, 15.5);
+  assert.equal(videoTracks[10].clips[0].start.seconds, 12.5);
+  assert.equal(audioTracks[2].clips[0].start.seconds, 12.5);
+  // Branding V7 verlängert (12 -> 15.5)
+  assert.equal(videoTracks[6].clips[0].end.seconds, 15.5);
+
+  // Gameplay V6: enthält Rewind-Clip (start 3.5, 3x reversed) + Replay-Clip (start 4.0, 0.5x forward)
+  const rwClip = videoTracks[5].clips.find((c) => Math.abs(c.start.seconds - 3.5) < 0.02);
+  const rpClip = videoTracks[5].clips.find((c) => Math.abs(c.start.seconds - 4.0) < 0.02);
+  assert.ok(rwClip, "Rewind-Clip auf V6 eingefügt");
+  assert.equal(rwClip.getSpeed(), 3);
+  assert.equal(rwClip.isSpeedReversed(), true);
+  assert.ok(rwClip.components.some((c) => /Lumetri/i.test(c.displayName)), "VHS-Look via Lumetri gesetzt");
+  assert.ok(rpClip, "Replay-Clip auf V6 eingefügt");
+  assert.equal(rpClip.getSpeed(), 0.5);
+  assert.equal(rpClip.isSpeedReversed(), false);
+
+  // playhead() liefert clipAtPlayhead auch nach mehrfacher Teilung
+  const ph = callHost("playhead");
+  assert.equal(ph.ok, true);
+  assert.ok(ph.value.tracks[5].clipCount > 1);
+  assert.ok(ph.value.tracks[5].clipAtPlayhead, "clipAtPlayhead liefert aktiven Clip bei mehreren Clips");
+});
+
+// --- 3. UI-Integration im Effekte-Tab (jsdom mit gebautem panel/panel.js) ---
+
+test("Tab Effekte (jsdom): Abschnitt Zeit-Effekte mit Speed-Up und Rewind anwendbar und im Verlauf sichtbar", async (t) => {
+  const panelDir = path.resolve(__dirname, "../panel");
+  const dom = new JSDOM(fs.readFileSync(path.join(panelDir, "index.html"), "utf8"), {
+    runScripts: "outside-only",
+    url: "https://panel.invalid",
+  });
+  const w = dom.window;
+  t.after(() => w.close());
+
+  const calls = [];
+  w.cep_node = { require };
+  w.__adobe_cep__ = {
+    evalScript(code, cb) {
+      calls.push(code);
+      if (code.includes(".playhead(")) {
+        return cb(
+          JSON.stringify({
+            ok: true,
+            value: {
+              projectId: "P1",
+              seqId: "S1",
+              seqName: "SHORT_time",
+              isShort: true,
+              playhead: 2.0,
+              fps: 60,
+              frameWidth: 1080,
+              frameHeight: 1920,
+              tracks: {
+                1: { exists: true, locked: false, clipCount: 1, clip: { nodeId: "f1", start: 0, end: 20, inPoint: 0, duration: 20 }, clipAtPlayhead: { nodeId: "f1", start: 0, end: 20, inPoint: 0, duration: 20 } },
+                3: { exists: true, locked: false, clipCount: 1, clip: { nodeId: "i1", start: 0, end: 20, inPoint: 0, duration: 20 }, clipAtPlayhead: { nodeId: "i1", start: 0, end: 20, inPoint: 0, duration: 20 } },
+                5: { exists: true, locked: false, clipCount: 1, clip: { nodeId: "g1", start: 0, end: 20, inPoint: 0, duration: 20 }, clipAtPlayhead: { nodeId: "g1", start: 0, end: 20, inPoint: 0, duration: 20 } },
+              },
+            },
+          }),
+        );
+      }
+      if (code.includes(".speedUp(")) {
+        return cb(JSON.stringify({ ok: true, value: { tracks: ["V6", "V2", "A1"], delta: -2.25, newDuration: 0.75, note: "" } }));
+      }
+      if (code.includes(".rewind(")) {
+        return cb(JSON.stringify({ ok: true, value: { tracks: ["V6", "V2", "A1"], delta: 2.0, segments: 2, soundTracks: [], note: "" } }));
+      }
+      return cb(JSON.stringify({ ok: true, value: {} }));
+    },
+  };
+
+  w.eval(fs.readFileSync(path.join(panelDir, "panel.js"), "utf8"));
+  await new Promise((resolve) => w.addEventListener("load", resolve, { once: true }));
+  const by = (id) => w.document.getElementById(id);
+
+  by("tabEffects").click();
+  await new Promise((r) => setTimeout(r, 30));
+
+  const timeSection = w.document.querySelector('[data-section="time"]');
+  assert.ok(timeSection, "Abschnitt Zeit-Effekte ist im Tab Effekte vorhanden");
+  const suCard = timeSection.querySelector('[data-effect="speed-up"]');
+  const rwCard = timeSection.querySelector('[data-effect="rewind"]');
+  assert.ok(suCard && rwCard, "Karten für Speed-Up und Rewind sind sichtbar");
+
+  // Schnellwahl 8x anklicken und Speed-Up anwenden
+  suCard.querySelector('[data-speed-preset="8"]').click();
+  suCard.querySelector('[data-apply-effect="speed-up"]').click();
+  await new Promise((r) => setTimeout(r, 40));
+
+  const suCall = calls.find((c) => c.includes(".speedUp("));
+  assert.ok(suCall && suCall.includes('"speed":8'), "Host speedUp mit Tempo 8x aufgerufen");
+  assert.match(by("status").textContent, /Speed-Up \(8×\)/);
+
+  // Rewind anwenden
+  rwCard.querySelector('[data-apply-effect="rewind"]').click();
+  await new Promise((r) => setTimeout(r, 40));
+
+  const rwCall = calls.find((c) => c.includes(".rewind("));
+  assert.ok(rwCall && rwCall.includes('"effectId":"rewind"'), "Host rewind aufgerufen");
+  assert.match(by("status").textContent, /Rewind \(3×, 1× Wdh\.\)/);
+
+  // Verlauf enthält beide Zeit-Effekte ohne Dauer-Änderungs-Slider; Entfernen gibt Strg+Z-Hinweis
+  const items = Array.from(by("zoomList").querySelectorAll("li.zoom-item"));
+  assert.equal(items.length, 2);
+  assert.equal(items[0].querySelector(".zoom-item-dur-row"), null);
+  items[0].querySelector(".zoom-item-del").click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(by("status").textContent, /Strg\+Z/);
+});

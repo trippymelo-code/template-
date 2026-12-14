@@ -737,11 +737,19 @@ function animate(clip,v){
    tr=s.videoTracks[ti];
    if(!tr){tracks[ti]={exists:false};continue;}
    c=tr.clips.numItems===1?tr.clips[0]:null;
+   var cap=c,ci;
+   if(!cap){
+    for(ci=0;ci<tr.clips.numItems;ci++){
+     var cc=tr.clips[ci];
+     if(seconds(cc.start)<=pos+0.002&&seconds(cc.end)>=pos-0.002){cap=cc;break;}
+    }
+   }
    tracks[ti]={
     exists:true,
     locked:isTrackLocked(tr),
     clipCount:tr.clips.numItems,
-    clip:c?{nodeId:String(c.nodeId||""),start:seconds(c.start),end:seconds(c.end),inPoint:c.inPoint?seconds(c.inPoint):0,duration:c.duration?seconds(c.duration):(seconds(c.end)-seconds(c.start))}:null
+    clip:c?{nodeId:String(c.nodeId||""),start:seconds(c.start),end:seconds(c.end),inPoint:c.inPoint?seconds(c.inPoint):0,duration:c.duration?seconds(c.duration):(seconds(c.end)-seconds(c.start))}:null,
+    clipAtPlayhead:cap?{nodeId:String(cap.nodeId||""),start:seconds(cap.start),end:seconds(cap.end),inPoint:cap.inPoint?seconds(cap.inPoint):0,duration:cap.duration?seconds(cap.duration):(seconds(cap.end)-seconds(cap.start))}:null
    };
   }
   // 0.2.2: Bildgröße für das Flash-Standbild.
@@ -1248,6 +1256,330 @@ function animate(clip,v){
    throw err;
   }
  }
+ // Zeit-Effekte: Speed-Up (Zeitraffer) und Rewind (Zurückspulen) mit Mehrspur-Synchronisation.
+ function formatTC(sec,fps){
+  var rate=isFinite(fps)&&fps>0?Math.round(fps):60;
+  var total=Math.max(0,Math.round(Number(sec)*rate));
+  var ff=total%rate,s=Math.floor(total/rate),ss=s%60,mm=Math.floor(s/60)%60,hh=Math.floor(s/3600);
+  function pad(n){return n<10?"0"+n:String(n);}
+  return pad(hh)+":"+pad(mm)+":"+pad(ss)+":"+pad(ff);
+ }
+ function isStillClip(clip){
+  if(!clip||!clip.projectItem)return true;
+  try{if(clip.projectItem.isSequence&&clip.projectItem.isSequence())return false;}catch(ignore){}
+  var mp="";try{mp=String(clip.projectItem.getMediaPath()||"");}catch(ignore){}
+  return /\.(tga|png|jpe?g|bmp|psd|mogrt)$/i.test(mp);
+ }
+ function findClipAt(track,tSec,tol){
+  var eps=tol||0.02,i,c;
+  for(i=0;i<track.clips.numItems;i++){
+   c=track.clips[i];
+   if(Math.abs(seconds(c.start)-tSec)<=eps)return c;
+  }
+  return null;
+ }
+ function findClipSpanning(track,tSec,eps){
+  var margin=eps||0.005,i,c;
+  for(i=0;i<track.clips.numItems;i++){
+   c=track.clips[i];
+   if(seconds(c.start)<tSec-margin&&seconds(c.end)>tSec+margin)return c;
+  }
+  return null;
+ }
+ function razorTrackAt(seq,qeSeq,isAudio,trackIdx,tSec,fps){
+  var domTrack=isAudio?seq.audioTracks[trackIdx]:seq.videoTracks[trackIdx];
+  var label=(isAudio?"A":"V")+(trackIdx+1);
+  if(!domTrack||!findClipSpanning(domTrack,tSec,0.5/fps))return false;
+  var qt=isAudio?qeSeq.getAudioTrackAt(trackIdx):qeSeq.getVideoTrackAt(trackIdx);
+  if(!qt||typeof qt.razor!=="function")throw Error("Premiere gibt das Schnittwerkzeug (QE razor) auf "+label+" nicht frei.");
+  var tc=formatTC(tSec,fps);
+  try{
+   if(typeof seq.setPlayerPosition==="function"){
+    seq.setPlayerPosition(ticks(tSec));
+    if(qeSeq.CTI&&qeSeq.CTI.timecode)tc=String(qeSeq.CTI.timecode);
+   }
+  }catch(ignore){}
+  qt.razor(tc);
+  var cutOk=false,i,c;
+  for(i=0;i<domTrack.clips.numItems;i++){
+   c=domTrack.clips[i];
+   if(Math.abs(seconds(c.start)-tSec)<=0.6/fps||Math.abs(seconds(c.end)-tSec)<=0.6/fps){cutOk=true;break;}
+  }
+  if(!cutOk)throw Error("Premiere konnte den Clip auf "+label+" bei "+tSec.toFixed(2)+" s nicht schneiden.");
+  return true;
+ }
+ function applyClipSpeed(qeTrack,domClip,speed,reverse,maintainPitch,label){
+  var qeClip=qeClipFor(qeTrack,domClip);
+  if(!qeClip||typeof qeClip.setSpeed!=="function"){
+   throw Error("Premiere gibt keine Script-Funktion für Tempo/Rückwärts (QE setSpeed) auf "+label+" frei. Bitte Tempo direkt in Premiere über Geschwindigkeit/Dauer (Strg+R) setzen.");
+  }
+  var attempts=[
+   function(){qeClip.setSpeed(speed,"",false,!!maintainPitch,!!reverse);},
+   function(){qeClip.setSpeed(speed,"",!!reverse,!!maintainPitch,false);}
+  ];
+  if(!reverse)attempts.push(function(){qeClip.setSpeed(speed);});
+  var applied=false,lastErr=null,a;
+  for(a=0;a<attempts.length;a++){
+   try{
+    attempts[a]();
+    var gotSpeed=typeof domClip.getSpeed==="function"?Number(domClip.getSpeed()):speed;
+    var gotRev=typeof domClip.isSpeedReversed==="function"?!!domClip.isSpeedReversed():!!reverse;
+    if(Math.abs(gotSpeed-speed)<0.05&&gotRev===!!reverse){applied=true;break;}
+   }catch(e){lastErr=e;}
+  }
+  if(!applied){
+   throw Error("Premiere hat Tempo/Rückwärts auf "+label+" nicht übernommen ("+speed+"×"+(reverse?", rückwärts":"")+"). Bitte in Premiere über Geschwindigkeit/Dauer (Strg+R) setzen."+(lastErr?" ["+errorText(lastErr)+"]":""));
+  }
+ }
+ function copyClipStyle(srcClip,dstClip,trackIdx,notes){
+  if(!srcClip||!dstClip)return;
+  var sm=component(srcClip,MOTION),dm=component(dstClip,MOTION);
+  if(sm&&dm){
+   var pairs=[[/^Position$/i,"Position"],[/uniform scale|einheitliche skalier|gleichm.*skalier|proportional skalier/i,"Proportionen"],[/scale width|skalierungsbreite|breite skalieren/i,"Breite"],[SCALE,"Skalierung"]];
+   for(var i=0;i<pairs.length;i++){
+    var sp=prop(sm,pairs[i][0]),dp=prop(dm,pairs[i][0]);
+    if(sp&&dp){try{dp.setValue(sp.getValue(),1);}catch(ignore){}}
+   }
+  }
+  var so=prop(component(srcClip,OPACITY),/^(Opacity|Deckkraft)$/i),do_=prop(component(dstClip,OPACITY),/^(Opacity|Deckkraft)$/i);
+  if(so&&do_){try{do_.setValue(so.getValue(),1);}catch(ignore){}}
+  var sc=component(srcClip,CROP);
+  if(sc){
+   var side=[/\b(left|links)\b/i,/\b(top|oben)\b/i,/\b(right|rechts)\b/i,/\b(bottom|unten)\b/i],hasCrop=false,vals=[],j;
+   for(j=0;j<4;j++){var cp=prop(sc,side[j]);var cv=cp?Number(cp.getValue())||0:0;vals.push(cv);if(cv>0.001)hasCrop=true;}
+   if(hasCrop){
+    var dc=component(dstClip,CROP)||(addEffect(trackIdx,["Crop","Zuschneiden","Beschneiden"],dstClip)?component(dstClip,CROP):null);
+    if(dc){for(j=0;j<4;j++){var dcp=prop(dc,side[j]);if(dcp)try{dcp.setValue(vals[j],1);}catch(ignore){}}}
+    else if(notes)notes.push("Crop auf V"+(trackIdx+1)+" beim eingesetzten Clip prüfen.");
+   }
+  }
+  var sb=component(srcClip,BLUR);
+  if(sb){
+   var sbp=prop(sb,BLUR_AMOUNT),bv=sbp?Number(sbp.getValue())||0:0;
+   if(bv>0.001){
+    var db=blurComponent(dstClip,true),dbp=prop(db,BLUR_AMOUNT);
+    if(dbp)try{dbp.setValue(bv,1);}catch(ignore){}
+   }
+  }
+ }
+ function shiftClipsFrom(track,fromSec,deltaSec){
+  if(!track||Math.abs(deltaSec)<0.0005)return 0;
+  var list=[],i,c;
+  for(i=0;i<track.clips.numItems;i++){
+   c=track.clips[i];
+   if(seconds(c.start)>=fromSec-0.002)list.push(c);
+  }
+  list.sort(function(a,b){return deltaSec>0?(seconds(b.start)-seconds(a.start)):(seconds(a.start)-seconds(b.start));});
+  var dt=new Time();dt.seconds=deltaSec;
+  for(i=0;i<list.length;i++)list[i].move(dt);
+  return list.length;
+ }
+ function checkTracksUnlocked(seq){
+  var i;
+  for(i=0;i<seq.videoTracks.numTracks;i++){
+   if(seq.videoTracks[i].clips.numItems>0&&isTrackLocked(seq.videoTracks[i]))
+    throw Error("Bildspur V"+(i+1)+" ist gesperrt. Alle belegten Spuren für Zeit-Effekte zuerst entsperren.");
+  }
+  for(i=0;i<seq.audioTracks.numTracks;i++){
+   if(seq.audioTracks[i].clips.numItems>0&&isTrackLocked(seq.audioTracks[i]))
+    throw Error("Tonspur A"+(i+1)+" ist gesperrt. Alle belegten Spuren für Zeit-Effekte zuerst entsperren.");
+  }
+ }
+ function speedUp(pid,sid,job){
+  var p=project(),s=p.activeSequence,i,notes=[];
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(String(s.name)))
+   throw Error("Der aktive Short hat gewechselt. Eine SHORT_-Timeline öffnen.");
+  checkTracksUnlocked(s);
+  var fps=254016000000/Number(s.timebase);if(!isFinite(fps)||fps<=0)fps=60;
+  var tStart=Number(job.timelineStart),tEnd=Number(job.timelineEnd),speed=Number(job.speed),newDur=Number(job.newDuration),delta=Number(job.delta);
+  if(!(tEnd>tStart&&speed>=1.5&&speed<=8&&newDur>0&&delta<0))throw Error("Ungültige Speed-Up-Werte.");
+  try{app.enableQE();}catch(qeErr){throw Error("QE-DOM konnte nicht aktiviert werden: "+errorText(qeErr));}
+  var qeSeq=qe.project.getActiveSequence();
+  if(!qeSeq)throw Error("Aktive QE-Sequenz nicht verfügbar.");
+  var prevPos=typeof s.getPlayerPosition==="function"?s.getPlayerPosition():null;
+  var affected=[],gameIdx=typeof job.gameIndex==="number"?job.gameIndex:5,faceIdx=typeof job.faceIndex==="number"?job.faceIndex:1,itemsIdx=typeof job.itemsIndex==="number"?job.itemsIndex:3;
+  var mediaTracks={};
+  mediaTracks[gameIdx]="speed";
+  mediaTracks[itemsIdx]="speed";
+  mediaTracks[faceIdx]=job.facecamMode==="freeze"?"freeze":"speed";
+  if(s.videoTracks[0]&&s.videoTracks[0].clips.numItems>0&&!isStillClip(s.videoTracks[0].clips[0]))mediaTracks[0]="speed";
+  try{
+   for(i=0;i<s.videoTracks.numTracks;i++){
+    var vt=s.videoTracks[i];
+    if(!vt||!vt.clips.numItems)continue;
+    var mode=mediaTracks[i];
+    if(mode){
+     if(!findClipSpanning(vt,tStart+0.002,0.0001)&&!findClipAt(vt,tStart,0.02))continue;
+     razorTrackAt(s,qeSeq,false,i,tEnd,fps);
+     razorTrackAt(s,qeSeq,false,i,tStart,fps);
+     var seg=findClipAt(vt,tStart,0.05);
+     if(!seg)throw Error("Speed-Up-Segment auf V"+(i+1)+" nach dem Schnitt nicht gefunden.");
+     if(mode==="freeze"){
+      var fe=new Time();fe.seconds=tStart+newDur;seg.end=fe;
+     }else{
+      applyClipSpeed(qeSeq.getVideoTrackAt(i),seg,speed,false,false,"V"+(i+1));
+     }
+     shiftClipsFrom(vt,tEnd,delta);
+     affected.push("V"+(i+1));
+    }else{
+     var span=findClipSpanning(vt,tStart+0.002,0.0001);
+     if(span&&isStillClip(span)&&seconds(span.end)>=tEnd-0.002){
+      var se=new Time();se.seconds=Math.max(seconds(span.start)+1/fps,seconds(span.end)+delta);
+      span.end=se;
+     }
+     shiftClipsFrom(vt,tEnd,delta);
+    }
+   }
+   for(i=0;i<s.audioTracks.numTracks;i++){
+    var at=s.audioTracks[i];
+    if(!at||!at.clips.numItems)continue;
+    if(i<2&&(findClipSpanning(at,tStart+0.002,0.0001)||findClipAt(at,tStart,0.02))){
+     razorTrackAt(s,qeSeq,true,i,tEnd,fps);
+     razorTrackAt(s,qeSeq,true,i,tStart,fps);
+     var aseg=findClipAt(at,tStart,0.05);
+     if(aseg){
+      if(job.audioMode==="pitch"){
+       applyClipSpeed(qeSeq.getAudioTrackAt(i),aseg,speed,false,false,"A"+(i+1));
+      }else{
+       var ae=new Time();ae.seconds=tStart+newDur;aseg.end=ae;
+       if(job.audioMode==="mute")aseg.disabled=true;
+      }
+     }
+     shiftClipsFrom(at,tEnd,delta);
+     affected.push("A"+(i+1));
+    }else{
+     shiftClipsFrom(at,tEnd,delta);
+    }
+   }
+  }finally{
+   if(prevPos&&typeof s.setPlayerPosition==="function")try{s.setPlayerPosition(prevPos.ticks);}catch(ignore){}
+  }
+  return {tracks:affected,delta:delta,newDuration:newDur,note:notes.join(" ")};
+ }
+ function rewind(pid,sid,job){
+  var p=project(),s=p.activeSequence,i,k,notes=[];
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(String(s.name)))
+   throw Error("Der aktive Short hat gewechselt. Eine SHORT_-Timeline öffnen.");
+  checkTracksUnlocked(s);
+  var fps=254016000000/Number(s.timebase);if(!isFinite(fps)||fps<=0)fps=60;
+  var tStart=Number(job.timelineStart),tEnd=Number(job.timelineEnd),dur=Number(job.duration),delta=Number(job.delta),segs=job.segments||[];
+  if(!(tEnd>tStart&&dur>0&&delta>0&&segs.length>0))throw Error("Ungültige Rewind-Werte.");
+  try{app.enableQE();}catch(qeErr){throw Error("QE-DOM konnte nicht aktiviert werden: "+errorText(qeErr));}
+  var qeSeq=qe.project.getActiveSequence();
+  if(!qeSeq)throw Error("Aktive QE-Sequenz nicht verfügbar.");
+  var prevPos=typeof s.getPlayerPosition==="function"?s.getPlayerPosition():null;
+  var gameIdx=typeof job.gameIndex==="number"?job.gameIndex:5,faceIdx=typeof job.faceIndex==="number"?job.faceIndex:1,itemsIdx=typeof job.itemsIndex==="number"?job.itemsIndex:3;
+  var mediaSet={};
+  mediaSet[gameIdx]=true;mediaSet[faceIdx]=true;mediaSet[itemsIdx]=true;
+  if(s.videoTracks[0]&&s.videoTracks[0].clips.numItems>0&&!isStillClip(s.videoTracks[0].clips[0]))mediaSet[0]=true;
+  // Quellausschnitte vor dem Schneiden/Verschieben erfassen.
+  var videoSources=[],audioSources=[],affected=[];
+  for(i=0;i<s.videoTracks.numTracks;i++){
+   if(!mediaSet[i])continue;
+   var vt=s.videoTracks[i];
+   if(!vt||!vt.clips.numItems)continue;
+   var vc=findClipSpanning(vt,tStart+0.002,0.0001)||findClipAt(vt,tStart,0.02);
+   if(vc&&vc.projectItem&&!isStillClip(vc)){
+    var vIn=(vc.inPoint?seconds(vc.inPoint):0)+(tStart-seconds(vc.start));
+    videoSources.push({index:i,clip:vc,item:vc.projectItem,srcIn:vIn});
+   }
+  }
+  if(!videoSources.length)throw Error("Kein Videoclip im gewählten Rewind-Bereich gefunden.");
+  for(i=0;i<Math.min(2,s.audioTracks.numTracks);i++){
+   var at=s.audioTracks[i];
+   if(!at||!at.clips.numItems)continue;
+   var ac=findClipSpanning(at,tStart+0.002,0.0001)||findClipAt(at,tStart,0.02);
+   if(ac&&ac.projectItem){
+    var aIn=(ac.inPoint?seconds(ac.inPoint):0)+(tStart-seconds(ac.start));
+    audioSources.push({index:i,clip:ac,item:ac.projectItem,srcIn:aIn});
+   }
+  }
+  try{
+   // 1) Alle nachfolgenden Clips synchron nach rechts verschieben; laufende Spuren bei tEnd teilen/verlängern.
+   for(i=0;i<s.videoTracks.numTracks;i++){
+    var vtr=s.videoTracks[i];
+    if(!vtr||!vtr.clips.numItems)continue;
+    shiftClipsFrom(vtr,tEnd,delta);
+    var vSpan=findClipSpanning(vtr,tEnd,0.5/fps);
+    if(vSpan){
+     if(mediaSet[i]&&!isStillClip(vSpan)){
+      razorTrackAt(s,qeSeq,false,i,tEnd,fps);
+      shiftClipsFrom(vtr,tEnd,delta);
+     }else{
+      var ve=new Time();ve.seconds=seconds(vSpan.end)+delta;vSpan.end=ve;
+     }
+    }
+   }
+   for(i=0;i<s.audioTracks.numTracks;i++){
+    var atr=s.audioTracks[i];
+    if(!atr||!atr.clips.numItems)continue;
+    shiftClipsFrom(atr,tEnd,delta);
+    if(i<2&&findClipSpanning(atr,tEnd,0.5/fps)){
+     razorTrackAt(s,qeSeq,true,i,tEnd,fps);
+     shiftClipsFrom(atr,tEnd,delta);
+    }
+   }
+   // 2) Rewind- und Replay-Segmente in die Lücke [tEnd, tEnd + delta] einsetzen.
+   for(var vs=0;vs<videoSources.length;vs++){
+    var src=videoSources[vs],vTrack=s.videoTracks[src.index],vLabel="V"+(src.index+1);
+    var qeVT=qeSeq.getVideoTrackAt(src.index),vNested=!!(src.item.isSequence&&src.item.isSequence());
+    for(k=0;k<segs.length;k++){
+     var seg=segs[k];
+     var sub=vNested?src.item:excerpt(src.item,s.name+" "+seg.kind+" "+vLabel,src.srcIn,dur,true,false);
+     var atT=new Time();atT.seconds=seg.start;
+     vTrack.overwriteClip(sub,atT);
+     var ins=findClipAt(vTrack,seg.start,0.05);
+     if(!ins)throw Error("Rewind-Segment auf "+vLabel+" konnte nicht eingefügt werden.");
+     if(vNested)trimNested(ins,src.srcIn,dur,fps,vLabel);
+     copyClipStyle(src.clip,ins,src.index,notes);
+     if(seg.reverse||Math.abs(seg.speed-1)>0.001){
+      applyClipSpeed(qeVT,ins,seg.speed,!!seg.reverse,!seg.reverse,vLabel);
+     }
+     if(seg.kind==="rewind"&&job.look==="vhs"){
+      setLumetri(src.index,ins,{saturation:65,contrast:25,sharpen:30},notes);
+     }else if(seg.kind==="rewind"&&job.look==="glitch"&&job.glitchKeys&&job.glitchKeys.length){
+      var gtf=transformComponent(src.index,ins,true);
+      if(gtf){
+       var gIn=ins.inPoint?seconds(ins.inPoint):0,gKeys=[],gi;
+       for(gi=0;gi<job.glitchKeys.length;gi++)gKeys.push({time:gIn+job.glitchKeys[gi].time,value:job.glitchKeys[gi].value,interp:job.glitchKeys[gi].interp});
+       shakeOn(gtf,ins,vLabel,{keys:gKeys});
+      }
+      else notes.push("Glitch-Look auf "+vLabel+": Effekt „Transformieren“ fehlt.");
+     }
+    }
+    affected.push(vLabel);
+   }
+   for(var as=0;as<audioSources.length;as++){
+    var asrc=audioSources[as],aTrack=s.audioTracks[asrc.index],aLabel="A"+(asrc.index+1);
+    var qeAT=qeSeq.getAudioTrackAt(asrc.index),aNested=!!(asrc.item.isSequence&&asrc.item.isSequence());
+    for(k=0;k<segs.length;k++){
+     var aseg=segs[k];
+     if(aseg.kind==="rewind"&&job.audioMode==="mute")continue;
+     var asub=aNested?asrc.item:excerpt(asrc.item,s.name+" "+aseg.kind+" "+aLabel,asrc.srcIn,dur,false,true);
+     var aAt=new Time();aAt.seconds=aseg.start;
+     aTrack.overwriteClip(asub,aAt);
+     var aIns=findClipAt(aTrack,aseg.start,0.05);
+     if(aIns&&aNested)trimNested(aIns,asrc.srcIn,dur,fps,aLabel);
+     if(aIns&&(aseg.reverse||Math.abs(aseg.speed-1)>0.001)){
+      applyClipSpeed(qeAT,aIns,aseg.speed,!!aseg.reverse,!aseg.reverse,aLabel);
+     }
+    }
+    affected.push(aLabel);
+   }
+   // 3) Optionaler Rewind-Sound auf A3 (mit automatischem Ausweichen auf A4/A5).
+   var soundTracks=[];
+   if(job.soundFile){
+    for(k=0;k<segs.length;k++){
+     if(segs[k].kind!=="rewind")continue;
+     var sr=sound(pid,sid,{file:job.soundFile,at:segs[k].start,duration:segs[k].duration,gain:Number(job.soundGain)||0,trim:true,autoTrack:true});
+     if(sr&&sr.trackLabel)soundTracks.push(sr.trackLabel);
+    }
+   }
+  }finally{
+   if(prevPos&&typeof s.setPlayerPosition==="function")try{s.setPlayerPosition(prevPos.ticks);}catch(ignore){}
+  }
+  return {tracks:affected,delta:delta,segments:segs.length,soundTracks:soundTracks,note:notes.join(" ")};
+ }
  function renderShort(pid,sid,destination,presetPath){
   return exportShort(pid,sid,destination,false,presetPath,true);
  }
@@ -1287,5 +1619,5 @@ function animate(clip,v){
   }
   return {jobId:String(job),output:file.fsName,started:started};
  }
- return {renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),mediaPaths:wrap(mediaPaths)};
+ return {renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(speedUp),rewind:wrap(rewind),mediaPaths:wrap(mediaPaths)};
 })();
