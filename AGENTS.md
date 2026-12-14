@@ -1,7 +1,7 @@
 # Regeln für KI-Agenten · TRIPPY STUDIO
 
 Diese Datei gilt für jede KI, die in diesem Repository arbeitet (Claude, ChatGPT/Codex, Antigravity und andere).
-Die ausführliche Fassung mit aktuellem Stand steht in Notion: „TRIPPY STUDIO – KI-Arbeitsanweisung & Projektstand (Prompt)“, Abschnitte 1, 3, 4, 4a und 4b.
+Die ausführliche Fassung mit aktuellem Stand steht in Notion: „TRIPPY STUDIO – KI-Arbeitsanweisung“ (komplett lesen). Versionsgeschichte und alle Übergaben stehen in „TRIPPY STUDIO – Projektstand & Übergaben“; nur lesen, wenn die Aufgabe ältere Versionen, Regressionen oder alte Shorts betrifft.
 
 ## Projekt
 
