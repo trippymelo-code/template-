@@ -4,17 +4,17 @@
 
 ## 1. Arbeitsstand übernehmen
 
-`main` führt die stabile Reihe. Die Entwicklung von 0.2 läuft auf `v0.2-zoom-test`. Vergleiche bei der Übergabe immer den Remote-Stand und die lokale Änderungsliste. Ein Versionsname im Ordner kann veraltet sein.
+`main` führt die stabile Reihe. Die Entwicklung (Vorabversionen) läuft auf `dev` (bis 14.12.2026 `v0.2-zoom-test`). Vergleiche bei der Übergabe immer den Remote-Stand und die lokale Änderungsliste. Ein Versionsname im Ordner kann veraltet sein.
 
 ```powershell
 git remote get-url origin
 git fetch origin --tags
 git status -sb
 git branch -vv
-git log -1 --oneline origin/v0.2-zoom-test
+git log -1 --oneline origin/dev
 ```
 
-Bei fremden Änderungen zuerst zuordnen und sichern. Im sauberen Klon mit `git switch v0.2-zoom-test` und `git merge --ff-only origin/v0.2-zoom-test` aktualisieren. Bei abweichender Historie den Unterschied prüfen. Kein erzwungener Push oder Verschieben veröffentlichter Tags.
+Bei fremden Änderungen zuerst zuordnen und sichern. Im sauberen Klon mit `git switch dev` und `git merge --ff-only origin/dev` aktualisieren. Bei abweichender Historie den Unterschied prüfen. Kein erzwungener Push oder Verschieben veröffentlichter Tags.
 
 **Reine Dokumentationsänderung** — Verweise und Versionsangaben gegen Quellcode, Tags und vorhandene Downloads prüfen. Nur die betroffenen Dokumente committen. Kein neuer Programm-Build erforderlich.
 
@@ -56,14 +56,14 @@ Beide Archive testweise entpacken und den Inhalt von `panel` bzw. `Premiere/pane
 
 ## 4. Freigegebenen Stand veröffentlichen
 
-Prüfe `git diff --cached --stat`, erstelle den Commit und vergleiche nochmals mit dem Remote-Branch. Vor dem Taggen müssen der richtige Commit auf `v0.2-zoom-test`, ein sauberer Arbeitsstand, eine freie Version und die Release-Notizen vorliegen. Das Beispiel nimmt eine vorbereitete Datei `Release.md` im Zielordner an. Die Befehle einzeln prüfen und bei einem Fehler stoppen.
+Prüfe `git diff --cached --stat`, erstelle den Commit und vergleiche nochmals mit dem Remote-Branch. Vor dem Taggen müssen der richtige Commit auf `dev`, ein sauberer Arbeitsstand, eine freie Version und die Release-Notizen vorliegen. Das Beispiel nimmt eine vorbereitete Datei `Release.md` im Zielordner an. Die Befehle einzeln prüfen und bei einem Fehler stoppen.
 
 ```powershell
 git tag $tag HEAD
-git push --atomic origin refs/heads/v0.2-zoom-test "refs/tags/$tag"
-gh release create $tag --verify-tag --target v0.2-zoom-test --prerelease --title "TRIPPY STUDIO $version" --notes-file "$ziel/Release.md" $komplett $panel
+git push --atomic origin refs/heads/dev "refs/tags/$tag"
+gh release create $tag --verify-tag --target dev --prerelease --title "TRIPPY STUDIO $version" --notes-file "$ziel/Release.md" $komplett $panel
 gh release view $tag --json url,isDraft,isPrerelease,targetCommitish,assets
-git ls-remote origin refs/heads/v0.2-zoom-test "refs/tags/$tag"
+git ls-remote origin refs/heads/dev "refs/tags/$tag"
 ```
 
 Vergleiche Dateinamen, Größen und SHA-256 mit den hochgeladenen Dateien. Bei annotierten Tags den aufgelösten Commit mit `git rev-parse "$tag^{commit}"` prüfen. Ein Tag allein liefert keine Release-Downloads. Stabile Übernahme separat nach Live-Abnahme und Freigabe behandeln.

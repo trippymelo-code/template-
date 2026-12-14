@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.24](https://github.com/trippymelo-code/template-/releases/tag/v0.2.24)** (Branch `v0.2-zoom-test`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
+**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.24](https://github.com/trippymelo-code/template-/releases/tag/v0.2.24)** (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |

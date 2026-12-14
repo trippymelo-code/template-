@@ -2,7 +2,7 @@
 
 [Projektübersicht](README.md) · [Offene Praxistests](docs/Pruefung.md) · [Release-Ablauf](docs/Release.md)
 
-Stand 14.12.2026 · 0.2.21 ist stabil auf `main`. 0.2.24 (Code-Analyse Phase 1–4, Overlay-Regler, MP4-Export mit eigenen Vorgaben und Direktexport) ist der aktuelle Entwicklungsstand auf `v0.2-zoom-test`. 0.1.30 bleibt Rückfallversion. Die späteren Ausbaustufen sind Vorschläge.
+Stand 14.12.2026 · 0.2.21 ist stabil auf `main`. 0.2.24 (Code-Analyse Phase 1–4, Overlay-Regler, MP4-Export mit eigenen Vorgaben und Direktexport) ist der aktuelle Entwicklungsstand auf `dev`. 0.1.30 bleibt Rückfallversion. Die späteren Ausbaustufen sind Vorschläge.
 
 | Version | Geplanter Funktionsumfang | Stand |
 | --- | --- | --- |

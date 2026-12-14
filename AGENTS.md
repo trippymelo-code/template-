@@ -8,7 +8,7 @@ Die ausführliche Fassung mit aktuellem Stand steht in Notion: „TRIPPY STUDIO 
 - Premiere-Pro-26-Panel (CEP + ExtendScript) für vertikale Deadlock-Shorts, Windows 11.
 - Aktiver Code: `outputs/TRIPPY-STUDIO-Premiere/`. Nicht bearbeiten: `outputs/trippy-studio/` (altes UXP-Archiv).
 - Fester Arbeits-Klon: `C:\Users\Danial-PC\Documents\GitHub\TRIPPY-STUDIO`, `core.autocrlf=false`.
-- Branches: `main` = stabile Version, `v0.2-zoom-test` = laufende Entwicklung. Tags `v<Version>`.
+- Branches: `main` = stabile Version, `dev` = laufende Entwicklung (hieß bis 14.12.2026 `v0.2-zoom-test`). Tags `v<Version>`.
 - Das installierte Panel (`%APPDATA%\Adobe\CEP\extensions\TrippyStudio`, verweist auf `Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio\Premiere-Panel`) nie direkt bearbeiten.
 
 ## Vor dem Start
