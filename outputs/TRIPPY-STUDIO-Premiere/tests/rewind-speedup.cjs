@@ -255,6 +255,13 @@ function createTimeHostEnv(options = {}) {
         const c = makeClip(item.getMediaPath(), st, st + dur, item.getInPoint().seconds);
         c.projectItem = item;
         track.clips.push(c);
+        if (options.paired && item.isSequence() && videoTracks.includes(track)) {
+          const paired = makeClip(item.getMediaPath(), st, st + 60);
+          paired.projectItem = item;
+          const list = audioTracks[0].clips;
+          paired.remove = () => list.splice(list.indexOf(paired),1);
+          list.push(paired);
+        }
       },
     };
     return track;
@@ -270,7 +277,9 @@ function createTimeHostEnv(options = {}) {
         if (!domClip) return null;
         return {
           name: domClip.name,
-          start: { secs: domClip.start.seconds, seconds: domClip.start.seconds },
+          start: options.wholeSeconds
+            ? { secs: Math.floor(domClip.start.seconds), ticks: options.noTicks ? undefined : domClip.start.ticks }
+            : { secs: domClip.start.seconds, seconds: domClip.start.seconds },
           setSpeed: options.disableSetSpeed
             ? undefined
             : (spd, duration, rev, _pitch, ripple) => {
@@ -635,4 +644,29 @@ test("Am Schnitt gehört der Playhead zum beginnenden Clip",()=>{
   const result=env.callHost("speedUp","P1","S1",speed.planSpeedUp(windowArgs));
   assert.ok(result.ok,result.error);
   assert.equal(env.callHost("playhead").value.tracks[5].clipAtPlayhead.start,2);
+});
+
+test("V1: Speed-Up und Rewind bei gerundeten QE-Sekunden mit und ohne Ticks",()=>{
+  for(const noTicks of [false,true])for(const method of ["speedUp","rewind"]){
+    const env=createTimeHostEnv({wholeSeconds:true,noTicks});
+    env.videoTracks[0].clips[0]=env.makeClip("Replay.mp4",0,12);
+    const opts={...windowArgs,playhead:2.3,duration:1.5};
+    const plan=method==="speedUp"?speed.planSpeedUp(opts):speed.planRewind(opts);
+    const result=env.callHost(method,"P1","S1",plan);
+    assert.ok(result.ok,result.error);
+    const clip=env.videoTracks[0].clips.find(c=>c.getSpeed()===3);
+    assert.equal(clip.isSpeedReversed(),method==="rewind");
+    assert.ok(Math.abs(clip.start.seconds-(method==="rewind"?3.8:2.3))<0.001);
+  }
+});
+test("Rewind mit verschachteltem V1 lässt keine zusätzlichen langen Tonclips auf A1",()=>{
+  const env=createTimeHostEnv({paired:true,wholeSeconds:true});
+  const bg=env.makeClip("Replay",0,12);
+  bg.projectItem.isSequence=()=>true;
+  env.videoTracks[0].clips[0]=bg;
+  const plan=speed.planRewind({...windowArgs,audioMode:"mute"});
+  const result=env.callHost("rewind","P1","S1",plan);
+  assert.ok(result.ok,result.error);
+  assert.equal(env.audioTracks[0].clips.length,3);
+  assert.equal(Math.max(...env.audioTracks[0].clips.map(c=>c.end.seconds)),12+plan.delta);
 });
