@@ -1,0 +1,20 @@
+{
+  "stand": "2026-12-15",
+  "hinweis": "Spielbare Deadlock-Helden. Neue Helden hier ergänzen; die KI ordnet nur Namen aus dieser Liste zu. Aliase sind andere Schreibweisen, die auf den Namen links abgebildet werden.",
+  "helden": [
+    "Abrams", "Apollo", "Baba", "Bebop", "Billy", "Calico", "Celeste", "Deadman Danny",
+    "Doorman", "Drifter", "Dynamo", "Graves", "Grey Talon", "Haze", "Holliday", "Infernus",
+    "Ivy", "Kelvin", "Lady Geist", "Lash", "McGinnis", "Mina", "Mirage", "Mo & Krill",
+    "Nurse Harrow", "Paige", "Paradox", "Pocket", "Rat King", "Rem", "Seven", "Shiv",
+    "Silver", "Sinclair", "Solomon", "Venator", "Victor", "Vindicta", "Violet", "Viscous",
+    "Vyper", "Warden", "Wraith", "Yamato"
+  ],
+  "aliase": {
+    "The Doorman": "Doorman",
+    "Mo and Krill": "Mo & Krill",
+    "Geist": "Lady Geist",
+    "Talon": "Grey Talon",
+    "Danny": "Deadman Danny",
+    "Harrow": "Nurse Harrow"
+  }
+}

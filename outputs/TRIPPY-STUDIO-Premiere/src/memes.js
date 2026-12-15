@@ -1,5 +1,6 @@
 const { disk, path, nativeRequire, call, mediaURL } = require("./bridge");
 const { bindScale } = require("./overlay-scale");
+const memeAI = require("./meme-ai-tab");
 
 function init(root, status, run) {
   const find = id => root.querySelector("#" + id);
@@ -44,6 +45,7 @@ function init(root, status, run) {
     <section id="mLive" hidden></section>
     <div class="m-toolbar"><button id="mDedupe">Doppelte Memes entfernen</button><button id="mClean">Ungenutzte Memes aufräumen</button><button id="mRestore">Zurückholen</button></div>
     <small>Doppelte Memes gehen direkt in den Windows-Papierkorb (Projektmedien bleiben geschützt). Ungenutzte Memes landen im Bibliotheks-Papierkorb und lassen sich zurückholen.</small>
+    ${memeAI.markup()}
     <small id="mPath"></small>`;
 
   require("./discord").bindDiscord(root, status);
@@ -131,7 +133,7 @@ function init(root, status, run) {
     stage.appendChild(media);
     modal.querySelector("#mPreviewTitle").textContent = item.name;
     const tagText = meta[item.id]?.tags ?? item.tags.join(", ");
-    modal.querySelector("#mPreviewMeta").textContent = [item.type, item.sources.join(", "), tagText].filter(Boolean).join(" · ");
+    modal.querySelector("#mPreviewMeta").textContent = [item.type, item.sources.join(", "), tagText, meta[item.id]?.aiText].filter(Boolean).join(" · ");
     modal.hidden = false;
   }
   modal.querySelector("#mPreviewClose").onclick = closePreview;
@@ -208,20 +210,25 @@ function init(root, status, run) {
     render();
   }
 
-  function render() {
+  function filteredItems() {
     const query = find("mSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const type = find("mType").value;
     const source = find("mSource").value;
-    for (const button of find("mQuick").children)
-      button.setAttribute("aria-pressed",String(source === button.dataset.source));
-    const filtered = items.filter(item => {
+    return items.filter(item => {
       const info = meta[item.id] || {};
       if ((type && item.type !== type) || (source && !item.sources.includes(source)) || (favorites && !info.favorite)) return false;
       if (!query.length) return true;
       const tags = info.tags !== undefined ? String(info.tags).toLowerCase() : item._defaultTags;
-      const text = item._baseSearch + " " + tags;
+      const text = item._baseSearch + " " + tags + (info.aiText ? " " + String(info.aiText).toLowerCase() : "");
       return query.every(word => text.includes(word));
     });
+  }
+
+  function render() {
+    const source = find("mSource").value;
+    for (const button of find("mQuick").children)
+      button.setAttribute("aria-pressed",String(source === button.dataset.source));
+    const filtered = filteredItems();
     page = Math.max(0, Math.min(page, Math.ceil(filtered.length / pageSize) - 1));
     const visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
     const grid = find("mGrid");
@@ -377,6 +384,7 @@ function init(root, status, run) {
     const picked = pickFolder("Meme-Bibliothek wählen", folder);
     if (picked) {
       folder = picked;
+      aiTab.clear();
       localStorage.setItem("trippy.memeFolder", folder);
       refresh(true);
     }
@@ -520,6 +528,15 @@ function init(root, status, run) {
       try { if (disk.existsSync(protectFile)) disk.unlinkSync(protectFile); } catch (_) {}
     }
   });
+  const aiTab = memeAI.bindMemeAI(root, {
+    status, run, normPath, verifiedMediaPaths,
+    folder: () => folder,
+    items: () => items,
+    filtered: filteredItems,
+    meta: () => meta,
+    save, render,
+    refresh: () => refresh(true),
+  });
   find("mClean").onclick = () => run(() => tidy(false));
   find("mRestore").onclick = () => run(() => tidy(true));
   let isVisible = false;
@@ -541,6 +558,7 @@ function init(root, status, run) {
       const nextFolder = require("./studio-paths").library("07 Meme Library","trippy.memeFolder");
       const folderChanged = nextFolder !== folder;
       folder = nextFolder;
+      if (folderChanged) aiTab.clear();
       try {
         const parsed = JSON.parse(readMirror(prefs, "Memes-Metadaten.json") || "{}");
         meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};

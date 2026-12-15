@@ -4520,7 +4520,8 @@
           ["Meme-Bibliothek", 1, [row2("mSearch"), row2("mType"), by2("mQuick"), by2("mGrid"), by2("mEmpty"), by2("mPages")]],
           ["Platzierung \xB7 V11", 2, [...detail("mOptions", "W\xE4hle ein Meme aus der Bibliothek."), by2("mLive")]],
           ["Discord", 2, [by2("mDiscordBar")]],
-          ["Verwaltung", 2, [row2("mClean"), row2("mClean").nextElementSibling, by2("mPath")]]
+          ["Verwaltung", 2, [row2("mClean"), row2("mClean").nextElementSibling, by2("mPath")]],
+          ["KI \xB7 Tags und \xE4hnliche Memes", 2, [by2("mAi")]]
         ]);
         mount(by2("sounds"), [
           ["Wellenform \xB7 ab A3", 0, detail("sOptions", "W\xE4hle einen Sound aus der Bibliothek.")],
@@ -7793,6 +7794,714 @@
     }
   });
 
+  // src/assets/deadlock-heroes.json
+  var require_deadlock_heroes = __commonJS({
+    "src/assets/deadlock-heroes.json"(exports, module) {
+      module.exports = {
+        stand: "2026-12-15",
+        hinweis: "Spielbare Deadlock-Helden. Neue Helden hier erg\xE4nzen; die KI ordnet nur Namen aus dieser Liste zu. Aliase sind andere Schreibweisen, die auf den Namen links abgebildet werden.",
+        helden: [
+          "Abrams",
+          "Apollo",
+          "Baba",
+          "Bebop",
+          "Billy",
+          "Calico",
+          "Celeste",
+          "Deadman Danny",
+          "Doorman",
+          "Drifter",
+          "Dynamo",
+          "Graves",
+          "Grey Talon",
+          "Haze",
+          "Holliday",
+          "Infernus",
+          "Ivy",
+          "Kelvin",
+          "Lady Geist",
+          "Lash",
+          "McGinnis",
+          "Mina",
+          "Mirage",
+          "Mo & Krill",
+          "Nurse Harrow",
+          "Paige",
+          "Paradox",
+          "Pocket",
+          "Rat King",
+          "Rem",
+          "Seven",
+          "Shiv",
+          "Silver",
+          "Sinclair",
+          "Solomon",
+          "Venator",
+          "Victor",
+          "Vindicta",
+          "Violet",
+          "Viscous",
+          "Vyper",
+          "Warden",
+          "Wraith",
+          "Yamato"
+        ],
+        aliase: {
+          "The Doorman": "Doorman",
+          "Mo and Krill": "Mo & Krill",
+          Geist: "Lady Geist",
+          Talon: "Grey Talon",
+          Danny: "Deadman Danny",
+          Harrow: "Nurse Harrow"
+        }
+      };
+    }
+  });
+
+  // src/meme-ai.js
+  var require_meme_ai = __commonJS({
+    "src/meme-ai.js"(exports, module) {
+      var heroData = require_deadlock_heroes();
+      var DEFAULTS = {
+        url: "http://127.0.0.1:11434",
+        model: "qwen4:35b-a3b",
+        keepAlive: "2m",
+        batch: 4,
+        maxDistance: 10,
+        thumbSize: 512
+      };
+      var LOCAL_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+      function heroes() {
+        return heroData.helden.slice();
+      }
+      var heroIndex = (() => {
+        const map = /* @__PURE__ */ new Map();
+        for (const name of heroData.helden) map.set(name.toLowerCase(), name);
+        for (const [alias, name] of Object.entries(heroData.aliase || {})) map.set(alias.trim().toLowerCase(), name);
+        return map;
+      })();
+      function canonicalHero(name) {
+        return heroIndex.get(String(name || "").trim().toLowerCase()) || null;
+      }
+      function dhash(gray) {
+        if (!gray || gray.length !== 72) throw Error("dHash braucht 9\xD78 Helligkeitswerte.");
+        let hex = "";
+        for (let row2 = 0; row2 < 8; row2++) {
+          let byte = 0;
+          for (let col = 0; col < 8; col++) {
+            byte = byte << 1 | (gray[row2 * 9 + col] < gray[row2 * 9 + col + 1] ? 1 : 0);
+          }
+          hex += byte.toString(16).padStart(2, "0");
+        }
+        return hex;
+      }
+      function popcount(n) {
+        n = n - (n >>> 1 & 1431655765);
+        n = (n & 858993459) + (n >>> 2 & 858993459);
+        return (n + (n >>> 4) & 252645135) * 16843009 >>> 24;
+      }
+      function hamming(a, b) {
+        return popcount((parseInt(a.slice(0, 8), 16) ^ parseInt(b.slice(0, 8), 16)) >>> 0) + popcount((parseInt(a.slice(8), 16) ^ parseInt(b.slice(8), 16)) >>> 0);
+      }
+      var validHash = (h) => typeof h === "string" && /^[0-9a-f]{16}$/.test(h);
+      function similarPairs(entries, maxDistance = DEFAULTS.maxDistance) {
+        const list = entries.filter((e) => e && validHash(e.hash));
+        const pairs = [];
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            if (list[i].id === list[j].id) continue;
+            const distance = hamming(list[i].hash, list[j].hash);
+            if (distance <= maxDistance) pairs.push({ a: list[i].id, b: list[j].id, distance });
+          }
+        }
+        return pairs.sort((x, y) => x.distance - y.distance);
+      }
+      var pairKey = (a, b) => a < b ? a + "|" + b : b + "|" + a;
+      function tagPrompt(list = heroes()) {
+        return [
+          "Du siehst ein Meme aus der Community des Spiels Deadlock (Valve).",
+          "Antworte ausschlie\xDFlich mit JSON in genau dieser Form:",
+          '{"template": "", "inhalt": "", "stimmung": "", "helden": [], "tags": []}',
+          "template: Name der bekannten Meme-Vorlage (englischer Originalname), sonst leer.",
+          "inhalt: kurze Beschreibung auf Deutsch, h\xF6chstens 12 W\xF6rter.",
+          "stimmung: ein deutsches Wort (z. B. lustig, w\xFCtend, ironisch, triumphierend).",
+          "tags: 3 bis 6 kurze deutsche Stichw\xF6rter zum Inhalt.",
+          "helden: nur Deadlock-Helden, die eindeutig im Bild zu sehen oder im Text genannt sind.",
+          "Verwende f\xFCr helden ausschlie\xDFlich Namen aus dieser Liste, genau so geschrieben:",
+          list.join(", "),
+          "Bist du bei einem Helden unsicher, lass ihn weg. Nichts raten. Ohne erkennbaren Helden bleibt helden leer."
+        ].join("\n");
+      }
+      function judgePrompt() {
+        return [
+          "Du bekommst zwei Bilder. Vergleiche sie.",
+          'Antworte ausschlie\xDFlich mit JSON: {"urteil": "gleich" | "vorlage" | "anders", "grund": ""}',
+          "gleich: dasselbe Meme mit demselben Text, nur andere Aufl\xF6sung, Kompression, Dateiformat oder kleiner Rand.",
+          "vorlage: dieselbe Meme-Vorlage, aber anderer Text, andere Beschriftung oder andere Details.",
+          "anders: verschiedene Bilder.",
+          "grund: h\xF6chstens 12 W\xF6rter auf Deutsch."
+        ].join("\n");
+      }
+      function parseJSONLoose(text) {
+        if (text && typeof text === "object") return text;
+        const raw = String(text || "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+        try {
+          return JSON.parse(raw);
+        } catch (_) {
+        }
+        const start = raw.indexOf("{"), end = raw.lastIndexOf("}");
+        if (start >= 0 && end > start) {
+          try {
+            return JSON.parse(raw.slice(start, end + 1));
+          } catch (_) {
+          }
+        }
+        return null;
+      }
+      var cleanWord = (s2) => String(s2 || "").replace(/[,\n\r\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+      function cleanTagAnswer(answer) {
+        const data = parseJSONLoose(answer);
+        if (!data || typeof data !== "object") throw Error("KI-Antwort war kein g\xFCltiges JSON.");
+        const list = (v) => Array.isArray(v) ? v : typeof v === "string" && v ? v.split(",") : [];
+        const found = [];
+        for (const name of list(data.helden)) {
+          const hero = canonicalHero(name);
+          if (hero && !found.includes(hero)) found.push(hero);
+        }
+        const tags = [];
+        const seen = /* @__PURE__ */ new Set();
+        const add = (value) => {
+          const word = cleanWord(value);
+          if (!word || seen.has(word.toLowerCase())) return;
+          seen.add(word.toLowerCase());
+          tags.push(word);
+        };
+        found.forEach(add);
+        add(data.template);
+        add(data.stimmung);
+        list(data.tags).slice(0, 6).forEach(add);
+        return { tags: tags.slice(0, 12), heroes: found, text: String(data.inhalt || "").replace(/\s+/g, " ").trim().slice(0, 120) };
+      }
+      function mergeTags(existing, fresh) {
+        const old = String(existing || "").split(",").map((s2) => s2.trim()).filter(Boolean);
+        const seen = new Set(old.map((s2) => s2.toLowerCase()));
+        for (const tag of fresh || []) {
+          if (!seen.has(tag.toLowerCase())) {
+            seen.add(tag.toLowerCase());
+            old.push(tag);
+          }
+        }
+        return old.join(", ").slice(0, 240);
+      }
+      function parseVerdict(answer) {
+        const data = parseJSONLoose(answer);
+        const raw = String((data == null ? void 0 : data.urteil) || "").toLowerCase();
+        const verdict = ["gleich", "vorlage", "anders"].includes(raw) ? raw : "unklar";
+        return { verdict, reason: String((data == null ? void 0 : data.grund) || "").replace(/\s+/g, " ").trim().slice(0, 80) };
+      }
+      function nodeTransport(http) {
+        return (method, url, body, timeoutMs) => new Promise((resolve, reject) => {
+          const u = new URL(url);
+          const req = http.request({
+            hostname: u.hostname.replace(/^\[|\]$/g, ""),
+            port: u.port || 80,
+            path: u.pathname + u.search,
+            method,
+            headers: body ? { "Content-Type": "application/json" } : {}
+          }, (res) => {
+            let text = "";
+            res.setEncoding("utf8");
+            res.on("data", (chunk) => {
+              text += chunk;
+            });
+            res.on("end", () => {
+              var _a;
+              if (res.statusCode >= 400) {
+                const msg = ((_a = parseJSONLoose(text)) == null ? void 0 : _a.error) || "HTTP " + res.statusCode;
+                reject(Error("Ollama: " + msg));
+              } else resolve(text);
+            });
+            res.on("error", reject);
+          });
+          req.setTimeout(timeoutMs, () => req.destroy(Error("Ollama antwortet nicht (Zeit\xFCberschreitung).")));
+          req.on("error", reject);
+          req.end(body || void 0);
+        });
+      }
+      function createClient(options = {}) {
+        const url = String(options.url || DEFAULTS.url).replace(/\/+$/, "");
+        const model2 = String(options.model || DEFAULTS.model);
+        const keepAlive = options.keepAlive || DEFAULTS.keepAlive;
+        let host2;
+        try {
+          host2 = new URL(url).hostname;
+        } catch (_) {
+          host2 = "";
+        }
+        if (!LOCAL_HOSTS.has(host2)) throw Error("Die KI l\xE4uft nur lokal: Ollama-Adresse muss localhost oder 127.0.0.1 sein.");
+        const send = options.transport || nodeTransport(options.http);
+        return {
+          url,
+          model: model2,
+          keepAlive,
+          async status() {
+            let list;
+            try {
+              list = parseJSONLoose(await send("GET", url + "/api/tags", null, options.statusTimeout || 3e3));
+            } catch (e) {
+              return { ok: false, reason: "Ollama nicht erreichbar (" + url + "). Ollama starten, dann erneut versuchen." };
+            }
+            const names = Array.isArray(list == null ? void 0 : list.models) ? list.models.map((m) => String((m == null ? void 0 : m.name) || (m == null ? void 0 : m.model) || "")) : [];
+            const base = model2.includes(":") ? model2 : model2 + ":latest";
+            if (!names.some((n) => n === model2 || n === base))
+              return { ok: false, reason: "Modell " + model2 + " fehlt in Ollama (ollama pull " + model2 + ")." };
+            return { ok: true };
+          },
+          async chat(prompt, images) {
+            var _a;
+            const body = JSON.stringify({
+              model: model2,
+              stream: false,
+              format: "json",
+              keep_alive: keepAlive,
+              options: { temperature: 0 },
+              messages: [{ role: "user", content: prompt, images: images || [] }]
+            });
+            const data = parseJSONLoose(await send("POST", url + "/api/chat", body, options.chatTimeout || 3e5));
+            const content = (_a = data == null ? void 0 : data.message) == null ? void 0 : _a.content;
+            if (typeof content !== "string") throw Error("Ollama lieferte keine Antwort.");
+            return content;
+          }
+        };
+      }
+      var MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+      async function thumbnail(file, { disk, win = window, jpeg = true, size = DEFAULTS.thumbSize } = {}) {
+        const ext = String(file).split(".").pop().toLowerCase();
+        if (!MIME[ext]) throw Error("Nur Bilder und GIFs werden verglichen.");
+        const blob = new win.Blob([Uint8Array.from(disk.readFileSync(file))], { type: MIME[ext] });
+        const src = win.URL.createObjectURL(blob);
+        try {
+          const img = await new Promise((resolve, reject) => {
+            const image = new win.Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(Error("Bild nicht lesbar: " + file));
+            image.src = src;
+          });
+          const width = img.naturalWidth || img.width, height = img.naturalHeight || img.height;
+          if (!width || !height) throw Error("Bild hat keine Gr\xF6\xDFe: " + file);
+          const small = win.document.createElement("canvas");
+          small.width = 9;
+          small.height = 8;
+          const ctx = small.getContext("2d");
+          if (!ctx) throw Error("Canvas nicht verf\xFCgbar.");
+          ctx.drawImage(img, 0, 0, 9, 8);
+          const px = ctx.getImageData(0, 0, 9, 8).data;
+          const gray = new Array(72);
+          for (let i = 0; i < 72; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+          const out = { hash: dhash(gray), width, height };
+          if (jpeg) {
+            const scale = Math.min(1, size / Math.max(width, height));
+            const big = win.document.createElement("canvas");
+            big.width = Math.max(1, Math.round(width * scale));
+            big.height = Math.max(1, Math.round(height * scale));
+            const g = big.getContext("2d");
+            g.fillStyle = "#fff";
+            g.fillRect(0, 0, big.width, big.height);
+            g.drawImage(img, 0, 0, big.width, big.height);
+            out.jpeg = String(big.toDataURL("image/jpeg", 0.85)).replace(/^data:[^,]*,/, "");
+          }
+          return out;
+        } finally {
+          win.URL.revokeObjectURL(src);
+        }
+      }
+      async function inBatches(list, size, worker, { onProgress, cancelled } = {}) {
+        let done = 0;
+        for (let start = 0; start < list.length; start += size) {
+          if (cancelled == null ? void 0 : cancelled()) return { done, cancelled: true };
+          for (const entry of list.slice(start, start + size)) {
+            if (cancelled == null ? void 0 : cancelled()) return { done, cancelled: true };
+            await worker(entry);
+            done++;
+          }
+          onProgress == null ? void 0 : onProgress(done, list.length);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        return { done, cancelled: false };
+      }
+      module.exports = {
+        DEFAULTS,
+        heroes,
+        canonicalHero,
+        dhash,
+        hamming,
+        similarPairs,
+        pairKey,
+        tagPrompt,
+        judgePrompt,
+        parseJSONLoose,
+        cleanTagAnswer,
+        mergeTags,
+        parseVerdict,
+        createClient,
+        thumbnail,
+        inBatches
+      };
+    }
+  });
+
+  // src/meme-ai-tab.js
+  var require_meme_ai_tab = __commonJS({
+    "src/meme-ai-tab.js"(exports, module) {
+      var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
+      var ai = require_meme_ai();
+      var KEYS = { on: "trippy.memes.ai.on", url: "trippy.ollama.url", model: "trippy.ollama.model", pairs: "trippy.memes.ai.pairs" };
+      var LABEL = { gleich: "KI: gleiches Meme", vorlage: "KI: gleiche Vorlage, anderer Text", anders: "KI: verschieden", unklar: "KI: unklar", ohne: "ohne KI (nur Bildvergleich)" };
+      function markup() {
+        return `
+    <section id="mAi" class="m-ai" aria-label="KI (lokal): Tags und \xE4hnliche Memes">
+      <label><input type="checkbox" id="mAiOn"> KI-Funktionen nutzen \xB7 Ollama mit <code id="mAiModel"></code></label>
+      <div class="m-toolbar">
+        <button id="mAiTag" title="Beschreibt die Memes des aktuellen Filters und erg\xE4nzt Tags (Vorlage, Stimmung, Helden)">KI-Tags erzeugen</button>
+        <label title="Sonst werden schon getaggte Memes \xFCbersprungen"><input type="checkbox" id="mAiRetag"> auch bereits getaggte</label>
+      </div>
+      <div class="m-toolbar">
+        <button id="mAiSimilar" title="Findet optisch gleiche Memes (andere Aufl\xF6sung oder anderes Format) und l\xE4sst die KI jedes Paar pr\xFCfen">\xC4hnliche Memes suchen</button>
+        <button id="mAiStop" hidden>Abbrechen</button>
+      </div>
+      <progress id="mAiProgress" max="1" value="0" hidden></progress>
+      <small id="mAiState" aria-live="polite"></small>
+      <div id="mAiPairs" role="list" aria-label="\xC4hnliche Memes"></div>
+      <div class="m-toolbar" id="mAiActions" hidden>
+        <button id="mAiRemove">Markierte in den Papierkorb \u2026</button>
+        <span id="mAiAsk" hidden><strong id="mAiAskText"></strong> <button id="mAiYes" class="primary">Ja, verschieben</button> <button id="mAiNo">Abbrechen</button></span>
+      </div>
+      <small>Nur lokal (Ollama, kurzes keep_alive). Es wird nichts automatisch gel\xF6scht. Projektmedien und Favoriten bleiben gesch\xFCtzt; \u201EZur\xFCckholen\u201C holt verschobene Memes zur\xFCck.</small>
+    </section>`;
+      }
+      function bindMemeAI(root, ctx) {
+        const find = (id) => root.querySelector("#" + id);
+        const { status: status2, run: run2 } = ctx;
+        const model2 = () => localStorage.getItem(KEYS.model) || ai.DEFAULTS.model;
+        const enabled = () => localStorage.getItem(KEYS.on) !== "0";
+        let job = null, pairs = [];
+        find("mAiModel").textContent = model2();
+        find("mAiOn").checked = enabled();
+        const sync = () => {
+          const busy2 = !!job, on = find("mAiOn").checked;
+          find("mAiTag").disabled = find("mAiSimilar").disabled = busy2 || !on;
+          find("mAiRetag").disabled = !on;
+          find("mAiStop").hidden = !busy2;
+          find("mAiProgress").hidden = !busy2;
+          find("mAiRemove").disabled = busy2;
+        };
+        find("mAiOn").onchange = () => {
+          localStorage.setItem(KEYS.on, find("mAiOn").checked ? "1" : "0");
+          if (!find("mAiOn").checked) clearPairs();
+          sync();
+        };
+        const state = (text) => {
+          find("mAiState").textContent = text;
+        };
+        const progress = (done, total, label) => {
+          const bar = find("mAiProgress");
+          bar.max = Math.max(1, total);
+          bar.value = done;
+          state(label + " " + done + " / " + total);
+        };
+        function client() {
+          return ai.createClient({
+            url: localStorage.getItem(KEYS.url) || ai.DEFAULTS.url,
+            model: model2(),
+            http: nativeRequire("http")
+          });
+        }
+        async function start(label, fn) {
+          if (job || !find("mAiOn").checked) return;
+          const folder2 = ctx.folder();
+          job = { cancelled: false, folder: folder2 };
+          sync();
+          state(label + " \u2026");
+          try {
+            await fn(job);
+          } catch (e) {
+            state(e.message || String(e));
+            status2(e.message || String(e), true);
+          } finally {
+            job = null;
+            sync();
+          }
+        }
+        const cancelled = (j) => () => j.cancelled || j.folder !== ctx.folder();
+        find("mAiStop").onclick = () => {
+          if (job) {
+            job.cancelled = true;
+            state("Wird nach dem aktuellen Meme abgebrochen \u2026");
+          }
+        };
+        const isImage = (item) => item.type === "Bild" || item.type === "GIF";
+        find("mAiTag").onclick = () => start("KI-Tags", async (j) => {
+          const retag = find("mAiRetag").checked;
+          const todo = ctx.filtered().filter((item) => {
+            var _a;
+            return isImage(item) && (retag || !((_a = ctx.meta()[item.id]) == null ? void 0 : _a.aiTagged));
+          });
+          if (!todo.length) {
+            state("Keine Memes ohne KI-Tags im aktuellen Filter (Videos werden \xFCbersprungen).");
+            return;
+          }
+          const llm = client();
+          const check = await llm.status();
+          if (!check.ok) {
+            state(check.reason);
+            status2(check.reason, true);
+            return;
+          }
+          const prompt = ai.tagPrompt();
+          let tagged = 0, failed = 0;
+          const result = await ai.inBatches(todo, ai.DEFAULTS.batch, async (item) => {
+            try {
+              const thumb = await ai.thumbnail(item.file, { disk });
+              const answer = ai.cleanTagAnswer(await llm.chat(prompt, [thumb.jpeg]));
+              if (j.folder !== ctx.folder()) return;
+              const info = ctx.meta()[item.id] || {};
+              const current = info.tags !== void 0 ? info.tags : item.tags.join(", ");
+              ctx.meta()[item.id] = {
+                ...info,
+                tags: ai.mergeTags(current, answer.tags),
+                aiText: answer.text,
+                aiTagged: llm.model,
+                dhash: info.dhash || thumb.hash
+              };
+              tagged++;
+            } catch (e) {
+              failed++;
+              console.warn("KI-Tags", item.name, e);
+            }
+          }, { cancelled: cancelled(j), onProgress: (done, total) => {
+            ctx.save();
+            ctx.render();
+            progress(done, total, "KI-Tags:");
+          } });
+          ctx.save();
+          ctx.render();
+          const text = tagged + " Memes getaggt" + (failed ? " \xB7 " + failed + " fehlgeschlagen" : "") + (result.cancelled ? " \xB7 abgebrochen" : "");
+          state(text);
+          status2(text);
+        });
+        const verdicts = () => {
+          try {
+            return JSON.parse(localStorage.getItem(KEYS.pairs) || "{}") || {};
+          } catch (_) {
+            return {};
+          }
+        };
+        find("mAiSimilar").onclick = () => start("\xC4hnliche Memes", async (j) => {
+          clearPairs();
+          const images = ctx.items().filter(isImage);
+          const byId = new Map(images.map((item) => [item.id, item]));
+          const sizes = /* @__PURE__ */ new Map();
+          let unreadable = 0;
+          const hashed = await ai.inBatches(images, 8, async (item) => {
+            var _a, _b;
+            const meta = ctx.meta();
+            if (/^[0-9a-f]{16}$/.test(((_a = meta[item.id]) == null ? void 0 : _a.dhash) || "") && ((_b = meta[item.id]) == null ? void 0 : _b.size)) {
+              sizes.set(item.id, meta[item.id].size);
+              return;
+            }
+            try {
+              const thumb = await ai.thumbnail(item.file, { disk, jpeg: false });
+              meta[item.id] = { ...meta[item.id], dhash: thumb.hash, size: thumb.width + "\xD7" + thumb.height };
+              sizes.set(item.id, meta[item.id].size);
+            } catch (e) {
+              unreadable++;
+            }
+          }, { cancelled: cancelled(j), onProgress: (done, total) => progress(done, total, "Bildvergleich:") });
+          ctx.save();
+          if (hashed.cancelled) {
+            state("Abgebrochen.");
+            return;
+          }
+          const found = ai.similarPairs(images.map((item) => {
+            var _a;
+            return { id: item.id, hash: (_a = ctx.meta()[item.id]) == null ? void 0 : _a.dhash };
+          }));
+          if (!found.length) {
+            state("Keine \xE4hnlichen Memes gefunden (" + images.length + " Bilder verglichen" + (unreadable ? ", " + unreadable + " nicht lesbar" : "") + ").");
+            return;
+          }
+          const llm = client();
+          const check = await llm.status();
+          const cache = verdicts();
+          const prompt = ai.judgePrompt();
+          const judged = await ai.inBatches(found, 2, async (pair) => {
+            const key = ai.pairKey(pair.a, pair.b);
+            if (cache[key]) {
+              Object.assign(pair, cache[key]);
+              return;
+            }
+            if (!check.ok) {
+              pair.verdict = "ohne";
+              return;
+            }
+            try {
+              const [a, b] = await Promise.all([ai.thumbnail(byId.get(pair.a).file, { disk }), ai.thumbnail(byId.get(pair.b).file, { disk })]);
+              Object.assign(pair, ai.parseVerdict(await llm.chat(prompt, [a.jpeg, b.jpeg])));
+            } catch (e) {
+              pair.verdict = "unklar";
+              pair.reason = e.message;
+            }
+            if (pair.verdict !== "unklar") cache[key] = { verdict: pair.verdict, reason: pair.reason || "" };
+          }, { cancelled: cancelled(j), onProgress: (done, total) => progress(done, total, "KI pr\xFCft Paare:") });
+          localStorage.setItem(KEYS.pairs, JSON.stringify(cache));
+          if (j.folder !== ctx.folder()) return;
+          for (const pair of found) if (!pair.verdict) pair.verdict = "unklar";
+          pairs = found.filter((p) => p.verdict === "gleich" || p.verdict === "unklar" || p.verdict === "ohne");
+          const hidden = found.length - pairs.length;
+          for (const pair of pairs) {
+            pair.left = byId.get(pair.a);
+            pair.right = byId.get(pair.b);
+            pair.choice = pair.verdict === "gleich" ? defaultRemoval(pair, sizes) : "keep";
+          }
+          showPairs(sizes);
+          const note = !check.ok ? " \xB7 " + check.reason + " Paare nur per Bildvergleich." : "";
+          state(pairs.length + " \xE4hnliche Paare zum Pr\xFCfen" + (hidden ? " \xB7 " + hidden + " nur gleiche Vorlage oder verschieden (ausgeblendet)" : "") + note + (judged.cancelled ? " \xB7 KI-Pr\xFCfung abgebrochen" : ""));
+        });
+        function pixels(size) {
+          const [w, h] = String(size || "").split("\xD7").map(Number);
+          return (w || 0) * (h || 0);
+        }
+        function defaultRemoval(pair, sizes) {
+          var _a, _b, _c, _d;
+          const meta = ctx.meta();
+          if (((_a = meta[pair.a]) == null ? void 0 : _a.favorite) && ((_b = meta[pair.b]) == null ? void 0 : _b.favorite)) return "keep";
+          if ((_c = meta[pair.a]) == null ? void 0 : _c.favorite) return "b";
+          if ((_d = meta[pair.b]) == null ? void 0 : _d.favorite) return "a";
+          return pixels(sizes.get(pair.a)) >= pixels(sizes.get(pair.b)) ? "b" : "a";
+        }
+        function clearPairs() {
+          pairs = [];
+          find("mAiPairs").replaceChildren();
+          find("mAiActions").hidden = true;
+          find("mAiAsk").hidden = true;
+        }
+        function showPairs(sizes) {
+          const list = find("mAiPairs");
+          list.replaceChildren();
+          pairs.forEach((pair, index) => {
+            const row2 = document.createElement("div");
+            row2.className = "m-ai-pair";
+            row2.setAttribute("role", "listitem");
+            row2.dataset.a = pair.a;
+            row2.dataset.b = pair.b;
+            const side = (item, id) => {
+              var _a;
+              const box = document.createElement("figure");
+              const img = document.createElement("img");
+              img.src = mediaURL(item.file);
+              img.alt = item.name;
+              const cap = document.createElement("figcaption");
+              cap.textContent = item.name + " \xB7 " + (sizes.get(id) || "?") + (((_a = ctx.meta()[id]) == null ? void 0 : _a.favorite) ? " \xB7 \u2605" : "");
+              box.append(img, cap);
+              return box;
+            };
+            const info = document.createElement("small");
+            info.textContent = (LABEL[pair.verdict] || LABEL.unklar) + (pair.reason ? " \u2013 " + pair.reason : "") + " \xB7 Abstand " + pair.distance + "/64";
+            const select = document.createElement("select");
+            select.id = "mAiChoice" + index;
+            select.setAttribute("aria-label", "Auswahl f\xFCr Paar " + (index + 1));
+            for (const [value, text] of [["keep", "Beide behalten"], ["a", "Links entfernen"], ["b", "Rechts entfernen"]]) select.add(new Option(text, value));
+            select.value = pair.choice;
+            select.onchange = () => {
+              pair.choice = select.value;
+              find("mAiAsk").hidden = true;
+            };
+            row2.append(side(pair.left, pair.a), side(pair.right, pair.b), info, select);
+            list.appendChild(row2);
+          });
+          find("mAiActions").hidden = !pairs.length;
+          find("mAiAsk").hidden = true;
+        }
+        const marked = () => pairs.filter((p) => p.choice === "a" || p.choice === "b");
+        find("mAiRemove").onclick = () => {
+          const count = new Set(marked().map((p) => p.choice === "a" ? p.a : p.b)).size;
+          if (!count) {
+            state("Nichts markiert. Bei einem Paar \u201ELinks entfernen\u201C oder \u201ERechts entfernen\u201C w\xE4hlen.");
+            return;
+          }
+          find("mAiAskText").textContent = count + (count === 1 ? " Meme" : " Memes") + " in den Bibliotheks-Papierkorb verschieben?";
+          find("mAiAsk").hidden = false;
+        };
+        find("mAiNo").onclick = () => {
+          find("mAiAsk").hidden = true;
+        };
+        find("mAiYes").onclick = () => run2(async () => {
+          var _a;
+          find("mAiAsk").hidden = true;
+          const base = ctx.folder();
+          let used;
+          try {
+            used = ctx.verifiedMediaPaths(await call2("mediaPaths", true));
+          } catch (err) {
+            throw Error("Abgebrochen: Projektmedien konnten nicht gepr\xFCft werden (" + (err.message || err) + "). Keine Memes wurden verschoben.");
+          }
+          if (base !== ctx.folder()) throw Error("Abgebrochen: Bibliotheksordner wurde gewechselt. Keine Memes wurden verschoben.");
+          const usedIds = new Set(used.map((f) => path.basename(f).split(".")[0].toLowerCase()));
+          const usedPaths = new Set(used.map((f) => ctx.normPath(f)));
+          const meta = ctx.meta();
+          const removed = /* @__PURE__ */ new Set();
+          let moved = 0, kept = 0;
+          for (const pair of marked()) {
+            const drop = pair.choice === "a" ? pair.left : pair.right;
+            const keep = pair.choice === "a" ? pair.right : pair.left;
+            if (removed.has(drop.id)) continue;
+            if (removed.has(keep.id) || usedIds.has(drop.id) || usedPaths.has(ctx.normPath(drop.file)) || ((_a = meta[drop.id]) == null ? void 0 : _a.favorite)) {
+              kept++;
+              continue;
+            }
+            if (!disk.existsSync(drop.file) || !disk.lstatSync(drop.file).isFile()) {
+              kept++;
+              continue;
+            }
+            const kind = path.basename(path.dirname(drop.file));
+            if (kind !== "Medien" && kind !== "Import") {
+              kept++;
+              continue;
+            }
+            const dest = path.join(base, "Papierkorb", kind, path.basename(drop.file));
+            if (disk.existsSync(dest)) {
+              kept++;
+              continue;
+            }
+            disk.mkdirSync(path.dirname(dest), { recursive: true });
+            disk.renameSync(drop.file, dest);
+            removed.add(drop.id);
+            const from = meta[drop.id] || {}, to = meta[keep.id] || {};
+            meta[keep.id] = {
+              ...to,
+              tags: ai.mergeTags(
+                to.tags !== void 0 ? to.tags : keep.tags.join(", "),
+                String(from.tags !== void 0 ? from.tags : drop.tags.join(", ")).split(",").map((s2) => s2.trim()).filter(Boolean)
+              ),
+              favorite: !!(to.favorite || from.favorite),
+              ...to.inserted || from.inserted ? { inserted: true } : {}
+            };
+            moved++;
+          }
+          ctx.save();
+          clearPairs();
+          ctx.refresh();
+          const text = moved + " Memes im Bibliotheks-Papierkorb" + (kept ? " \xB7 " + kept + " gesch\xFCtzt oder \xFCbersprungen" : "") + ". \u201EZur\xFCckholen\u201C macht das r\xFCckg\xE4ngig.";
+          state(text);
+          status2(text);
+        });
+        sync();
+        return { clear: clearPairs, busy: () => !!job };
+      }
+      module.exports = { markup, bindMemeAI };
+    }
+  });
+
   // src/open-browser.js
   var require_open_browser = __commonJS({
     "src/open-browser.js"(exports, module) {
@@ -7914,6 +8623,7 @@
     "src/memes.js"(exports, module) {
       var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
       var { bindScale } = require_overlay_scale();
+      var memeAI = require_meme_ai_tab();
       function init2(root, status2, run2) {
         const find = (id) => root.querySelector("#" + id);
         root.innerHTML = `
@@ -7957,6 +8667,7 @@
     <section id="mLive" hidden></section>
     <div class="m-toolbar"><button id="mDedupe">Doppelte Memes entfernen</button><button id="mClean">Ungenutzte Memes aufr\xE4umen</button><button id="mRestore">Zur\xFCckholen</button></div>
     <small>Doppelte Memes gehen direkt in den Windows-Papierkorb (Projektmedien bleiben gesch\xFCtzt). Ungenutzte Memes landen im Bibliotheks-Papierkorb und lassen sich zur\xFCckholen.</small>
+    ${memeAI.markup()}
     <small id="mPath"></small>`;
         require_discord().bindDiscord(root, status2);
         const prefs = "trippy.memes.v1";
@@ -8029,7 +8740,7 @@
           modal.hidden = true;
         }
         function openPreview(item) {
-          var _a, _b, _c;
+          var _a, _b, _c, _d;
           if (!item || !disk.existsSync(item.file)) return;
           const stage = modal.querySelector("#mPreviewStage");
           stage.replaceChildren();
@@ -8049,7 +8760,7 @@
           stage.appendChild(media);
           modal.querySelector("#mPreviewTitle").textContent = item.name;
           const tagText = (_c = (_b = meta[item.id]) == null ? void 0 : _b.tags) != null ? _c : item.tags.join(", ");
-          modal.querySelector("#mPreviewMeta").textContent = [item.type, item.sources.join(", "), tagText].filter(Boolean).join(" \xB7 ");
+          modal.querySelector("#mPreviewMeta").textContent = [item.type, item.sources.join(", "), tagText, (_d = meta[item.id]) == null ? void 0 : _d.aiText].filter(Boolean).join(" \xB7 ");
           modal.hidden = false;
         }
         modal.querySelector("#mPreviewClose").onclick = closePreview;
@@ -8147,21 +8858,25 @@
           }
           render2();
         }
-        function render2() {
-          var _a;
+        function filteredItems() {
           const query = find("mSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
           const type = find("mType").value;
           const source = find("mSource").value;
-          for (const button of find("mQuick").children)
-            button.setAttribute("aria-pressed", String(source === button.dataset.source));
-          const filtered = items.filter((item) => {
+          return items.filter((item) => {
             const info = meta[item.id] || {};
             if (type && item.type !== type || source && !item.sources.includes(source) || favorites && !info.favorite) return false;
             if (!query.length) return true;
             const tags = info.tags !== void 0 ? String(info.tags).toLowerCase() : item._defaultTags;
-            const text = item._baseSearch + " " + tags;
+            const text = item._baseSearch + " " + tags + (info.aiText ? " " + String(info.aiText).toLowerCase() : "");
             return query.every((word) => text.includes(word));
           });
+        }
+        function render2() {
+          var _a;
+          const source = find("mSource").value;
+          for (const button of find("mQuick").children)
+            button.setAttribute("aria-pressed", String(source === button.dataset.source));
+          const filtered = filteredItems();
           page = Math.max(0, Math.min(page, Math.ceil(filtered.length / pageSize) - 1));
           const visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
           const grid = find("mGrid");
@@ -8347,6 +9062,7 @@
           const picked = pickFolder("Meme-Bibliothek w\xE4hlen", folder2);
           if (picked) {
             folder2 = picked;
+            aiTab.clear();
             localStorage.setItem("trippy.memeFolder", folder2);
             refresh2(true);
           }
@@ -8524,6 +9240,19 @@
             }
           }
         });
+        const aiTab = memeAI.bindMemeAI(root, {
+          status: status2,
+          run: run2,
+          normPath,
+          verifiedMediaPaths,
+          folder: () => folder2,
+          items: () => items,
+          filtered: filteredItems,
+          meta: () => meta,
+          save: save2,
+          render: render2,
+          refresh: () => refresh2(true)
+        });
         find("mClean").onclick = () => run2(() => tidy(false));
         find("mRestore").onclick = () => run2(() => tidy(true));
         let isVisible = false;
@@ -8554,6 +9283,7 @@
             const nextFolder = require_studio_paths().library("07 Meme Library", "trippy.memeFolder");
             const folderChanged = nextFolder !== folder2;
             folder2 = nextFolder;
+            if (folderChanged) aiTab.clear();
             try {
               const parsed = JSON.parse(readMirror(prefs, "Memes-Metadaten.json") || "{}");
               meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};

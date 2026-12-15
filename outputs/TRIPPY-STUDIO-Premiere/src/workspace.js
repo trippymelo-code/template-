@@ -214,7 +214,8 @@ function libraries(){
     ["Meme-Bibliothek",1,[row("mSearch"),row("mType"),by("mQuick"),by("mGrid"),by("mEmpty"),by("mPages")]],
     ["Platzierung · V11",2,[...detail("mOptions","Wähle ein Meme aus der Bibliothek."),by("mLive")]],
     ["Discord",2,[by("mDiscordBar")]],
-    ["Verwaltung",2,[row("mClean"),row("mClean").nextElementSibling,by("mPath")]]
+    ["Verwaltung",2,[row("mClean"),row("mClean").nextElementSibling,by("mPath")]],
+    ["KI · Tags und ähnliche Memes",2,[by("mAi")]]
   ]);
   mount(by("sounds"),[
     ["Wellenform · ab A3",0,detail("sOptions","Wähle einen Sound aus der Bibliothek.")],
