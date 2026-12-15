@@ -47,6 +47,8 @@ function bindMemeAI(root, ctx) {
     find("mAiStop").hidden = !busy;
     find("mAiProgress").hidden = !busy;
     find("mAiRemove").disabled = busy;
+    const suggest = find("mAiSuggest");
+    if (suggest) suggest.disabled = busy || !on;
   };
   find("mAiOn").onchange = () => {
     localStorage.setItem(KEYS.on, find("mAiOn").checked ? "1" : "0");
@@ -95,18 +97,10 @@ function bindMemeAI(root, ctx) {
     const llm = client();
     const check = await llm.status();
     if (!check.ok) { state(check.reason); status(check.reason, true); return; }
-    const prompt = ai.tagPrompt();
     let tagged = 0, failed = 0;
     const result = await ai.inBatches(todo, ai.DEFAULTS.batch, async item => {
       try {
-        const thumb = await ai.thumbnail(item.file, { disk });
-        const answer = ai.cleanTagAnswer(await llm.chat(prompt, [thumb.jpeg]));
-        if (j.folder !== ctx.folder()) return;
-        const info = ctx.meta()[item.id] || {};
-        const current = info.tags !== undefined ? info.tags : item.tags.join(", ");
-        ctx.meta()[item.id] = { ...info, tags: ai.mergeTags(current, answer.tags), aiText: answer.text,
-          aiTagged: llm.model, dhash: info.dhash || thumb.hash };
-        tagged++;
+        if (await tagOne(llm, item, j)) tagged++;
       } catch (e) {
         failed++;
         console.warn("KI-Tags", item.name, e);
@@ -122,6 +116,33 @@ function bindMemeAI(root, ctx) {
     state(text);
     status(text);
   });
+
+  async function tagOne(llm, item, j) {
+    const thumb = await ai.thumbnail(item.file, { disk });
+    const answer = ai.cleanTagAnswer(await llm.chat(ai.tagPrompt(), [thumb.jpeg]));
+    if (j.folder !== ctx.folder()) return false;
+    const info = ctx.meta()[item.id] || {};
+    const current = info.tags !== undefined ? info.tags : item.tags.join(", ");
+    ctx.meta()[item.id] = { ...info, tags: ai.mergeTags(current, answer.tags), aiText: answer.text,
+      aiTagged: llm.model, dhash: info.dhash || thumb.hash };
+    return true;
+  }
+  // KI-Vorschlag für ein einzelnes Meme (Knopf in der Meme-Auswahl).
+  function suggest(item) {
+    if (!item || (item.type !== "Bild" && item.type !== "GIF")) { state("KI-Vorschlag gibt es nur für Bilder und GIFs."); return Promise.resolve(); }
+    return start("KI-Vorschlag", async j => {
+      const llm = client();
+      const check = await llm.status();
+      if (!check.ok) { state(check.reason); status(check.reason, true); return; }
+      state("KI-Vorschlag für " + item.name + " …");
+      if (!(await tagOne(llm, item, j))) return;
+      ctx.save();
+      ctx.render();
+      const text = "KI-Vorschlag übernommen: " + item.name + " · Tags per Klick anpassen";
+      state(text);
+      status(text);
+    });
+  }
 
   // --- 2. Ähnliche Memes ---------------------------------------------------------
   const verdicts = () => {
@@ -281,7 +302,7 @@ function bindMemeAI(root, ctx) {
   });
 
   sync();
-  return { clear: clearPairs, busy: () => !!job };
+  return { clear: clearPairs, busy: () => !!job, suggest };
 }
 
 module.exports = { markup, bindMemeAI };

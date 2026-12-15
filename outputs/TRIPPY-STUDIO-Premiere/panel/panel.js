@@ -7858,10 +7858,52 @@
     }
   });
 
+  // src/assets/meme-tags.json
+  var require_meme_tags = __commonJS({
+    "src/assets/meme-tags.json"(exports, module) {
+      module.exports = {
+        hinweis: "Tag-Kn\xF6pfe im Meme-Tab. Helden kommen aus deadlock-heroes.json. Eigene Tags legt das Panel selbst an.",
+        gruppen: [
+          {
+            name: "Vorlage",
+            tags: [
+              "Skeleton wartet",
+              "This is fine",
+              "Drake",
+              "Distracted Boyfriend",
+              "Two Buttons",
+              "Surprised Pikachu",
+              "Stonks",
+              "Gigachad",
+              "Wojak",
+              "Expanding Brain",
+              "Change My Mind",
+              "Is this a pigeon",
+              "Spongebob Mocking",
+              "Woman yelling at cat",
+              "Hide the Pain Harold",
+              "Panik Kalm Panik"
+            ]
+          },
+          {
+            name: "Stimmung",
+            tags: ["lustig", "w\xFCtend", "Hype", "cringe", "ironisch", "traurig", "triumphierend", "wholesome", "verwirrt", "Rage"]
+          },
+          {
+            name: "Situation",
+            tags: ["Clutch", "Fail", "Teamfight", "Gank", "Ult", "Bug", "Patch", "Matchmaking", "Lane", "Boss", "Feeding", "Outplay"]
+          }
+        ]
+      };
+    }
+  });
+
   // src/meme-ai.js
   var require_meme_ai = __commonJS({
     "src/meme-ai.js"(exports, module) {
       var heroData = require_deadlock_heroes();
+      var tagData = require_meme_tags();
+      var vocab = (name) => (tagData.gruppen.find((g) => g.name === name) || { tags: [] }).tags;
       var DEFAULTS = {
         url: "http://127.0.0.1:11434",
         model: "qwen4:35b-a3b",
@@ -7926,6 +7968,9 @@
           "inhalt: kurze Beschreibung auf Deutsch, h\xF6chstens 12 W\xF6rter.",
           "stimmung: ein deutsches Wort (z. B. lustig, w\xFCtend, ironisch, triumphierend).",
           "tags: 3 bis 6 kurze deutsche Stichw\xF6rter zum Inhalt.",
+          "Passt eine dieser Vorlagen, schreib sie genau so: " + vocab("Vorlage").join(", ") + ".",
+          "Passt eine dieser Stimmungen, nimm sie: " + vocab("Stimmung").join(", ") + ".",
+          "Passende Situationen d\xFCrfen als tags erscheinen: " + vocab("Situation").join(", ") + ".",
           "helden: nur Deadlock-Helden, die eindeutig im Bild zu sehen oder im Text genannt sind.",
           "Verwende f\xFCr helden ausschlie\xDFlich Namen aus dieser Liste, genau so geschrieben:",
           list.join(", "),
@@ -8194,6 +8239,8 @@
           find("mAiStop").hidden = !busy2;
           find("mAiProgress").hidden = !busy2;
           find("mAiRemove").disabled = busy2;
+          const suggest2 = find("mAiSuggest");
+          if (suggest2) suggest2.disabled = busy2 || !on;
         };
         find("mAiOn").onchange = () => {
           localStorage.setItem(KEYS.on, find("mAiOn").checked ? "1" : "0");
@@ -8257,23 +8304,10 @@
             status2(check.reason, true);
             return;
           }
-          const prompt = ai.tagPrompt();
           let tagged = 0, failed = 0;
           const result = await ai.inBatches(todo, ai.DEFAULTS.batch, async (item) => {
             try {
-              const thumb = await ai.thumbnail(item.file, { disk });
-              const answer = ai.cleanTagAnswer(await llm.chat(prompt, [thumb.jpeg]));
-              if (j.folder !== ctx.folder()) return;
-              const info = ctx.meta()[item.id] || {};
-              const current = info.tags !== void 0 ? info.tags : item.tags.join(", ");
-              ctx.meta()[item.id] = {
-                ...info,
-                tags: ai.mergeTags(current, answer.tags),
-                aiText: answer.text,
-                aiTagged: llm.model,
-                dhash: info.dhash || thumb.hash
-              };
-              tagged++;
+              if (await tagOne(llm, item, j)) tagged++;
             } catch (e) {
               failed++;
               console.warn("KI-Tags", item.name, e);
@@ -8289,6 +8323,43 @@
           state(text);
           status2(text);
         });
+        async function tagOne(llm, item, j) {
+          const thumb = await ai.thumbnail(item.file, { disk });
+          const answer = ai.cleanTagAnswer(await llm.chat(ai.tagPrompt(), [thumb.jpeg]));
+          if (j.folder !== ctx.folder()) return false;
+          const info = ctx.meta()[item.id] || {};
+          const current = info.tags !== void 0 ? info.tags : item.tags.join(", ");
+          ctx.meta()[item.id] = {
+            ...info,
+            tags: ai.mergeTags(current, answer.tags),
+            aiText: answer.text,
+            aiTagged: llm.model,
+            dhash: info.dhash || thumb.hash
+          };
+          return true;
+        }
+        function suggest(item) {
+          if (!item || item.type !== "Bild" && item.type !== "GIF") {
+            state("KI-Vorschlag gibt es nur f\xFCr Bilder und GIFs.");
+            return Promise.resolve();
+          }
+          return start("KI-Vorschlag", async (j) => {
+            const llm = client();
+            const check = await llm.status();
+            if (!check.ok) {
+              state(check.reason);
+              status2(check.reason, true);
+              return;
+            }
+            state("KI-Vorschlag f\xFCr " + item.name + " \u2026");
+            if (!await tagOne(llm, item, j)) return;
+            ctx.save();
+            ctx.render();
+            const text = "KI-Vorschlag \xFCbernommen: " + item.name + " \xB7 Tags per Klick anpassen";
+            state(text);
+            status2(text);
+          });
+        }
         const verdicts = () => {
           try {
             return JSON.parse(localStorage.getItem(KEYS.pairs) || "{}") || {};
@@ -8496,9 +8567,158 @@
           status2(text);
         });
         sync();
-        return { clear: clearPairs, busy: () => !!job };
+        return { clear: clearPairs, busy: () => !!job, suggest };
       }
       module.exports = { markup, bindMemeAI };
+    }
+  });
+
+  // src/meme-tag-picker.js
+  var require_meme_tag_picker = __commonJS({
+    "src/meme-tag-picker.js"(exports, module) {
+      var heroData = require_deadlock_heroes();
+      var tagData = require_meme_tags();
+      var CUSTOM_KEY = "trippy.memes.tags.custom";
+      var HERO_PREVIEW = 16;
+      function splitTags(text) {
+        return String(text || "").split(",").map((s2) => s2.trim()).filter(Boolean);
+      }
+      function hasTag(text, tag) {
+        const lower = tag.toLowerCase();
+        return splitTags(text).some((t) => t.toLowerCase() === lower);
+      }
+      function toggleTag(text, tag) {
+        const list = splitTags(text);
+        const lower = tag.toLowerCase();
+        const rest = list.filter((t) => t.toLowerCase() !== lower);
+        if (rest.length === list.length) rest.push(tag);
+        return rest.join(", ").slice(0, 240);
+      }
+      function groups(custom) {
+        const known = /* @__PURE__ */ new Set();
+        const out = [{ name: "Helden", tags: heroData.helden.slice(), preview: HERO_PREVIEW }];
+        for (const g of tagData.gruppen) out.push({ name: g.name, tags: g.tags.slice() });
+        for (const g of out) for (const t of g.tags) known.add(t.toLowerCase());
+        out.push({ name: "Eigene", tags: custom.filter((t) => !known.has(t.toLowerCase())), preview: 30 });
+        return out;
+      }
+      function sortByUse(tags, usage) {
+        return tags.map((tag, index) => {
+          var _a;
+          return { tag, index, count: ((_a = usage.get(tag.toLowerCase())) == null ? void 0 : _a.count) || 0 };
+        }).sort((a, b) => b.count - a.count || a.index - b.index).map((e) => e.tag);
+      }
+      function markup() {
+        return `
+      <div id="mTagPicker" class="m-tag-picker" aria-label="Tags per Klick w\xE4hlen">
+        <div class="m-toolbar">
+          <input id="mTagFilter" type="search" placeholder="Tag-Kn\xF6pfe filtern" aria-label="Tag-Kn\xF6pfe filtern">
+          <button id="mAiSuggest" type="button" title="L\xE4sst das lokale KI-Modell Tags f\xFCr dieses Meme vorschlagen (dauert etwas)">KI-Vorschlag</button>
+        </div>
+        <div id="mTagGroups"></div>
+        <div class="m-toolbar">
+          <input id="mTagNew" maxlength="40" placeholder="Eigener Tag" aria-label="Eigenen Tag hinzuf\xFCgen">
+          <button id="mTagAdd" type="button">\uFF0B Tag</button>
+        </div>
+      </div>`;
+      }
+      function bindTagPicker(root, ctx) {
+        const find = (id) => root.querySelector("#" + id);
+        const showAll = /* @__PURE__ */ new Set();
+        const custom = () => {
+          try {
+            const list = JSON.parse(localStorage.getItem(CUSTOM_KEY) || "[]");
+            return Array.isArray(list) ? list.filter((t) => typeof t === "string" && t.trim()) : [];
+          } catch (_) {
+            return [];
+          }
+        };
+        const remember = (tag) => {
+          const list = custom();
+          if (!list.some((t) => t.toLowerCase() === tag.toLowerCase())) {
+            list.push(tag);
+            localStorage.setItem(CUSTOM_KEY, JSON.stringify(list.slice(-200)));
+          }
+        };
+        function render2() {
+          const current = ctx.getTags();
+          const usage = ctx.usage();
+          const filter = find("mTagFilter").value.trim().toLowerCase();
+          const own = [];
+          const addOwn = (t) => {
+            if (!own.some((o) => o.toLowerCase() === t.toLowerCase())) own.push(t);
+          };
+          custom().forEach(addOwn);
+          for (const entry of usage.values()) addOwn(entry.tag);
+          splitTags(current).forEach(addOwn);
+          const box = find("mTagGroups");
+          const frag = document.createDocumentFragment();
+          for (const group of groups(own)) {
+            const all = showAll.has(group.name);
+            let tags = sortByUse(group.tags, usage);
+            if (filter) tags = tags.filter((t) => t.toLowerCase().includes(filter));
+            let hidden = 0;
+            if (group.preview && !filter && !all && tags.length > group.preview) {
+              const head = tags.slice(0, group.preview);
+              for (const t of tags.slice(group.preview)) if (hasTag(current, t)) head.push(t);
+              hidden = tags.length - head.length;
+              tags = head;
+            }
+            if (!tags.length && !hidden) continue;
+            const row2 = document.createElement("div");
+            row2.className = "m-tag-group";
+            row2.dataset.group = group.name;
+            const label = document.createElement("small");
+            label.textContent = group.name;
+            row2.appendChild(label);
+            for (const tag of tags) {
+              const chip = document.createElement("button");
+              chip.type = "button";
+              chip.className = "m-chip";
+              chip.textContent = tag;
+              chip.dataset.tag = tag;
+              chip.setAttribute("aria-pressed", String(hasTag(current, tag)));
+              chip.onclick = () => {
+                ctx.setTags(toggleTag(ctx.getTags(), tag));
+                render2();
+              };
+              row2.appendChild(chip);
+            }
+            if (group.preview && !filter && (hidden || all && tags.length > group.preview)) {
+              const more = document.createElement("button");
+              more.type = "button";
+              more.className = "m-chip m-chip-more";
+              more.textContent = all ? "weniger" : "+" + hidden + " weitere";
+              more.onclick = () => {
+                if (all) showAll.delete(group.name);
+                else showAll.add(group.name);
+                render2();
+              };
+              row2.appendChild(more);
+            }
+            frag.appendChild(row2);
+          }
+          box.replaceChildren(frag);
+        }
+        find("mTagFilter").oninput = render2;
+        const add = () => {
+          const tag = find("mTagNew").value.replace(/[,\n\r\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+          if (!tag) return;
+          remember(tag);
+          if (!hasTag(ctx.getTags(), tag)) ctx.setTags(toggleTag(ctx.getTags(), tag));
+          find("mTagNew").value = "";
+          render2();
+        };
+        find("mTagAdd").onclick = add;
+        find("mTagNew").onkeydown = (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            add();
+          }
+        };
+        return { render: render2 };
+      }
+      module.exports = { markup, bindTagPicker, splitTags, hasTag, toggleTag, sortByUse };
     }
   });
 
@@ -8624,6 +8844,7 @@
       var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
       var { bindScale } = require_overlay_scale();
       var memeAI = require_meme_ai_tab();
+      var tagPicker = require_meme_tag_picker();
       function init2(root, status2, run2) {
         const find = (id) => root.querySelector("#" + id);
         root.innerHTML = `
@@ -8655,6 +8876,7 @@
     <section id="mOptions" hidden>
       <div class="m-toolbar"><strong id="mName"></strong><button id="mPreviewBtn" type="button" title="Gro\xDFe Vorschau \xF6ffnen">\u{1F50D} Vorschau</button><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
+      ${tagPicker.markup()}
       <div class="m-dur-row">
         <label for="mDuration">Dauer (s)</label>
         <input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2">
@@ -8938,6 +9160,7 @@
           find("mName").textContent = item.name;
           find("mStar").textContent = ((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 Favorit" : "\u2606 Favorit";
           find("mTags").value = (_c = (_b = meta[item.id]) == null ? void 0 : _b.tags) != null ? _c : item.tags.join(", ");
+          picker.render();
         }
         async function importFiles(files) {
           const dir = path.join(folder2, "Import");
@@ -9094,7 +9317,37 @@
         find("mTags").oninput = (e) => guard(() => {
           meta[selected.id] = { ...meta[selected.id], tags: e.target.value };
           save2();
+          picker.render();
         });
+        const tagsOf = (item) => {
+          var _a;
+          return ((_a = meta[item.id]) == null ? void 0 : _a.tags) !== void 0 ? String(meta[item.id].tags) : item.tags.join(", ");
+        };
+        const picker = tagPicker.bindTagPicker(root, {
+          getTags: () => selected ? tagsOf(selected) : "",
+          setTags: (text) => guard(() => {
+            if (!selected) return;
+            meta[selected.id] = { ...meta[selected.id], tags: text };
+            save2();
+            find("mTags").value = text;
+          }),
+          usage: () => {
+            const map = /* @__PURE__ */ new Map();
+            for (const item of items) for (const tag of tagPicker.splitTags(tagsOf(item))) {
+              const key = tag.toLowerCase();
+              const entry = map.get(key) || { tag, count: 0 };
+              entry.count++;
+              map.set(key, entry);
+            }
+            return map;
+          }
+        });
+        find("mAiSuggest").onclick = () => {
+          const item = selected;
+          if (item) aiTab.suggest(item).then(() => {
+            if ((selected == null ? void 0 : selected.id) === item.id) choose(item);
+          });
+        };
         find("mInsert").onclick = () => run2(async () => {
           var _a;
           const item = selected;

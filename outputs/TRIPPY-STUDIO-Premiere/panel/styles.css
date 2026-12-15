@@ -586,3 +586,9 @@ summary {cursor:pointer}
 #memes .m-ai-pair img {width:100%;max-height:110px;object-fit:contain;background:#0d0d12;border-radius:4px}
 #memes .m-ai-pair figcaption {font-size:10px;color:#9a99a8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #memes .m-ai-pair small,#memes .m-ai-pair select {grid-column:1 / -1}
+#memes .m-tag-picker {margin:4px 0 8px}
+#memes .m-tag-group {display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0}
+#memes .m-tag-group > small {flex-basis:100%;color:#8c8b99;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+#memes .m-chip {min-height:24px;padding:2px 8px;border-radius:12px;border:1px solid #454550;background:#1d1d24;color:#ccc;font-size:11px}
+#memes .m-chip[aria-pressed="true"] {background:#553496;border-color:#7b56c9;color:#fff}
+#memes .m-chip-more {border-style:dashed;color:#9a99a8}

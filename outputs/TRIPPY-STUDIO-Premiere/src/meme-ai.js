@@ -1,6 +1,8 @@
 // 0.2.26: KI-Tags und ähnliche Memes über ein lokales Modell (Ollama).
 // Alles hier ist optional: Läuft Ollama nicht, meldet status() das nur, und der Meme-Tab arbeitet wie bisher.
 const heroData = require("./assets/deadlock-heroes.json");
+const tagData = require("./assets/meme-tags.json");
+const vocab = name => (tagData.gruppen.find(g => g.name === name) || { tags: [] }).tags;
 
 const DEFAULTS = {
   url: "http://127.0.0.1:11434",
@@ -74,6 +76,9 @@ function tagPrompt(list = heroes()) {
     "inhalt: kurze Beschreibung auf Deutsch, höchstens 12 Wörter.",
     "stimmung: ein deutsches Wort (z. B. lustig, wütend, ironisch, triumphierend).",
     "tags: 3 bis 6 kurze deutsche Stichwörter zum Inhalt.",
+    "Passt eine dieser Vorlagen, schreib sie genau so: " + vocab("Vorlage").join(", ") + ".",
+    "Passt eine dieser Stimmungen, nimm sie: " + vocab("Stimmung").join(", ") + ".",
+    "Passende Situationen dürfen als tags erscheinen: " + vocab("Situation").join(", ") + ".",
     "helden: nur Deadlock-Helden, die eindeutig im Bild zu sehen oder im Text genannt sind.",
     "Verwende für helden ausschließlich Namen aus dieser Liste, genau so geschrieben:",
     list.join(", "),

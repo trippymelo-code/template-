@@ -1,6 +1,7 @@
 const { disk, path, nativeRequire, call, mediaURL } = require("./bridge");
 const { bindScale } = require("./overlay-scale");
 const memeAI = require("./meme-ai-tab");
+const tagPicker = require("./meme-tag-picker");
 
 function init(root, status, run) {
   const find = id => root.querySelector("#" + id);
@@ -33,6 +34,7 @@ function init(root, status, run) {
     <section id="mOptions" hidden>
       <div class="m-toolbar"><strong id="mName"></strong><button id="mPreviewBtn" type="button" title="Große Vorschau öffnen">🔍 Vorschau</button><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
+      ${tagPicker.markup()}
       <div class="m-dur-row">
         <label for="mDuration">Dauer (s)</label>
         <input type="number" id="mDuration" min="0.1" max="60" step="0.1" value="2">
@@ -280,6 +282,7 @@ function init(root, status, run) {
     find("mName").textContent = item.name;
     find("mStar").textContent = meta[item.id]?.favorite ? "★ Favorit" : "☆ Favorit";
     find("mTags").value = meta[item.id]?.tags ?? item.tags.join(", ");
+    picker.render();
   }
 
   async function importFiles(files) {
@@ -407,7 +410,33 @@ function init(root, status, run) {
   find("mTags").oninput = e => guard(() => {
     meta[selected.id] = { ...meta[selected.id], tags: e.target.value };
     save();
+    picker.render();
   });
+  // 0.2.26: Tags per Klick (Helden, Vorlage, Stimmung, Situation, eigene)
+  const tagsOf = item => (meta[item.id]?.tags !== undefined ? String(meta[item.id].tags) : item.tags.join(", "));
+  const picker = tagPicker.bindTagPicker(root, {
+    getTags: () => (selected ? tagsOf(selected) : ""),
+    setTags: text => guard(() => {
+      if (!selected) return;
+      meta[selected.id] = { ...meta[selected.id], tags: text };
+      save();
+      find("mTags").value = text;
+    }),
+    usage: () => {
+      const map = new Map();
+      for (const item of items) for (const tag of tagPicker.splitTags(tagsOf(item))) {
+        const key = tag.toLowerCase();
+        const entry = map.get(key) || { tag, count: 0 };
+        entry.count++;
+        map.set(key, entry);
+      }
+      return map;
+    },
+  });
+  find("mAiSuggest").onclick = () => {
+    const item = selected;
+    if (item) aiTab.suggest(item).then(() => { if (selected?.id === item.id) choose(item); });
+  };
   find("mInsert").onclick = () => run(async () => {
     const item = selected;
     if (!item || !disk.existsSync(item.file)) throw Error("Mediendatei fehlt. Bitte erneut importieren.");

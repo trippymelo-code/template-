@@ -303,3 +303,77 @@ test("Ähnliche Memes: Projektmedien bleiben geschützt, „gleiche Vorlage“ w
   await prot.until(() => /0 Memes im Bibliotheks-Papierkorb · 1 geschützt/.test(prot.by("mAiState").textContent), "geschützt");
   assert.equal(fs.existsSync(usedFile.value), true);
 });
+
+test("Tag-Knöpfe: Hilfsfunktionen", () => {
+  const picker = require("../src/meme-tag-picker");
+  assert.equal(picker.toggleTag("Clutch, lash", "Lash"), "Clutch");
+  assert.equal(picker.toggleTag("Clutch", "Lash"), "Clutch, Lash");
+  assert.equal(picker.hasTag(" clutch ,Lash", "Clutch"), true);
+  const usage = new Map([["haze", { tag: "Haze", count: 3 }], ["ivy", { tag: "Ivy", count: 1 }]]);
+  assert.deepEqual(picker.sortByUse(["Abrams", "Ivy", "Haze"], usage), ["Haze", "Ivy", "Abrams"]);
+  assert.match(ai.tagPrompt(), /Skeleton wartet/);
+});
+
+test("Tag-Knöpfe: Klick setzt und entfernt Tags, eigene Tags bleiben, Häufige vorne", async t => {
+  const p = await openPanel(t, { url: "http://127.0.0.1:9" });
+  const [first, second, , lash] = p.ids;
+  const card = id => p.by("mGrid").querySelector(`[data-id="${id}"]`);
+  const chip = (group, tag) => p.by("mTagGroups").querySelector(`[data-group="${group}"] [data-tag="${tag}"]`);
+  card(lash).click();
+  const heroes = p.by("mTagGroups").querySelector('[data-group="Helden"]');
+  assert.equal(heroes.querySelectorAll(".m-chip:not(.m-chip-more)").length, 16);
+  assert.equal(heroes.querySelector(".m-chip-more").textContent, "+28 weitere");
+  assert.equal(chip("Situation", "Clutch").getAttribute("aria-pressed"), "true");
+  assert.equal(chip("Helden", "Lash"), null, "Lash steht alphabetisch hinter den ersten 16");
+  heroes.querySelector(".m-chip-more").click();
+  assert.equal(p.by("mTagGroups").querySelectorAll('[data-group="Helden"] .m-chip:not(.m-chip-more)').length, 44);
+  chip("Helden", "Lash").click();
+  assert.equal(p.by("mTags").value, "Clutch, Lash");
+  assert.equal(p.meta()[lash].tags, "Clutch, Lash");
+  assert.equal(chip("Helden", "Lash").getAttribute("aria-pressed"), "true");
+  chip("Situation", "Clutch").click();
+  assert.equal(p.meta()[lash].tags, "Lash");
+  // Eigener Tag bleibt als Knopf erhalten, auch bei anderen Memes.
+  p.by("mTagNew").value = "Feuer, Rauch";
+  p.by("mTagAdd").click();
+  assert.equal(p.meta()[lash].tags, "Lash, Feuer Rauch");
+  assert.deepEqual(JSON.parse(p.w.localStorage.getItem("trippy.memes.tags.custom")), ["Feuer Rauch"]);
+  card(first).click();
+  assert.equal(chip("Eigene", "Feuer Rauch").getAttribute("aria-pressed"), "false");
+  // Häufig benutzte Helden rücken nach vorne, auch in der verkürzten Liste.
+  chip("Helden", "Lash").click();
+  p.by("mTagGroups").querySelector('[data-group="Helden"] .m-chip-more').click();
+  card(second).click();
+  assert.equal(p.by("mTagGroups").querySelectorAll('[data-group="Helden"] .m-chip:not(.m-chip-more)').length, 16);
+  assert.equal(p.by("mTagGroups").querySelector('[data-group="Helden"] .m-chip').dataset.tag, "Lash");
+  // Tippen im Feld aktualisiert die Knöpfe, Filter grenzt ein.
+  p.by("mTags").value = "Vyper";
+  p.by("mTags").dispatchEvent(new p.w.Event("input"));
+  assert.equal(chip("Helden", "Vyper").getAttribute("aria-pressed"), "true");
+  p.by("mTagFilter").value = "vy";
+  p.by("mTagFilter").dispatchEvent(new p.w.Event("input"));
+  const shown = [...p.by("mTagGroups").querySelectorAll(".m-chip")].map(c => c.dataset.tag);
+  assert.ok(shown.includes("Vyper") && !shown.includes("Abrams"), shown.join(","));
+  // KI aus → KI-Vorschlag gesperrt.
+  p.by("mAiOn").checked = false;
+  p.by("mAiOn").dispatchEvent(new p.w.Event("change"));
+  assert.equal(p.by("mAiSuggest").disabled, true);
+});
+
+test("KI-Vorschlag: nur das gewählte Meme geht an Qwen", async t => {
+  const mock = await ollamaMock(req => {
+    if (req.url === "/api/tags") return { body: { models: [{ name: "qwen4:35b-a3b" }] } };
+    return { body: { message: { content: '{"template":"Drake","stimmung":"lustig","helden":["Haze"],"tags":[]}' } } };
+  });
+  t.after(() => mock.server.close());
+  const p = await openPanel(t, { url: mock.url });
+  const lash = p.ids[3];
+  p.by("mGrid").querySelector(`[data-id="${lash}"]`).click();
+  p.by("mAiSuggest").click();
+  await p.until(() => /KI-Vorschlag übernommen/.test(p.by("mAiState").textContent), "Vorschlag");
+  assert.equal(mock.requests.filter(r => r.url === "/api/chat").length, 1);
+  assert.equal(p.meta()[lash].tags, "Clutch, Haze, Drake, lustig");
+  await p.until(() => p.by("mTags").value === "Clutch, Haze, Drake, lustig", "Feld aktualisiert");
+  const pressed = [...p.by("mTagGroups").querySelectorAll('.m-chip[aria-pressed="true"]')].map(c => c.dataset.tag).sort();
+  assert.deepEqual(pressed, ["Clutch", "Drake", "Haze", "lustig"]);
+});

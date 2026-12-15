@@ -1,0 +1,19 @@
+{
+  "hinweis": "Tag-Knöpfe im Meme-Tab. Helden kommen aus deadlock-heroes.json. Eigene Tags legt das Panel selbst an.",
+  "gruppen": [
+    {
+      "name": "Vorlage",
+      "tags": ["Skeleton wartet", "This is fine", "Drake", "Distracted Boyfriend", "Two Buttons", "Surprised Pikachu",
+        "Stonks", "Gigachad", "Wojak", "Expanding Brain", "Change My Mind", "Is this a pigeon", "Spongebob Mocking",
+        "Woman yelling at cat", "Hide the Pain Harold", "Panik Kalm Panik"]
+    },
+    {
+      "name": "Stimmung",
+      "tags": ["lustig", "wütend", "Hype", "cringe", "ironisch", "traurig", "triumphierend", "wholesome", "verwirrt", "Rage"]
+    },
+    {
+      "name": "Situation",
+      "tags": ["Clutch", "Fail", "Teamfight", "Gank", "Ult", "Bug", "Patch", "Matchmaking", "Lane", "Boss", "Feeding", "Outplay"]
+    }
+  ]
+}
