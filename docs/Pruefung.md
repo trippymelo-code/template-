@@ -2,6 +2,8 @@
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Technik](Technik.md) · [Release](Release.md)
 
+**15.12.2026 · [v0.2.27](https://github.com/trippymelo-code/template-/releases/tag/v0.2.27) (Vorabversion)** · 250/250 Node-Tests (davon 11/11 in `tests/meme-ai.cjs`, Ollama als lokaler HTTP-Mock). Neu: Meme-Tags per Klick, KI-Tags, KI-Vorschlag und „Ähnliche Memes suchen“ über lokales Ollama. Laut Nutzer am 15.12. in Premiere ausprobiert. Offen: Ähnlich-Suche und Verschieben in den Bibliotheks-Papierkorb an echter Bibliothek, Speicherverhalten von Qwen neben Premiere.
+
 **15.12.2026 · [v0.2.26](https://github.com/trippymelo-code/template-/releases/tag/v0.2.26) (Vorabversion)** · 233/233 Node-Tests und 2/2 Python-Tests bestanden (davon 9/9 neu in `tests/rewind-speedup.cjs`). Neu: Zeit-Effekte **Speed-Up** und **Rewind** im Tab „Effekte“ mit Mehrspur-Synchronisation (V1–V12, A1–A16), Facecam-/Ton-/Look-Optionen und optionalem A3-Sound. Live-Prüfung in Premiere Pro 26 (insbesondere QE `razor` und `setSpeed` auf echtem Short) steht noch aus.
 
 **15.12.2026 · [v0.2.25](https://github.com/trippymelo-code/template-/releases/tag/v0.2.25) (Vorabversion)** · 224/224 Node-Tests. Live in Premiere Pro 26 am 15.12. mit 0.2.24 bestanden: zwei Flashes unter 5 s auf V12 (A-01), Short ohne Facecam laden (A-03), kurzes MP4/GIF als Meme (A-06), Asset-Dauer live auf V12 (A-27), Projektöffnen mit und ohne Panel, Sounds auf A3 mit Ausweichen. Daraus in 0.2.25 behoben: Reaction Zoom folgte der Ziel-Ebene Gameplay, X/Y-Live-Regler ruckelte und ließ Premiere hängen, Dauerzeile im Assets-Tab senkrecht. Das 120-ms-Intervall hat der Nutzer live bestätigt. Offen: A-04 (Erwartung klären), A-05, echte MP4-Ausgabe.

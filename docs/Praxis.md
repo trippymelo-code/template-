@@ -2,7 +2,7 @@
 
 [Projektübersicht](../README.md) · [Technik](Technik.md) · [Fehlersuche und Abnahme](Pruefung.md) · [Veröffentlichung](Release.md)
 
-Diese Anleitung gilt für **0.2.21 (stabil)** und **0.2.26 (Vorabversion)** unter Windows mit Premiere Pro 26. [Stabiler Stand 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21) und [Vorabversion 0.2.26](https://github.com/trippymelo-code/template-/releases/tag/v0.2.26) unterscheiden sich vor allem durch die Fixes aus der Code-Analyse, den MP4-Export, die Live-Position für Memes und Assets sowie die Zeit-Effekte (Speed-Up und Rewind).
+Diese Anleitung gilt für **0.2.21 (stabil)** und **0.2.27 (Vorabversion)** unter Windows mit Premiere Pro 26. [Stabiler Stand 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21) und [Vorabversion 0.2.27](https://github.com/trippymelo-code/template-/releases/tag/v0.2.27) unterscheiden sich vor allem durch die Fixes aus der Code-Analyse, den MP4-Export, die Live-Position für Memes und Assets sowie die Zeit-Effekte (Speed-Up und Rewind) und die Meme-Tags per Klick mit optionaler lokaler KI.
 
 ## Ablage und Update
 

@@ -1,4 +1,9 @@
-TRIPPY STUDIO 0.2.26 – Schnellstart
+TRIPPY STUDIO 0.2.27 – Schnellstart
+Neu in 0.2.27
+- Meme-Tags per Klick: Unter dem Tag-Feld stehen Knöpfe für Helden, Vorlage, Stimmung, Situation und eigene Tags. Ein Klick setzt den Tag oder nimmt ihn weg, häufig benutzte stehen vorne, eigene Tags bleiben als Knopf.
+- KI-Tags und ähnliche Memes (optional, nur lokal mit Ollama und dem Modell qwen4:35b-a3b): „KI-Tags erzeugen“ für den aktuellen Filter, „KI-Vorschlag“ für ein einzelnes Meme, „Ähnliche Memes suchen“ zeigt optisch gleiche Paare. Gelöscht wird erst nach Bestätigung, in den Bibliotheks-Papierkorb („Zurückholen“ macht es rückgängig). Läuft Ollama nicht, bleibt alles wie bisher.
+- Speed-Up und Rewind laufen auf einer Sequenzkopie synchron; Premiere-Clips werden über Ticks gefunden, der Begleitton beim Rewind wird isoliert.
+
 Neu in 0.2.26
 - Zeit-Effekte im Tab „Effekte“: Speed-Up (Zeitraffer 1,5×–8× mit Schnellwahl 2×/4×/8×, Facecam synchron oder Originaltempo 1×, Ton stumm/hochgepitcht/gekürzt) und Rewind (Zurückspulen 1,5×–8× mit 1–3 Wiederholungen, Replay-Tempo 1×/0,75×/0,5×, optionalem VHS- oder Glitch-Look sowie optionalem Rewind-Sound auf A3).
 - Alle belegten Video- und Tonspuren (V1–V12, A1–A16) werden bei Speed-Up und Rewind synchron mitverschoben; durchlaufende statische Overlays werden angepasst. Zeit-Remapping-Ramps per Keyframe sind in Premiere ExtendScript nicht direkt scriptbar; Rückgängigmachen der Timeline-Schnitte erfolgt in Premiere direkt mit Strg+Z.

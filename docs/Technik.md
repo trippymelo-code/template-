@@ -1,4 +1,4 @@
-# Aufbau und Datenhaltung · 0.2.26
+# Aufbau und Datenhaltung · 0.2.27
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Diagnose](Pruefung.md) · [Release](Release.md)
 
@@ -53,7 +53,7 @@ Maßgeblich ist `videoTracks()` in [timeline.js](../outputs/TRIPPY-STUDIO-Premie
 
 `src/export-presets.js` liest die Preset-ID aus den lokalen Premiere-26-Einstellungen und gleicht sie mit H.264-Dateien in `Adobe/Adobe Media Encoder/26.0/Presets` unter Dokumente ab. Eine explizite Panel-Auswahl hat Vorrang. `Exportvorgaben.json` unter `01 Studio/Presets` spiegelt die Pfade und den Exportweg. Die Adobe-Dateien bleiben unverändert. `host.jsx` prüft die aktive 9:16-Sequenz und das MP4-Ziel. Der direkte Weg nutzt `exportAsMediaDirect`, der zweite Weg `encodeSequence`. Das Starten der gesamten Warteschlange erfordert ein separates Häkchen.
 
-## KI-Tags und ähnliche Memes (lokal, Branch ki/meme-tags)
+## KI-Tags und ähnliche Memes (ab 0.2.27)
 
 Bereich „KI · Tags und ähnliche Memes“ im Meme-Tab ([meme-ai.js](../outputs/TRIPPY-STUDIO-Premiere/src/meme-ai.js), [meme-ai-tab.js](../outputs/TRIPPY-STUDIO-Premiere/src/meme-ai-tab.js)). Spricht nur mit einem lokalen Ollama (`http://127.0.0.1:11434`, änderbar über localStorage `trippy.ollama.url`, Modell `qwen4:35b-a3b`, änderbar über `trippy.ollama.model`). Jede Anfrage hat `keep_alive: "2m"`, damit Premiere den Speicher zurückbekommt. Läuft Ollama nicht oder ist der Haken „KI-Funktionen nutzen“ aus, ändert sich nichts.
 
