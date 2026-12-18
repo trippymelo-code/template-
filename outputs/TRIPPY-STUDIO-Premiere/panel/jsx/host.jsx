@@ -1469,17 +1469,38 @@ function animate(clip,v){
   }
   throw Error("QE-Clip nicht eindeutig: "+diagnostic);
  }
+ // Neue Clipdauer als Zeitcode für QE setSpeed (ohne Sequenz-Startzeit, es ist eine Dauer).
+ // Premiere formatiert selbst (Anzeigeformat der Sequenz), sonst eigene Frame-Zählung.
+ function durationTimecodes(seq,dur,fps){
+  var out=[],seen={},st=null,frame=Math.max(1,Math.round(dur*fps)),ntsc=Math.abs(fps-Math.round(fps)*1000/1001)<0.01;
+  function add(tc){tc=String(tc||"");if(/^\d+[:;]\d+[:;]\d+[:;]\d+$/.test(tc)&&!seen[tc]){seen[tc]=true;out.push(tc);}}
+  try{st=seq.getSettings();}catch(ignore){}
+  try{
+   var t=new Time();t.seconds=(frame+0.25)/fps;
+   if(st&&st.videoFrameRate&&typeof t.getFormatted==="function")add(t.getFormatted(st.videoFrameRate,st.videoDisplayFormat));
+  }catch(ignore){}
+  add(formatTC(frame/fps,fps,ntsc));
+  add(formatTC(frame/fps,fps,false));
+  return out;
+ }
+ // 0.2.28: Das zweite Argument von QE setSpeed ist die NEUE Dauer als Zeitcode. Bis 0.2.28 ging hier die
+ // alte Dauer als Tick-Zahl hinein; Premiere setzte dann ein eigenes Tempo (live: 1,81 statt 3×).
  function applyClipSpeed(track,domClip,speed,reverse,maintainPitch,label,fps,targetDuration){
-  var start=seconds(domClip.start),qeClip=timeQEClip(track,domClip,label,fps);
-  var duration=seconds(domClip.end)-start;
-  if(qeClip.setSpeed==null)throw Error("QE setSpeed fehlt am Clip auf "+label+".");
-  try{qeClip.setSpeed(speed,String(domClip.duration.ticks),!!reverse,!!maintainPitch,false);}
-  catch(e){throw Error("QE setSpeed auf "+label+": "+errorText(e));}
-  var clip=findClipAt(track,start,0.5/fps);
-  if(!clip||!!clip.isSpeedReversed()!==!!reverse)throw Error("Richtung auf "+label+" stimmt nicht.");
-  var actual=Math.abs(Number(clip.getSpeed()));
+  var start=seconds(domClip.start),duration=seconds(domClip.end)-start;
+  var codes=durationTimecodes(project().activeSequence,targetDuration,fps),tried=[],k,qeClip,clip=null,actual=NaN;
+  for(k=0;k<codes.length;k++){
+   qeClip=timeQEClip(track,clip||domClip,label,fps);
+   if(qeClip.setSpeed==null)throw Error("QE setSpeed fehlt am Clip auf "+label+".");
+   try{qeClip.setSpeed(speed,codes[k],!!reverse,!!maintainPitch,false);}
+   catch(e){throw Error("QE setSpeed auf "+label+": "+errorText(e));}
+   clip=findClipAt(track,start,0.5/fps);
+   if(!clip||!!clip.isSpeedReversed()!==!!reverse)throw Error("Richtung auf "+label+" stimmt nicht.");
+   actual=Math.abs(Number(clip.getSpeed()));
+   tried.push(codes[k]+" → "+actual);
+   if(actual>0&&Math.abs(duration/actual-targetDuration)<=1.05/fps)break;
+  }
   if(!(actual>0)||Math.abs(duration/actual-targetDuration)>1.05/fps)
-   throw Error("Tempo auf "+label+" nicht übernommen ("+actual+" statt "+speed+"×).");
+   throw Error("Tempo auf "+label+" nicht übernommen ("+actual+" statt "+speed+"×; Dauer "+duration.toFixed(3)+" → "+targetDuration.toFixed(3)+" s, versucht "+tried.join(", ")+").");
   // Bei Zeitlupe kann Premiere den alten Endpunkt beibehalten.
   if(Math.abs(seconds(clip.end)-start-targetDuration)>0.5/fps){
    var end=new Time();end.seconds=start+targetDuration;clip.end=end;

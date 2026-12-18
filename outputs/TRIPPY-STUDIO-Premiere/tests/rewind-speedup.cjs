@@ -291,10 +291,21 @@ function createTimeHostEnv(options = {}) {
           setSpeed: options.disableSetSpeed
             ? undefined
             : (spd, duration, rev, _pitch, ripple) => {
-                assert.equal(duration, domClip.duration.ticks);
                 assert.equal(ripple, false);
                 if (options.rejectSetSpeed) throw new Error("Bad argument list");
-                domClip._setSpeedState(Number(spd), !!rev);
+                // Wie Premiere (Forenbericht + Live-Fehler 18.12.): Das zweite Argument ist die neue
+                // Dauer als Zeitcode. Eine Tick-Zahl liest Premiere falsch und setzt ein anderes Tempo
+                // (live: 1.8098 statt 3×).
+                if (!/^\d+[:;]\d+[:;]\d+[:;]\d+$/.test(String(duration))) {
+                  domClip._setSpeedState(Number(spd) * 0.6033, !!rev);
+                  return;
+                }
+                // Genutzter Quellabschnitt = aktuelle Länge × aktuelles Tempo. Passen Tempo und Dauer auf
+                // einen Frame zusammen, gilt das verlangte Tempo; sonst gewinnt die Dauer.
+                const newDur = parseTC(duration, fps) + (options.zeroPoint || 0);
+                const used = (domClip.end.seconds - domClip.start.seconds) * Math.abs(domClip.getSpeed() || 1);
+                const want = Number(spd);
+                domClip._setSpeedState(Math.abs(used / want - newDur) <= 1 / fps ? want : used / newDur, !!rev);
               },
           addVideoEffect(fx) {
             if (fx.name === "Transform") {
