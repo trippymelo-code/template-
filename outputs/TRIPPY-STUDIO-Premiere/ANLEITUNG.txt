@@ -1,4 +1,9 @@
-TRIPPY STUDIO 0.2.27 – Schnellstart
+TRIPPY STUDIO 0.2.28 – Schnellstart
+Neu in 0.2.28
+- Speed-Up und Rewind schneiden die Sequenzkopie an der richtigen Stelle: Der Zeitcode wird aus der Zeit berechnet (auch bei 59,94 fps und Sequenz-Startzeit ungleich 00:00:00:00), der Premiere-Playhead nur genutzt, wenn er passt. Schneidet Premiere an falscher Stelle, bricht das Panel mit genauer Angabe ab, statt die Kopie zu verfälschen.
+- Zooms und Pops: Aneinandergrenzende Effekte auf derselben Spur sind erlaubt, und beim Entfernen bleibt der gemeinsame Keyframe des Nachbar-Effekts erhalten. Die Fehlermeldung zur Dauer nennt die echten Grenzen (z. B. Pop 0,15–1,5 s).
+- Textebenen: Das Panel liest und schreibt Textstile auch dann, wenn ExtendScript kein JSON-Objekt bereitstellt.
+
 Neu in 0.2.27
 - Meme-Tags per Klick: Unter dem Tag-Feld stehen Knöpfe für Helden, Vorlage, Stimmung, Situation und eigene Tags. Ein Klick setzt den Tag oder nimmt ihn weg, häufig benutzte stehen vorne, eigene Tags bleiben als Knopf.
 - KI-Tags und ähnliche Memes (optional, nur lokal mit Ollama und dem Modell qwen4:35b-a3b): „KI-Tags erzeugen“ für den aktuellen Filter, „KI-Vorschlag“ für ein einzelnes Meme, „Ähnliche Memes suchen“ zeigt optisch gleiche Paare. Gelöscht wird erst nach Bestätigung, in den Bibliotheks-Papierkorb („Zurückholen“ macht es rückgängig). Läuft Ollama nicht, bleibt alles wie bisher.

@@ -1134,6 +1134,33 @@ test("A-35: Fehlgeschlagene Animation stellt die vorherigen Werte wieder her",()
   assert.equal(scale.getKeys().length,0);assert.equal(clip._opacity.getKeys().length,0);
 });
 
+test("Host: angrenzende Zooms teilen einen Keyframe; unzoom mit keepKeys behält ihn", () => {
+  const env = createHostEnv({ playhead: 2.0 });
+  const ph = env.callHost("playhead").value;
+  const first = zoom.planZoom({ effectId: "smooth-zoom", strength: 15, duration: 1.0, playhead: 2.0, clip: ph.tracks[2].clip, fps: ph.fps });
+  const second = zoom.planZoom({ effectId: "smooth-zoom", strength: 15, duration: 1.0, playhead: 3.0, clip: ph.tracks[2].clip, fps: ph.fps });
+  assert.equal(first.timelineEnd, 3.0);
+  assert.equal(second.timelineStart, 3.0);
+  assert.equal(env.callHost("zoom", "P1", "S1", first).ok, true);
+  assert.equal(env.callHost("zoom", "P1", "S1", second).ok, true);
+  const tf = env.v3.components.find((c) => c.matchName === "ADBE Geometry2");
+  const h = tfParam(tf, "height");
+  assert.equal(h.getKeys().length, 7, "gemeinsamer Keyframe bei 8 s wird nur einmal angelegt");
+  const u = env.callHost("unzoom", "P1", "S1", {
+    trackIndex: 2,
+    clipNodeId: "c3",
+    keys: first.keys.map((k) => k.time),
+    remainingCount: 1,
+    keepKeys: second.keys.map((k) => k.time),
+  });
+  assert.equal(u.ok, true, u.error);
+  assert.equal(u.value.cleared, false);
+  assert.deepEqual(h.getKeys(), second.keys.map((k) => k.time));
+  assert.equal(h.getKeys().length, 4);
+  assert.equal(h.getValueAtKey(8.0), 100);
+  assert.equal(h.isTimeVarying(), true);
+});
+
 test("0.2.25: X-Verschieben ohne Animation schreibt nur die Position (keine unnötige Skalierung)",()=>{
   const env=createHostEnv({playhead:2});
   const placed=env.callHost("asset","P1","S1",{file:"C:/Medien/test.png",at:2,duration:1,scale:100,y:.5}).value;

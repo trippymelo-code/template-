@@ -11,6 +11,18 @@ var TrippyStudioCEP=(function(){
   for(k in v)if(v.hasOwnProperty(k))parts.push(quote(k)+":"+encode(v[k]));
   return "{"+parts.join(",")+"}";
  }
+ // ExtendScript hat nicht immer ein JSON-Objekt. jsonParse/jsonStringify decken beides ab.
+ function jsonParse(s){
+  if(typeof JSON!=="undefined"&&JSON.parse)return JSON.parse(s);
+  if(typeof s!=="string")throw Error("Ungültiges JSON");
+  var t=s.replace(/"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/g,'0').replace(/[ \t\r\n]|(?:true|false|null|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)|[\[\]{},:]/g,"");
+  if(t)throw Error("Ungültiges JSON");
+  return eval("("+s+")");
+ }
+ function jsonStringify(v){
+  if(typeof JSON!=="undefined"&&JSON.stringify)return JSON.stringify(v);
+  return encode(v);
+ }
  // 0.1.21: Premiere-Fehler können ohne message oder als null ankommen; Zeile mit ausgeben.
  function errorText(e){if(e===null||typeof e==="undefined")return "Unbekannter Premiere-Fehler";var m=e.message?String(e.message):String(e);if(e.line)m+=" (Hostskript Zeile "+e.line+")";return m;}
  function wrap(fn){return function(){try{return encode({ok:true,value:fn.apply(null,arguments)});}catch(e){return encode({ok:false,error:errorText(e)});}};}
@@ -227,7 +239,7 @@ var TrippyStudioCEP=(function(){
    var props=comps[i].properties;
    for(var j=0;j<props.numItems;j++){
     var pr=props[j],raw,doc;
-    try{raw=pr.getValue();if(typeof raw!=="string"||raw.indexOf("mTextParam")<0)continue;doc=JSON.parse(raw);}catch(ignore){continue;}
+    try{raw=pr.getValue();if(typeof raw!=="string"||raw.indexOf("mTextParam")<0)continue;doc=jsonParse(raw);}catch(ignore){continue;}
     if(doc.mTextParam&&doc.mTextParam.mStyleSheet)return {prop:pr,doc:doc};
    }
   }
@@ -260,7 +272,7 @@ var TrippyStudioCEP=(function(){
     var t=textParam(track.clips[0]);
     if(t&&l.text&&t.doc.mTextParam.mStyleSheet.mText!==l.text){
      t.doc.mTextParam.mStyleSheet.mText=l.text;
-     try{t.prop.setValue(JSON.stringify(t.doc),1);}catch(ignore){}
+     try{t.prop.setValue(jsonStringify(t.doc),1);}catch(ignore){}
      t=textParam(track.clips[0]);
      if(t&&t.doc.mTextParam.mStyleSheet.mText!==l.text)reason="Premiere zeigt den Vorlagentext statt des Titels";
     }
@@ -519,7 +531,7 @@ function animate(clip,v){
    var props=comps[i].properties;
    for(var j=0;j<props.numItems;j++){
     var pr=props[j],raw,doc;
-    try{raw=pr.getValue();if(typeof raw!=="string"||raw.indexOf("mTextParam")<0)continue;doc=JSON.parse(raw);}catch(ignore){continue;}
+    try{raw=pr.getValue();if(typeof raw!=="string"||raw.indexOf("mTextParam")<0)continue;doc=jsonParse(raw);}catch(ignore){continue;}
     if(!doc.mTextParam||!doc.mTextParam.mStyleSheet)continue;
     var sheet=doc.mTextParam.mStyleSheet,k;
     for(k in changes.sheet)if(changes.sheet.hasOwnProperty(k)){
@@ -527,7 +539,7 @@ function animate(clip,v){
      else sheet[k]={mParamValues:[[0,changes.sheet[k]]]};
     }
     for(k in changes.paragraph)if(changes.paragraph.hasOwnProperty(k))doc.mTextParam[k]=changes.paragraph[k];
-    ops.push({old:raw,value:JSON.stringify(doc),write:function(v){pr.setValue(v,1);if(pr.getValue()!==v)throw Error("Premiere übernimmt den Textstil nicht. Textebene in Eigenschaften bearbeiten.");}});
+    ops.push({old:raw,value:jsonStringify(doc),write:function(v){pr.setValue(v,1);if(pr.getValue()!==v)throw Error("Premiere übernimmt den Textstil nicht. Textebene in Eigenschaften bearbeiten.");}});
     return;
    }
   }
@@ -720,6 +732,13 @@ function animate(clip,v){
   }catch(ignore){}
   return t;
  }
+ // 0.2.3: Keyframe-Zeiten eines anderen, gleichartigen Effekts (gleiche Spur, gleicher param) bleiben erhalten.
+ function nearAny(t,list){
+  if(!list||!list.length)return false;
+  var v=Number(t),i;
+  for(i=0;i<list.length;i++)if(Math.abs(keySec(list[i])-v)<0.003)return true;
+  return false;
+ }
  function trySetInterpolation(pr,t,mode){
   if(typeof pr.setInterpolationTypeAtKey!=="function")return false;
   var code=mode==="hold"?4:mode==="bezier"?5:0;
@@ -826,7 +845,7 @@ function animate(clip,v){
      if(typeof sc.setTimeVarying==="function")sc.setTimeVarying(false);
      sc.setValue(oldScale,1);
     }else if(typeof sc.removeKey==="function"){
-     for(j=added.length-1;j>=0;j--)try{sc.removeKey(findKeyNear(sc,added[j]));}catch(rk){failed=true;}
+     for(j=added.length-1;j>=0;j--){if(nearAny(added[j],auftrag.keepKeys))continue;try{sc.removeKey(findKeyNear(sc,added[j]));}catch(rk){failed=true;}}
     }else{failed=true;}
    }catch(rb){failed=true;}
    for(j=anchorOps.length-1;j>=0;j--)try{anchorOps[j].pr.setValue(anchorOps[j].old,1);}catch(ab){failed=true;}
@@ -859,6 +878,7 @@ function animate(clip,v){
   }
   var keys=auftrag.keys||[];
   for(i=keys.length-1;i>=0;i--){
+   if(nearAny(keys[i],auftrag.keepKeys))continue;
    try{sc.removeKey(findKeyNear(sc,keys[i]));}catch(ignore){}
   }
   var leftCount=auftrag.remainingCount||0;
@@ -905,7 +925,7 @@ function animate(clip,v){
    var failed=false;
    try{
     if(!wasVarying){if(typeof po.setTimeVarying==="function")po.setTimeVarying(false);po.setValue(base,1);}
-    else if(typeof po.removeKey==="function"){for(j=added.length-1;j>=0;j--)try{po.removeKey(findKeyNear(po,added[j]));}catch(rk){failed=true;}}
+    else if(typeof po.removeKey==="function"){for(j=added.length-1;j>=0;j--){if(nearAny(added[j],auftrag.keepKeys))continue;try{po.removeKey(findKeyNear(po,added[j]));}catch(rk){failed=true;}}}
     else failed=true;
    }catch(rb){failed=true;}
    throw Error(errorText(err)+(failed?" Rücknahme unvollständig; Timeline prüfen.":""));
@@ -920,7 +940,7 @@ function animate(clip,v){
    if((auftrag.remainingCount||0)===0){if(po.isTimeVarying&&po.isTimeVarying())po.setTimeVarying(false);po.setValue(base,1);return {cleared:true,remaining:0,note:"Premiere unterstützt removeKey nicht; Position wurde zurückgesetzt."};}
    throw Error("Premiere unterstützt removeKey nicht. Shake-Keyframes direkt in „Transform → Position“ entfernen.");
   }
-  for(i=keys.length-1;i>=0;i--)try{po.removeKey(findKeyNear(po,keys[i]));}catch(ignore){}
+  for(i=keys.length-1;i>=0;i--){if(nearAny(keys[i],auftrag.keepKeys))continue;try{po.removeKey(findKeyNear(po,keys[i]));}catch(ignore){}}
   var left=auftrag.remainingCount||0;
   if(typeof po.getKeys==="function")try{var rem=po.getKeys();left=rem?rem.length:0;}catch(ignore){}
   if(left===0){if(po.isTimeVarying&&po.isTimeVarying())po.setTimeVarying(false);po.setValue(base,1);}
@@ -1257,12 +1277,36 @@ function animate(clip,v){
   }
  }
  // Zeit-Effekte: Speed-Up (Zeitraffer) und Rewind (Zurückspulen) mit Mehrspur-Synchronisation.
- function formatTC(sec,fps){
-  var rate=isFinite(fps)&&fps>0?Math.round(fps):60;
-  var total=Math.max(0,Math.round(Number(sec)*rate));
+ // Zeitcode zählt Frames: Framezahl aus der echten Bildrate (59,94 ≠ 60), Basis gerundet.
+ // dropFrame: 29,97/59,94-Drop-Frame-Zählung mit ";" vor den Frames.
+ function formatTC(sec,fps,dropFrame){
+  var real=isFinite(fps)&&fps>0?fps:60,rate=Math.round(real);
+  var total=Math.max(0,Math.round(Number(sec)*real)),sep=":";
+  if(dropFrame&&(rate===30||rate===60)){
+   var drop=rate/15,perMin=rate*60-drop,per10=rate*600-drop*9,d=Math.floor(total/per10),m=total%per10;
+   total+=drop*9*d+(m>drop?drop*Math.floor((m-drop)/perMin):0);sep=";";
+  }
   var ff=total%rate,s=Math.floor(total/rate),ss=s%60,mm=Math.floor(s/60)%60,hh=Math.floor(s/3600);
   function pad(n){return n<10?"0"+n:String(n);}
-  return pad(hh)+":"+pad(mm)+":"+pad(ss)+":"+pad(ff);
+  return pad(hh)+":"+pad(mm)+":"+pad(ss)+sep+pad(ff);
+ }
+ // Zeitcodes für QE razor, wahrscheinlichster zuerst: mit Sequenz-Startzeit (zeroPoint), dann ohne.
+ // Premiere formatiert selbst (Time.getFormatted, Anzeigeformat der Sequenz), sonst eigene Zählung.
+ function razorTimecodes(seq,tSec,fps){
+  var out=[],seen={},zero=0,st=null,ntsc=Math.abs(fps-Math.round(fps)*1000/1001)<0.01,k;
+  try{zero=Number(seq.zeroPoint)/254016000000;if(!isFinite(zero)||zero<0)zero=0;}catch(ignore){zero=0;}
+  try{st=seq.getSettings();}catch(ignore){}
+  function add(tc){tc=String(tc||"");if(/^\d+[:;]\d+[:;]\d+[:;]\d+$/.test(tc)&&!seen[tc]){seen[tc]=true;out.push(tc);}}
+  var offsets=zero>0.0005?[zero,0]:[0];
+  for(k=0;k<offsets.length;k++){
+   var frame=Math.round((tSec+offsets[k])*fps);
+   try{
+    var t=new Time();t.seconds=(frame+0.25)/fps;
+    if(st&&st.videoFrameRate&&typeof t.getFormatted==="function")add(t.getFormatted(st.videoFrameRate,st.videoDisplayFormat));
+   }catch(ignore){}
+   add(formatTC(frame/fps,fps,ntsc));
+  }
+  return out;
  }
  function isStillClip(clip){
   if(!clip||!clip.projectItem)return true;
@@ -1286,27 +1330,64 @@ function animate(clip,v){
   }
   return null;
  }
+ // Sequenz-Startzeit (zeroPoint) in Sekunden; 0, wenn Premiere sie nicht liefert.
+ function seqZero(seq){
+  var z=0;try{z=Number(seq.zeroPoint)/254016000000;}catch(ignore){}
+  return isFinite(z)&&z>0?z:0;
+ }
+ // Zeitcode in Sekunden: Frames zählen (Basis gerundet, Drop-Frame bei ";"), echte Bildrate, ohne Startzeit.
+ function tcSeconds(tc,fps,zero){
+  var m=/^(\d+)[:;](\d+)[:;](\d+)([:;.])(\d+)$/.exec(String(tc||""));
+  if(!m)return NaN;
+  var rate=Math.round(fps)||60,min=Number(m[1])*60+Number(m[2]);
+  var frames=(min*60+Number(m[3]))*rate+Number(m[5]);
+  if(m[4]===";"&&(rate===30||rate===60))frames-=(rate/15)*(min-Math.floor(min/10));
+  return frames/fps-(zero||0);
+ }
+ // Premiere liefert nach QE-Aufrufen nicht immer frische DOM-Listen: Spur jedes Mal neu holen.
+ function trackEdges(seq,isAudio,trackIdx){
+  var track=isAudio?seq.audioTracks[trackIdx]:seq.videoTracks[trackIdx],list=[],i,c;
+  for(i=0;track&&i<track.clips.numItems;i++){c=track.clips[i];list.push(seconds(c.start),seconds(c.end));}
+  return list;
+ }
+ // 0.2.27: Der QE-Playhead (CTI) einer frisch geöffneten Sequenzkopie hinkt hinterher, und bei 59,94 fps
+ // oder Startzeit ≠ 00:00:00:00 stimmte die eigene Umrechnung nicht. Zeitcodes werden deshalb aus der Zeit
+ // berechnet; der CTI ist nur letzte Wahl und nur, wenn er zur Zielzeit passt.
  function razorTrackAt(seq,qeSeq,isAudio,trackIdx,tSec,fps){
   var domTrack=isAudio?seq.audioTracks[trackIdx]:seq.videoTracks[trackIdx];
   var label=(isAudio?"A":"V")+(trackIdx+1);
   if(!domTrack||!findClipSpanning(domTrack,tSec,0.5/fps))return false;
   var qt=isAudio?qeSeq.getAudioTrackAt(trackIdx):qeSeq.getVideoTrackAt(trackIdx);
   if(!qt||typeof qt.razor!=="function")throw Error("Premiere gibt das Schnittwerkzeug (QE razor) auf "+label+" nicht frei.");
-  var tc=formatTC(tSec,fps);
+  var codes=razorTimecodes(seq,tSec,fps),cti="",ctiOk=false,tried=[],k,j,b,before,after,stray;
   try{
    if(typeof seq.setPlayerPosition==="function"){
     seq.setPlayerPosition(ticks(tSec));
-    if(qeSeq.CTI&&qeSeq.CTI.timecode)tc=String(qeSeq.CTI.timecode);
+    if(qeSeq.CTI&&qeSeq.CTI.timecode)cti=String(qeSeq.CTI.timecode);
    }
   }catch(ignore){}
-  qt.razor(tc);
-  var cutOk=false,i,c;
-  for(i=0;i<domTrack.clips.numItems;i++){
-   c=domTrack.clips[i];
-   if(Math.abs(seconds(c.start)-tSec)<=0.6/fps||Math.abs(seconds(c.end)-tSec)<=0.6/fps){cutOk=true;break;}
+  if(cti){
+   ctiOk=Math.abs(tcSeconds(cti,fps,seqZero(seq))-tSec)<=1.01/fps||Math.abs(tcSeconds(cti,fps,0)-tSec)<=1.01/fps;
+   if(ctiOk){for(j=0;j<codes.length&&codes[j]!==cti;j++){}if(j===codes.length)codes.push(cti);}
   }
-  if(!cutOk)throw Error("Premiere konnte den Clip auf "+label+" bei "+tSec.toFixed(2)+" s nicht schneiden.");
-  return true;
+  function cutAt(list){for(var n=0;n<list.length;n++)if(Math.abs(list[n]-tSec)<=0.6/fps)return true;return false;}
+  for(k=0;k<codes.length;k++){
+   before=trackEdges(seq,isAudio,trackIdx);
+   try{qt.razor(codes[k]);}catch(razorErr){}
+   tried.push(codes[k]);
+   after=trackEdges(seq,isAudio,trackIdx);
+   if(cutAt(after))return true;
+   if(typeof $!=="undefined"&&$.sleep){$.sleep(80);after=trackEdges(seq,isAudio,trackIdx);if(cutAt(after))return true;}
+   // Ein Schnitt an falscher Stelle würde die Kopie verfälschen: sofort abbrechen und die Stelle nennen.
+   stray=null;
+   for(j=0;j<after.length&&stray===null;j++){
+    var known=false;
+    for(b=0;b<before.length;b++)if(Math.abs(before[b]-after[j])<0.0005){known=true;break;}
+    if(!known)stray=after[j];
+   }
+   if(stray!==null)throw Error("Premiere hat den Clip auf "+label+" bei "+stray.toFixed(3)+" s statt "+tSec.toFixed(3)+" s geschnitten (Zeitcode "+codes[k]+", "+fps.toFixed(3)+" fps).");
+  }
+  throw Error("Premiere konnte den Clip auf "+label+" bei "+tSec.toFixed(3)+" s nicht schneiden (Zeitcode "+tried.join(" / ")+", "+fps.toFixed(3)+" fps"+(cti&&!ctiOk?", Playhead "+cti:"")+").");
  }
  function timeEffectOnCopy(effect,label){
   return function(pid,sid,job){

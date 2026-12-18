@@ -1254,7 +1254,7 @@ function initEffectsTab({ root, status, run }) {
           const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
           hostResult = await call("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
         } else {
-          hostResult = await call("zoom", info.projectId, info.seqId, Object.assign({}, plan, { role: target.role }));
+          hostResult = await call("zoom", info.projectId, info.seqId, Object.assign({}, plan, { role: target.role, keepKeys: zoom.keepKeysFor(plannedRecords, plan) }));
         }
         const record = {
           id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
@@ -1309,6 +1309,7 @@ function initEffectsTab({ root, status, run }) {
                 remainingCount: remainingOnTrack,
                 param: zoom.paramOf(rec),
                 base: rec.base || null,
+                keepKeys: zoom.keepKeysFor(zoom.zoomsForSequence(zoom.readZooms(), info.projectId, info.seqId), rec),
               });
             }
             zoom.removeZoomRecord(rec.id);
@@ -1511,6 +1512,7 @@ function initEffectsTab({ root, status, run }) {
             remainingCount: remainingOnTrack,
             param: zoom.paramOf(target),
             base: target.base || null,
+            keepKeys: zoom.keepKeysFor(items, target),
           });
     zoom.removeZoomRecord(target.id);
     renderList();
@@ -1620,6 +1622,7 @@ function initEffectsTab({ root, status, run }) {
         remainingCount: remainingOnTrack,
         param: zoom.paramOf(target),
         base: target.base || null,
+        keepKeys: zoom.keepKeysFor(items, target),
       });
       let hostResult;
       try {

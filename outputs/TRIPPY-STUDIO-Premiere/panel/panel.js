@@ -4900,6 +4900,11 @@
         if (!effect) throw Error("Unbekannter Effekt: " + effectId);
         const L = limitsOf(effect);
         const num = (v) => String(v).replace(".", ",");
+        const numDur = (v) => {
+          const str = String(v);
+          const dec = str.includes(".") ? str.split(".")[1].length : 0;
+          return dec > 1 ? str.replace(".", ",") : Number(v).toFixed(1).replace(".", ",");
+        };
         const s2 = Number(strength);
         const d = Number(duration);
         if (!Number.isFinite(s2) || s2 < L.minStrength || s2 > L.maxStrength) {
@@ -4909,7 +4914,7 @@
         }
         if (!Number.isFinite(d) || d < L.minDuration || d > L.maxDuration) {
           throw Error(
-            `${effect.name}: Dauer muss zwischen ${L.minDuration.toFixed(1).replace(".", ",")} s und ${L.maxDuration.toFixed(1).replace(".", ",")} s liegen.`
+            `${effect.name}: Dauer muss zwischen ${numDur(L.minDuration)} s und ${numDur(L.maxDuration)} s liegen.`
           );
         }
         return { effect, strength: round6(s2), duration: round6(d) };
@@ -4919,11 +4924,29 @@
         for (const z of existing || []) {
           if (trackIndex !== void 0 && z.trackIndex !== trackIndex) continue;
           if (param !== void 0 && paramOf(z) !== param) continue;
-          if (start < z.timelineEnd + eps && z.timelineStart < end + eps) {
+          const overlap = Math.min(end, z.timelineEnd) - Math.max(start, z.timelineStart);
+          if (overlap > eps) {
             return z;
           }
         }
         return null;
+      }
+      function keepKeysFor(items, rec) {
+        const out = [];
+        if (!rec) return out;
+        const param = paramOf(rec);
+        for (const z of items || []) {
+          if (!z) continue;
+          if (rec.id !== void 0 && z.id === rec.id) continue;
+          if (rec.trackIndex !== void 0 && z.trackIndex !== rec.trackIndex) continue;
+          if (paramOf(z) === "time") continue;
+          if (paramOf(z) !== param) continue;
+          for (const k of z.keys || []) {
+            const t = typeof k === "number" ? k : k && typeof k === "object" && typeof k.time === "number" ? k.time : NaN;
+            if (Number.isFinite(t)) out.push(t);
+          }
+        }
+        return out;
       }
       function cropAnchor(rect) {
         if (!Array.isArray(rect) || rect.length < 4) return null;
@@ -5308,6 +5331,7 @@
         getEffect,
         validateParams,
         checkOverlap,
+        keepKeysFor,
         cropAnchor,
         formatTimecode,
         planZoom,
@@ -6916,7 +6940,7 @@
                 const file = flashImage(resolved.dir, info.frameWidth || 1080, info.frameHeight || 1920);
                 hostResult = await call2("flash", info.projectId, info.seqId, Object.assign({}, plan, { file }));
               } else {
-                hostResult = await call2("zoom", info.projectId, info.seqId, Object.assign({}, plan, { role: target.role }));
+                hostResult = await call2("zoom", info.projectId, info.seqId, Object.assign({}, plan, { role: target.role, keepKeys: zoom.keepKeysFor(plannedRecords, plan) }));
               }
               const record = {
                 id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
@@ -6968,7 +6992,8 @@
                       keys: rec.keys,
                       remainingCount: remainingOnTrack,
                       param: zoom.paramOf(rec),
-                      base: rec.base || null
+                      base: rec.base || null,
+                      keepKeys: zoom.keepKeysFor(zoom.zoomsForSequence(zoom.readZooms(), info.projectId, info.seqId), rec)
                     });
                   }
                   zoom.removeZoomRecord(rec.id);
@@ -7158,7 +7183,8 @@
             keys: target.keys,
             remainingCount: remainingOnTrack,
             param: zoom.paramOf(target),
-            base: target.base || null
+            base: target.base || null,
+            keepKeys: zoom.keepKeysFor(items, target)
           });
           zoom.removeZoomRecord(target.id);
           renderList();
@@ -7265,7 +7291,8 @@
               keys: target.keys,
               remainingCount: remainingOnTrack,
               param: zoom.paramOf(target),
-              base: target.base || null
+              base: target.base || null,
+              keepKeys: zoom.keepKeysFor(items, target)
             });
             let hostResult;
             try {

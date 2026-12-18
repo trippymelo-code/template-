@@ -125,6 +125,7 @@ function list(key, items = []) {
 
 function createTimeHostEnv(options = {}) {
   const TICKS = 254016000000;
+  const seqFps = options.fps || 60;
   function MockTime(s = 0) {
     this.seconds = s;
   }
@@ -240,9 +241,16 @@ function createTimeHostEnv(options = {}) {
     return clip;
   }
 
+  // Premiere zählt im Zeitcode ganze Frames (Basis gerundet), die Zeit folgt der echten Bildrate.
   function parseTC(tc, fps = 60) {
-    const [hh, mm, ss, ff] = String(tc).split(":").map(Number);
-    return hh * 3600 + mm * 60 + ss + ff / fps;
+    const [hh, mm, ss, ff] = String(tc).split(/[:;]/).map(Number);
+    const base = Math.round(fps);
+    let frames = (hh * 3600 + mm * 60 + ss) * base + ff;
+    if (String(tc).includes(";")) {
+      const minutes = hh * 60 + mm;
+      frames -= (base / 15) * (minutes - Math.floor(minutes / 10));
+    }
+    return frames / fps - (options.zeroPoint || 0);
   }
 
   function makeTrack(clipsArr = [], locked = false) {
@@ -356,7 +364,8 @@ function createTimeHostEnv(options = {}) {
   const seq = {
     sequenceID: "S1",
     name: "SHORT_ZeitTest",
-    timebase: String(TICKS / 60),
+    timebase: String(TICKS / seqFps),
+    zeroPoint: String(Math.round((options.zeroPoint || 0) * TICKS)),
     videoTracks: list("numTracks", videoTracks),
     audioTracks: list("numTracks", audioTracks),
     getSettings: () => ({ videoFrameWidth: 1080, videoFrameHeight: 1920 }),
@@ -392,14 +401,14 @@ function createTimeHostEnv(options = {}) {
     project: {
       getActiveSequence: () => ({
         get CTI() {
-          const total = Math.round(playerPos.seconds * 60);
+          const total = Math.round((options.staleCti ? 2.0 : playerPos.seconds) * 60);
           const ff = total % 60;
           const s = Math.floor(total / 60);
           const pad = (n) => String(n).padStart(2, "0");
           return { timecode: `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(ff)}` };
         },
-        getVideoTrackAt: (i) => makeQETrack(videoTracks[i], 60),
-        getAudioTrackAt: (i) => makeQETrack(audioTracks[i], 60),
+        getVideoTrackAt: (i) => makeQETrack(videoTracks[i], seqFps),
+        getAudioTrackAt: (i) => makeQETrack(audioTracks[i], seqFps),
       }),
       getVideoEffectByName: (name) => (name === "Transform" || name === "Lumetri Color" ? { name } : null),
     },
@@ -669,4 +678,35 @@ test("Rewind mit verschachteltem V1 lässt keine zusätzlichen langen Tonclips a
   assert.ok(result.ok,result.error);
   assert.equal(env.audioTracks[0].clips.length,3);
   assert.equal(Math.max(...env.audioTracks[0].clips.map(c=>c.end.seconds)),12+plan.delta);
+});
+
+test("59,94 fps und Startzeitcode 01:00:00:00: Speed-Up und Rewind schneiden V1 auch nach 20 s exakt",()=>{
+  for(const [fps,zeroPoint] of [[60000/1001,0],[60,3600],[60000/1001,215784*1001/60000]])for(const method of ["speedUp","rewind"]){
+    const env=createTimeHostEnv({fps,zeroPoint});
+    env.videoTracks[0].clips[0]=env.makeClip("Replay.mp4",0,40);
+    for(const i of [1,3,5])env.videoTracks[i].clips[0].end.seconds=40;
+    env.audioTracks[0].clips[0].end.seconds=40;
+    const opts={...windowArgs,fps,playhead:Math.round(21.78*fps)/fps,clip:{start:0,end:40,inPoint:0}};
+    const plan=method==="speedUp"?speed.planSpeedUp(opts):speed.planRewind(opts);
+    const result=env.callHost(method,"P1","S1",plan);
+    assert.ok(result.ok,method+" "+fps+"/"+zeroPoint+": "+result.error);
+    const fast=env.videoTracks[0].clips.find(c=>c.getSpeed()===3);
+    assert.ok(fast,"V1-Segment mit Tempo 3 fehlt");
+  }
+});
+test("Schnitt an falscher Stelle bricht mit Ort und Zeitcode ab",()=>{
+  const env=createTimeHostEnv({zeroPoint:-1.5});
+  const result=env.callHost("speedUp","P1","S1",speed.planSpeedUp(windowArgs));
+  assert.equal(result.ok,false);
+  assert.match(result.error,/statt .* geschnitten \(Zeitcode 00:00:0\d:\d\d, 60\.000 fps\)/);
+});
+
+test("Veralteter QE-Playhead (CTI) in der Sequenzkopie verhindert den Schnitt nicht",()=>{
+  for(const method of ["speedUp","rewind"]){
+    const env=createTimeHostEnv({staleCti:true});
+    const opts={...windowArgs,playhead:4};
+    const plan=method==="speedUp"?speed.planSpeedUp(opts):speed.planRewind(opts);
+    const result=env.callHost(method,"P1","S1",plan);
+    assert.ok(result.ok,method+": "+result.error);
+  }
 });

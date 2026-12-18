@@ -126,6 +126,13 @@ function validateParams(effectId, strength, duration) {
   if (!effect) throw Error("Unbekannter Effekt: " + effectId);
   const L = limitsOf(effect);
   const num = (v) => String(v).replace(".", ",");
+  // Dauer: ganze Zahlen und eine Nachkommastelle erscheinen mit einer Nachkommastelle (5 -> "5,0", 1.5 -> "1,5"),
+  // zweite Nachkommastellen werden nicht abgeschnitten (0.15 -> "0,15").
+  const numDur = (v) => {
+    const str = String(v);
+    const dec = str.includes(".") ? str.split(".")[1].length : 0;
+    return dec > 1 ? str.replace(".", ",") : Number(v).toFixed(1).replace(".", ",");
+  };
   const s = Number(strength);
   const d = Number(duration);
   if (!Number.isFinite(s) || s < L.minStrength || s > L.maxStrength) {
@@ -135,7 +142,7 @@ function validateParams(effectId, strength, duration) {
   }
   if (!Number.isFinite(d) || d < L.minDuration || d > L.maxDuration) {
     throw Error(
-      `${effect.name}: Dauer muss zwischen ${L.minDuration.toFixed(1).replace(".", ",")} s und ${L.maxDuration.toFixed(1).replace(".", ",")} s liegen.`,
+      `${effect.name}: Dauer muss zwischen ${numDur(L.minDuration)} s und ${numDur(L.maxDuration)} s liegen.`,
     );
   }
   return { effect, strength: round6(s), duration: round6(d) };
@@ -146,11 +153,34 @@ function checkOverlap(existing, start, end, trackIndex, param) {
   for (const z of existing || []) {
     if (trackIndex !== undefined && z.trackIndex !== trackIndex) continue;
     if (param !== undefined && paramOf(z) !== param) continue;
-    if (start < z.timelineEnd + eps && z.timelineStart < end + eps) {
+    // Nur echte Überschneidung melden: Aneinandergrenzen (start === timelineEnd) ist erlaubt,
+    // ebenso eine Rundungsüberlappung bis eps Sekunden.
+    const overlap = Math.min(end, z.timelineEnd) - Math.max(start, z.timelineStart);
+    if (overlap > eps) {
       return z;
     }
   }
   return null;
+}
+
+// 0.2.3: Keyframe-Zeiten aller ANDEREN Einträge derselben Spur und desselben params.
+// Aneinandergrenzende Effekte teilen einen gemeinsamen Keyframe; der darf beim Rückgängigmachen nicht gelöscht werden.
+function keepKeysFor(items, rec) {
+  const out = [];
+  if (!rec) return out;
+  const param = paramOf(rec);
+  for (const z of items || []) {
+    if (!z) continue;
+    if (rec.id !== undefined && z.id === rec.id) continue;
+    if (rec.trackIndex !== undefined && z.trackIndex !== rec.trackIndex) continue;
+    if (paramOf(z) === "time") continue;
+    if (paramOf(z) !== param) continue;
+    for (const k of z.keys || []) {
+      const t = typeof k === "number" ? k : (k && typeof k === "object" && typeof k.time === "number" ? k.time : NaN);
+      if (Number.isFinite(t)) out.push(t);
+    }
+  }
+  return out;
 }
 
 function cropAnchor(rect) {
@@ -579,6 +609,7 @@ module.exports = {
   getEffect,
   validateParams,
   checkOverlap,
+  keepKeysFor,
   cropAnchor,
   formatTimecode,
   planZoom,
