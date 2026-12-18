@@ -15,7 +15,7 @@ var TrippyStudioCEP=(function(){
  function jsonParse(s){
   if(typeof JSON!=="undefined"&&JSON.parse)return JSON.parse(s);
   if(typeof s!=="string")throw Error("Ungültiges JSON");
-  var t=s.replace(/"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/g,'0').replace(/[ \t\r\n]|(?:true|false|null|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)|[\[\]{},:]/g,"");
+  var t=s.replace(/"(?:[^"\\\x00-\x1f]|\\(?:["\\\/bfnrt]|u[0-9a-fA-F]{4}))*"/g,'0').replace(/[ \t\r\n]|(?:true|false|null|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)|[\[\]{},:]/g,"");
   if(t)throw Error("Ungültiges JSON");
   return eval("("+s+")");
  }
