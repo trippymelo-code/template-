@@ -592,3 +592,12 @@ summary {cursor:pointer}
 #memes .m-chip {min-height:24px;padding:2px 8px;border-radius:12px;border:1px solid #454550;background:#1d1d24;color:#ccc;font-size:11px}
 #memes .m-chip[aria-pressed="true"] {background:#553496;border-color:#7b56c9;color:#fff}
 #memes .m-chip-more {border-style:dashed;color:#9a99a8}
+
+/* 0.2.28 Zeit-Effekte halbautomatisch */
+.time-hint { font-size: 11px; color: #a1a1aa; margin: 0 0 8px; line-height: 1.4; }
+.time-pending { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); border-radius: 6px; padding: 8px 10px; margin: 0 0 10px; }
+.time-pending[hidden] { display: none; }
+.time-pending strong { display: block; color: #fbbf24; margin-bottom: 4px; }
+.time-pending-text { margin: 0 0 4px; font-size: 12px; line-height: 1.45; }
+.time-pending-note { margin: 0 0 8px; font-size: 10px; color: #a1a1aa; }
+.time-pending-actions { display: flex; gap: 8px; }

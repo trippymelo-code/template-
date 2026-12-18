@@ -1616,24 +1616,93 @@ function animate(clip,v){
     throw Error("Tonspur A"+(i+1)+" ist gesperrt. Alle belegten Spuren für Zeit-Effekte zuerst entsperren.");
   }
  }
+ // 0.2.28 halbautomatisch: QE setSpeed liefert in Premiere 26 kein verlässliches Tempo (live 18.12.).
+ // Das Panel schneidet und markiert, das Tempo setzt Premiere selbst über Strg+R, danach liest
+ // timeFinish die echten Längen aus und schließt die Lücken auf allen Spuren synchron.
+ function trackOf(s,ref){return ref.audio?s.audioTracks[ref.track]:s.videoTracks[ref.track];}
+ function refLabel(ref){return (ref.audio?"A":"V")+(ref.track+1);}
+ function selectRefs(s,refs,fps){
+  var g,t,j,tracks,n=0,missing=false,i,c;
+  for(g=0;g<2;g++){
+   tracks=g?s.audioTracks:s.videoTracks;
+   for(t=0;t<tracks.numTracks;t++){
+    if(!tracks[t])continue;
+    for(j=0;j<tracks[t].clips.numItems;j++){
+     c=tracks[t].clips[j];
+     if(typeof c.setSelected==="function")try{c.setSelected(false,true);}catch(ignore){}
+    }
+   }
+  }
+  for(i=0;i<refs.length;i++){
+   c=findClipAt(trackOf(s,refs[i]),Number(refs[i].start),0.5/fps);
+   if(!c)throw Error("Clip auf "+refLabel(refs[i])+" bei "+Number(refs[i].start).toFixed(2)+" s nicht gefunden.");
+   if(typeof c.setSelected!=="function"){missing=true;continue;}
+   try{c.setSelected(true,true);n++;}catch(e){missing=true;}
+  }
+  return {selected:n,manualSelect:missing};
+ }
+ // Alles ab „at“ auf allen Spuren um „gap“ nach links ziehen; durchlaufende Standbilder kürzen.
+ function closeGap(s,at,gap,fps){
+  if(Math.abs(gap)<0.5/fps)return;
+  var g,t,tracks,tr,span,e;
+  for(g=0;g<2;g++){
+   tracks=g?s.audioTracks:s.videoTracks;
+   for(t=0;t<tracks.numTracks;t++){
+    tr=tracks[t];
+    if(!tr||!tr.clips.numItems)continue;
+    span=findClipSpanning(tr,at,0.5/fps);
+    if(span&&isStillClip(span)){e=new Time();e.seconds=Math.max(seconds(span.start)+1/fps,seconds(span.end)-gap);span.end=e;}
+    shiftClipsFrom(tr,at,-gap);
+   }
+  }
+ }
+ function activeCopy(pid,sid){
+  var p=project(),s=p.activeSequence;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)
+   throw Error("Bitte die Arbeitskopie (Sequenz mit „· Speed-Up“ bzw. „· Rewind“) wieder öffnen und erneut auf „Fertig“ klicken.");
+  var fps=254016000000/Number(s.timebase);if(!isFinite(fps)||fps<=0)fps=60;
+  return {s:s,fps:fps};
+ }
+ // Misst die markierten Clips eines Segments (vor jeder Verschiebung). Alle müssen gleich lang sein.
+ function measureSegment(s,seg,fps){
+  var refs=seg.refs||[],i,c,d,first=null,firstLabel="",pct;
+  if(!refs.length)return Number(seg.duration);
+  for(i=0;i<refs.length;i++){
+   c=findClipAt(trackOf(s,refs[i]),Number(refs[i].start),0.5/fps);
+   if(!c)throw Error("Clip auf "+refLabel(refs[i])+" bei "+Number(refs[i].start).toFixed(2)+" s fehlt. Strg+R ohne „Nachfolgende Clips verschieben“ verwenden.");
+   if(!refs[i].audio&&typeof c.isSpeedReversed==="function"&&!!c.isSpeedReversed()!==!!seg.reverse)
+    throw Error(seg.reverse?"„Rückwärts abspielen“ ist auf "+refLabel(refs[i])+" nicht angehakt.":"„Rückwärts abspielen“ ist auf "+refLabel(refs[i])+" angehakt, sollte aber aus sein.");
+   d=seconds(c.end)-seconds(c.start);
+   if(first===null){first=d;firstLabel=refLabel(refs[i]);}
+   else if(Math.abs(d-first)>1.05/fps){
+    pct=function(x){return Math.round(Number(seg.duration)/x*100)+" %";};
+    throw Error("Unterschiedliches Tempo: "+firstLabel+" "+pct(first)+", "+refLabel(refs[i])+" "+pct(d)+". Alle markierten Clips gemeinsam mit Strg+R ändern.");
+   }
+  }
+  if(Number(seg.speed)>1&&first>Number(seg.duration)-0.5/fps)
+   throw Error("Tempo wurde noch nicht geändert. Markierte Clips: Strg+R → "+Math.round(Number(seg.speed)*100)+" %"+(seg.reverse?", „Rückwärts abspielen“ an":"")+" → OK, dann „Fertig“.");
+  if(first>Number(seg.slot)+0.55/fps)throw Error("Clips sind länger als vorgesehen ("+first.toFixed(2)+" s statt höchstens "+Number(seg.slot).toFixed(2)+" s).");
+  return first;
+ }
  function speedUp(pid,sid,job){
   var p=project(),s=p.activeSequence,i,notes=[];
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(String(s.name)))
    throw Error("Der aktive Short hat gewechselt. Eine SHORT_-Timeline öffnen.");
   checkTracksUnlocked(s);
   var fps=254016000000/Number(s.timebase);if(!isFinite(fps)||fps<=0)fps=60;
-  var tStart=Number(job.timelineStart),tEnd=Number(job.timelineEnd),speed=Number(job.speed),newDur=Number(job.newDuration),delta=Number(job.delta);
-  if(!(tEnd>tStart&&speed>=1.5&&speed<=8&&newDur>0&&delta<0))throw Error("Ungültige Speed-Up-Werte.");
+  var tStart=Number(job.timelineStart),tEnd=Number(job.timelineEnd),speed=Number(job.speed);
+  if(!(tEnd>tStart&&speed>=1.5&&speed<=8))throw Error("Ungültige Speed-Up-Werte.");
   try{app.enableQE();}catch(qeErr){throw Error("QE-DOM konnte nicht aktiviert werden: "+errorText(qeErr));}
   var qeSeq=qe.project.getActiveSequence();
   if(!qeSeq||(qeSeq.name&&String(qeSeq.name)!==String(s.name)))throw Error("QE-Sequenz stimmt nicht mit der Arbeitskopie überein.");
   var prevPos=typeof s.getPlayerPosition==="function"?s.getPlayerPosition():null;
-  var affected=[],gameIdx=typeof job.gameIndex==="number"?job.gameIndex:5,faceIdx=typeof job.faceIndex==="number"?job.faceIndex:1,itemsIdx=typeof job.itemsIndex==="number"?job.itemsIndex:3;
+  var affected=[],refs=[],freeze=[],audioTrim=[],gameIdx=typeof job.gameIndex==="number"?job.gameIndex:5,faceIdx=typeof job.faceIndex==="number"?job.faceIndex:1,itemsIdx=typeof job.itemsIndex==="number"?job.itemsIndex:3;
   var mediaTracks={};
   mediaTracks[gameIdx]="speed";
   mediaTracks[itemsIdx]="speed";
   mediaTracks[faceIdx]=job.facecamMode==="freeze"?"freeze":"speed";
   if(s.videoTracks[0]&&s.videoTracks[0].clips.numItems>0&&!isStillClip(s.videoTracks[0].clips[0]))mediaTracks[0]="speed";
+  var sel;
   try{
    for(i=0;i<s.videoTracks.numTracks;i++){
     var vt=s.videoTracks[i];
@@ -1645,52 +1714,102 @@ function animate(clip,v){
      if(seconds(source.end)<tEnd-0.5/fps)throw Error("Bereich auf V"+(i+1)+" enthält einen Schnitt.");
      razorTrackAt(s,qeSeq,false,i,tEnd,fps);
      razorTrackAt(s,qeSeq,false,i,tStart,fps);
-     var seg=findClipAt(vt,tStart,0.5/fps);
-     if(!seg)throw Error("Speed-Up-Segment auf V"+(i+1)+" nach dem Schnitt nicht gefunden.");
-     if(mode==="freeze"){
-      var fe=new Time();fe.seconds=tStart+newDur;seg.end=fe;
-     }else{
-      applyClipSpeed(vt,seg,speed,false,false,"V"+(i+1),fps,newDur);
-     }
-     shiftClipsFrom(vt,tEnd,delta);
+     if(!findClipAt(vt,tStart,0.5/fps))throw Error("Speed-Up-Segment auf V"+(i+1)+" nach dem Schnitt nicht gefunden.");
+     if(mode==="freeze")freeze.push({audio:false,track:i,start:tStart});
+     else refs.push({audio:false,track:i,start:tStart});
      affected.push("V"+(i+1));
-    }else{
-     var span=findClipSpanning(vt,tStart+0.002,0.0001);
-     if(span&&isStillClip(span)&&seconds(span.end)>=tEnd-0.002){
-      var se=new Time();se.seconds=Math.max(seconds(span.start)+1/fps,seconds(span.end)+delta);
-      span.end=se;
-     }
-     shiftClipsFrom(vt,tEnd,delta);
     }
    }
-   for(i=0;i<s.audioTracks.numTracks;i++){
+   for(i=0;i<Math.min(2,s.audioTracks.numTracks);i++){
     var at=s.audioTracks[i];
     if(!at||!at.clips.numItems)continue;
-    if(i<2&&(findClipSpanning(at,tStart+0.002,0.0001)||findClipAt(at,tStart,0.5/fps))){
-     var audioSource=findClipSpanning(at,tStart+0.002,0.0001)||findClipAt(at,tStart,0.5/fps);
-     if(seconds(audioSource.end)<tEnd-0.5/fps)throw Error("Bereich auf A"+(i+1)+" enthält einen Schnitt.");
-     razorTrackAt(s,qeSeq,true,i,tEnd,fps);
-     razorTrackAt(s,qeSeq,true,i,tStart,fps);
-     var aseg=findClipAt(at,tStart,0.5/fps);
-     if(!aseg)throw Error("Tonsegment auf A"+(i+1)+" fehlt.");
-     if(aseg){
-      if(job.audioMode==="pitch"){
-       applyClipSpeed(at,aseg,speed,false,false,"A"+(i+1),fps,newDur);
-      }else{
-       var ae=new Time();ae.seconds=tStart+newDur;aseg.end=ae;
-       if(job.audioMode==="mute")aseg.disabled=true;
-      }
-     }
-     shiftClipsFrom(at,tEnd,delta);
-     affected.push("A"+(i+1));
-    }else{
-     shiftClipsFrom(at,tEnd,delta);
-    }
+    var audioSource=findClipSpanning(at,tStart+0.002,0.0001)||findClipAt(at,tStart,0.5/fps);
+    if(!audioSource)continue;
+    if(seconds(audioSource.end)<tEnd-0.5/fps)throw Error("Bereich auf A"+(i+1)+" enthält einen Schnitt.");
+    razorTrackAt(s,qeSeq,true,i,tEnd,fps);
+    razorTrackAt(s,qeSeq,true,i,tStart,fps);
+    if(!findClipAt(at,tStart,0.5/fps))throw Error("Tonsegment auf A"+(i+1)+" fehlt.");
+    if(job.audioMode==="pitch")refs.push({audio:true,track:i,start:tStart});
+    else audioTrim.push({audio:true,track:i,start:tStart,mute:job.audioMode==="mute"});
+    affected.push("A"+(i+1));
    }
+   sel=selectRefs(s,refs,fps);
   }finally{
    if(prevPos&&typeof s.setPlayerPosition==="function")try{s.setPlayerPosition(prevPos.ticks);}catch(ignore){}
   }
-  return {tracks:affected,delta:delta,newDuration:newDur,note:notes.join(" ")};
+  var segment={kind:"speed",start:tStart,duration:tEnd-tStart,slot:tEnd-tStart,speed:speed,reverse:false,refs:refs};
+  return {manual:true,tracks:affected,selected:sel.selected,manualSelect:sel.manualSelect,
+   steps:[{kind:"speed",speed:speed,reverse:false,refs:refs}],segments:[segment],freeze:freeze,audioTrim:audioTrim,note:notes.join(" ")};
+ }
+ function speedUpFinish(pid,sid,job){
+  var c0=activeCopy(pid,sid),s=c0.s,fps=c0.fps,seg=job.segments&&job.segments[0],i,c,e;
+  if(!seg)throw Error("Kein vorbereiteter Speed-Up gefunden.");
+  var tStart=Number(seg.start),slot=Number(seg.slot);
+  var d=measureSegment(s,seg,fps);
+  var lists=[job.freeze||[],job.audioTrim||[]];
+  for(i=0;i<lists[0].length+lists[1].length;i++){
+   var r=i<lists[0].length?lists[0][i]:lists[1][i-lists[0].length];
+   c=findClipAt(trackOf(s,r),Number(r.start),0.5/fps);
+   if(!c)throw Error("Clip auf "+refLabel(r)+" bei "+tStart.toFixed(2)+" s fehlt.");
+  }
+  for(i=0;i<lists[0].length+lists[1].length;i++){
+   var r2=i<lists[0].length?lists[0][i]:lists[1][i-lists[0].length];
+   c=findClipAt(trackOf(s,r2),Number(r2.start),0.5/fps);
+   e=new Time();e.seconds=tStart+d;c.end=e;
+   if(r2.mute)c.disabled=true;
+  }
+  closeGap(s,tStart+slot,slot-d,fps);
+  return {delta:d-slot,newDuration:d,speed:slot/d};
+ }
+ function rewindFinish(pid,sid,job){
+  var c0=activeCopy(pid,sid),s=c0.s,fps=c0.fps,segs=job.segments||[],k,i,off=0,soundTracks=[],notes=[];
+  if(!segs.length)throw Error("Kein vorbereiteter Rewind gefunden.");
+  for(k=0;k<segs.length;k++)segs[k].measured=measureSegment(s,segs[k],fps);
+  for(k=0;k<segs.length;k++){
+   var st=Number(segs[k].start)+off,gap=Number(segs[k].slot)-segs[k].measured;
+   closeGap(s,st+Number(segs[k].slot),gap,fps);
+   segs[k].finalStart=st;
+   off-=gap;
+  }
+  for(k=0;k<segs.length;k++){
+   if(segs[k].kind!=="rewind")continue;
+   if(job.look==="glitch"&&job.glitchKeys&&job.glitchKeys.length){
+    for(i=0;i<segs[k].refs.length;i++){
+     var ref=segs[k].refs[i];
+     if(ref.audio)continue;
+     var ins=findClipAt(s.videoTracks[ref.track],segs[k].finalStart,0.5/fps);
+     var gtf=ins?transformComponent(ref.track,ins,true):null;
+     if(gtf){
+      var gIn=ins.inPoint?seconds(ins.inPoint):0,gKeys=[],gi;
+      for(gi=0;gi<job.glitchKeys.length;gi++)gKeys.push({time:gIn+job.glitchKeys[gi].time,value:job.glitchKeys[gi].value,interp:job.glitchKeys[gi].interp});
+      shakeOn(gtf,ins,"V"+(ref.track+1),{keys:gKeys});
+     }else notes.push("Glitch-Look auf V"+(ref.track+1)+": Effekt „Transformieren“ fehlt.");
+    }
+   }
+   if(job.soundFile){
+    var sr=sound(pid,sid,{file:job.soundFile,at:segs[k].finalStart,duration:segs[k].measured,gain:Number(job.soundGain)||0,trim:true,autoTrack:true});
+    if(sr&&sr.trackLabel)soundTracks.push(sr.trackLabel);
+   }
+  }
+  var total=0;for(k=0;k<segs.length;k++)total+=segs[k].measured;
+  return {delta:total,soundTracks:soundTracks,note:notes.join(" ")};
+ }
+ function timeSelect(pid,sid,job){
+  var c0=activeCopy(pid,sid);
+  return selectRefs(c0.s,job.refs||[],c0.fps);
+ }
+ // Zurück zum Original; die Arbeitskopie bleibt mit „(abgebrochen)“ im Projekt.
+ function timeCancel(pid,sid,job){
+  var p=project(),i,orig=null,copy=null;
+  if(id(p)!==pid)throw Error("Anderes Projekt geöffnet.");
+  for(i=0;i<p.sequences.numSequences;i++){
+   if(String(p.sequences[i].sequenceID)===String(job.originalId))orig=p.sequences[i];
+   if(String(p.sequences[i].sequenceID)===String(sid))copy=p.sequences[i];
+  }
+  if(!orig)throw Error("Original-Sequenz nicht gefunden.");
+  if(copy&&!/\(abgebrochen\)$/.test(String(copy.name)))try{copy.name=String(copy.name)+" (abgebrochen)";}catch(ignore){}
+  p.openSequence(orig.sequenceID);
+  return {seqId:String(orig.sequenceID),seqName:String(orig.name)};
  }
  function rewind(pid,sid,job){
   var p=project(),s=p.activeSequence,i,k,notes=[];
@@ -1700,6 +1819,18 @@ function animate(clip,v){
   var fps=254016000000/Number(s.timebase);if(!isFinite(fps)||fps<=0)fps=60;
   var tStart=Number(job.timelineStart),tEnd=Number(job.timelineEnd),dur=Number(job.duration),delta=Number(job.delta),segs=job.segments||[];
   if(!(tEnd>tStart&&dur>0&&delta>0&&segs.length>0))throw Error("Ungültige Rewind-Werte.");
+  // Halbautomatisch: Jedes Segment wird mit 1× eingesetzt. Platz dahinter = Länge nach dem Tempo
+  // (bei Zeitlupe länger als der Clip); Strg+R ändert das Tempo, rewindFinish schließt die Lücken.
+  var plan=segs,lay=[],cursor=tEnd;
+  for(k=0;k<plan.length;k++){
+   var sp=Number(plan[k].speed)||1,slot=sp<1?Math.ceil(dur*fps/sp-1e-6)/fps:dur;
+   lay.push({kind:plan[k].kind,start:cursor,end:cursor+dur,duration:dur,slot:slot,speed:sp,reverse:!!plan[k].reverse,refs:[]});
+   cursor+=slot;
+  }
+  segs=[];
+  for(k=0;k<lay.length;k++)segs.push({kind:lay[k].kind,start:lay[k].start,end:lay[k].end,duration:dur,speed:1,reverse:false});
+  delta=cursor-tEnd;
+  function needsSpeed(k){return lay[k].reverse||Math.abs(lay[k].speed-1)>0.001;}
   try{app.enableQE();}catch(qeErr){throw Error("QE-DOM konnte nicht aktiviert werden: "+errorText(qeErr));}
   var qeSeq=qe.project.getActiveSequence();
   if(!qeSeq||(qeSeq.name&&String(qeSeq.name)!==String(s.name)))throw Error("QE-Sequenz stimmt nicht mit der Arbeitskopie überein.");
@@ -1764,15 +1895,8 @@ function animate(clip,v){
      copyClipStyle(src.clip,ins,src.index,notes);
      if(seg.kind==="rewind"&&job.look==="vhs"){
       setLumetri(src.index,ins,{saturation:65,contrast:25,sharpen:30},notes);
-     }else if(seg.kind==="rewind"&&job.look==="glitch"&&job.glitchKeys&&job.glitchKeys.length){
-      var gtf=transformComponent(src.index,ins,true);
-      if(gtf){
-       var gIn=ins.inPoint?seconds(ins.inPoint):0,gKeys=[],gi;
-       for(gi=0;gi<job.glitchKeys.length;gi++)gKeys.push({time:gIn+job.glitchKeys[gi].time,value:job.glitchKeys[gi].value,interp:job.glitchKeys[gi].interp});
-       shakeOn(gtf,ins,vLabel,{keys:gKeys});
-      }
-      else notes.push("Glitch-Look auf "+vLabel+": Effekt „Transformieren“ fehlt.");
      }
+     if(needsSpeed(k))lay[k].refs.push({audio:false,track:src.index,start:seg.start});
     }
     affected.push(vLabel);
    }
@@ -1784,22 +1908,25 @@ function animate(clip,v){
      if(aseg.kind==="rewind"&&job.audioMode==="mute")continue;
      var asub=aNested?asrc.item:excerpt(asrc.item,s.name+" "+aseg.kind+" "+aLabel,asrc.srcIn,dur,false,true);
      insertTimeSegment(aTrack,asrc.index,true,asub,aNested,asrc.srcIn,dur,aseg,fps,aLabel);
+     if(needsSpeed(k))lay[k].refs.push({audio:true,track:asrc.index,start:aseg.start});
     }
     affected.push(aLabel);
    }
-   // 3) Optionaler Rewind-Sound auf A3 (mit automatischem Ausweichen auf A4/A5).
-   var soundTracks=[];
-   if(job.soundFile){
-    for(k=0;k<segs.length;k++){
-     if(segs[k].kind!=="rewind")continue;
-     var sr=sound(pid,sid,{file:job.soundFile,at:segs[k].start,duration:segs[k].duration,gain:Number(job.soundGain)||0,trim:true,autoTrack:true});
-     if(sr&&sr.trackLabel)soundTracks.push(sr.trackLabel);
-    }
+   // 3) Rewind-Clips markieren. Glitch-Look und Rewind-Sound setzt rewindFinish an die echten Stellen.
+   var steps=[],rwRefs=[],rpRefs=[],rpSpeed=1,rwSpeed=1;
+   for(k=0;k<lay.length;k++){
+    var target=lay[k].kind==="rewind"?rwRefs:rpRefs;
+    for(i=0;i<lay[k].refs.length;i++)target.push(lay[k].refs[i]);
+    if(lay[k].kind==="rewind")rwSpeed=lay[k].speed;else rpSpeed=lay[k].speed;
    }
+   if(rwRefs.length)steps.push({kind:"rewind",speed:rwSpeed,reverse:true,refs:rwRefs});
+   if(rpRefs.length)steps.push({kind:"replay",speed:rpSpeed,reverse:false,refs:rpRefs});
+   if(!steps.length)throw Error("Keine Rewind-Clips eingesetzt.");
+   var sel=selectRefs(s,steps[0].refs,fps);
   }finally{
    if(prevPos&&typeof s.setPlayerPosition==="function")try{s.setPlayerPosition(prevPos.ticks);}catch(ignore){}
   }
-  return {tracks:affected,delta:delta,segments:segs.length,soundTracks:soundTracks,note:notes.join(" ")};
+  return {manual:true,tracks:affected,delta:delta,segments:lay,steps:steps,selected:sel.selected,manualSelect:sel.manualSelect,note:notes.join(" ")};
  }
  function renderShort(pid,sid,destination,presetPath){
   return exportShort(pid,sid,destination,false,presetPath,true);
@@ -1840,5 +1967,5 @@ function animate(clip,v){
   }
   return {jobId:String(job),output:file.fsName,started:started};
  }
- return {renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(timeEffectOnCopy(speedUp,"Speed-Up")),rewind:wrap(timeEffectOnCopy(rewind,"Rewind")),mediaPaths:wrap(mediaPaths)};
+ return {renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(timeEffectOnCopy(speedUp,"Speed-Up")),rewind:wrap(timeEffectOnCopy(rewind,"Rewind")),speedUpFinish:wrap(speedUpFinish),rewindFinish:wrap(rewindFinish),timeSelect:wrap(timeSelect),timeCancel:wrap(timeCancel),mediaPaths:wrap(mediaPaths)};
 })();

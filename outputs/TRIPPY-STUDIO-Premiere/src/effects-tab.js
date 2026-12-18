@@ -258,6 +258,15 @@ function initEffectsTab({ root, status, run }) {
     createEl("h2", section, grp.title);
     cardHosts[grp.id] = createEl("div", section, null, "zoom-cards");
   }
+  // 0.2.28: Zeit-Effekte arbeiten halbautomatisch auf einer Sequenzkopie.
+  const timeHint = createEl("p", cardHosts.time.parentElement, "Legt eine Kopie deiner Sequenz an, das Original bleibt erhalten. Das Panel schneidet und markiert die Clips; das Tempo stellst du in Premiere mit Strg+R ein. Die Werte zeigt das Panel an.", "time-hint");
+  const pendingBox = createEl("div", cardHosts.time.parentElement, null, "time-pending");
+  pendingBox.dataset.timePending = "1";
+  pendingBox.setAttribute("aria-live", "polite");
+  pendingBox.hidden = true;
+  cardHosts.time.parentElement.insertBefore(timeHint, cardHosts.time);
+  cardHosts.time.parentElement.insertBefore(pendingBox, cardHosts.time);
+  let pendingTime = null;
 
   for (const eff of zoom.EFFECTS) {
     const L = zoom.limitsOf(eff);
@@ -638,12 +647,12 @@ function initEffectsTab({ root, status, run }) {
       auSel.addEventListener("change", persistSpeedUp);
 
       const actions = createEl("div", body, null, "zoom-actions");
-      const applyBtn = createEl("button", actions, "Anwenden", "zoom-apply");
+      const applyBtn = createEl("button", actions, "Vorbereiten", "zoom-apply");
       applyBtn.type = "button";
       applyBtn.dataset.applyEffect = "speed-up";
       const confirmEl = createEl("span", actions, "", "zoom-confirm");
       confirmEl.setAttribute("aria-live", "polite");
-      applyBtn.title = "Auf einer neuen Sequenzkopie anwenden. Das Original bleibt erhalten.";
+      applyBtn.title = "Legt eine Sequenzkopie an, schneidet und markiert die Clips. Das Tempo stellst du danach mit Strg+R ein.";
       applyBtn.addEventListener("click", () => run(() => applyTimeEffect("speed-up")));
       timeInputs["speed-up"] = { sp, du, fcSel, auSel, applyBtn, confirmEl };
       inputs.set("speed-up", { applyBtn, confirmEl });
@@ -750,12 +759,12 @@ function initEffectsTab({ root, status, run }) {
       sndSel.addEventListener("change", persistRewind);
 
       const actions = createEl("div", body, null, "zoom-actions");
-      const applyBtn = createEl("button", actions, "Anwenden", "zoom-apply");
+      const applyBtn = createEl("button", actions, "Vorbereiten", "zoom-apply");
       applyBtn.type = "button";
       applyBtn.dataset.applyEffect = "rewind";
       const confirmEl = createEl("span", actions, "", "zoom-confirm");
       confirmEl.setAttribute("aria-live", "polite");
-      applyBtn.title = "Auf einer neuen Sequenzkopie anwenden. Das Original bleibt erhalten.";
+      applyBtn.title = "Legt eine Sequenzkopie an, schneidet und markiert die Clips. Das Tempo stellst du danach mit Strg+R ein.";
       applyBtn.addEventListener("click", () => run(() => applyTimeEffect("rewind")));
       timeInputs.rewind = { sp, du, rp, replaySel, auSel, lookSel, sndSel, applyBtn, confirmEl };
       inputs.set("rewind", { applyBtn, confirmEl });
@@ -1344,6 +1353,7 @@ function initEffectsTab({ root, status, run }) {
   }
 
   async function applyTimeEffect(effectId) {
+    if (pendingTime) throw Error("Erst den vorbereiteten Zeit-Effekt mit „Fertig“ abschließen oder „Abbrechen“.");
     const info = await call("playhead");
     current = info;
     renderContext();
@@ -1385,40 +1395,7 @@ function initEffectsTab({ root, status, run }) {
         itemsIndex,
       });
       const hostResult = await call("speedUp", info.projectId, info.seqId, plan);
-      if (hostResult && hostResult.seqId) {
-        current = { ...info, seqId: hostResult.seqId, seqName: hostResult.seqName };
-        renderContext();
-      }
-      const tracksLabel = (hostResult && Array.isArray(hostResult.tracks) && hostResult.tracks.length)
-        ? hostResult.tracks.join(" + ")
-        : `V${gameIndex + 1}`;
-      zoom.addZoomRecord({
-        id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
-        projectId: info.projectId,
-        seqId: current.seqId,
-        trackIndex: gameIndex,
-        trackName: tracksLabel,
-        type: "speed-up",
-        param: "time",
-        label: "Speed-Up",
-        speed: plan.speed,
-        duration: plan.duration,
-        newDuration: plan.newDuration,
-        delta: plan.delta,
-        facecamMode: plan.facecamMode,
-        audioMode: plan.audioMode,
-        timelineStart: plan.timelineStart,
-        timelineEnd: plan.resultEnd,
-      });
-      renderList();
-      const tc = zoom.formatTimecode(plan.timelineStart, info.fps);
-      showConfirmation("speed-up", tc);
-      const parts = [
-        `Speed-Up (${String(plan.speed).replace(".", ",")}×) auf ${tracksLabel} bei ${tc} gesetzt (${plan.duration.toFixed(2).replace(".", ",")} s → ${plan.newDuration.toFixed(2).replace(".", ",")} s).`,
-      ];
-      if (plan.shortened) parts.push("Auf Clipende gekürzt.");
-      if (hostResult && hostResult.note) parts.push(hostResult.note);
-      status(parts.join(" "));
+      startPending("speed-up", info, plan, hostResult, gameIndex);
       return;
     }
 
@@ -1445,43 +1422,143 @@ function initEffectsTab({ root, status, run }) {
       itemsIndex,
     });
     const hostResult = await call("rewind", info.projectId, info.seqId, plan);
-    if (hostResult && hostResult.seqId) {
+    startPending("rewind", info, plan, hostResult, gameIndex);
+  }
+
+  // 0.2.28 halbautomatisch: Das Panel hat geschnitten und markiert; das Tempo stellt der Nutzer mit
+  // Strg+R in Premiere ein. „Fertig“ liest die echten Längen und schließt die Lücken.
+  function refsText(refs) {
+    const names = [];
+    for (const r of refs || []) {
+      const n = (r.audio ? "A" : "V") + (r.track + 1);
+      if (!names.includes(n)) names.push(n);
+    }
+    return names.join(", ");
+  }
+  function startPending(effectId, info, plan, hostResult, gameIndex) {
+    if (!hostResult || !hostResult.manual || !Array.isArray(hostResult.steps) || !hostResult.steps.length) {
+      throw Error("Premiere hat keine Clips für das Tempo vorbereitet.");
+    }
+    if (hostResult.seqId) {
       current = { ...info, seqId: hostResult.seqId, seqName: hostResult.seqName };
       renderContext();
     }
-    const tracksLabel = (hostResult && Array.isArray(hostResult.tracks) && hostResult.tracks.length)
-      ? hostResult.tracks.join(" + ")
-      : `V${gameIndex + 1}`;
-    zoom.addZoomRecord({
-      id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+    pendingTime = {
+      effectId,
       projectId: info.projectId,
-      seqId: current.seqId,
-      trackIndex: gameIndex,
-      trackName: tracksLabel,
-      type: "rewind",
-      param: "time",
-      label: "Rewind",
-      speed: plan.speed,
-      duration: plan.duration,
-      repeats: plan.repeats,
-      replaySpeed: plan.replaySpeed,
-      delta: plan.delta,
-      audioMode: plan.audioMode,
-      look: plan.look,
-      timelineStart: plan.timelineStart,
-      timelineEnd: plan.resultEnd,
-    });
-    renderList();
-    const tc = zoom.formatTimecode(plan.timelineStart, info.fps);
-    showConfirmation("rewind", tc);
-    const parts = [
-      `Rewind (${String(plan.speed).replace(".", ",")}×, ${plan.repeats}× Wdh.) auf ${tracksLabel} bei ${tc} gesetzt (Timeline +${plan.delta.toFixed(2).replace(".", ",")} s).`,
-    ];
-    if (hostResult && Array.isArray(hostResult.soundTracks) && hostResult.soundTracks.length) {
-      parts.push(`Rewind-Sound auf ${hostResult.soundTracks.join(", ")}.`);
+      originalId: info.seqId,
+      copyId: hostResult.seqId || info.seqId,
+      copyName: hostResult.seqName || info.seqName,
+      fps: info.fps,
+      gameIndex,
+      plan,
+      host: hostResult,
+      step: 0,
+    };
+    renderPending();
+    status(`${effectId === "speed-up" ? "Speed-Up" : "Rewind"} vorbereitet: ${pendingStepText()}`);
+  }
+  function pendingStepText() {
+    if (!pendingTime) return "";
+    const st = pendingTime.host.steps[pendingTime.step];
+    const pct = Math.round(Number(st.speed) * 100);
+    const rev = st.reverse ? "„Rückwärts abspielen“ AN" : "„Rückwärts abspielen“ AUS";
+    const sel = pendingTime.host.manualSelect || pendingTime.selectFailed
+      ? `Clips auf ${refsText(st.refs)} bei ${zoom.formatTimecode(st.refs[0].start, pendingTime.fps)} selbst markieren (Strg+Klick), dann`
+      : `Markiert sind ${refsText(st.refs)}. In Premiere`;
+    return `${sel} Strg+R → Geschwindigkeit ${pct} %, ${rev}, „Nachfolgende Clips verschieben“ AUS → OK. Danach hier „${pendingTime.step < pendingTime.host.steps.length - 1 ? "Weiter" : "Fertig"}“ klicken.`;
+  }
+  function renderPending() {
+    pendingBox.textContent = "";
+    pendingBox.hidden = !pendingTime;
+    if (!pendingTime) return;
+    const steps = pendingTime.host.steps;
+    const title = pendingTime.effectId === "speed-up" ? "Speed-Up" : "Rewind";
+    createEl("strong", pendingBox, `${title} · Schritt ${pendingTime.step + 1} von ${steps.length}`);
+    createEl("p", pendingBox, pendingStepText(), "time-pending-text");
+    createEl("p", pendingBox, `Arbeitskopie: ${pendingTime.copyName}. Dein Original bleibt unverändert.`, "time-pending-note");
+    const row = createEl("div", pendingBox, null, "time-pending-actions");
+    const last = pendingTime.step >= steps.length - 1;
+    const goBtn = createEl("button", row, last ? "Fertig" : "Weiter", "zoom-apply");
+    goBtn.type = "button";
+    goBtn.dataset.timeAction = last ? "finish" : "next";
+    goBtn.addEventListener("click", () => run(() => (last ? finishPending() : nextPendingStep())));
+    const cancelBtn = createEl("button", row, "Abbrechen", "small");
+    cancelBtn.type = "button";
+    cancelBtn.dataset.timeAction = "cancel";
+    cancelBtn.title = "Zurück zum Original. Die Arbeitskopie bleibt mit „(abgebrochen)“ im Projekt.";
+    cancelBtn.addEventListener("click", () => run(() => cancelPending()));
+  }
+  async function nextPendingStep() {
+    if (!pendingTime) return;
+    pendingTime.step++;
+    const st = pendingTime.host.steps[pendingTime.step];
+    const r = await call("timeSelect", pendingTime.projectId, pendingTime.copyId, { refs: st.refs });
+    pendingTime.selectFailed = !!(r && r.manualSelect);
+    renderPending();
+    status(pendingStepText());
+  }
+  async function cancelPending() {
+    if (!pendingTime) return;
+    const p = pendingTime;
+    const r = await call("timeCancel", p.projectId, p.copyId, { originalId: p.originalId });
+    pendingTime = null;
+    renderPending();
+    if (r && r.seqId) {
+      current = { ...current, seqId: r.seqId, seqName: r.seqName };
+      renderContext();
     }
-    if (plan.shortened) parts.push("Auf Clipende gekürzt.");
-    if (hostResult && hostResult.note) parts.push(hostResult.note);
+    status(`Abgebrochen. Original „${(r && r.seqName) || ""}“ ist wieder aktiv; die Kopie heißt jetzt „… (abgebrochen)“ und kann gelöscht werden.`);
+  }
+  async function finishPending() {
+    if (!pendingTime) return;
+    const p = pendingTime;
+    const plan = p.plan;
+    const tracksLabel = Array.isArray(p.host.tracks) && p.host.tracks.length ? p.host.tracks.join(" + ") : `V${p.gameIndex + 1}`;
+    const tc = zoom.formatTimecode(plan.timelineStart, p.fps);
+    const id = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+    if (p.effectId === "speed-up") {
+      const r = await call("speedUpFinish", p.projectId, p.copyId, {
+        segments: p.host.segments,
+        freeze: p.host.freeze,
+        audioTrim: p.host.audioTrim,
+      });
+      zoom.addZoomRecord({
+        id, projectId: p.projectId, seqId: p.copyId, trackIndex: p.gameIndex, trackName: tracksLabel,
+        type: "speed-up", param: "time", label: "Speed-Up",
+        speed: Math.round(r.speed * 100) / 100, duration: plan.duration, newDuration: r.newDuration, delta: r.delta,
+        facecamMode: plan.facecamMode, audioMode: plan.audioMode,
+        timelineStart: plan.timelineStart, timelineEnd: plan.timelineStart + r.newDuration,
+      });
+      pendingTime = null;
+      renderPending();
+      renderList();
+      showConfirmation("speed-up", tc);
+      status(`Speed-Up (${String(Math.round(r.speed * 100) / 100).replace(".", ",")}×) auf ${tracksLabel} bei ${tc} fertig (${plan.duration.toFixed(2).replace(".", ",")} s → ${r.newDuration.toFixed(2).replace(".", ",")} s). Arbeitskopie: ${p.copyName}.`);
+      return;
+    }
+    const r = await call("rewindFinish", p.projectId, p.copyId, {
+      segments: p.host.segments,
+      look: plan.look,
+      glitchKeys: plan.glitchKeys,
+      soundFile: plan.soundFile,
+      soundGain: plan.soundGain,
+    });
+    zoom.addZoomRecord({
+      id, projectId: p.projectId, seqId: p.copyId, trackIndex: p.gameIndex, trackName: tracksLabel,
+      type: "rewind", param: "time", label: "Rewind",
+      speed: plan.speed, duration: plan.duration, repeats: plan.repeats, replaySpeed: plan.replaySpeed,
+      delta: r.delta, audioMode: plan.audioMode, look: plan.look,
+      timelineStart: plan.timelineStart, timelineEnd: plan.timelineEnd + r.delta,
+    });
+    pendingTime = null;
+    renderPending();
+    renderList();
+    showConfirmation("rewind", tc);
+    const parts = [`Rewind auf ${tracksLabel} bei ${tc} fertig (Timeline +${r.delta.toFixed(2).replace(".", ",")} s).`];
+    if (Array.isArray(r.soundTracks) && r.soundTracks.length) parts.push(`Rewind-Sound auf ${r.soundTracks.join(", ")}.`);
+    if (r.note) parts.push(r.note);
+    parts.push(`Arbeitskopie: ${p.copyName}.`);
     status(parts.join(" "));
   }
 
@@ -1496,7 +1573,7 @@ function initEffectsTab({ root, status, run }) {
     if (zoom.paramOf(target) === "time") {
       zoom.removeZoomRecord(target.id);
       renderList();
-      status(`Verlaufseintrag entfernt: ${target.label}. Timeline-Änderungen von Rewind/Speed-Up direkt in Premiere mit Strg+Z rückgängig machen.`);
+      status(`Verlaufseintrag entfernt: ${target.label}. Speed-Up und Rewind stecken in der Arbeitskopie „${info.seqName}“ – dein Original-Short ist unverändert. Zum Zurückgehen das Original im Projektfenster öffnen.`);
       return;
     }
     const remainingOnTrack = items.filter(

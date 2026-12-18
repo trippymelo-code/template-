@@ -224,11 +224,12 @@ function createTimeHostEnv(options = {}) {
       getSpeed: () => speedVal,
       isSpeedReversed: () => revVal,
       _setSpeedState(s, r) {
-        speedVal = s;
         revVal = !!r;
-        const srcDur = this.outPoint.seconds - this.inPoint.seconds;
-        this.end = new MockTime(this.start.seconds + srcDur / s);
+        const used = (this.end.seconds - this.start.seconds) * Math.abs(speedVal || 1);
+        speedVal = s;
+        this.end = new MockTime(this.start.seconds + used / s);
       },
+      setSelected(v) { this._selected = !!v; },
       move(deltaTime) {
         const d = Number(deltaTime.seconds);
         this.start = new MockTime(this.start.seconds + d);
@@ -427,11 +428,36 @@ function createTimeHostEnv(options = {}) {
 
   vm.runInContext(fs.readFileSync(path.resolve(__dirname, "../panel/jsx/host.jsx"), "utf8"), ctx);
   const callHost = (method, ...args) => JSON.parse(ctx.TrippyStudioCEP[method](...args));
-  return { ctx, seq, videoTracks, audioTracks, callHost, makeClip, original };
+  const clipFor = (ref) => (ref.audio ? audioTracks : videoTracks)[ref.track].clips.find((c) => Math.abs(c.start.seconds - ref.start) < 0.01);
+  // user(step, clip) ersetzt die Nutzeraktion; Standard: Strg+R mit den angezeigten Werten.
+  function runTime(method, plan, user) {
+    const prep = callHost(method, "P1", "S1", plan);
+    if (!prep.ok) return prep;
+    const v = prep.value;
+    for (let k = 0; k < v.steps.length; k++) {
+      const st = v.steps[k];
+      if (k > 0) {
+        const sel = callHost("timeSelect", "P1", v.seqId, { refs: st.refs });
+        if (!sel.ok) return sel;
+      }
+      for (const ref of st.refs) {
+        const c = clipFor(ref);
+        assert.ok(c && c._selected, "Clip auf " + (ref.audio ? "A" : "V") + (ref.track + 1) + " markiert");
+        if (user) user(st, c, ref);
+        else c._setSpeedState(st.speed, st.reverse);
+      }
+    }
+    const fin = method === "speedUp"
+      ? callHost("speedUpFinish", "P1", v.seqId, { segments: v.segments, freeze: v.freeze, audioTrim: v.audioTrim })
+      : callHost("rewindFinish", "P1", v.seqId, { segments: v.segments, look: plan.look, glitchKeys: plan.glitchKeys, soundFile: plan.soundFile, soundGain: plan.soundGain });
+    if (!fin.ok) return fin;
+    return { ok: true, value: { ...v, ...fin.value }, prep: v };
+  }
+  return { ctx, seq, videoTracks, audioTracks, callHost, runTime, makeClip, original };
 }
 
 test("Host speedUp: schneidet & beschleunigt V6/V2/V4, stummt A1, zieht Outro/Meme/Sound synchron nach", () => {
-  const { videoTracks, audioTracks, callHost } = createTimeHostEnv();
+  const { videoTracks, audioTracks, runTime } = createTimeHostEnv();
   const plan = speed.planSpeedUp({
     playhead: 2.0,
     clip: { start: 0, end: 12, inPoint: 0 },
@@ -444,7 +470,7 @@ test("Host speedUp: schneidet & beschleunigt V6/V2/V4, stummt A1, zieht Outro/Me
     faceIndex: 1,
     itemsIndex: 3,
   });
-  const res = callHost("speedUp", "P1", "S1", plan);
+  const res = runTime("speedUp", plan);
   assert.equal(res.ok, true, res.error);
   assert.equal(res.value.delta, -3.0);
   // Gameplay V6: 3 Clips ([0..2], [2..3 bei 4x], [3..9])
@@ -465,7 +491,7 @@ test("Host speedUp: schneidet & beschleunigt V6/V2/V4, stummt A1, zieht Outro/Me
 });
 
 test("Host speedUp: facecamMode=freeze lässt Facecam auf 1× und audioMode=pitch beschleunigt Ton", () => {
-  const { videoTracks, audioTracks, callHost } = createTimeHostEnv();
+  const { videoTracks, audioTracks, runTime } = createTimeHostEnv();
   const plan = speed.planSpeedUp({
     playhead: 2.0,
     clip: { start: 0, end: 12, inPoint: 0 },
@@ -475,7 +501,7 @@ test("Host speedUp: facecamMode=freeze lässt Facecam auf 1× und audioMode=pitc
     facecamMode: "freeze",
     audioMode: "pitch",
   });
-  const res = callHost("speedUp", "P1", "S1", plan);
+  const res = runTime("speedUp", plan);
   assert.equal(res.ok, true, res.error);
   assert.equal(videoTracks[1].clips[1].getSpeed(), 1);
   assert.equal(videoTracks[1].clips[1].end.seconds, 4.0);
@@ -490,14 +516,16 @@ test("Host speedUp: gesperrte Spur und fehlendes QE setSpeed melden klar ohne st
   assert.equal(rLocked.ok, false);
   assert.match(rLocked.error, /gesperrt/);
 
-  const envNoSetSpeed = createTimeHostEnv({ disableSetSpeed: true });
-  const rNoApi = envNoSetSpeed.callHost("speedUp", "P1", "S1", plan);
-  assert.equal(rNoApi.ok, false);
-  assert.match(rNoApi.error, /QE setSpeed|Strg\+R/);
+  // Fertig ohne Strg+R: klare Anleitung statt stiller Fehler, Timeline unverändert.
+  const envNoUser = createTimeHostEnv();
+  const rNoUser = envNoUser.runTime("speedUp", plan, () => {});
+  assert.equal(rNoUser.ok, false);
+  assert.match(rNoUser.error, /noch nicht geändert.*Strg\+R → 400 %/);
+  assert.equal(envNoUser.videoTracks[9].clips[0].start.seconds, 12);
 });
 
 test("Host rewind: verschiebt alle Spuren synchron nach rechts, fügt Rückwärts+Replay, VHS-Look und A3-Sound ein", () => {
-  const { videoTracks, audioTracks, callHost } = createTimeHostEnv();
+  const { videoTracks, audioTracks, callHost, runTime } = createTimeHostEnv();
   const plan = speed.planRewind({
     playhead: 2.0,
     clip: { start: 0, end: 12, inPoint: 0 },
@@ -512,9 +540,10 @@ test("Host rewind: verschiebt alle Spuren synchron nach rechts, fügt Rückwärt
     soundGain: 0,
   });
   // delta = 0.5 (rewind) + 3.0 (replay) = +3.5 s
-  const res = callHost("rewind", "P1", "S1", plan);
+  const res = runTime("rewind", plan);
   assert.equal(res.ok, true, res.error);
   assert.equal(res.value.delta, 3.5);
+  assert.equal(res.prep.steps.length, 2, "Rücklauf und Zeitlupen-Replay als zwei Schritte");
   assert.deepEqual(res.value.soundTracks, ["A3"]);
 
   // Outro (12 -> 15.5), Meme (9 -> 12.5), bestehender Sound A3 (9 -> 12.5) synchron verschoben
@@ -554,6 +583,7 @@ test("Tab Effekte (jsdom): Abschnitt Zeit-Effekte mit Speed-Up und Rewind anwend
   t.after(() => w.close());
 
   const calls = [];
+  let activeSeq = "S1"; // wie Premiere: nach dem Vorbereiten ist die Kopie aktiv
   w.cep_node = { require };
   w.__adobe_cep__ = {
     evalScript(code, cb) {
@@ -564,7 +594,7 @@ test("Tab Effekte (jsdom): Abschnitt Zeit-Effekte mit Speed-Up und Rewind anwend
             ok: true,
             value: {
               projectId: "P1",
-              seqId: "S1",
+              seqId: activeSeq,
               seqName: "SHORT_time",
               isShort: true,
               playhead: 2.0,
@@ -580,11 +610,20 @@ test("Tab Effekte (jsdom): Abschnitt Zeit-Effekte mit Speed-Up und Rewind anwend
           }),
         );
       }
+      const refs = [{ audio: false, track: 5, start: 2 }, { audio: false, track: 1, start: 2 }];
       if (code.includes(".speedUp(")) {
-        return cb(JSON.stringify({ ok: true, value: { tracks: ["V6", "V2", "A1"], delta: -2.25, newDuration: 0.75, note: "" } }));
+        activeSeq = "S2";
+        return cb(JSON.stringify({ ok: true, value: { manual: true, seqId: "S2", seqName: "SHORT_time · Speed-Up", tracks: ["V6", "V2", "A1"], steps: [{ kind: "speed", speed: 8, reverse: false, refs }], segments: [{ start: 2, slot: 3, duration: 3, speed: 8, refs }], freeze: [], audioTrim: [], selected: 2, note: "" } }));
+      }
+      if (code.includes(".speedUpFinish(")) {
+        return cb(JSON.stringify({ ok: true, value: { delta: -2.625, newDuration: 0.375, speed: 8 } }));
       }
       if (code.includes(".rewind(")) {
-        return cb(JSON.stringify({ ok: true, value: { tracks: ["V6", "V2", "A1"], delta: 2.0, segments: 2, soundTracks: [], note: "" } }));
+        activeSeq = "S3";
+        return cb(JSON.stringify({ ok: true, value: { manual: true, seqId: "S3", seqName: "SHORT_time · Rewind", tracks: ["V6", "V2", "A1"], steps: [{ kind: "rewind", speed: 3, reverse: true, refs }], segments: [], selected: 2, note: "" } }));
+      }
+      if (code.includes(".rewindFinish(")) {
+        return cb(JSON.stringify({ ok: true, value: { delta: 2.0, soundTracks: [], note: "" } }));
       }
       return cb(JSON.stringify({ ok: true, value: {} }));
     },
@@ -610,7 +649,19 @@ test("Tab Effekte (jsdom): Abschnitt Zeit-Effekte mit Speed-Up und Rewind anwend
 
   const suCall = calls.find((c) => c.includes(".speedUp("));
   assert.ok(suCall && suCall.includes('"speed":8'), "Host speedUp mit Tempo 8x aufgerufen");
-  assert.match(by("status").textContent, /Speed-Up \(8×\)/);
+  const pending = timeSection.querySelector("[data-time-pending]");
+  assert.equal(pending.hidden, false, "Anleitung sichtbar");
+  assert.match(pending.textContent, /Strg\+R → Geschwindigkeit 800 %, „Rückwärts abspielen“ AUS/);
+  assert.match(pending.textContent, /Original bleibt unverändert/);
+  // Solange offen, startet kein zweiter Zeit-Effekt
+  rwCard.querySelector('[data-apply-effect="rewind"]').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(calls.filter((c) => c.includes(".rewind(")).length, 0);
+  pending.querySelector('[data-time-action="finish"]').click();
+  await new Promise((r) => setTimeout(r, 40));
+  assert.ok(calls.some((c) => c.includes(".speedUpFinish(\"P1\",\"S2\"")), "Fertig ruft speedUpFinish auf der Kopie");
+  assert.equal(pending.hidden, true);
+  assert.match(by("status").textContent, /Speed-Up \(8×\).*fertig/);
 
   // Rewind anwenden
   rwCard.querySelector('[data-apply-effect="rewind"]').click();
@@ -618,15 +669,19 @@ test("Tab Effekte (jsdom): Abschnitt Zeit-Effekte mit Speed-Up und Rewind anwend
 
   const rwCall = calls.find((c) => c.includes(".rewind("));
   assert.ok(rwCall && rwCall.includes('"effectId":"rewind"'), "Host rewind aufgerufen");
-  assert.match(by("status").textContent, /Rewind \(3×, 1× Wdh\.\)/);
+  assert.match(pending.textContent, /Strg\+R → Geschwindigkeit 300 %, „Rückwärts abspielen“ AN/);
+  pending.querySelector('[data-time-action="finish"]').click();
+  await new Promise((r) => setTimeout(r, 40));
+  assert.match(by("status").textContent, /Rewind auf .* fertig \(Timeline \+2,00 s\)/);
 
   // Verlauf enthält beide Zeit-Effekte ohne Dauer-Änderungs-Slider; Entfernen gibt Strg+Z-Hinweis
   const items = Array.from(by("zoomList").querySelectorAll("li.zoom-item"));
-  assert.equal(items.length, 2);
+  // Jeder Zeit-Effekt hat seine eigene Kopie; der Verlauf zeigt die der aktiven Sequenz (Rewind auf S3).
+  assert.equal(items.length, 1);
   assert.equal(items[0].querySelector(".zoom-item-dur-row"), null);
   items[0].querySelector(".zoom-item-del").click();
   await new Promise((r) => setTimeout(r, 30));
-  assert.match(by("status").textContent, /Strg\+Z/);
+  assert.match(by("status").textContent, /Original-Short ist unverändert/);
 });
 const windowArgs = {playhead:2, clip:{start:0,end:12,inPoint:0},fps:60,speed:3,duration:1.5};
 test("Rewind verschiebt nachfolgende Schnitte auf Video und Audio genau einmal", () => {
@@ -635,7 +690,7 @@ test("Rewind verschiebt nachfolgende Schnitte auf Video und Audio genau einmal",
     track.clips.push(env.makeClip("next.mp4",12,15),env.makeClip("next2.mp4",17,19));
   }
   const plan = speed.planRewind({...windowArgs, audioMode:"reverse", repeats:2});
-  const result = env.callHost("rewind","P1","S1",plan);
+  const result = env.runTime("rewind",plan);
   assert.ok(result.ok,result.error);
   assert.equal(result.value.seqId,"S2");
   for (const track of [env.videoTracks[5],env.audioTracks[0]]) {
@@ -645,10 +700,10 @@ test("Rewind verschiebt nachfolgende Schnitte auf Video und Audio genau einmal",
 });
 test("Zeit-Effekte lassen das Original bei QE-Fehlern aktiv und ungeschnitten", () => {
   for(const [method,plan] of [["speedUp",speed.planSpeedUp(windowArgs)],["rewind",speed.planRewind(windowArgs)]]){
-    const env=createTimeHostEnv({rejectSetSpeed:true});
-    const result=env.callHost(method,"P1","S1",plan);
+    const env=createTimeHostEnv({zeroPoint:-1.5});
+    const result=env.runTime(method,plan);
     assert.equal(result.ok,false);
-    assert.match(result.error,/Bad argument list/);
+    assert.match(result.error,/abgebrochen\. Original unverändert/);
     assert.equal(env.ctx.app.project.activeSequence,env.original);
     assert.equal(env.original.videoTracks[1].clips.length,1);
     assert.equal(env.original.videoTracks[0].clips[0].end.seconds,12);
@@ -661,7 +716,7 @@ test("Speed-Up und Rewind planen ganze Frames bei nicht teilbarer Länge",()=>{
 });
 test("Am Schnitt gehört der Playhead zum beginnenden Clip",()=>{
   const env=createTimeHostEnv();
-  const result=env.callHost("speedUp","P1","S1",speed.planSpeedUp(windowArgs));
+  const result=env.runTime("speedUp",speed.planSpeedUp(windowArgs));
   assert.ok(result.ok,result.error);
   assert.equal(env.callHost("playhead").value.tracks[5].clipAtPlayhead.start,2);
 });
@@ -672,7 +727,7 @@ test("V1: Speed-Up und Rewind bei gerundeten QE-Sekunden mit und ohne Ticks",()=
     env.videoTracks[0].clips[0]=env.makeClip("Replay.mp4",0,12);
     const opts={...windowArgs,playhead:2.3,duration:1.5};
     const plan=method==="speedUp"?speed.planSpeedUp(opts):speed.planRewind(opts);
-    const result=env.callHost(method,"P1","S1",plan);
+    const result=env.runTime(method,plan);
     assert.ok(result.ok,result.error);
     const clip=env.videoTracks[0].clips.find(c=>c.getSpeed()===3);
     assert.equal(clip.isSpeedReversed(),method==="rewind");
@@ -685,7 +740,7 @@ test("Rewind mit verschachteltem V1 lässt keine zusätzlichen langen Tonclips a
   bg.projectItem.isSequence=()=>true;
   env.videoTracks[0].clips[0]=bg;
   const plan=speed.planRewind({...windowArgs,audioMode:"mute"});
-  const result=env.callHost("rewind","P1","S1",plan);
+  const result=env.runTime("rewind",plan);
   assert.ok(result.ok,result.error);
   assert.equal(env.audioTracks[0].clips.length,3);
   assert.equal(Math.max(...env.audioTracks[0].clips.map(c=>c.end.seconds)),12+plan.delta);
@@ -699,7 +754,7 @@ test("59,94 fps und Startzeitcode 01:00:00:00: Speed-Up und Rewind schneiden V1 
     env.audioTracks[0].clips[0].end.seconds=40;
     const opts={...windowArgs,fps,playhead:Math.round(21.78*fps)/fps,clip:{start:0,end:40,inPoint:0}};
     const plan=method==="speedUp"?speed.planSpeedUp(opts):speed.planRewind(opts);
-    const result=env.callHost(method,"P1","S1",plan);
+    const result=env.runTime(method,plan);
     assert.ok(result.ok,method+" "+fps+"/"+zeroPoint+": "+result.error);
     const fast=env.videoTracks[0].clips.find(c=>c.getSpeed()===3);
     assert.ok(fast,"V1-Segment mit Tempo 3 fehlt");
@@ -707,7 +762,7 @@ test("59,94 fps und Startzeitcode 01:00:00:00: Speed-Up und Rewind schneiden V1 
 });
 test("Schnitt an falscher Stelle bricht mit Ort und Zeitcode ab",()=>{
   const env=createTimeHostEnv({zeroPoint:-1.5});
-  const result=env.callHost("speedUp","P1","S1",speed.planSpeedUp(windowArgs));
+  const result=env.runTime("speedUp",speed.planSpeedUp(windowArgs));
   assert.equal(result.ok,false);
   assert.match(result.error,/statt .* geschnitten \(Zeitcode 00:00:0\d:\d\d, 60\.000 fps\)/);
 });
@@ -717,7 +772,42 @@ test("Veralteter QE-Playhead (CTI) in der Sequenzkopie verhindert den Schnitt ni
     const env=createTimeHostEnv({staleCti:true});
     const opts={...windowArgs,playhead:4};
     const plan=method==="speedUp"?speed.planSpeedUp(opts):speed.planRewind(opts);
-    const result=env.callHost(method,"P1","S1",plan);
+    const result=env.runTime(method,plan);
     assert.ok(result.ok,method+": "+result.error);
   }
+});
+
+// --- 0.2.28 halbautomatisch: Fehler beim Strg+R-Schritt klar melden, Timeline unverändert lassen ---
+test("Halbautomatisch: unterschiedliches Tempo auf zwei Spuren wird gemeldet, nichts verschoben", () => {
+  const env = createTimeHostEnv();
+  const plan = speed.planSpeedUp({ ...windowArgs, speed: 3, duration: 3 });
+  const r = env.runTime("speedUp", plan, (st, c, ref) => c._setSpeedState(ref.track === 1 ? 2 : 3, false));
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Unterschiedliches Tempo: V\d+ \d+ %, V\d+ \d+ %/);
+  assert.equal(env.videoTracks[9].clips[0].start.seconds, 12, "Outro unverändert");
+});
+test("Halbautomatisch: vergessenes „Rückwärts abspielen“ beim Rewind wird gemeldet", () => {
+  const env = createTimeHostEnv();
+  const plan = speed.planRewind({ ...windowArgs, repeats: 1, replaySpeed: 1, audioMode: "mute" });
+  const r = env.runTime("rewind", plan, (st, c) => c._setSpeedState(st.speed, false));
+  assert.equal(r.ok, false);
+  assert.match(r.error, /„Rückwärts abspielen“ ist auf V\d+ nicht angehakt/);
+});
+test("Halbautomatisch: Rewind mit Replay 1× braucht nur einen Schritt und endet lückenlos", () => {
+  const env = createTimeHostEnv();
+  const plan = speed.planRewind({ ...windowArgs, repeats: 1, replaySpeed: 1, audioMode: "mute" });
+  const r = env.runTime("rewind", plan);
+  assert.ok(r.ok, r.error);
+  assert.equal(r.prep.steps.length, 1);
+  assert.ok(Math.abs(r.value.delta - plan.delta) < 0.02, "Timeline wächst um Rücklauf + Replay");
+  assert.ok(Math.abs(env.videoTracks[9].clips[0].start.seconds - (12 + plan.delta)) < 0.02, "Outro schließt an");
+});
+test("Halbautomatisch: Abbrechen öffnet das Original und markiert die Kopie", () => {
+  const env = createTimeHostEnv();
+  const prep = env.callHost("speedUp", "P1", "S1", speed.planSpeedUp(windowArgs));
+  assert.ok(prep.ok, prep.error);
+  const r = env.callHost("timeCancel", "P1", prep.value.seqId, { originalId: "S1" });
+  assert.ok(r.ok, r.error);
+  assert.equal(env.ctx.app.project.activeSequence, env.original);
+  assert.match(env.seq.name, /\(abgebrochen\)$/);
 });

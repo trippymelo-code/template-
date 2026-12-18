@@ -2,8 +2,8 @@ const nativeRequire =
   (window.cep_node && window.cep_node.require) || window.require;
 const disk = nativeRequire("fs"),
   path = nativeRequire("path");
-const allowed = new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
-const HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 120000, finish: 60000, mediaPaths: 60000, speedUp: 45000, rewind: 60000 };
+const allowed = new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
+const HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 120000, finish: 60000, mediaPaths: 60000, speedUp: 45000, rewind: 60000, speedUpFinish: 45000, rewindFinish: 60000 };
 const DEFAULT_HOST_TIMEOUT = 25000;
 const slowCalls = [];
 function recordDelay(method, elapsed) {
