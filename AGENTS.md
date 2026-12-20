@@ -1,7 +1,7 @@
 # Regeln für KI-Agenten · TRIPPY STUDIO
 
 Diese Datei gilt für jede KI, die in diesem Repository arbeitet (Claude, ChatGPT/Codex, Antigravity und andere).
-Die ausführliche Fassung mit aktuellem Stand steht in Notion: „TRIPPY STUDIO – KI-Arbeitsanweisung“ (komplett lesen). Versionsgeschichte und alle Übergaben stehen in „TRIPPY STUDIO – Projektstand & Übergaben“; nur lesen, wenn die Aufgabe ältere Versionen, Regressionen oder alte Shorts betrifft.
+**Zuerst (Tokens sparen):** auf dem PC des Nutzers die Kurzfassung `Desktop\TRIPPY STUDIO - Lokale Daten\00 Start hier\KI-Start.md` lesen – sie sagt, welche Datei für welche Frage nötig ist. `panel/panel.js` (Bundle) nie lesen, immer `src/`. Die ausführliche Fassung steht in Notion: „TRIPPY STUDIO – KI-Arbeitsanweisung“ (lesen, wenn KI-Start nicht reicht oder auf einem anderen PC). Versionsgeschichte und alle Übergaben stehen in „TRIPPY STUDIO – Projektstand & Übergaben“; nur lesen, wenn die Aufgabe ältere Versionen, Regressionen oder alte Shorts betrifft.
 
 ## Projekt
 
