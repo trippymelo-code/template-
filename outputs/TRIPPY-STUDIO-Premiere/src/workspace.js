@@ -1,4 +1,5 @@
 const {drag,bounded}=require("./drag");
+const {mountPreferences}=require("./preferences");
 function node(tag,cls,text=""){
   const n=document.createElement(tag); n.className=cls; n.textContent=text; return n;
 }
@@ -210,10 +211,12 @@ function mount(root,definitions,footer=[]){
     if(typeof ResizeObserver==="function")new ResizeObserver(()=>apply()).observe(board);
     else window.addEventListener("resize",apply);
   }catch{window.addEventListener("resize",apply);}
-  for(const [name,index,contents] of definitions){
+  for(const [name,index,contents,opts] of definitions){
     const box=node("div","dockBlock"),title=node("div","dockTitle"),body=node("div","dockBody");
     box.dataset.dock=name;
-    const grip=button("dockGrip",name+" verschieben · Pfeiltasten",name);
+    if(opts?.className)for(const cls of String(opts.className).split(/\s+/).filter(Boolean))box.classList.add(cls);
+    const defaultClosed=!!opts?.closed;
+    const grip=button("dockGrip",name+" ein- oder ausklappen · im Layoutmodus verschieben",name);
     const fold=button("dockFold",name+" ein- oder ausklappen"),height=button("dockHeight","Höhe ändern · ↑ ↓ · Doppelklick: automatisch");
     const sizes=node("span","dockSizes");
     const shrink=button("dockShrink",name+" kleiner","▴"),grow=button("dockGrow",name+" größer","▾"),auto=button("dockAuto",name+" Höhe automatisch","Auto");
@@ -221,6 +224,7 @@ function mount(root,definitions,footer=[]){
     function close(value){
       box.classList.toggle("shut",value);fold.textContent=value?"＋":"−";
       fold.setAttribute("aria-expanded",String(!value));
+      grip.setAttribute("aria-expanded",String(!value));
       body.hidden=height.hidden=value;
       sizes.hidden=value;
     }
@@ -236,11 +240,12 @@ function mount(root,definitions,footer=[]){
     }
     function autoHeight(){box.style.height="";box.classList.remove("sized");}
     fold.onclick=()=>{close(!body.hidden);save();};
+    grip.addEventListener("click",()=>{if(editing())return;close(!body.hidden);save();});
     shrink.onclick=()=>{setHeight(box.offsetHeight-STEP_H);save();};
     grow.onclick=()=>{setHeight((parseInt(box.style.height,10)||box.offsetHeight)+STEP_H);save();};
     auto.onclick=()=>{autoHeight();save();};
     title.append(grip,sizes,fold);body.append(...contents);box.append(title,body,height);
-    blocks.set(name,{box,index,close});
+    blocks.set(name,{box,index,close,defaultClosed});
     moveable(grip,box,lanes,root,save);
     resize(height,()=>box.offsetHeight,setHeight,save,false,autoHeight);
   }
@@ -257,8 +262,8 @@ function mount(root,definitions,footer=[]){
         lane.append(block.box);rest.delete(entry.name);
       }
     });
-    for(const {box,index,close} of rest.values()){
-      box.style.height="";box.classList.remove("sized");close(false);lanes[index].append(box);
+    for(const {box,index,close,defaultClosed} of rest.values()){
+      box.style.height="";box.classList.remove("sized");close(!!defaultClosed);lanes[index].append(box);
     }
     apply();
   }
@@ -277,15 +282,12 @@ function mount(root,definitions,footer=[]){
   }
   restore(saved);
   reset.onclick=()=>{restore({});root.scrollTop=0;save();};
+  return {lanes,blocks,save,restore};
 }
 function libraries(){
   const q=s=>document.querySelector(s),by=id=>document.getElementById(id);
   const row=id=>by(id).parentElement;
-  mount(by("preferences"),[
-    ["Quelle und Sequenz",1,[by("sourceSettings")]],
-    ["Ausgabe",1,[by("formatSetting"),by("outputSettings")]],
-    ["Preset-Verwaltung",2,[by("presets")]]
-  ]);
+  mountPreferences(by("preferences"),mount);
   const detail=(id,text)=>{
     const hint=node("small","dockHint",text);
     const update=()=>hint.hidden=!by(id).hidden;
