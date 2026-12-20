@@ -4533,7 +4533,7 @@
           ["Deadlock Essentials", 1, [by2("aLibrary")]],
           ["Platzierung \xB7 V12", 2, [...detail("aDetail", "W\xE4hle ein Asset aus der Bibliothek."), by2("aLive")]],
           ["Verwaltung", 2, [row2("aManage"), by2("aPackages"), row2("aReload"), by2("aPath")]]
-        ]);
+        ], [by2("aInsert")]);
       }
       module.exports = { libraries, fineGroups, resetGroups: () => write("trippy.focus.groups.v1", {}) };
     }
@@ -7649,7 +7649,6 @@
         </div>
         <div class="a-row">
           <label>Position<select id="aY"><option value=".25">Oben</option><option value=".5" selected>Mitte</option><option value=".75">Unten</option></select></label></div>
-        <button class="primary" id="aInsert">Am Abspielkopf auf V12 einf\xFCgen</button>
         <small>V12 wird auch f\xFCr Flash verwendet.</small>
       </section>
     </div>
@@ -7659,7 +7658,8 @@
       <p role="status" id="aInfo"></p><div id="aRows"></div>
     </div>
     <div class="a-row"><button id="aFolder">Ordner w\xE4hlen\u2026</button><button id="aReload">Neu laden</button></div>
-    <small id="aPath"></small>`;
+    <small id="aPath"></small>
+    <button class="primary tab-action" id="aInsert" hidden>Am Abspielkopf auf V12 einf\xFCgen</button>`;
         let folder2, base, list = [], selected, type = "Alle", onlyFav = false, fav = /* @__PURE__ */ new Set(), busy2 = false, catalogStamp = -1, loadedFolder = "", page = 0, searchTimer = null;
         const PAGE = 60;
         const types = Array.from($("Types").querySelectorAll("button:not(#aFav)"));
@@ -7679,6 +7679,7 @@
         function detail(item) {
           selected = item;
           $("Detail").hidden = !item;
+          $("Insert").hidden = !item;
           if (!item) return;
           $("Image").src = mediaURL(item.file);
           $("Name").textContent = item.hero + " \xB7 " + item.name;
@@ -7885,6 +7886,7 @@
           const open2 = $("Packages").hidden;
           $("Library").hidden = open2;
           $("Packages").hidden = !open2;
+          $("Insert").hidden = open2 || !selected;
           $("Manage").textContent = open2 ? "Bibliothek" : "Pakete";
           if (open2) sync("check");
         };

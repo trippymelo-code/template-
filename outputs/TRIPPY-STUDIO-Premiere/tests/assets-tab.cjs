@@ -52,7 +52,7 @@ test("Assets: lazy catalog, filters, favorites, packages, V12",async t=>{
   assert.equal(by("aGrid").children.length,1);
   by("aGrid").firstChild.click();assert.equal(by("aScale"),null);
   assert.equal(by("aLive").hidden,true);
-  by("aDuration").value="4";by("aY").value=".25";by("aInsert").click();
+  by("aDuration").value="4";by("aY").value=".25";assert.equal(by("aInsert").hidden,false);assert.equal(by("aInsert").parentElement.id,"assets");by("aInsert").click();
   await new Promise(r=>setTimeout(r,20));
   assert.match(calls[1],/\.asset\("P","S",.*rounds.png.*"at":3,"scale":100,"duration":4,"y":0.25/);
   assert.equal(by("aLive").hidden,false);

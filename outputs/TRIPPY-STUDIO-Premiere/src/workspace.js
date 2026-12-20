@@ -228,6 +228,6 @@ function libraries(){
     ["Deadlock Essentials",1,[by("aLibrary")]],
     ["Platzierung · V12",2,[...detail("aDetail","Wähle ein Asset aus der Bibliothek."),by("aLive")]],
     ["Verwaltung",2,[row("aManage"),by("aPackages"),row("aReload"),by("aPath")]]
-  ]);
+  ],[by("aInsert")]);
 }
 module.exports={libraries,fineGroups,resetGroups:()=>write("trippy.focus.groups.v1",{})};
