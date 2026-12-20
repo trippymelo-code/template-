@@ -114,10 +114,11 @@
 #panel .dockSizes[hidden] {display:none}
 #panel .dockTitle .dockSizes button {font-size:12px;color:var(--muted);padding:4px 5px}
 #panel .dockTitle .dockSizes .dockAuto {font-size:11px}
-/* Normalmodus: keine Werkzeugzeile, keine Zieh-Griffe. Höhe, Breite und Klappen bleiben aktiv. */
+/* Normalmodus: keine Werkzeugzeile, keine Zieh-Griffe. Titel klappt Bereich auf/zu, Höhe und Breite bleiben aktiv. */
 body:not(.layoutEditing) #panel .dockTools,body:not(.layoutEditing) #panel .dockSizes,body:not(.layoutEditing) #panel #settings .groupGrip {display:none}
-body:not(.layoutEditing) #panel .dockGrip {cursor:default}
+body:not(.layoutEditing) #panel .dockGrip {cursor:pointer}
 body:not(.layoutEditing) #panel .dockGrip:before {display:none}
+body:not(.layoutEditing) #panel .dockTitle:hover .dockGrip,body:not(.layoutEditing) #panel .dockTitle:hover .dockFold {color:var(--accent)}
 body:not(.layoutEditing) #panel #settings .fold {padding-left:0}
 /* Bearbeitungsmodus */
 #layoutEdit[aria-pressed=true] {color:var(--accent);background:var(--selected);border-color:#a453ba}
@@ -127,3 +128,19 @@ body.layoutEditing #panel .dockTools small {color:var(--muted)}
 .docking .dockLane.left:empty:after,.docking .dockLane.right:empty:after {content:"Hierher ziehen";display:block;padding:12px 6px;text-align:center;color:var(--accent)}
 .docking .dockLane.dockTarget {outline:2px solid #a453ba66;outline-offset:3px;border-radius:9px}
 .dockGhost.noTarget {opacity:.75}
+/* Phase 4: Kompakte eingeklappte Bereiche, seltene Optionen ruhig, Einführung klar hervorgehoben. */
+.dockBlock.shut .dockTitle {border-bottom:0}
+#preferences .dockBlock.pref-rare.shut .dockGrip {color:var(--muted);font-weight:500}
+#preferences .dockBlock.pref-onboarding-block:not(.shut) {border-color:rgba(196,132,252,.38);background:linear-gradient(180deg,#22172f 0%,var(--surface) 100%)}
+#preferences .dockBlock.pref-onboarding-block:not(.shut) .dockTitle {background:#251836;border-bottom-color:rgba(196,132,252,.22)}
+#preferences .dockBlock.pref-onboarding-block.shut .dockGrip {color:var(--muted);font-weight:500}
+.pref-onboarding {display:flex;flex-direction:column;gap:8px;padding-bottom:8px}
+.pref-onboarding-lead {margin:0;color:#efe3ff;font-weight:600;font-size:12px}
+.pref-steps {margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;color:#cfc3dc;font-size:12px;line-height:1.45}
+.pref-steps strong {color:#f7e8ff;font-weight:600}
+.pref-onboarding-status {color:var(--muted);font-size:11px}
+.pref-onboarding-status[hidden] {display:none}
+.pref-onboarding-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px}
+#panel .pref-onboarding-actions .pref-skip {background:transparent;border-color:var(--edge);color:var(--muted)}
+#panel .pref-onboarding-actions .pref-skip:hover {color:#fff;border-color:var(--accent)}
+#panel .pref-onboarding-actions .pref-skip[hidden] {display:none}
