@@ -1,5 +1,6 @@
 // Layout preferences never participate in the Short model or live edits.
 const {drag, bounded} = require("./drag");
+const navigation = require("./navigation");
 const key = "trippy.focus.short.v1";
 const defaults = () => ({
   split: 46, flipped: false, sections: ["Item-Box"], crops: [],
@@ -123,6 +124,7 @@ function mount(setFine,render) {
       for(const type of ["pointerup","pointercancel","lostpointercapture"])title.addEventListener(type,end);
     });
   }
+  navigation.mount();
   paint();
 }
 module.exports={mount,crop,sections,save};

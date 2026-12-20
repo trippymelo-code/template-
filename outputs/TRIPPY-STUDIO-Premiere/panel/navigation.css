@@ -1,0 +1,424 @@
+/* Phase 1: Kompakte dunkel-lila Navigation (40px Iconleiste, Overlay ohne Layoutsprung, 30px Kopfzeile). */
+:root {
+  --nav-rail-w: 40px;
+  --nav-open-w: 172px;
+  --nav-header-h: 30px;
+  --nav-bg: linear-gradient(180deg, #1c1328 0%, #140f1e 100%);
+  --nav-bg-open: linear-gradient(180deg, #211630 0%, #161022 100%);
+  --nav-header-bg: linear-gradient(90deg, #1f142e 0%, #171223 100%);
+  --nav-edge: rgba(196, 132, 252, 0.22);
+  --nav-edge-strong: rgba(216, 154, 255, 0.36);
+  --nav-hover: rgba(190, 118, 252, 0.16);
+  --nav-active-bg: linear-gradient(90deg, rgba(198, 96, 255, 0.30) 0%, rgba(132, 62, 204, 0.12) 100%);
+  --nav-ink: #cbbcd9;
+  --nav-ink-muted: #9886ad;
+  --nav-active-ink: #f5ccff;
+  --nav-shadow: 10px 0 28px rgba(6, 2, 12, 0.65), 1px 0 0 rgba(216, 154, 255, 0.24);
+}
+
+/* Panel-Raster: links immer 40px Rail (oder angeheftet ohne Sprung beim Hover-Overlay). */
+#panel {
+  grid-template-columns: var(--nav-rail-w) minmax(0, 1fr);
+  grid-template-rows: var(--nav-header-h) minmax(0, 1fr) auto;
+}
+
+#panel.nav-pinned {
+  grid-template-columns: var(--nav-open-w) minmax(0, 1fr);
+}
+
+/* Kompakte Kopfzeile (~30px): Logo, aktiver Tab, dynamische Version, Layout-Button. */
+#panel header {
+  grid-column: 1 / -1;
+  height: var(--nav-header-h);
+  min-height: var(--nav-header-h);
+  padding: 0 8px 0 10px;
+  gap: 8px;
+  justify-content: space-between;
+  background: var(--nav-header-bg);
+  border-bottom: 1px solid var(--nav-edge);
+  overflow: hidden;
+}
+
+#panel .headerBrand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#panel .studioLogo {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px rgba(231, 103, 255, 0.42);
+}
+
+#panel header .studioTitle {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  color: #f6eeff;
+  white-space: nowrap;
+  flex: none;
+}
+
+#panel header .headerSep {
+  margin: 0;
+  font-size: 11px;
+  color: var(--nav-ink-muted);
+  flex: none;
+}
+
+#panel header .headerTab {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--nav-active-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+#panel .headerActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+#panel header .headerVersion {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--nav-ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#panel #layoutEdit {
+  height: 22px;
+  min-height: 22px;
+  margin: 0;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: #efe2ff;
+  background: rgba(182, 114, 245, 0.14);
+  border: 1px solid rgba(196, 132, 252, 0.30);
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+#panel #layoutEdit:hover:not(:disabled) {
+  background: rgba(196, 126, 255, 0.26);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+#panel #layoutEdit[aria-pressed="true"] {
+  background: var(--action);
+  border-color: transparent;
+  color: var(--action-ink);
+}
+
+/* Linke 40px Iconleiste mit verzögertem Hover-Overlay (absolut positionierte Oberfläche -> kein Layoutsprung). */
+#panel #navRail {
+  grid-column: 1;
+  grid-row: 2;
+  position: relative;
+  width: 100%;
+  min-height: 0;
+  z-index: 30;
+}
+
+#panel #navRail .nav-surface {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--nav-rail-w);
+  display: flex;
+  flex-direction: column;
+  background: var(--nav-bg);
+  border-right: 1px solid var(--nav-edge);
+  overflow: hidden;
+  transition: width 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+              box-shadow 160ms ease,
+              border-color 160ms ease,
+              background 160ms ease;
+}
+
+#panel #navRail.is-open .nav-surface {
+  width: var(--nav-open-w);
+  background: var(--nav-bg-open);
+  border-right-color: var(--nav-edge-strong);
+  box-shadow: var(--nav-shadow);
+}
+
+#panel #navRail.is-pinned .nav-surface {
+  width: 100%;
+  background: var(--nav-bg);
+  border-right-color: var(--nav-edge);
+  box-shadow: none;
+}
+
+/* Kopfbereich der Leiste (Anheften-Button, außerhalb von #tabs). */
+#panel #navRail .nav-head {
+  flex: none;
+  padding: 6px 4px 4px;
+  border-bottom: 1px solid rgba(196, 132, 252, 0.12);
+}
+
+#panel #navRail .nav-pin {
+  position: relative;
+  width: 100%;
+  height: 28px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--nav-ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+#panel #navRail .nav-pin svg {
+  width: 16px;
+  height: 16px;
+  margin-left: 1px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 160ms ease;
+}
+
+#panel #navRail .nav-pin:hover {
+  background: var(--nav-hover);
+  color: #fff;
+}
+
+#panel #navRail .nav-pin[aria-pressed="true"] {
+  background: rgba(198, 96, 255, 0.22);
+  color: var(--nav-active-ink);
+}
+
+#panel #navRail .nav-pin[aria-pressed="true"] svg {
+  transform: rotate(-30deg);
+}
+
+/* Vertikale Tab-Liste: scrollbar bei sehr kleiner Höhe, Einstellungen fest unten. */
+#panel #tabs {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 4px;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+#panel #tabs::-webkit-scrollbar {
+  width: 4px;
+}
+
+#panel #tabs::-webkit-scrollbar-thumb {
+  background: rgba(196, 132, 252, 0.28);
+  border-radius: 4px;
+}
+
+#panel #tabs .tab {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: 32px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 7px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--nav-ink);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+#panel #tabs .tab::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: transparent;
+  transition: background 140ms ease, box-shadow 140ms ease;
+}
+
+#panel #tabs .tab svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#panel #tabs .tab:hover {
+  background: var(--nav-hover);
+  color: #fff;
+}
+
+#panel #tabs .tab.active {
+  background: var(--nav-active-bg);
+  color: var(--nav-active-ink);
+  font-weight: 600;
+}
+
+#panel #tabs .tab.active::before {
+  background: var(--action);
+  box-shadow: 0 0 8px rgba(231, 103, 255, 0.72);
+}
+
+#panel #tabs #tabPreferences {
+  margin-top: auto;
+  font-size: 12px;
+}
+
+#panel #tabs #tabPreferences::after {
+  content: none;
+}
+
+/* Labels im eingeklappten 40px-Zustand unsichtbar, im Overlay oder angeheftet eingeblendet. */
+#panel #navRail .navLabel {
+  display: inline-block;
+  opacity: 0;
+  transform: translateX(-4px);
+  pointer-events: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 120ms ease, transform 140ms ease;
+}
+
+#panel #navRail.is-open .navLabel,
+#panel #navRail.is-pinned .navLabel {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Tab-Inhalt liegt immer in Spalte 2, Zeile 2. */
+#panel [role="tabpanel"] {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+/* Schmale Panels (<700px): 40px-Iconleiste bleibt links, kein Umbruch nach oben. */
+@media (max-width: 699px) {
+  #panel {
+    grid-template-columns: var(--nav-rail-w) minmax(0, 1fr);
+    grid-template-rows: var(--nav-header-h) minmax(0, 1fr) auto;
+  }
+
+  #panel.nav-pinned {
+    grid-template-columns: var(--nav-open-w) minmax(0, 1fr);
+  }
+
+  #panel #tabs {
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 4px;
+  }
+
+  #panel #tabs .tab {
+    flex: none;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+
+  #panel #tabs svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  #panel #tabs #tabPreferences span.navLabel {
+    display: inline-block;
+  }
+
+  #panel #tabs #tabPreferences::after {
+    content: none;
+  }
+}
+
+/* Sehr schmale Panels (~300px CEP-Minimum): Titel kompakt halten, damit Logo, Tab, Version und Layout passen. */
+@media (max-width: 420px) {
+  :root {
+    --nav-open-w: 148px;
+  }
+
+  #panel header .studioTitle,
+  #panel header .headerSep {
+    display: none;
+  }
+}
+
+/* Sehr niedrige Panels (~320px CEP-Minimum): engere Abstände, alle 6 Tabs ohne Abschneiden erreichbar. */
+@media (max-height: 380px) {
+  #panel #navRail .nav-head {
+    padding: 4px 4px 3px;
+  }
+
+  #panel #navRail .nav-pin {
+    height: 24px;
+    min-height: 24px;
+  }
+
+  #panel #tabs {
+    gap: 2px;
+    padding: 4px;
+  }
+
+  #panel #tabs .tab {
+    height: 28px;
+    min-height: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #panel #navRail .nav-surface,
+  #panel #navRail .navLabel,
+  #panel #navRail .nav-pin svg,
+  #panel #tabs .tab,
+  #panel #layoutEdit {
+    transition: none;
+  }
+}
