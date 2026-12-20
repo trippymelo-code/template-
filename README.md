@@ -4,7 +4,9 @@
 
 TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adobe Premiere Pro auf. Das Windows-Panel lässt sich andocken und offline installieren. Mit „Aktive Timeline übernehmen“ lässt sich ein fertiger Schnitt direkt als Short verwenden. In- und Out-Marken begrenzen den Ausschnitt. Alternativ kann das Panel eine Videodatei oder einen markierten Clip übernehmen und daraus Replay und Short erstellen.
 
-## Aktuelles Premiere-Panel · 0.2.5 (Deadlock-Schriften)
+## Aktuelles Premiere-Panel · 0.2.6 (Meme-Bibliothek)
+
+Im Tab „Memes“ lassen sich lokale Bilder, GIFs und Videos importieren, mit Tags und Favoriten sortieren und am Abspielkopf auf V11 einsetzen. Die Vorschau hängt vom Medienformat in CEP ab. Die Live-Abnahme in Premiere steht aus.
 
 **Status (11. Dezember 2026):** V0.1 (`0.1.30`) ist live abgenommen (erster Short/TikTok produziert, Preset gespeichert). V0.2 ist aufgeteilt gestartet mit `0.2.0` (Tab „Effekte“ mit Zoom-Bibliothek, Branch `v0.2-zoom-test`). Automatisierte Tests, Bundle-Build und Paketierung laufen über `outputs/TRIPPY-STUDIO-Premiere/package.json` (`npm test`, `npm run build`, `npm run pack`).
 

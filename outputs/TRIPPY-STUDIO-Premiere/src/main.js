@@ -977,22 +977,20 @@ async function init() {
     status,
     run,
   });
-  function selectTab(name) {
-    const isEffects = name === "effects";
-    if (by("editor")) by("editor").hidden = isEffects;
-    if (by("effects")) by("effects").hidden = !isEffects;
-    if (by("tabShort")) {
-      by("tabShort").classList.toggle("active", !isEffects);
-      by("tabShort").setAttribute("aria-selected", String(!isEffects));
-    }
-    if (by("tabEffects")) {
-      by("tabEffects").classList.toggle("active", isEffects);
-      by("tabEffects").setAttribute("aria-selected", String(isEffects));
-    }
-    if (isEffects) effectsTab.onShow();
+  const memes = require("./memes").init(by("memes"), status, run);
+  const tabs = Array.from(document.querySelectorAll("#tabs [role=tab]"));
+  for (const tab of tabs) {
+    tab.onclick = () => {
+      for (const button of tabs) {
+        const active = button === tab;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-selected", String(active));
+        by(button.getAttribute("aria-controls")).hidden = !active;
+      }
+      memes.setVisible(tab.id === "tabMemes");
+      if (tab.id === "tabEffects") effectsTab.onShow();
+    };
   }
-  if (by("tabShort")) by("tabShort").onclick = () => selectTab("short");
-  if (by("tabEffects")) by("tabEffects").onclick = () => selectTab("effects");
   // 0.1.5: Kein automatischer Projektabruf beim Laden. Premiere lädt das Panel
   // beim Öffnen eines Projekts teils neu; ein ExtendScript-Zugriff auf
   // app.project während des Ladevorgangs steht im Verdacht, Premiere abstürzen
