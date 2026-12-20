@@ -8949,6 +8949,92 @@
     }
   });
 
+  // src/meme-grid.js
+  var require_meme_grid = __commonJS({
+    "src/meme-grid.js"(exports, module) {
+      module.exports = function createGallery(grid, makeCard) {
+        const view = grid.ownerDocument.defaultView;
+        const pitch = 132, gap = 7;
+        const cards = /* @__PURE__ */ new Map();
+        let items = [], columns = 0, pending = false;
+        function remove(index, card) {
+          const video = card.querySelector("video");
+          if (video) {
+            video.onerror = null;
+            video.pause();
+            video.removeAttribute("src");
+            video.load();
+          }
+          card.remove();
+          cards.delete(index);
+        }
+        function draw(focusId) {
+          const anchor = Math.floor(grid.scrollTop / pitch) * columns;
+          const previous = columns;
+          const width = grid.clientWidth;
+          if (!width && columns && cards.size && !focusId) return;
+          columns = Math.max(1, Math.floor(((width || 405) + gap) / (96 + gap)));
+          const height = Math.max(0, Math.ceil(items.length / columns) * pitch - gap);
+          grid.style.setProperty("--media-height", height + "px");
+          const focus = focusId ? items.findIndex((item) => item.id === focusId) : -1;
+          if (focus >= 0 || previous && columns !== previous)
+            grid.scrollTop = Math.floor((focus >= 0 ? focus : anchor) / columns) * pitch;
+          const top = grid.scrollTop;
+          const first = Math.max(0, Math.floor(top / pitch) - 2) * columns;
+          const end = Math.min(items.length, (Math.ceil((top + (grid.clientHeight || 400)) / pitch) + 2) * columns);
+          for (const [i, card] of cards) {
+            if (i < first || i >= end) remove(i, card);
+            else if (Math.floor(i / columns) * pitch + pitch <= top || Math.floor(i / columns) * pitch >= top + grid.clientHeight) {
+              const video = card.querySelector("video");
+              if (video && !video.paused) video.pause();
+            }
+          }
+          let next = null;
+          for (let i = end - 1; i >= first; i--) {
+            let card = cards.get(i);
+            if (!card) {
+              card = makeCard(items[i]);
+              cards.set(i, card);
+              grid.insertBefore(card, next);
+            } else if (columns === previous) {
+              next = card;
+              continue;
+            }
+            card.style.top = Math.floor(i / columns) * pitch + "px";
+            card.style.left = "calc((100% + 7px) * " + i % columns / columns + ")";
+            card.style.width = "calc((100% + 7px) / " + columns + " - 7px)";
+            card.style.height = pitch - gap + "px";
+            next = card;
+          }
+        }
+        function schedule() {
+          if (pending) return;
+          pending = true;
+          const run2 = () => {
+            pending = false;
+            draw();
+          };
+          if (view.requestAnimationFrame) view.requestAnimationFrame(run2);
+          else view.setTimeout(run2, 0);
+        }
+        grid.addEventListener("scroll", schedule, { passive: true });
+        if (view.ResizeObserver) new view.ResizeObserver(schedule).observe(grid);
+        else view.addEventListener("resize", schedule);
+        return {
+          draw,
+          reset() {
+            grid.scrollTop = 0;
+          },
+          update(list, focusId) {
+            for (const [i, card] of cards) remove(i, card);
+            items = list;
+            draw(focusId);
+          }
+        };
+      };
+    }
+  });
+
   // src/lib-import.js
   var require_lib_import = __commonJS({
     "src/lib-import.js"(exports, module) {
@@ -9017,7 +9103,7 @@
     <small id="mSync" aria-live="polite"></small>
     <div id="mGrid"></div>
     <div id="mEmpty"><strong>Dein erstes Meme</strong><p>Dateien hierher ziehen oder ein Bild mit Strg+V einf\xFCgen.</p><button id="mChoose">Dateien ausw\xE4hlen</button></div>
-    <div class="m-toolbar" id="mPages"><button id="mPrev" aria-label="Zur\xFCck">\u2039</button><small id="mCount"></small><button id="mNext" aria-label="Weiter">\u203A</button></div>
+    <div class="m-toolbar" id="mPages"><small id="mCount"></small></div>
     <section id="mOptions" hidden>
       <div class="m-toolbar"><strong id="mName"></strong><button id="mPreviewBtn" type="button" title="Gro\xDFe Vorschau \xF6ffnen">\u{1F50D} Vorschau</button><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
@@ -9038,9 +9124,9 @@
     <button class="primary tab-action" id="mInsert" hidden>Am Abspielkopf auf V11 einf\xFCgen</button>`;
         require_discord().bindDiscord(root, status2);
         const prefs = "trippy.memes.v1";
-        let folder2, items = [], selected, timer, stamp, page = 0, favorites = false;
+        let folder2, items = [], selected, timer, stamp, favorites = false;
         let meta = {};
-        const pageSize = 12;
+        const gallery = require_meme_grid()(find("mGrid"), makeCard);
         const types = { png: "Bild", jpg: "Bild", jpeg: "Bild", webp: "Bild", gif: "GIF", mp4: "Video", mov: "Video", webm: "Video" };
         const { readMirror, writeMirror } = require_store();
         const save2 = () => writeMirror(prefs, "Memes-Metadaten.json", JSON.stringify(meta));
@@ -9064,7 +9150,7 @@
               find("mChannel").onchange();
             }
             find("mSource").value = button.dataset.source;
-            page = 0;
+            gallery.reset();
             render2();
           };
           find("mQuick").appendChild(button);
@@ -9220,10 +9306,9 @@
           stamp = updated;
           if (focusId) {
             const index = items.findIndex((item) => item.id === focusId);
-            page = Math.max(0, Math.floor(index / pageSize));
             selected = items[index];
           }
-          render2();
+          render2(focusId);
         }
         function filteredItems() {
           const query = find("mSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -9238,63 +9323,58 @@
             return query.every((word) => text.includes(word));
           });
         }
-        function render2() {
-          var _a;
+        function render2(focusId) {
           const source = find("mSource").value;
           for (const button of find("mQuick").children)
             button.setAttribute("aria-pressed", String(source === button.dataset.source));
           const filtered = filteredItems();
-          page = Math.max(0, Math.min(page, Math.ceil(filtered.length / pageSize) - 1));
-          const visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
-          const grid = find("mGrid");
-          const frag = document.createDocumentFragment();
           find("mEmpty").hidden = !!filtered.length;
           find("mEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Dein erstes Meme";
           find("mEmpty").querySelector("p").textContent = items.length ? "Suche oder Filter \xE4ndern." : "Dateien hierher ziehen oder ein Bild mit Strg+V einf\xFCgen.";
           find("mChoose").hidden = !!items.length;
           find("mPages").hidden = !filtered.length;
-          find("mCount").textContent = filtered.length + " Medien \xB7 Seite " + (page + 1) + " / " + Math.ceil(filtered.length / pageSize);
-          find("mPrev").disabled = page === 0;
-          find("mNext").disabled = (page + 1) * pageSize >= filtered.length;
-          for (const item of visible) {
-            const card = document.createElement("button");
-            card.title = item.name + " \xB7 " + item.sources.join(", ");
-            const video = item.type === "Video";
-            const preview2 = document.createElement(video ? "video" : "img");
-            if (video) {
-              preview2.muted = true;
-              preview2.loop = true;
-              preview2.preload = "metadata";
-              card.onmouseenter = () => preview2.play().catch(() => {
-              });
-              card.onmouseleave = () => preview2.pause();
-            }
-            preview2.onerror = () => {
-              preview2.replaceWith(document.createTextNode("Vorschau fehlt"));
-            };
-            preview2.src = mediaURL(item.file);
-            const caption = document.createElement("span");
-            caption.textContent = (((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 " : "") + item.name;
-            const zoomBtn = document.createElement("span");
-            zoomBtn.className = "m-zoom-badge";
-            zoomBtn.textContent = "\u{1F50D}";
-            zoomBtn.title = "Gro\xDFe Vorschau";
-            zoomBtn.onclick = (e) => {
-              e.stopPropagation();
-              choose(item);
-              openPreview(item);
-            };
-            card.append(preview2, caption, zoomBtn);
-            card.onclick = () => choose(item);
-            card.ondblclick = () => {
-              choose(item);
-              openPreview(item);
-            };
-            card.dataset.id = item.id;
-            frag.appendChild(card);
+          find("mCount").textContent = filtered.length + " Medien";
+          gallery.update(filtered, focusId);
+          choose(filtered.find((item) => item.id === (selected == null ? void 0 : selected.id)));
+        }
+        function makeCard(item) {
+          var _a;
+          const card = document.createElement("button");
+          card.title = item.name + " \xB7 " + item.sources.join(", ");
+          const video = item.type === "Video";
+          const preview2 = document.createElement(video ? "video" : "img");
+          if (video) {
+            preview2.muted = true;
+            preview2.loop = true;
+            preview2.preload = "metadata";
+            card.onmouseenter = () => preview2.play().catch(() => {
+            });
+            card.onmouseleave = () => preview2.pause();
           }
-          grid.replaceChildren(frag);
-          choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)));
+          preview2.onerror = () => {
+            preview2.replaceWith(document.createTextNode("Vorschau fehlt"));
+          };
+          preview2.src = mediaURL(item.file);
+          const caption = document.createElement("span");
+          caption.textContent = (((_a = meta[item.id]) == null ? void 0 : _a.favorite) ? "\u2605 " : "") + item.name;
+          const zoomBtn = document.createElement("span");
+          zoomBtn.className = "m-zoom-badge";
+          zoomBtn.textContent = "\u{1F50D}";
+          zoomBtn.title = "Gro\xDFe Vorschau";
+          zoomBtn.onclick = (e) => {
+            e.stopPropagation();
+            choose(item);
+            openPreview(item);
+          };
+          card.append(preview2, caption, zoomBtn);
+          card.onclick = () => choose(item);
+          card.ondblclick = () => {
+            choose(item);
+            openPreview(item);
+          };
+          card.dataset.id = item.id;
+          card.setAttribute("aria-pressed", String(item.id === (selected == null ? void 0 : selected.id)));
+          return card;
         }
         function choose(item) {
           var _a, _b, _c;
@@ -9371,7 +9451,7 @@
               if (disk.existsSync(temp)) disk.unlinkSync(temp);
             }
           }
-          page = 0;
+          gallery.reset();
           favorites = false;
           find("mFav").setAttribute("aria-pressed", "false");
           find("mSearch").value = find("mType").value = find("mSource").value = "";
@@ -9437,21 +9517,13 @@
           }
         });
         for (const id of ["mSearch", "mType", "mSource"]) find(id).oninput = () => {
-          page = 0;
+          gallery.reset();
           render2();
         };
         find("mFav").onclick = () => {
           favorites = !favorites;
           find("mFav").setAttribute("aria-pressed", String(favorites));
-          page = 0;
-          render2();
-        };
-        find("mPrev").onclick = () => {
-          page--;
-          render2();
-        };
-        find("mNext").onclick = () => {
-          page++;
+          gallery.reset();
           render2();
         };
         find("mStar").onclick = () => guard(() => {
@@ -9678,6 +9750,7 @@
             stopVideos();
             return;
           }
+          gallery.draw();
           guard(() => {
             const nextFolder = require_studio_paths().library("07 Meme Library", "trippy.memeFolder");
             const folderChanged = nextFolder !== folder2;

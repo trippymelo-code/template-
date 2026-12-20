@@ -30,7 +30,7 @@ function init(root, status, run) {
     <small id="mSync" aria-live="polite"></small>
     <div id="mGrid"></div>
     <div id="mEmpty"><strong>Dein erstes Meme</strong><p>Dateien hierher ziehen oder ein Bild mit Strg+V einfügen.</p><button id="mChoose">Dateien auswählen</button></div>
-    <div class="m-toolbar" id="mPages"><button id="mPrev" aria-label="Zurück">‹</button><small id="mCount"></small><button id="mNext" aria-label="Weiter">›</button></div>
+    <div class="m-toolbar" id="mPages"><small id="mCount"></small></div>
     <section id="mOptions" hidden>
       <div class="m-toolbar"><strong id="mName"></strong><button id="mPreviewBtn" type="button" title="Große Vorschau öffnen">🔍 Vorschau</button><button id="mStar" aria-label="Favorit"></button></div>
       <label>Tags<input id="mTags" maxlength="240" placeholder="z. B. Lash, Clutch"></label>
@@ -52,9 +52,9 @@ function init(root, status, run) {
 
   require("./discord").bindDiscord(root, status);
   const prefs = "trippy.memes.v1";
-  let folder, items = [], selected, timer, stamp, page = 0, favorites = false;
+  let folder, items = [], selected, timer, stamp, favorites = false;
   let meta = {};
-  const pageSize = 12;
+  const gallery = require("./meme-grid")(find("mGrid"), makeCard);
   const types = { png:"Bild", jpg:"Bild", jpeg:"Bild", webp:"Bild", gif:"GIF", mp4:"Video", mov:"Video", webm:"Video" };
   const { readMirror, writeMirror } = require("./core/store");
   const save = () => writeMirror(prefs, "Memes-Metadaten.json", JSON.stringify(meta));
@@ -75,7 +75,7 @@ function init(root, status, run) {
         find("mChannel").onchange();
       }
       find("mSource").value = button.dataset.source;
-      page = 0;
+      gallery.reset();
       render();
     };
     find("mQuick").appendChild(button);
@@ -206,10 +206,9 @@ function init(root, status, run) {
     stamp = updated;
     if (focusId) {
       const index = items.findIndex(item => item.id === focusId);
-      page = Math.max(0, Math.floor(index / pageSize));
       selected = items[index];
     }
-    render();
+    render(focusId);
   }
 
   function filteredItems() {
@@ -226,53 +225,48 @@ function init(root, status, run) {
     });
   }
 
-  function render() {
+  function render(focusId) {
     const source = find("mSource").value;
     for (const button of find("mQuick").children)
       button.setAttribute("aria-pressed",String(source === button.dataset.source));
     const filtered = filteredItems();
-    page = Math.max(0, Math.min(page, Math.ceil(filtered.length / pageSize) - 1));
-    const visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
-    const grid = find("mGrid");
-    const frag = document.createDocumentFragment();
     find("mEmpty").hidden = !!filtered.length;
     find("mEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Dein erstes Meme";
     find("mEmpty").querySelector("p").textContent = items.length ? "Suche oder Filter ändern." : "Dateien hierher ziehen oder ein Bild mit Strg+V einfügen.";
     find("mChoose").hidden = !!items.length;
     find("mPages").hidden = !filtered.length;
-    find("mCount").textContent = filtered.length + " Medien · Seite " + (page + 1) + " / " + Math.ceil(filtered.length / pageSize);
-    find("mPrev").disabled = page === 0;
-    find("mNext").disabled = (page + 1) * pageSize >= filtered.length;
-    for (const item of visible) {
-      const card = document.createElement("button");
-      card.title = item.name + " · " + item.sources.join(", ");
-      const video = item.type === "Video";
-      const preview = document.createElement(video ? "video" : "img");
-      if (video) {
-        preview.muted = true;
-        preview.loop = true;
-        preview.preload = "metadata";
-        card.onmouseenter = () => preview.play().catch(() => {});
-        card.onmouseleave = () => preview.pause();
-      }
-      preview.onerror = () => { preview.replaceWith(document.createTextNode("Vorschau fehlt")); };
-      preview.src = mediaURL(item.file);
-      const caption = document.createElement("span");
-      caption.textContent = (meta[item.id]?.favorite ? "★ " : "") + item.name;
-      const zoomBtn = document.createElement("span");
-      zoomBtn.className = "m-zoom-badge";
-      zoomBtn.textContent = "🔍";
-      zoomBtn.title = "Große Vorschau";
-      zoomBtn.onclick = e => { e.stopPropagation(); choose(item); openPreview(item); };
-      card.append(preview, caption, zoomBtn);
-      card.onclick = () => choose(item);
-      card.ondblclick = () => { choose(item); openPreview(item); };
-      card.dataset.id = item.id;
-      frag.appendChild(card);
+    find("mCount").textContent = filtered.length + " Medien";
+    gallery.update(filtered, focusId);
+    choose(filtered.find(item => item.id === selected?.id));
+  }
+
+  function makeCard(item) {
+    const card = document.createElement("button");
+    card.title = item.name + " · " + item.sources.join(", ");
+    const video = item.type === "Video";
+    const preview = document.createElement(video ? "video" : "img");
+    if (video) {
+      preview.muted = true;
+      preview.loop = true;
+      preview.preload = "metadata";
+      card.onmouseenter = () => preview.play().catch(() => {});
+      card.onmouseleave = () => preview.pause();
     }
-    grid.replaceChildren(frag);
-    // 0.2.28: Keine automatische Auswahl mehr; eine bestehende Auswahl bleibt, solange das Meme sichtbar ist.
-    choose(visible.find(item => item.id === selected?.id));
+    preview.onerror = () => { preview.replaceWith(document.createTextNode("Vorschau fehlt")); };
+    preview.src = mediaURL(item.file);
+    const caption = document.createElement("span");
+    caption.textContent = (meta[item.id]?.favorite ? "★ " : "") + item.name;
+    const zoomBtn = document.createElement("span");
+    zoomBtn.className = "m-zoom-badge";
+    zoomBtn.textContent = "🔍";
+    zoomBtn.title = "Große Vorschau";
+    zoomBtn.onclick = e => { e.stopPropagation(); choose(item); openPreview(item); };
+    card.append(preview, caption, zoomBtn);
+    card.onclick = () => choose(item);
+    card.ondblclick = () => { choose(item); openPreview(item); };
+    card.dataset.id = item.id;
+    card.setAttribute("aria-pressed", String(item.id === selected?.id));
+    return card;
   }
 
   function choose(item) {
@@ -340,7 +334,7 @@ function init(root, status, run) {
         if (disk.existsSync(temp)) disk.unlinkSync(temp);
       }
     }
-    page = 0;
+    gallery.reset();
     favorites = false;
     find("mFav").setAttribute("aria-pressed", "false");
     find("mSearch").value = find("mType").value = find("mSource").value = "";
@@ -395,15 +389,13 @@ function init(root, status, run) {
       refresh(true);
     }
   });
-  for (const id of ["mSearch", "mType", "mSource"]) find(id).oninput = () => { page = 0; render(); };
+  for (const id of ["mSearch", "mType", "mSource"]) find(id).oninput = () => { gallery.reset(); render(); };
   find("mFav").onclick = () => {
     favorites = !favorites;
     find("mFav").setAttribute("aria-pressed", String(favorites));
-    page = 0;
+    gallery.reset();
     render();
   };
-  find("mPrev").onclick = () => { page--; render(); };
-  find("mNext").onclick = () => { page++; render(); };
   find("mStar").onclick = () => guard(() => {
     const info = meta[selected.id] || {};
     meta[selected.id] = { ...info, favorite: !info.favorite };
@@ -586,6 +578,7 @@ function init(root, status, run) {
     isVisible = !!active;
     clearInterval(timer);
     if (!active) { stopVideos(); return; }
+    gallery.draw();
     guard(() => {
       const nextFolder = require("./studio-paths").library("07 Meme Library","trippy.memeFolder");
       const folderChanged = nextFolder !== folder;
