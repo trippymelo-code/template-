@@ -9,7 +9,7 @@
 }
 #panel .dockTools {display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
 #panel .dockTools button {min-height:28px;background:transparent;border-color:var(--edge);color:var(--muted)}
-.dockBoard {display:grid;grid-template-columns:minmax(260px,var(--first)) 16px minmax(260px,var(--second));align-items:stretch}
+.dockBoard {display:grid;grid-template-columns:minmax(0,var(--first)) 18px minmax(0,var(--second));align-items:stretch}
 .dockLane {min-width:0;display:flex;flex-direction:column;gap:12px}
 .dockLane.top {grid-column:1/-1}
 .dockLane.top:not(:empty) {padding-bottom:12px}
@@ -97,3 +97,33 @@
 #panel #sCut {position:absolute;inset:0 0 0 100%;background:#090911b8;pointer-events:none}
 #panel #sWave {height:clamp(125px,20vh,235px)}
 #panel .zoom-actions[hidden],#panel .durationStep[hidden] {display:none}
+/* Phase 2: Spaltentrenner über die ganze Höhe, Griff bleibt beim Scrollen sichtbar. */
+#panel .dockSplit {position:relative;align-items:flex-start;justify-content:center;min-height:60px;cursor:col-resize;border-radius:6px}
+.dockSplit:before {position:absolute;top:0;bottom:0;left:50%;margin-left:-1px;width:2px;height:auto;background:#3a3b46}
+#panel .dockSplit:hover,#panel .dockSplit.active,#panel .dockSplit:focus-visible {background:#a453ba1f}
+#panel .dockSplit:hover:before,#panel .dockSplit.active:before {background:#a453ba}
+.dockSplitGrip {position:sticky;top:calc(50vh - 40px);margin-top:14px;width:8px;height:56px;border-radius:5px;background:#6a6b7a;box-shadow:0 0 0 3px #16171c;pointer-events:none}
+#panel .dockSplit:hover .dockSplitGrip,#panel .dockSplit.active .dockSplitGrip,#panel .dockSplit:focus-visible .dockSplitGrip {background:var(--accent)}
+#panel .dockHeight.active:before {background:var(--accent)}
+/* Responsiv: zu schmal für zwei Spalten → eine Spalte (zusätzlich zur Media-Query). */
+.dockBoard.single {display:flex;flex-direction:column}
+#panel .dockBoard.single .dockSplit {display:none}
+.dockBoard.single .dockLane.left:not(:empty) {padding-bottom:12px}
+/* Höhe kleiner/größer/automatisch (nur im Bearbeitungsmodus sichtbar). */
+#panel .dockSizes {display:flex;align-items:center;gap:1px}
+#panel .dockSizes[hidden] {display:none}
+#panel .dockTitle .dockSizes button {font-size:12px;color:var(--muted);padding:4px 5px}
+#panel .dockTitle .dockSizes .dockAuto {font-size:11px}
+/* Normalmodus: keine Werkzeugzeile, keine Zieh-Griffe. Höhe, Breite und Klappen bleiben aktiv. */
+body:not(.layoutEditing) #panel .dockTools,body:not(.layoutEditing) #panel .dockSizes,body:not(.layoutEditing) #panel #settings .groupGrip {display:none}
+body:not(.layoutEditing) #panel .dockGrip {cursor:default}
+body:not(.layoutEditing) #panel .dockGrip:before {display:none}
+body:not(.layoutEditing) #panel #settings .fold {padding-left:0}
+/* Bearbeitungsmodus */
+#layoutEdit[aria-pressed=true] {color:var(--accent);background:var(--selected);border-color:#a453ba}
+body.layoutEditing #panel .dockBlock {border-style:dashed;border-color:#6b3f78}
+body.layoutEditing #panel .dockTools {padding:6px 8px;border:1px dashed #6b3f78;border-radius:8px;background:#1d1621}
+body.layoutEditing #panel .dockTools small {color:var(--muted)}
+.docking .dockLane.left:empty:after,.docking .dockLane.right:empty:after {content:"Hierher ziehen";display:block;padding:12px 6px;text-align:center;color:var(--accent)}
+.docking .dockLane.dockTarget {outline:2px solid #a453ba66;outline-offset:3px;border-radius:9px}
+.dockGhost.noTarget {opacity:.75}
