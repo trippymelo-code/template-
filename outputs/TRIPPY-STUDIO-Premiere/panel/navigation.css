@@ -97,7 +97,7 @@
   white-space: nowrap;
 }
 
-#panel #layoutEdit {
+#panel #compactUI , #panel #layoutEdit {
   height: 22px;
   min-height: 22px;
   margin: 0;
@@ -112,13 +112,13 @@
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-#panel #layoutEdit:hover:not(:disabled) {
+#panel #compactUI:hover:not(:disabled) , #panel #layoutEdit:hover:not(:disabled) {
   background: rgba(196, 126, 255, 0.26);
   border-color: var(--accent);
   color: #fff;
 }
 
-#panel #layoutEdit[aria-pressed="true"] {
+#panel #compactUI[aria-pressed="true"] , #panel #layoutEdit[aria-pressed="true"] {
   background: var(--action);
   border-color: transparent;
   color: var(--action-ink);
@@ -418,7 +418,7 @@
   #panel #navRail .navLabel,
   #panel #navRail .nav-pin svg,
   #panel #tabs .tab,
-  #panel #layoutEdit {
+  #panel #compactUI , #panel #layoutEdit {
     transition: none;
   }
 }
@@ -428,3 +428,46 @@ body:not(.layoutEditing) #editor #swapPanes,
 body:not(.layoutEditing) #columns .paneTitle:before {display:none}
 body:not(.layoutEditing) #columns .paneTitle {cursor:default;touch-action:auto}
 body:not(.layoutEditing) #editor #fineButton {margin-left:auto}
+
+#panel #compactUI {display:inline-flex;align-items:center;gap:4px}
+#panel #compactUI span {margin:0;font:inherit;color:inherit}
+@media(max-width:520px) {
+  #panel #compactUI span {display:none}
+  #panel #compactUI {padding:0 5px}
+}
+@media(max-width:340px) {
+  #panel .headerVersion {display:none}
+}
+/* Both variants wrap controls inside the available column. */
+#panel .playheadBlock .dockBody {display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+#panel .playheadBlock .effects-bar {flex:1 1 232px;min-width:0}
+#panel .playheadBlock .effects-target-bar {margin:0;min-width:0}
+#panel #effectsRefresh {flex:none}
+#panel .effects-inline-field {max-width:100%;flex-wrap:wrap}
+#panel .effects-context {min-width:0}
+#panel .zoom-param-row {flex-wrap:wrap;row-gap:2px}
+#panel .zoom-slider {min-width:50px;flex:1 1 64px}
+#panel .zoom-num {flex:none}
+#panel .dockTitle {flex-wrap:wrap}
+#panel .dockGrip {overflow-wrap:anywhere;min-width:7ch}
+#panel.compact {--pad:7px;--section-gap:6px;--heading:30px}
+#panel.compact [role=tabpanel] {padding:var(--pad)}
+#panel.compact .dockLane, #panel.compact .dockBody .zoom-cards {gap:var(--section-gap)}
+#panel.compact .dockLane.top:not(:empty) {padding-bottom:var(--section-gap)}
+#panel.compact .dockBody {padding:var(--pad) var(--pad) 1px}
+#panel.compact .dockTitle,#panel.compact #columns .paneTitle {min-height:var(--heading);padding:2px 6px}
+#panel.compact .dockTitle .dockGrip,#panel.compact #columns .paneTitle {font-size:13px}
+#panel.compact .zoom-card {padding:6px}
+#panel.compact .zoom-card-head {margin-bottom:4px}
+#panel.compact .zoom-controls {gap:3px}
+#panel.compact .zoom-card-body {gap:6px}
+#panel.compact .dockBody .field {margin:4px 0}
+#panel.compact .dockBody select {padding:4px 5px}
+#panel.compact .dockBody :is(.m-toolbar,.s-toolbar,.a-row) {margin:2px 0 5px;gap:5px}
+#panel.compact #editor :is(.paneBody,#fine,.preview-band,.mp4-export) {padding:var(--pad)}
+#panel.compact #editor :is(.group,#editing details,#fine>details,#shortControls) {margin:4px 0;padding:5px 7px}
+#panel.compact #editor .tools,#panel.compact #editor .preview-band {margin-bottom:var(--section-gap)}
+#panel.compact #status {padding:4px 9px}
+#panel.compact :is(#sList,#aGrid) {max-height:49vh}
+#panel.compact #memes #mGrid {max-height:54vh}
+#panel.compact :is(.tab-action,#generate) {margin-top:var(--section-gap)}

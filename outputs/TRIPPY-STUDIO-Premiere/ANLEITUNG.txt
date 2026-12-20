@@ -1,4 +1,12 @@
-TRIPPY STUDIO 0.2.28 – Schnellstart
+TRIPPY STUDIO 0.2.29 – Schnellstart
+Neu in 0.2.29 · Lokaler Teststand
+- Fahre über die Symbolleiste, um die Namen einzublenden. Die Stecknadel hält die Leiste offen.
+- „Kompakt“ verkleinert die Abstände in allen Tabs. Die Auswahl bleibt nach dem Neustart erhalten.
+- Ziehe den Trenner zwischen den Spalten oder den Griff unter einem Bereich. Doppelklick stellt die Standardbreite bzw. automatische Höhe wieder her.
+- Aktiviere „Layout“, um Bereiche zu verschieben oder die Anordnung zurückzusetzen. Im Normalmodus klappt ein Klick auf den Titel einen Bereich auf oder zu.
+- Scrolle in der Meme-Bibliothek zu weiteren Medien. Blendet ein Filter die Auswahl aus, klicke das gewünschte Meme erneut an.
+- Unter Einstellungen findest du „Erste Schritte“. Nach Abschluss oder Überspringen bleibt die Einführung unten erreichbar.
+
 Neu in 0.2.28
 - Speed-Up und Rewind schneiden die Sequenzkopie an der richtigen Stelle: Der Zeitcode wird aus der Zeit berechnet (auch bei 59,94 fps und Sequenz-Startzeit ungleich 00:00:00:00), der Premiere-Playhead nur genutzt, wenn er passt. Schneidet Premiere an falscher Stelle, bricht das Panel mit genauer Angabe ab, statt die Kopie zu verfälschen.
 - Zooms und Pops: Aneinandergrenzende Effekte auf derselben Spur sind erlaubt, und beim Entfernen bleibt der gemeinsame Keyframe des Nachbar-Effekts erhalten. Die Fehlermeldung zur Dauer nennt die echten Grenzen (z. B. Pop 0,15–1,5 s).

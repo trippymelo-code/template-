@@ -72,6 +72,23 @@ function mount(options = {}) {
     else clearTimeout(id);
   };
 
+  const density = doc.getElementById("compactUI");
+  const densityKey = "trippy.compact.v1";
+  function applyDensity(compact) {
+    panel?.classList.toggle("compact", compact);
+    density?.setAttribute("aria-pressed", String(compact));
+    if (density) density.title = compact ? "Standardabstände verwenden" : "Kompaktmodus aktivieren";
+  }
+  function toggleDensity() {
+    const compact = !panel?.classList.contains("compact");
+    applyDensity(compact);
+    try { storage?.setItem(densityKey, compact ? "1" : "0"); } catch (_) {}
+  }
+  let compact = false;
+  try { compact = storage?.getItem(densityKey) === "1"; } catch (_) {}
+  applyDensity(compact);
+  density?.addEventListener("click", toggleDensity);
+
   let pinned = readPinned(storage);
   let overlayOpen = false;
   let hovered = false;
@@ -250,6 +267,7 @@ function mount(options = {}) {
     syncActiveTab,
     destroy() {
       clearTimers();
+      density?.removeEventListener("click", toggleDensity);
       rail.removeEventListener("mousedown", onPointerDown);
       rail.removeEventListener("mouseenter", onMouseEnter);
       rail.removeEventListener("mouseleave", onMouseLeave);

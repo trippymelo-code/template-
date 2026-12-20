@@ -100,8 +100,10 @@ function startDemo(seed, startPanel) {
     const by=id=>document.getElementById(id);
     const notify=msg=>{by("status").textContent=msg;by("status").classList.remove("error")};
     notify("Wähle links oder oben einen Tab. Alle Änderungen bleiben in der Demo.");
-    if(location.hash==="#effekte") by("tabEffects").click();
-    if(location.hash==="#memes") by("tabMemes").click();
+    const [page,mode]=location.hash.slice(1).split("-");
+    const tabs={short:"tabShort",effekte:"tabEffects",memes:"tabMemes",sounds:"tabSounds",assets:"tabAssets",einstellungen:"tabPreferences"};
+    if(Object.hasOwn(tabs,page))by(tabs[page]).click();
+    if(mode==="kompakt" && by("compactUI").getAttribute("aria-pressed")!=="true")by("compactUI").click();
     const external=new Set("mFolder mDiscord mClean mDedupe mRestore sFolder sOpen sStart aFolder aAll aCheck timeline capture browseClip loadShort".split(" "));
     // Files stay in this document. Never follow URLs from an export in the browser demo.
     async function previewFiles(prefix,files){

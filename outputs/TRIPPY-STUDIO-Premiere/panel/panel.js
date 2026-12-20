@@ -4252,7 +4252,7 @@
     "package.json"(exports, module) {
       module.exports = {
         name: "trippy-studio-premiere",
-        version: "0.2.28",
+        version: "0.2.29",
         private: true,
         description: "TRIPPY STUDIO CEP-Panel f\xFCr Adobe Premiere Pro 26 (Windows)",
         scripts: {
@@ -4331,6 +4331,28 @@
           if (win && win.clearTimeout) win.clearTimeout(id);
           else clearTimeout(id);
         };
+        const density = doc.getElementById("compactUI");
+        const densityKey = "trippy.compact.v1";
+        function applyDensity(compact2) {
+          panel == null ? void 0 : panel.classList.toggle("compact", compact2);
+          density == null ? void 0 : density.setAttribute("aria-pressed", String(compact2));
+          if (density) density.title = compact2 ? "Standardabst\xE4nde verwenden" : "Kompaktmodus aktivieren";
+        }
+        function toggleDensity() {
+          const compact2 = !(panel == null ? void 0 : panel.classList.contains("compact"));
+          applyDensity(compact2);
+          try {
+            storage2 == null ? void 0 : storage2.setItem(densityKey, compact2 ? "1" : "0");
+          } catch (_) {
+          }
+        }
+        let compact = false;
+        try {
+          compact = (storage2 == null ? void 0 : storage2.getItem(densityKey)) === "1";
+        } catch (_) {
+        }
+        applyDensity(compact);
+        density == null ? void 0 : density.addEventListener("click", toggleDensity);
         let pinned = readPinned(storage2);
         let overlayOpen = false;
         let hovered = false;
@@ -4484,6 +4506,7 @@
           syncActiveTab,
           destroy() {
             clearTimers();
+            density == null ? void 0 : density.removeEventListener("click", toggleDensity);
             rail.removeEventListener("mousedown", onPointerDown);
             rail.removeEventListener("mouseenter", onMouseEnter);
             rail.removeEventListener("mouseleave", onMouseLeave);
@@ -5095,7 +5118,7 @@
           return [hint, by2(id)];
         };
         mount(by2("effects"), [
-          ["Abspielkopf", 0, [q(".effects-bar"), q(".effects-target-bar")]],
+          ["Abspielkopf", 0, [q(".effects-bar"), q(".effects-target-bar")], { className: "playheadBlock" }],
           ["Zoom", 1, [q('[data-section="zoom"]')]],
           ["Effekt-Presets", 1, [q('[data-section="effect-presets"]')]],
           ["Effekte", 2, [q('[data-section="effect"]')]],

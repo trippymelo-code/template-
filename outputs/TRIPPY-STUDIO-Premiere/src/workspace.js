@@ -295,7 +295,7 @@ function libraries(){
     update();return [hint,by(id)];
   };
   mount(by("effects"),[
-    ["Abspielkopf",0,[q(".effects-bar"),q(".effects-target-bar")]],
+    ["Abspielkopf",0,[q(".effects-bar"),q(".effects-target-bar")],{className:"playheadBlock"}],
     ["Zoom",1,[q('[data-section="zoom"]')]],
     ["Effekt-Presets",1,[q('[data-section="effect-presets"]')]],
     ["Effekte",2,[q('[data-section="effect"]')]],

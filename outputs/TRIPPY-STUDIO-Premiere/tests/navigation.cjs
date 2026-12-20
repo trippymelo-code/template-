@@ -193,3 +193,22 @@ test("Navigation klappt nach Mausklick trotz Button-Fokus wieder ein", async t =
   await wait(15);
   assert.equal(rail.classList.contains("is-open"),false);
 });
+
+test("Kompaktmodus bleibt unabhängig von Pin und Layout gespeichert", t=>{
+  const {w,d,ctrl,q}=setup(t);
+  const button=q("#compactUI");
+  assert.equal(button.getAttribute("aria-pressed"),"false");
+  button.click();
+  assert.ok(q("#panel").classList.contains("compact"));
+  assert.equal(q("#layoutEdit").getAttribute("aria-pressed"),"false");
+  assert.equal(ctrl.isPinned(),false);
+  ctrl.destroy();
+  q("#panel").classList.remove("compact");
+  const next=navigation.mount({doc:d,win:w});
+  assert.ok(q("#panel").classList.contains("compact"));
+  assert.equal(button.getAttribute("aria-pressed"),"true");
+  button.click();
+  assert.equal(w.localStorage.getItem("trippy.compact.v1"),"0");
+  assert.equal(q("#panel").classList.contains("compact"),false);
+  next.destroy();
+});

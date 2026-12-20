@@ -2,6 +2,8 @@
 
 [Projektübersicht](README.md) · [Offene Praxistests](docs/Pruefung.md) · [Release-Ablauf](docs/Release.md)
 
+UI-Teststand 0.2.29 · Phasen 1–5 zusammengeführt. Offen sind die Live-Abnahme in Premiere und der Belastungstest mit echten Medien.
+
 Stand 20.12.2026 · 0.2.21 ist stabil auf `main`. 0.2.28 (Zeit-Effekte halbautomatisch, Zoom-Fixes, einheitliche Bibliotheks-Tabs) ist der aktuelle Entwicklungsstand auf `dev`. 0.1.30 bleibt Rückfallversion. Die späteren Ausbaustufen sind Vorschläge.
 
 | Version | Geplanter Funktionsumfang | Stand |

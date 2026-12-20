@@ -17,6 +17,10 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 **Offen** · 0.2.21 wurde nach einem Nutzertest (Short erstellt und exportiert) als stabil freigegeben. Gezielte Live-Prüfungen in Premiere Pro 26 stehen weiter aus: Sound-Spurwahl A3→A4/A5, Spurreihenfolge mit Zoom, Effekte-Tab, Memes-Vorschau/Live-Dauer, Vergleichsmessung Projektöffnen/Timeline-Clip, dazu für 0.2.22 die Fixes A-01 und A-03 bis A-06, MP4-Export sowie Neuinstallation auf einem frischen Windows-PC und Firefox-Export. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
+## Lokaler UI-Teststand 0.2.29
+
+Auf dem Branch `ui/0.2.29-integration` lassen sich Navigation, Kompaktmodus, verschiebbare Bereiche, die scrollbare Meme-Bibliothek und die neue Einführung testen. Die Premiere-Abnahme steht aus. Die folgenden Downloads beziehen sich auf die veröffentlichte Vorabversion.
+
 ## Aktuelles Premiere-Panel · 0.2.28 (Zeit-Effekte halbautomatisch, einheitliche Bibliotheken)
 
 [Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.28/TRIPPY-STUDIO-0.2.28-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.28/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.28)
