@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.27](https://github.com/trippymelo-code/template-/releases/tag/v0.2.27)** (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
+**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.28](https://github.com/trippymelo-code/template-/releases/tag/v0.2.28)** (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -17,10 +17,11 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 **Offen** · 0.2.21 wurde nach einem Nutzertest (Short erstellt und exportiert) als stabil freigegeben. Gezielte Live-Prüfungen in Premiere Pro 26 stehen weiter aus: Sound-Spurwahl A3→A4/A5, Spurreihenfolge mit Zoom, Effekte-Tab, Memes-Vorschau/Live-Dauer, Vergleichsmessung Projektöffnen/Timeline-Clip, dazu für 0.2.22 die Fixes A-01 und A-03 bis A-06, MP4-Export sowie Neuinstallation auf einem frischen Windows-PC und Firefox-Export. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-## Aktuelles Premiere-Panel · 0.2.27 (Meme-Tags per Klick und lokale KI)
+## Aktuelles Premiere-Panel · 0.2.28 (Zeit-Effekte halbautomatisch, einheitliche Bibliotheken)
 
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.27/TRIPPY-STUDIO-0.2.27-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.27/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.27)
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.28/TRIPPY-STUDIO-0.2.28-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.28/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.28)
 
+- **0.2.28** · Speed-Up und Rewind halbautomatisch (Panel schneidet und markiert auf einer Sequenzkopie, Tempo per Strg+R, „Fertig“ schließt Lücken; Rewind live noch offen). Zoom-Fixes (Nachbar-Keyframes bleiben), Hostskript lädt wieder (ES3-Regex, neuer Test). Memes, Sounds und Deadlock Essentials einheitlich: keine automatische Auswahl, Einfügen-Knopf fest unten nach Auswahl, kein Mehrfach-Einfügen per Leertaste, Meme-Tags zuklappbar. 266 Node-Tests.
 - **Meme-Tags in 0.2.27** · Tags per Klick (Helden aus einer gepflegten Liste von 44 Deadlock-Helden, Vorlage, Stimmung, Situation, eigene Tags; häufige vorne). Optional lokal mit Ollama (`qwen4:35b-a3b`): KI-Tags für den aktuellen Filter, KI-Vorschlag pro Meme und „Ähnliche Memes suchen“ (Wahrnehmungs-Hash, Qwen als Schiedsrichter, löschen nur nach Bestätigung in den Bibliotheks-Papierkorb). Dazu Speed-Up/Rewind auf Sequenzkopie synchron und Clip-Suche über Ticks. 250 Node-Tests. [Technik](docs/Technik.md#ki-tags-und-ähnliche-memes-ab-0227)
 - **Zeit-Effekte in 0.2.26** · Neuer Abschnitt „Zeit-Effekte“ im Tab „Effekte“ mit **Speed-Up** (1,5×–8×, Schnellwahl 2×/4×/8×, Facecam synchron oder 1×, Ton stumm/hochgepitcht/gekürzt) und **Rewind** (1,5×–8×, 1–3 Wiederholungen, Replay-Tempo 1×/0,75×/0,5×, optionaler VHS- oder Glitch-Look, optionaler Rewind-Sound auf A3). Alle Video- und Tonspuren (V1–V12, A1–A16) werden synchron mitverschoben. 233 Node-Tests + 2 Python-Tests.
 - **Live-Test-Korrekturen in 0.2.25** · Reaction Zoom zoomt immer die Facecam, auch wenn als Ziel-Ebene Gameplay gewählt ist. Memes und Assets lassen sich live ohne starkes Ruckeln verschieben (höchstens alle 120 ms ein Wert an Premiere, nur geänderte Werte). Die Dauerzeile im Assets-Tab steht wieder waagerecht. 224 Node-Tests.

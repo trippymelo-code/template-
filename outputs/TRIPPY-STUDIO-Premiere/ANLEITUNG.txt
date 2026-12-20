@@ -3,6 +3,10 @@ Neu in 0.2.28
 - Speed-Up und Rewind schneiden die Sequenzkopie an der richtigen Stelle: Der Zeitcode wird aus der Zeit berechnet (auch bei 59,94 fps und Sequenz-Startzeit ungleich 00:00:00:00), der Premiere-Playhead nur genutzt, wenn er passt. Schneidet Premiere an falscher Stelle, bricht das Panel mit genauer Angabe ab, statt die Kopie zu verfälschen.
 - Zooms und Pops: Aneinandergrenzende Effekte auf derselben Spur sind erlaubt, und beim Entfernen bleibt der gemeinsame Keyframe des Nachbar-Effekts erhalten. Die Fehlermeldung zur Dauer nennt die echten Grenzen (z. B. Pop 0,15–1,5 s).
 - Textebenen: Das Panel liest und schreibt Textstile auch dann, wenn ExtendScript kein JSON-Objekt bereitstellt.
+- Speed-Up und Rewind halbautomatisch: „Vorbereiten“ schneidet und markiert auf einer Sequenzkopie, das Tempo setzt du mit Strg+R (Nachfolgende Clips verschieben AUS), „Fertig“ misst und schließt die Lücken. Rewind ist live noch nicht abgenommen.
+- Memes, Sounds und Deadlock Essentials: Beim Öffnen ist nichts ausgewählt. Nach der Auswahl steht der Einfügen-Knopf fest unten im Tab.
+- Kein Mehrfach-Einfügen mehr per Leertaste: Knöpfe geben nach dem Klick den Fokus ab.
+- Meme-Tags: Der Tag-Bereich lässt sich zuklappen, Gruppen wie „Helden“ klappen über ihre Überschrift auf und zu.
 
 Neu in 0.2.27
 - Meme-Tags per Klick: Unter dem Tag-Feld stehen Knöpfe für Helden, Vorlage, Stimmung, Situation und eigene Tags. Ein Klick setzt den Tag oder nimmt ihn weg, häufig benutzte stehen vorne, eigene Tags bleiben als Knopf.
