@@ -74,6 +74,9 @@ test("Memes: Zwischenablage, Katalog, Favoriten, Suche und Übergabe an V11", as
   input("mSearch", "haze");
   assert.equal(by("mOptions").hidden, true);
   input("mSearch", "lash clutch");
+  // 0.2.28: keine automatische Auswahl mehr – wie im Panel erst anklicken.
+  assert.equal(by("mOptions").hidden, true);
+  by("mGrid").children[0].click();
   assert.equal(by("mOptions").hidden, false);
   assert.equal(by("mRange"), null);
   assert.equal(by("mScale"), null);
@@ -106,6 +109,7 @@ test("Memes: Zwischenablage, Katalog, Favoriten, Suche und Übergabe an V11", as
   await click("mClean");
   assert.equal(by("mGrid").children.length,1);
   by("mFav").click();
+  by("mGrid").children[0].click();
   by("mStar").click();
   protectedPaths = [path.join(dir,"Import",fs.readdirSync(path.join(dir,"Import"))[0])];
   await click("mClean");

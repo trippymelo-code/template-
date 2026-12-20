@@ -118,6 +118,9 @@ test("Sounds-Tab: Katalog, Kategorien, Favorit, Vorhören und Einfügen auf A3",
   assert.deepEqual(names(), ["Mein Sound"]);
   Array.from(by("sQuick").children).find(x => x.textContent === "Viral").click();
   assert.deepEqual(names(), ["VINE BOOM SOUND"]);
+  // 0.2.28: keine automatische Auswahl mehr – wie im Panel erst anklicken.
+  assert.equal(by("sInsert").hidden, true);
+  by("sList").children[0].click();
   by("sStar").click();
   assert.deepEqual(names(), ["★ VINE BOOM SOUND"]);
   by("sList").querySelector(".s-play").click();
@@ -129,7 +132,6 @@ test("Sounds-Tab: Katalog, Kategorien, Favorit, Vorhören und Einfügen auf A3",
   // 0.2.28: Knopf steht unten im Tab, sobald ein Sound gewählt ist, und gibt nach dem Einfügen den Fokus ab
   // (sonst fügt jede Leertaste denselben Sound noch einmal ein).
   assert.equal(by("sInsert").hidden, false);
-  assert.equal(by("sInsert").disabled, false);
   assert.equal(by("sInsert").parentElement.id, "sounds");
   by("sInsert").focus();
   assert.equal(w.document.activeElement, by("sInsert"));
@@ -211,6 +213,7 @@ test("Sounds-Tab: Wellenform, Vorschlag und Dateien über den Explorer hinzufüg
   w.eval(fs.readFileSync(path.join(panel, "panel.js"), "utf8"));
   await new Promise(resolve => w.addEventListener("load", resolve, { once: true }));
   by("tabSounds").click();
+  by("sList").children[0].click();
   for (let i = 0; i < 50 && !/dBFS/.test(by("sLevel").textContent); i++) await new Promise(r => setTimeout(r, 10));
   assert.match(by("sLevel").textContent, /Zu laut/);
   assert.equal(by("sLevel").dataset.level, "zu laut");

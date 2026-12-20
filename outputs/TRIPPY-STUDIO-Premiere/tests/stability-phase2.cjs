@@ -161,6 +161,9 @@ test("Phase 2: Mehrfacher Tabwechsel liest unveränderte Bibliothekskataloge nic
   w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
   const by = id => w.document.getElementById(id);
 
+  // 0.2.28: Sound anklicken (keine automatische Auswahl mehr), damit ein AudioContext entsteht.
+  by("tabSounds").click();
+  by("sList").children[0]?.click();
   // 4 komplette Durchläufe über alle 6 Tabs
   const tabs = ["tabMemes", "tabSounds", "tabAssets", "tabEffects", "tabPreferences", "tabShort"];
   for (let i = 0; i < 4; i++) {

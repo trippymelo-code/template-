@@ -85,6 +85,10 @@ test("Memes-Tab (jsdom): Große Vorschau Modal, Dauer-Regler vor Einfügen und L
   by("tabMemes").click();
   await new Promise(r => setTimeout(r, 30));
 
+  // 0.2.28: keine automatische Auswahl mehr – wie im Panel erst anklicken.
+  assert.equal(by("mInsert").hidden, true);
+  by("mGrid").children[0].click();
+  assert.equal(by("mInsert").hidden, false);
   // 1) Große Vorschau öffnen und schließen
   assert.equal(by("mPreviewModal").hidden, true);
   by("mPreviewBtn").click();

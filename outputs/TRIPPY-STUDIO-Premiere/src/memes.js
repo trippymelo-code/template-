@@ -48,7 +48,7 @@ function init(root, status, run) {
     <small>Doppelte Memes gehen direkt in den Windows-Papierkorb (Projektmedien bleiben geschützt). Ungenutzte Memes landen im Bibliotheks-Papierkorb und lassen sich zurückholen.</small>
     ${memeAI.markup()}
     <small id="mPath"></small>
-    <button class="primary tab-action" id="mInsert" disabled>Am Abspielkopf auf V11 einfügen</button>`;
+    <button class="primary tab-action" id="mInsert" hidden>Am Abspielkopf auf V11 einfügen</button>`;
 
   require("./discord").bindDiscord(root, status);
   const prefs = "trippy.memes.v1";
@@ -271,14 +271,15 @@ function init(root, status, run) {
       frag.appendChild(card);
     }
     grid.replaceChildren(frag);
-    choose(visible.find(item => item.id === selected?.id) || visible[0]);
+    // 0.2.28: Keine automatische Auswahl mehr; eine bestehende Auswahl bleibt, solange das Meme sichtbar ist.
+    choose(visible.find(item => item.id === selected?.id));
   }
 
   function choose(item) {
     selected = item;
     find("mOptions").hidden = !item;
-    // 0.2.28: Einfügen-Knopf steht immer fest unten im Tab; ohne Auswahl ist er ausgegraut.
-    find("mInsert").disabled = !item;
+    // 0.2.28: Einfügen-Knopf erscheint fest unten im Tab, sobald ein Meme gewählt ist.
+    find("mInsert").hidden = !item;
     if (!item) return;
     for (const card of find("mGrid").children) card.setAttribute("aria-pressed", String(card.dataset.id === item.id));
     find("mName").textContent = item.name;

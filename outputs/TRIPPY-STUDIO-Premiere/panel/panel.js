@@ -7659,7 +7659,7 @@
     </div>
     <div class="a-row"><button id="aFolder">Ordner w\xE4hlen\u2026</button><button id="aReload">Neu laden</button></div>
     <small id="aPath"></small>
-    <button class="primary tab-action" id="aInsert" disabled>Am Abspielkopf auf V12 einf\xFCgen</button>`;
+    <button class="primary tab-action" id="aInsert" hidden>Am Abspielkopf auf V12 einf\xFCgen</button>`;
         let folder2, base, list = [], selected, type = "Alle", onlyFav = false, fav = /* @__PURE__ */ new Set(), busy2 = false, catalogStamp = -1, loadedFolder = "", page = 0, searchTimer = null;
         const PAGE = 60;
         const types = Array.from($("Types").querySelectorAll("button:not(#aFav)"));
@@ -7679,7 +7679,7 @@
         function detail(item) {
           selected = item;
           $("Detail").hidden = !item;
-          $("Insert").disabled = !item;
+          $("Insert").hidden = !item;
           if (!item) return;
           $("Image").src = mediaURL(item.file);
           $("Name").textContent = item.hero + " \xB7 " + item.name;
@@ -7886,7 +7886,7 @@
           const open2 = $("Packages").hidden;
           $("Library").hidden = open2;
           $("Packages").hidden = !open2;
-          $("Insert").hidden = open2;
+          $("Insert").hidden = open2 || !selected;
           $("Manage").textContent = open2 ? "Bibliothek" : "Pakete";
           if (open2) sync("check");
         };
@@ -9035,7 +9035,7 @@
     <small>Doppelte Memes gehen direkt in den Windows-Papierkorb (Projektmedien bleiben gesch\xFCtzt). Ungenutzte Memes landen im Bibliotheks-Papierkorb und lassen sich zur\xFCckholen.</small>
     ${memeAI.markup()}
     <small id="mPath"></small>
-    <button class="primary tab-action" id="mInsert" disabled>Am Abspielkopf auf V11 einf\xFCgen</button>`;
+    <button class="primary tab-action" id="mInsert" hidden>Am Abspielkopf auf V11 einf\xFCgen</button>`;
         require_discord().bindDiscord(root, status2);
         const prefs = "trippy.memes.v1";
         let folder2, items = [], selected, timer, stamp, page = 0, favorites = false;
@@ -9294,13 +9294,13 @@
             frag.appendChild(card);
           }
           grid.replaceChildren(frag);
-          choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)) || visible[0]);
+          choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)));
         }
         function choose(item) {
           var _a, _b, _c;
           selected = item;
           find("mOptions").hidden = !item;
-          find("mInsert").disabled = !item;
+          find("mInsert").hidden = !item;
           if (!item) return;
           for (const card of find("mGrid").children) card.setAttribute("aria-pressed", String(card.dataset.id === item.id));
           find("mName").textContent = item.name;
@@ -9858,7 +9858,7 @@
     </div>
     <small>Sounds landen auf A3 oder automatisch auf der n\xE4chsten freien Tonspur (A4, A5 \u2026).</small>
     <small id="sPath"></small>
-    <button class="primary tab-action" id="sInsert" disabled>Am Abspielkopf einf\xFCgen (ab A3)</button>`;
+    <button class="primary tab-action" id="sInsert" hidden>Am Abspielkopf einf\xFCgen (ab A3)</button>`;
         const prefs = "trippy.sounds.v1";
         let folder2, items = [], selected, timer, stamp, page = 0, favorites = false, category = "", meta = {};
         const player = new Audio();
@@ -10083,7 +10083,7 @@
             frag.appendChild(row2);
           }
           list.replaceChildren(frag);
-          choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)) || visible[0]);
+          choose(visible.find((item) => item.id === (selected == null ? void 0 : selected.id)));
         }
         const clock = (seconds) => {
           const t = Math.round(seconds * 10);
@@ -10141,7 +10141,7 @@
             setDuration(item.duration);
           }
           find("sOptions").hidden = !item;
-          find("sInsert").disabled = !item;
+          find("sInsert").hidden = !item;
           if (!item) return;
           for (const row2 of find("sList").children) row2.setAttribute("aria-selected", String(row2.dataset.id === item.id));
           find("sName").textContent = item.name;
