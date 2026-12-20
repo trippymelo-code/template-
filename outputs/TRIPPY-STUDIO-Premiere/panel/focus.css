@@ -52,7 +52,8 @@ header span {margin-left:auto;font-size:12px}
 #editor #generate:hover {background:#f18aff}
 /* 0.2.28: Einfügen-Knöpfe in Memes und Sounds bleiben wie „Short erstellen“ unten sichtbar. */
 .tab-action {position:sticky;bottom:0;z-index:2;width:100%;margin:12px 0 0;background:var(--action);border:0;border-radius:9px;color:var(--action-ink);letter-spacing:.2px;font-size:14px;box-shadow:0 4px 0 5px #111217}
-.tab-action:hover {background:#f18aff}
+.tab-action:hover:not(:disabled) {background:#f18aff}
+.tab-action:disabled {opacity:.45;cursor:default}
 .tab-action[hidden] {display:none}
 #memes .m-tag-picker > summary {cursor:pointer;font-size:12px;color:#fafafa;margin:4px 0}
 #memes .m-group-toggle {cursor:pointer;color:var(--accent) !important}

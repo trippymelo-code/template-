@@ -129,6 +129,7 @@ test("Sounds-Tab: Katalog, Kategorien, Favorit, Vorhören und Einfügen auf A3",
   // 0.2.28: Knopf steht unten im Tab, sobald ein Sound gewählt ist, und gibt nach dem Einfügen den Fokus ab
   // (sonst fügt jede Leertaste denselben Sound noch einmal ein).
   assert.equal(by("sInsert").hidden, false);
+  assert.equal(by("sInsert").disabled, false);
   assert.equal(by("sInsert").parentElement.id, "sounds");
   by("sInsert").focus();
   assert.equal(w.document.activeElement, by("sInsert"));

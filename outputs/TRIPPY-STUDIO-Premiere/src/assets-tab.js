@@ -48,7 +48,7 @@ function init(root, status, run) {
     </div>
     <div class="a-row"><button id="aFolder">Ordner wählen…</button><button id="aReload">Neu laden</button></div>
     <small id="aPath"></small>
-    <button class="primary tab-action" id="aInsert" hidden>Am Abspielkopf auf V12 einfügen</button>`;
+    <button class="primary tab-action" id="aInsert" disabled>Am Abspielkopf auf V12 einfügen</button>`;
   let folder, base, list=[], selected, type="Alle", onlyFav=false, fav=new Set(), busy=false, catalogStamp=-1, loadedFolder="", page=0, searchTimer=null;
   const PAGE=60;
   const types = Array.from($("Types").querySelectorAll("button:not(#aFav)"));
@@ -67,8 +67,8 @@ function init(root, status, run) {
   function detail(item) {
     selected=item;
     $("Detail").hidden=!item;
-    // 0.2.28: Einfügen-Knopf steht wie bei Memes und Sounds fest unten im Tab.
-    $("Insert").hidden=!item;
+    // 0.2.28: Einfügen-Knopf steht wie bei Memes und Sounds immer fest unten; ohne Auswahl ausgegraut.
+    $("Insert").disabled=!item;
     if(!item) return;
     $("Image").src=mediaURL(item.file);
     $("Name").textContent=item.hero+" · "+item.name;
@@ -222,7 +222,7 @@ function init(root, status, run) {
   $("All").onclick=()=>sync("all");
   $("Manage").onclick=()=>{
     const open=$("Packages").hidden;
-    $("Library").hidden=open;$("Packages").hidden=!open;$("Insert").hidden=open||!selected;
+    $("Library").hidden=open;$("Packages").hidden=!open;$("Insert").hidden=open;
     $("Manage").textContent=open?"Bibliothek":"Pakete";
     if(open) sync("check");
   };
