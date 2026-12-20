@@ -1,4 +1,4 @@
-# Aufbau und Datenhaltung · 0.2.27
+# Aufbau und Datenhaltung · 0.2.29
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Diagnose](Pruefung.md) · [Release](Release.md)
 
@@ -48,6 +48,13 @@ Maßgeblich ist `videoTracks()` in [timeline.js](../outputs/TRIPPY-STUDIO-Premie
 | Premiere-Profil | Arbeitsbereiche und Tastenkürzel. Ein Reset der Panel-Anordnung stellt diese nicht wieder her. |
 
 [Grafikbereinigung](../outputs/TRIPPY-STUDIO-Premiere/src/cleanup.js) behält je Ebene drei jüngste Zeitstempelfassungen und zusätzlich geschützte Dateien. Ältere Undo-Schritte oder andere Projekte können weitere Fassungen benötigen. Die [Meme-Bereinigung](Pruefung.md) hat eigene Regeln.
+
+## Oberfläche ab 0.2.29
+
+- `src/navigation.js` · 40-px-Symbolleiste, Overlay beim Darüberfahren, Anheften in `trippy.navigation.v1`. Kompaktmodus in `trippy.compact.v1`.
+- `src/workspace.js` · Bereiche pro Tab in `trippy.focus.<tab>.v1` (`{layout, ratio}`, alte Stände laden weiter). Spaltengrenzen dynamisch (je Spalte mind. ~25 %, 200–300 px), zu schmal → eine Spalte. Header-Knopf `#layoutEdit` schaltet den Layout-Modus (`body.layoutEditing`, `aria-pressed`); im Normalmodus nur Breite, Höhe und Klappen.
+- `src/meme-grid.js` · virtualisiertes Meme-Raster: nur sichtbare Zeilen plus Puffer im DOM, Videos außerhalb werden pausiert und freigegeben.
+- Layout-Zustände sind reine UI-Daten und berühren keine Presets oder Short-Daten.
 
 ## Exportvorgaben
 

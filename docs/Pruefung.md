@@ -2,6 +2,8 @@
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Technik](Technik.md) · [Release](Release.md)
 
+**20.12.2026 · [v0.2.29](https://github.com/trippymelo-code/template-/releases/tag/v0.2.29) (Vorabversion)** · 291/291 Node-Tests. Neu: Navigation/Kopfzeile, Workspace (Spaltentrenner, Höhen, Layout-Modus, einspaltig bei schmalen Panels), scrollbare Meme-Bibliothek, Einstellungen mit Einführung, Kompaktmodus. Browser-Demo bei 540, 720 und 1050 px. Live: Nutzer hat 0.2.29 in Premiere getestet, funktioniert im Wesentlichen; beim ersten Start mit einer Testkopie trat einmal ein Hänger auf (Ursache nicht abschließend geklärt, Premiere-Layouts gesichert unter `03 Backups\Premiere Layouts vor Starttest 0409`). Offen: Checkliste UI-01 bis UI-16 einzeln abhaken, Scrollen mit großer echter Bibliothek, UI-Feinschliff.
+
 **15.12.2026 · [v0.2.27](https://github.com/trippymelo-code/template-/releases/tag/v0.2.27) (Vorabversion)** · 250/250 Node-Tests (davon 11/11 in `tests/meme-ai.cjs`, Ollama als lokaler HTTP-Mock). Neu: Meme-Tags per Klick, KI-Tags, KI-Vorschlag und „Ähnliche Memes suchen“ über lokales Ollama. Laut Nutzer am 15.12. in Premiere ausprobiert. Offen: Ähnlich-Suche und Verschieben in den Bibliotheks-Papierkorb an echter Bibliothek, Speicherverhalten von Qwen neben Premiere.
 
 **15.12.2026 · [v0.2.26](https://github.com/trippymelo-code/template-/releases/tag/v0.2.26) (Vorabversion)** · 233/233 Node-Tests und 2/2 Python-Tests bestanden (davon 9/9 neu in `tests/rewind-speedup.cjs`). Neu: Zeit-Effekte **Speed-Up** und **Rewind** im Tab „Effekte“ mit Mehrspur-Synchronisation (V1–V12, A1–A16), Facecam-/Ton-/Look-Optionen und optionalem A3-Sound. Live-Prüfung in Premiere Pro 26 (insbesondere QE `razor` und `setSpeed` auf echtem Short) steht noch aus.

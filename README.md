@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.28](https://github.com/trippymelo-code/template-/releases/tag/v0.2.28)** (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
+**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.29](https://github.com/trippymelo-code/template-/releases/tag/v0.2.29)** (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -17,13 +17,11 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 **Offen** · 0.2.21 wurde nach einem Nutzertest (Short erstellt und exportiert) als stabil freigegeben. Gezielte Live-Prüfungen in Premiere Pro 26 stehen weiter aus: Sound-Spurwahl A3→A4/A5, Spurreihenfolge mit Zoom, Effekte-Tab, Memes-Vorschau/Live-Dauer, Vergleichsmessung Projektöffnen/Timeline-Clip, dazu für 0.2.22 die Fixes A-01 und A-03 bis A-06, MP4-Export sowie Neuinstallation auf einem frischen Windows-PC und Firefox-Export. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
 
-## Lokaler UI-Teststand 0.2.29
+## Aktuelles Premiere-Panel · 0.2.29 (UI & Workspace Update)
 
-Auf dem Branch `ui/0.2.29-integration` lassen sich Navigation, Kompaktmodus, verschiebbare Bereiche, die scrollbare Meme-Bibliothek und die neue Einführung testen. Die Premiere-Abnahme steht aus. Die folgenden Downloads beziehen sich auf die veröffentlichte Vorabversion.
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.29/TRIPPY-STUDIO-0.2.29-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.29/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.29)
 
-## Aktuelles Premiere-Panel · 0.2.28 (Zeit-Effekte halbautomatisch, einheitliche Bibliotheken)
-
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.28/TRIPPY-STUDIO-0.2.28-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.28/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.28)
+- **0.2.29** · Neue Oberfläche: 40-px-Symbolleiste (klappt beim Darüberfahren auf, anheftbar), 30-px-Kopfzeile mit aktivem Tab, Kompaktmodus. Spaltentrenner und Bereichshöhen direkt verstellbar (Doppelklick = Standard), „Layout“-Modus zum Verschieben und Zurücksetzen, eine Spalte bei schmalen Panels. Meme-Bibliothek scrollt statt zu blättern (virtualisiertes Raster, nur sichtbare Vorschauen geladen). Einstellungen mit einklappbaren Bereichen und überspringbarer Einführung. Am 20.12. vom Nutzer in Premiere ausprobiert: funktioniert im Wesentlichen, UI wird weiter überarbeitet. 291 Node-Tests.
 
 - **0.2.28** · Speed-Up und Rewind halbautomatisch (Panel schneidet und markiert auf einer Sequenzkopie, Tempo per Strg+R, „Fertig“ schließt Lücken; Rewind live noch offen). Zoom-Fixes (Nachbar-Keyframes bleiben), Hostskript lädt wieder (ES3-Regex, neuer Test). Memes, Sounds und Deadlock Essentials einheitlich: keine automatische Auswahl, Einfügen-Knopf fest unten nach Auswahl, kein Mehrfach-Einfügen per Leertaste, Meme-Tags zuklappbar. 266 Node-Tests.
 - **Meme-Tags in 0.2.27** · Tags per Klick (Helden aus einer gepflegten Liste von 44 Deadlock-Helden, Vorlage, Stimmung, Situation, eigene Tags; häufige vorne). Optional lokal mit Ollama (`qwen4:35b-a3b`): KI-Tags für den aktuellen Filter, KI-Vorschlag pro Meme und „Ähnliche Memes suchen“ (Wahrnehmungs-Hash, Qwen als Schiedsrichter, löschen nur nach Bestätigung in den Bibliotheks-Papierkorb). Dazu Speed-Up/Rewind auf Sequenzkopie synchron und Clip-Suche über Ticks. 250 Node-Tests. [Technik](docs/Technik.md#ki-tags-und-ähnliche-memes-ab-0227)
