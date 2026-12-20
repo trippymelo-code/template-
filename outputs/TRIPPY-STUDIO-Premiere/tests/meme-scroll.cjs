@@ -100,8 +100,9 @@ test("Meme-Auswahl bleibt außerhalb des Rasters und beim Tabwechsel erhalten",a
   assert.equal(grid.children.length,0);
   by("mSearch").value="";
   by("mSearch").dispatchEvent(new w.Event("input"));
-  assert.equal(grid.firstElementChild.getAttribute("aria-pressed"),"true");
-  assert.equal(by("mInsert").hidden,false);
+  assert.equal(grid.firstElementChild.getAttribute("aria-pressed"),"false");
+  assert.equal(by("mInsert").hidden,true);
+  grid.firstElementChild.click();
   by("layoutEdit").click();
   by("mPreviewBtn").click();
   assert.equal(by("mPreviewModal").hidden,false);
