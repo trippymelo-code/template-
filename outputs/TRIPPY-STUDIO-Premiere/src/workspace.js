@@ -116,7 +116,8 @@ function resize(handle,read,set,save,horizontal=false){
     e.preventDefault();set(read()+(e.key===keys[0]?-20:20));save();
   };
 }
-function mount(root,definitions){
+// 0.2.28: footer = Elemente, die fest unten im Tab bleiben (z. B. Einfügen-Knopf, sticky).
+function mount(root,definitions,footer=[]){
   const key="trippy.focus."+root.id+".v1";
   const board=node("div","dockBoard"),lanes=["top","left","right"].map(x=>node("div","dockLane "+x));
   const split=button("dockSplit","Spaltenbreite ändern · ← →");
@@ -171,7 +172,7 @@ function mount(root,definitions){
       box.style.height="";close(false);lanes[index].append(box);
     }
   }
-  root.replaceChildren(tools,board);
+  root.replaceChildren(tools,board,...footer.filter(Boolean));
   const saved = read(key);
   // Das frühere schmale Vorhörfeld einmalig in die breite obere Zeile verschieben.
   if (saved?.layout) {
@@ -216,13 +217,13 @@ function libraries(){
     ["Discord",2,[by("mDiscordBar")]],
     ["Verwaltung",2,[row("mClean"),row("mClean").nextElementSibling,by("mPath")]],
     ["KI · Tags und ähnliche Memes",2,[by("mAi")]]
-  ]);
+  ],[by("mInsert")]);
   mount(by("sounds"),[
     ["Wellenform · ab A3",0,detail("sOptions","Wähle einen Sound aus der Bibliothek.")],
     ["Import",0,[by("sFirst"),by("sSync")]],
     ["Sound-Bibliothek",1,[row("sSearch"),by("sQuick"),by("sList"),by("sEmpty"),by("sPages")]],
     ["Verwaltung",1,[row("sOpen"),row("sOpen").nextElementSibling,by("sPath")]]
-  ]);
+  ],[by("sInsert")]);
   mount(by("assets"),[
     ["Deadlock Essentials",1,[by("aLibrary")]],
     ["Platzierung · V12",2,[...detail("aDetail","Wähle ein Asset aus der Bibliothek."),by("aLive")]],

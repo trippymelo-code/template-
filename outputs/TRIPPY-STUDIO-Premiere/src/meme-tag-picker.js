@@ -5,6 +5,7 @@ const heroData = require("./assets/deadlock-heroes.json");
 const tagData = require("./assets/meme-tags.json");
 
 const CUSTOM_KEY = "trippy.memes.tags.custom";
+const OPEN_KEY = "trippy.memes.tags.open";
 const HERO_PREVIEW = 16;
 
 function splitTags(text) {
@@ -37,7 +38,8 @@ function sortByUse(tags, usage) {
 
 function markup() {
   return `
-      <div id="mTagPicker" class="m-tag-picker" aria-label="Tags per Klick wählen">
+      <details id="mTagPicker" class="m-tag-picker" open>
+        <summary>Tag-Knöpfe <small id="mTagCount"></small></summary>
         <div class="m-toolbar">
           <input id="mTagFilter" type="search" placeholder="Tag-Knöpfe filtern" aria-label="Tag-Knöpfe filtern">
           <button id="mAiSuggest" type="button" title="Lässt das lokale KI-Modell Tags für dieses Meme vorschlagen (dauert etwas)">KI-Vorschlag</button>
@@ -47,7 +49,7 @@ function markup() {
           <input id="mTagNew" maxlength="40" placeholder="Eigener Tag" aria-label="Eigenen Tag hinzufügen">
           <button id="mTagAdd" type="button">＋ Tag</button>
         </div>
-      </div>`;
+      </details>`;
 }
 
 // ctx: getTags() → String, setTags(String), usage() → Map(lowercase → {tag, count})
@@ -96,6 +98,15 @@ function bindTagPicker(root, ctx) {
       row.dataset.group = group.name;
       const label = document.createElement("small");
       label.textContent = group.name;
+      // 0.2.28: Gruppen mit „+N weitere“ lassen sich auch über die Überschrift auf- und zuklappen,
+      // damit man nach dem Aufklappen nicht bis ans Ende der Liste zum „weniger“-Knopf muss.
+      if (group.preview && !filter && (hidden || (all && tags.length > group.preview))) {
+        label.className = "m-group-toggle";
+        label.setAttribute("role", "button");
+        label.tabIndex = 0;
+        label.textContent = group.name + (all ? " ▴ weniger" : " ▾ alle");
+        label.onclick = () => { if (all) showAll.delete(group.name); else showAll.add(group.name); render(); };
+      }
       row.appendChild(label);
       for (const tag of tags) {
         const chip = document.createElement("button");
@@ -118,7 +129,13 @@ function bindTagPicker(root, ctx) {
       frag.appendChild(row);
     }
     box.replaceChildren(frag);
+    const count = splitTags(current).length;
+    find("mTagCount").textContent = count ? "· " + count + " gewählt" : "";
   }
+  // 0.2.28: Der ganze Tag-Bereich lässt sich zuklappen; der Zustand bleibt gespeichert.
+  const details = find("mTagPicker");
+  if (localStorage.getItem(OPEN_KEY) === "0") details.open = false;
+  details.addEventListener("toggle", () => localStorage.setItem(OPEN_KEY, details.open ? "1" : "0"));
   find("mTagFilter").oninput = render;
   const add = () => {
     const tag = find("mTagNew").value.replace(/[,\n\r\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);

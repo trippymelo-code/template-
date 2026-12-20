@@ -47,13 +47,13 @@ function init(root, status, run) {
       </div>
       <div class="s-toolbar"><button id="sSuggest" hidden></button></div>
       <label class="check"><input type="checkbox" id="sStrictA3"> Nur A3 nutzen (bei Belegung abbrechen)</label>
-      <button class="primary" id="sInsert">Am Abspielkopf einfügen (ab A3)</button>
     </section>
     <div class="s-toolbar">
       <button id="sOpen" title="Bibliotheksordner im Explorer öffnen">Ordner öffnen</button>
     </div>
     <small>Sounds landen auf A3 oder automatisch auf der nächsten freien Tonspur (A4, A5 …).</small>
-    <small id="sPath"></small>`;
+    <small id="sPath"></small>
+    <button class="primary tab-action" id="sInsert" hidden>Am Abspielkopf einfügen (ab A3)</button>`;
 
   const prefs = "trippy.sounds.v1";
   let folder, items = [], selected, timer, stamp, page = 0, favorites = false, category = "", meta = {};
@@ -290,6 +290,8 @@ function init(root, status, run) {
       setDuration(item.duration);
     }
     find("sOptions").hidden = !item;
+    // 0.2.28: Einfügen-Knopf steht fest unten im Tab, sobald ein Sound gewählt ist.
+    find("sInsert").hidden = !item;
     if (!item) return;
     for (const row of find("sList").children) row.setAttribute("aria-selected", String(row.dataset.id === item.id));
     find("sName").textContent = item.name;

@@ -126,8 +126,15 @@ test("Sounds-Tab: Katalog, Kategorien, Favorit, Vorhören und Einfügen auf A3",
   assert.equal(by("sList").querySelector(".s-play").textContent, "■");
   input("sGainRange", "-6");
   assert.equal(by("sGain").value, "-6");
+  // 0.2.28: Knopf steht unten im Tab, sobald ein Sound gewählt ist, und gibt nach dem Einfügen den Fokus ab
+  // (sonst fügt jede Leertaste denselben Sound noch einmal ein).
+  assert.equal(by("sInsert").hidden, false);
+  assert.equal(by("sInsert").parentElement.id, "sounds");
+  by("sInsert").focus();
+  assert.equal(w.document.activeElement, by("sInsert"));
   by("sInsert").click();
   await new Promise(resolve => setTimeout(resolve, 30));
+  assert.notEqual(w.document.activeElement, by("sInsert"));
   assert.match(calls.at(-1), /TrippyStudioCEP\.sound\("P1","S1",/);
   assert.match(calls.at(-1), /"at":2,"duration":1\.332,"gain":-6/);
   assert.match(by("status").textContent, /auf A3 eingefügt · 2\.00–3\.33 s · -6 dB/);

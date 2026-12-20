@@ -4403,7 +4403,7 @@
           save2();
         };
       }
-      function mount(root, definitions) {
+      function mount(root, definitions, footer = []) {
         var _a;
         const key = "trippy.focus." + root.id + ".v1";
         const board = node("div", "dockBoard"), lanes = ["top", "left", "right"].map((x) => node("div", "dockLane " + x));
@@ -4474,7 +4474,7 @@
             lanes[index].append(box);
           }
         }
-        root.replaceChildren(tools, board);
+        root.replaceChildren(tools, board, ...footer.filter(Boolean));
         const saved = read(key);
         if (saved == null ? void 0 : saved.layout) {
           for (const lane of saved.layout) {
@@ -4522,13 +4522,13 @@
           ["Discord", 2, [by2("mDiscordBar")]],
           ["Verwaltung", 2, [row2("mClean"), row2("mClean").nextElementSibling, by2("mPath")]],
           ["KI \xB7 Tags und \xE4hnliche Memes", 2, [by2("mAi")]]
-        ]);
+        ], [by2("mInsert")]);
         mount(by2("sounds"), [
           ["Wellenform \xB7 ab A3", 0, detail("sOptions", "W\xE4hle einen Sound aus der Bibliothek.")],
           ["Import", 0, [by2("sFirst"), by2("sSync")]],
           ["Sound-Bibliothek", 1, [row2("sSearch"), by2("sQuick"), by2("sList"), by2("sEmpty"), by2("sPages")]],
           ["Verwaltung", 1, [row2("sOpen"), row2("sOpen").nextElementSibling, by2("sPath")]]
-        ]);
+        ], [by2("sInsert")]);
         mount(by2("assets"), [
           ["Deadlock Essentials", 1, [by2("aLibrary")]],
           ["Platzierung \xB7 V12", 2, [...detail("aDetail", "W\xE4hle ein Asset aus der Bibliothek."), by2("aLive")]],
@@ -8704,6 +8704,7 @@
       var heroData = require_deadlock_heroes();
       var tagData = require_meme_tags();
       var CUSTOM_KEY = "trippy.memes.tags.custom";
+      var OPEN_KEY = "trippy.memes.tags.open";
       var HERO_PREVIEW = 16;
       function splitTags(text) {
         return String(text || "").split(",").map((s2) => s2.trim()).filter(Boolean);
@@ -8735,7 +8736,8 @@
       }
       function markup() {
         return `
-      <div id="mTagPicker" class="m-tag-picker" aria-label="Tags per Klick w\xE4hlen">
+      <details id="mTagPicker" class="m-tag-picker" open>
+        <summary>Tag-Kn\xF6pfe <small id="mTagCount"></small></summary>
         <div class="m-toolbar">
           <input id="mTagFilter" type="search" placeholder="Tag-Kn\xF6pfe filtern" aria-label="Tag-Kn\xF6pfe filtern">
           <button id="mAiSuggest" type="button" title="L\xE4sst das lokale KI-Modell Tags f\xFCr dieses Meme vorschlagen (dauert etwas)">KI-Vorschlag</button>
@@ -8745,7 +8747,7 @@
           <input id="mTagNew" maxlength="40" placeholder="Eigener Tag" aria-label="Eigenen Tag hinzuf\xFCgen">
           <button id="mTagAdd" type="button">\uFF0B Tag</button>
         </div>
-      </div>`;
+      </details>`;
       }
       function bindTagPicker(root, ctx) {
         const find = (id) => root.querySelector("#" + id);
@@ -8795,6 +8797,17 @@
             row2.dataset.group = group.name;
             const label = document.createElement("small");
             label.textContent = group.name;
+            if (group.preview && !filter && (hidden || all && tags.length > group.preview)) {
+              label.className = "m-group-toggle";
+              label.setAttribute("role", "button");
+              label.tabIndex = 0;
+              label.textContent = group.name + (all ? " \u25B4 weniger" : " \u25BE alle");
+              label.onclick = () => {
+                if (all) showAll.delete(group.name);
+                else showAll.add(group.name);
+                render2();
+              };
+            }
             row2.appendChild(label);
             for (const tag of tags) {
               const chip = document.createElement("button");
@@ -8824,7 +8837,12 @@
             frag.appendChild(row2);
           }
           box.replaceChildren(frag);
+          const count = splitTags(current).length;
+          find("mTagCount").textContent = count ? "\xB7 " + count + " gew\xE4hlt" : "";
         }
+        const details = find("mTagPicker");
+        if (localStorage.getItem(OPEN_KEY) === "0") details.open = false;
+        details.addEventListener("toggle", () => localStorage.setItem(OPEN_KEY, details.open ? "1" : "0"));
         find("mTagFilter").oninput = render2;
         const add = () => {
           const tag = find("mTagNew").value.replace(/[,\n\r\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
@@ -9009,13 +9027,13 @@
       </div>
       <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
       <label><input type="checkbox" id="mNextGap"> Bei belegter V11 n\xE4chste freie L\xFCcke nutzen</label>
-      <button class="primary" id="mInsert">Am Abspielkopf auf V11 einf\xFCgen</button>
     </section>
     <section id="mLive" hidden></section>
     <div class="m-toolbar"><button id="mDedupe">Doppelte Memes entfernen</button><button id="mClean">Ungenutzte Memes aufr\xE4umen</button><button id="mRestore">Zur\xFCckholen</button></div>
     <small>Doppelte Memes gehen direkt in den Windows-Papierkorb (Projektmedien bleiben gesch\xFCtzt). Ungenutzte Memes landen im Bibliotheks-Papierkorb und lassen sich zur\xFCckholen.</small>
     ${memeAI.markup()}
-    <small id="mPath"></small>`;
+    <small id="mPath"></small>
+    <button class="primary tab-action" id="mInsert" hidden>Am Abspielkopf auf V11 einf\xFCgen</button>`;
         require_discord().bindDiscord(root, status2);
         const prefs = "trippy.memes.v1";
         let folder2, items = [], selected, timer, stamp, page = 0, favorites = false;
@@ -9280,6 +9298,7 @@
           var _a, _b, _c;
           selected = item;
           find("mOptions").hidden = !item;
+          find("mInsert").hidden = !item;
           if (!item) return;
           for (const card of find("mGrid").children) card.setAttribute("aria-pressed", String(card.dataset.id === item.id));
           find("mName").textContent = item.name;
@@ -9831,13 +9850,13 @@
       </div>
       <div class="s-toolbar"><button id="sSuggest" hidden></button></div>
       <label class="check"><input type="checkbox" id="sStrictA3"> Nur A3 nutzen (bei Belegung abbrechen)</label>
-      <button class="primary" id="sInsert">Am Abspielkopf einf\xFCgen (ab A3)</button>
     </section>
     <div class="s-toolbar">
       <button id="sOpen" title="Bibliotheksordner im Explorer \xF6ffnen">Ordner \xF6ffnen</button>
     </div>
     <small>Sounds landen auf A3 oder automatisch auf der n\xE4chsten freien Tonspur (A4, A5 \u2026).</small>
-    <small id="sPath"></small>`;
+    <small id="sPath"></small>
+    <button class="primary tab-action" id="sInsert" hidden>Am Abspielkopf einf\xFCgen (ab A3)</button>`;
         const prefs = "trippy.sounds.v1";
         let folder2, items = [], selected, timer, stamp, page = 0, favorites = false, category = "", meta = {};
         const player = new Audio();
@@ -10120,6 +10139,7 @@
             setDuration(item.duration);
           }
           find("sOptions").hidden = !item;
+          find("sInsert").hidden = !item;
           if (!item) return;
           for (const row2 of find("sList").children) row2.setAttribute("aria-selected", String(row2.dataset.id === item.id));
           find("sName").textContent = item.name;
@@ -10445,6 +10465,8 @@
     } catch (e) {
       status(e.message || String(e), true);
     } finally {
+      const active = document.activeElement;
+      if (active && active.tagName === "BUTTON" && typeof active.blur === "function") active.blur();
       by("panel").inert = false;
       busy = false;
       by("loadShort").disabled = by("generate").disabled = false;

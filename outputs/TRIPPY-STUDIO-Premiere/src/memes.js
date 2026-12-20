@@ -42,13 +42,13 @@ function init(root, status, run) {
       </div>
       <label>Position<select id="mPosition"><option value="0.5">Mitte</option><option value="0.25">Oben</option><option value="0.75">Unten</option></select></label>
       <label><input type="checkbox" id="mNextGap"> Bei belegter V11 nächste freie Lücke nutzen</label>
-      <button class="primary" id="mInsert">Am Abspielkopf auf V11 einfügen</button>
     </section>
     <section id="mLive" hidden></section>
     <div class="m-toolbar"><button id="mDedupe">Doppelte Memes entfernen</button><button id="mClean">Ungenutzte Memes aufräumen</button><button id="mRestore">Zurückholen</button></div>
     <small>Doppelte Memes gehen direkt in den Windows-Papierkorb (Projektmedien bleiben geschützt). Ungenutzte Memes landen im Bibliotheks-Papierkorb und lassen sich zurückholen.</small>
     ${memeAI.markup()}
-    <small id="mPath"></small>`;
+    <small id="mPath"></small>
+    <button class="primary tab-action" id="mInsert" hidden>Am Abspielkopf auf V11 einfügen</button>`;
 
   require("./discord").bindDiscord(root, status);
   const prefs = "trippy.memes.v1";
@@ -277,6 +277,8 @@ function init(root, status, run) {
   function choose(item) {
     selected = item;
     find("mOptions").hidden = !item;
+    // 0.2.28: Einfügen-Knopf steht fest unten im Tab, sobald ein Meme gewählt ist.
+    find("mInsert").hidden = !item;
     if (!item) return;
     for (const card of find("mGrid").children) card.setAttribute("aria-pressed", String(card.dataset.id === item.id));
     find("mName").textContent = item.name;

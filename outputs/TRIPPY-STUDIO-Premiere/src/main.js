@@ -109,6 +109,10 @@ async function run(fn) {
   } catch (e) {
     status(e.message || String(e), true);
   } finally {
+    // 0.2.28: Fokus vom Knopf nehmen. Sonst löst jede Leertaste (z. B. für Play in Premiere)
+    // denselben Knopf erneut aus und Sounds/Memes landen mehrfach in der Timeline.
+    const active = document.activeElement;
+    if (active && active.tagName === "BUTTON" && typeof active.blur === "function") active.blur();
     by("panel").inert = false;
     busy = false;
     by("loadShort").disabled = by("generate").disabled = false;

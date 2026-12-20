@@ -346,6 +346,24 @@ test("Tag-Knöpfe: Klick setzt und entfernt Tags, eigene Tags bleiben, Häufige 
   card(second).click();
   assert.equal(p.by("mTagGroups").querySelectorAll('[data-group="Helden"] .m-chip:not(.m-chip-more)').length, 16);
   assert.equal(p.by("mTagGroups").querySelector('[data-group="Helden"] .m-chip').dataset.tag, "Lash");
+  // 0.2.28: Überschrift klappt die Gruppe auf und wieder zu; der ganze Bereich ist zuklappbar.
+  const heading = () => p.by("mTagGroups").querySelector('[data-group="Helden"] .m-group-toggle');
+  assert.match(heading().textContent, /Helden ▾ alle/);
+  heading().click();
+  assert.equal(p.by("mTagGroups").querySelectorAll('[data-group="Helden"] .m-chip:not(.m-chip-more)').length, 44);
+  assert.match(heading().textContent, /▴ weniger/);
+  heading().click();
+  assert.equal(p.by("mTagGroups").querySelectorAll('[data-group="Helden"] .m-chip:not(.m-chip-more)').length, 16);
+  assert.equal(p.by("mTagPicker").tagName, "DETAILS");
+  assert.equal(p.by("mTagCount").textContent, "");
+  chip("Helden", "Lash").click();
+  assert.equal(p.by("mTagCount").textContent, "· 1 gewählt");
+  chip("Helden", "Lash").click();
+  p.by("mTagPicker").open = false;
+  p.by("mTagPicker").dispatchEvent(new p.w.Event("toggle"));
+  assert.equal(p.w.localStorage.getItem("trippy.memes.tags.open"), "0");
+  p.by("mTagPicker").open = true;
+  p.by("mTagPicker").dispatchEvent(new p.w.Event("toggle"));
   // Tippen im Feld aktualisiert die Knöpfe, Filter grenzt ein.
   p.by("mTags").value = "Vyper";
   p.by("mTags").dispatchEvent(new p.w.Event("input"));
