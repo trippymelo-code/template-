@@ -10,12 +10,13 @@ function startDemo(seed, startPanel) {
   // A fresh simulated timeline starts on every preview launch.
   storage.removeItem("trippy.zooms.v1");
   const channels=["Community - memes","Community - general","Deadlock - deadlock-chat"];
-  const memes=["GG","Knapp daneben","Clutch","1 HP","Plot Twist","No Way"];
+  const labels=["GG","Knapp daneben","Clutch","1 HP","Plot Twist","No Way"];
+  const memes=Array.from({length:96},(_,i)=>labels[i%labels.length]+" · "+(i+1));
   const sounds=["Bass Drop","Pop","Level Up","Ping","Bounce","Countdown"];
   const assets=["Haze","Ivy","Seven","Wraith","Lucky Shot","Extra Health","Extra Spirit","Glass Cannon"];
   function catalog(list,ext){
     return list.map((name,i)=>{
-      const sha256=String(i+1).repeat(64);
+      const sha256=String(i%6+1)+i.toString(16).padStart(63,"0");
       return {sha256,name,file:"Medien/"+sha256+"."+ext,duration:1,
         sources:[{channel:channels[i%3]}],categories:[["Viral","TikTok Trends","Sound Effects","Eigene"][i%4]]};
     });
@@ -59,8 +60,9 @@ function startDemo(seed, startPanel) {
     urls.set(file,href);return href;
   }
   const disk={
-    existsSync:file=>blobs.has(filename(file))||/Katalog.json$|\.(png|wav)$/.test(file),
-    statSync:()=>({mtimeMs:1}),readdirSync:()=>[],
+    existsSync:file=>file.endsWith("/Medien")||blobs.has(filename(file))||/Katalog.json$|\.(png|wav)$/.test(file),
+    statSync:()=>({mtimeMs:1}),readdirSync:dir=>dir.endsWith("/Medien") ?
+      [...catalog(memes,"png"),...catalog(sounds,"wav"),...added.m,...added.s].map(row=>filename(row.file)) : [],
     readFileSync(file){
       if(blobs.has(filename(file)))return blobs.get(filename(file)).bytes;
       if(file.endsWith(".wav"))return tone(idOf(file));
@@ -74,7 +76,7 @@ function startDemo(seed, startPanel) {
     }
   };
   window.cep_node={require(name){
-    if(name==="path")return {join:(...a)=>a.join("/"),basename:s=>s.split("/").pop(),extname:()=>""};
+    if(name==="path")return {isAbsolute:()=>false,dirname:p=>p.slice(0,p.lastIndexOf("/")),join:(...a)=>a.join("/"),basename:s=>s.split("/").pop(),extname:()=>""};
     if(name==="fs")return disk;
     if(name==="os")return {homedir:()=>"Demo"};
     if(name==="url")return {pathToFileURL:f=>({href:media(f)})};
@@ -98,6 +100,8 @@ function startDemo(seed, startPanel) {
     const by=id=>document.getElementById(id);
     const notify=msg=>{by("status").textContent=msg;by("status").classList.remove("error")};
     notify("Wähle links oder oben einen Tab. Alle Änderungen bleiben in der Demo.");
+    if(location.hash==="#effekte") by("tabEffects").click();
+    if(location.hash==="#memes") by("tabMemes").click();
     const external=new Set("mFolder mDiscord mClean mDedupe mRestore sFolder sOpen sStart aFolder aAll aCheck timeline capture browseClip loadShort".split(" "));
     // Files stay in this document. Never follow URLs from an export in the browser demo.
     async function previewFiles(prefix,files){

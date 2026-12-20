@@ -4247,6 +4247,260 @@
     }
   });
 
+  // package.json
+  var require_package = __commonJS({
+    "package.json"(exports, module) {
+      module.exports = {
+        name: "trippy-studio-premiere",
+        version: "0.2.28",
+        private: true,
+        description: "TRIPPY STUDIO CEP-Panel f\xFCr Adobe Premiere Pro 26 (Windows)",
+        scripts: {
+          test: "node --test tests/*.cjs",
+          build: "esbuild src/main.js --bundle --platform=browser --target=es2019 --outfile=panel/panel.js",
+          pack: `node -e "const fs=require('fs'),cp=require('child_process');const out='../TRIPPY-STUDIO-Premiere.zip';if(fs.existsSync(out))fs.unlinkSync(out);if(process.platform==='win32'){cp.execFileSync('powershell',['-NoProfile','-Command','Compress-Archive -Path panel,src,tests,ANLEITUNG.txt,Install.bat,Install-Fonts.ps1,Studio-Pfade.ps1,package.json,package-lock.json,preview.cjs,preview-host.js -DestinationPath ../TRIPPY-STUDIO-Premiere.zip -Force'],{stdio:'inherit'});}else{cp.execFileSync('zip',['-r','-q',out,'panel','src','tests','ANLEITUNG.txt','Install.bat','Install-Fonts.ps1','Studio-Pfade.ps1','package.json','package-lock.json','preview.cjs','preview-host.js'],{stdio:'inherit'});}"`
+        },
+        devDependencies: {
+          esbuild: "0.28.2",
+          jsdom: "31.0.1"
+        }
+      };
+    }
+  });
+
+  // src/navigation.js
+  var require_navigation = __commonJS({
+    "src/navigation.js"(exports, module) {
+      var pkg = require_package();
+      var STORAGE_KEY = "trippy.navigation.v1";
+      var OPEN_DELAY = 160;
+      var CLOSE_DELAY = 220;
+      function readPinned(storage2) {
+        if (!storage2) return false;
+        try {
+          const raw = storage2.getItem(STORAGE_KEY);
+          if (!raw) return false;
+          const saved = JSON.parse(raw);
+          return Boolean(saved && typeof saved === "object" && saved.pinned === true);
+        } catch (_) {
+          return false;
+        }
+      }
+      function writePinned(storage2, pinned) {
+        if (!storage2) return;
+        try {
+          storage2.setItem(STORAGE_KEY, JSON.stringify({ pinned: Boolean(pinned) }));
+        } catch (_) {
+        }
+      }
+      function labelOf(tab) {
+        var _a, _b;
+        if (!tab) return "";
+        const label = (_a = tab.querySelector) == null ? void 0 : _a.call(tab, ".navLabel");
+        const text = label ? label.textContent : ((_b = tab.getAttribute) == null ? void 0 : _b.call(tab, "aria-label")) || tab.textContent || "";
+        return String(text).trim();
+      }
+      function mount(options = {}) {
+        const doc = options.doc || (typeof document !== "undefined" ? document : null);
+        const win = options.win || (typeof window !== "undefined" ? window : null);
+        if (!doc) return null;
+        const rail = doc.getElementById("navRail");
+        const tablist = doc.getElementById("tabs");
+        if (!rail || !tablist) return null;
+        const panel = doc.getElementById("panel");
+        const pinBtn = doc.getElementById("navPin");
+        const activeTabEl = doc.getElementById("navActiveTab");
+        const versionEl = doc.getElementById("appVersion");
+        let storage2 = options.storage;
+        if (storage2 === void 0) {
+          try {
+            storage2 = win && win.localStorage || (typeof localStorage !== "undefined" ? localStorage : null);
+          } catch (_) {
+            storage2 = null;
+          }
+        }
+        const openDelay = Number.isFinite(options.openDelay) ? Math.max(0, options.openDelay) : OPEN_DELAY;
+        const closeDelay = Number.isFinite(options.closeDelay) ? Math.max(0, options.closeDelay) : CLOSE_DELAY;
+        const version = options.version !== void 0 ? String(options.version) : pkg && pkg.version ? String(pkg.version) : "";
+        if (versionEl && version) {
+          versionEl.textContent = version.startsWith("v") ? version : "v" + version;
+        }
+        const setTimer = (fn, ms) => win && win.setTimeout ? win.setTimeout(fn, ms) : setTimeout(fn, ms);
+        const clearTimer = (id) => {
+          if (id == null) return;
+          if (win && win.clearTimeout) win.clearTimeout(id);
+          else clearTimeout(id);
+        };
+        let pinned = readPinned(storage2);
+        let overlayOpen = false;
+        let hovered = false;
+        let focusWithin = false;
+        let openTimer = null;
+        let closeTimer = null;
+        const getTabs = () => Array.from(tablist.querySelectorAll('[role="tab"]'));
+        function clearTimers() {
+          clearTimer(openTimer);
+          clearTimer(closeTimer);
+          openTimer = null;
+          closeTimer = null;
+        }
+        function paint() {
+          rail.classList.toggle("is-pinned", pinned);
+          rail.classList.toggle("is-open", !pinned && overlayOpen);
+          rail.setAttribute("data-nav-state", pinned ? "pinned" : overlayOpen ? "open" : "collapsed");
+          if (panel) panel.classList.toggle("nav-pinned", pinned);
+          if (pinBtn) {
+            pinBtn.setAttribute("aria-pressed", String(pinned));
+            const tip = pinned ? "Navigation l\xF6sen" : "Navigation anheften";
+            pinBtn.setAttribute("aria-label", tip);
+            pinBtn.title = tip;
+            const lbl = pinBtn.querySelector(".navLabel");
+            if (lbl) lbl.textContent = pinned ? "Angeheftet" : "Anheften";
+          }
+        }
+        function scheduleOpen() {
+          clearTimer(closeTimer);
+          closeTimer = null;
+          if (pinned || overlayOpen || openTimer != null) return;
+          openTimer = setTimer(() => {
+            openTimer = null;
+            overlayOpen = true;
+            paint();
+          }, openDelay);
+        }
+        function scheduleClose() {
+          clearTimer(openTimer);
+          openTimer = null;
+          if (pinned || !overlayOpen || focusWithin || closeTimer != null) return;
+          closeTimer = setTimer(() => {
+            closeTimer = null;
+            overlayOpen = false;
+            paint();
+          }, closeDelay);
+        }
+        function setPinned(next) {
+          pinned = Boolean(next);
+          clearTimers();
+          if (!pinned && !hovered && !focusWithin) overlayOpen = false;
+          writePinned(storage2, pinned);
+          paint();
+        }
+        function syncActiveTab(preferred) {
+          const tabs = getTabs();
+          if (!tabs.length) return;
+          const active = (preferred && tabs.includes(preferred) ? preferred : null) || tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs.find((t) => t.classList.contains("active")) || tabs[0];
+          for (const tab of tabs) {
+            tab.tabIndex = tab === active ? 0 : -1;
+          }
+          if (activeTabEl && active) {
+            activeTabEl.textContent = labelOf(active);
+          }
+        }
+        const onMouseEnter = () => {
+          hovered = true;
+          scheduleOpen();
+        };
+        const onMouseLeave = () => {
+          hovered = false;
+          scheduleClose();
+        };
+        let pointerFocus = false;
+        const onPointerDown = () => {
+          pointerFocus = true;
+          focusWithin = false;
+          setTimer(() => {
+            pointerFocus = false;
+          }, 0);
+        };
+        const onFocusIn = () => {
+          if (pointerFocus) return;
+          focusWithin = true;
+          clearTimers();
+          if (!pinned && !overlayOpen) {
+            overlayOpen = true;
+            paint();
+          }
+        };
+        const onFocusOut = (e) => {
+          if (e.relatedTarget && rail.contains(e.relatedTarget)) return;
+          focusWithin = false;
+          if (!pinned && !hovered) scheduleClose();
+        };
+        const onRailKeyDown = (e) => {
+          if (e.key === "Escape" && !pinned && overlayOpen) {
+            e.preventDefault();
+            clearTimers();
+            overlayOpen = false;
+            paint();
+          }
+        };
+        const onTabsKeyDown = (e) => {
+          const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+          if (!keys.includes(e.key)) return;
+          const tabs = getTabs();
+          if (!tabs.length) return;
+          const current = e.target && e.target.closest ? e.target.closest('[role="tab"]') : null;
+          const index = tabs.indexOf(current);
+          if (index < 0) return;
+          e.preventDefault();
+          let nextIndex = index;
+          if (e.key === "ArrowDown") nextIndex = (index + 1) % tabs.length;
+          else if (e.key === "ArrowUp") nextIndex = (index - 1 + tabs.length) % tabs.length;
+          else if (e.key === "Home") nextIndex = 0;
+          else if (e.key === "End") nextIndex = tabs.length - 1;
+          for (let i = 0; i < tabs.length; i++) {
+            tabs[i].tabIndex = i === nextIndex ? 0 : -1;
+          }
+          tabs[nextIndex].focus();
+        };
+        const onTabsClick = (e) => {
+          const tab = e.target && e.target.closest ? e.target.closest('[role="tab"]') : null;
+          if (tab && tablist.contains(tab)) syncActiveTab(tab);
+        };
+        const onPinClick = () => {
+          setPinned(!pinned);
+        };
+        rail.addEventListener("mousedown", onPointerDown);
+        rail.addEventListener("mouseenter", onMouseEnter);
+        rail.addEventListener("mouseleave", onMouseLeave);
+        rail.addEventListener("focusin", onFocusIn);
+        rail.addEventListener("focusout", onFocusOut);
+        rail.addEventListener("keydown", onRailKeyDown);
+        tablist.addEventListener("keydown", onTabsKeyDown);
+        tablist.addEventListener("click", onTabsClick);
+        if (pinBtn) pinBtn.addEventListener("click", onPinClick);
+        const Observer = win && win.MutationObserver || (typeof MutationObserver !== "undefined" ? MutationObserver : null);
+        let observer = null;
+        if (Observer) {
+          observer = new Observer(() => syncActiveTab());
+          observer.observe(tablist, { subtree: true, attributes: true, attributeFilter: ["aria-selected", "class"] });
+        }
+        syncActiveTab();
+        paint();
+        return {
+          isPinned: () => pinned,
+          isOpen: () => pinned || overlayOpen,
+          setPinned,
+          syncActiveTab,
+          destroy() {
+            clearTimers();
+            rail.removeEventListener("mousedown", onPointerDown);
+            rail.removeEventListener("mouseenter", onMouseEnter);
+            rail.removeEventListener("mouseleave", onMouseLeave);
+            rail.removeEventListener("focusin", onFocusIn);
+            rail.removeEventListener("focusout", onFocusOut);
+            rail.removeEventListener("keydown", onRailKeyDown);
+            tablist.removeEventListener("keydown", onTabsKeyDown);
+            tablist.removeEventListener("click", onTabsClick);
+            if (pinBtn) pinBtn.removeEventListener("click", onPinClick);
+            if (observer) observer.disconnect();
+          }
+        };
+      }
+      module.exports = { STORAGE_KEY, OPEN_DELAY, CLOSE_DELAY, mount };
+    }
+  });
+
   // src/workspace.js
   var require_workspace = __commonJS({
     "src/workspace.js"(exports, module) {
@@ -4264,6 +4518,42 @@
         b.setAttribute("aria-label", label);
         return b;
       }
+      var EDIT = "layoutEditing";
+      function editing() {
+        var _a;
+        return !!((_a = document.body) == null ? void 0 : _a.classList.contains(EDIT));
+      }
+      function setLayoutEdit(on) {
+        var _a;
+        try {
+          (_a = document.body) == null ? void 0 : _a.classList.toggle(EDIT, !!on);
+          const b = document.getElementById("layoutEdit");
+          if (b) {
+            b.setAttribute("aria-pressed", String(!!on));
+            b.classList.toggle("active", !!on);
+          }
+        } catch {
+        }
+      }
+      function bindLayoutEdit() {
+        try {
+          if (document.__trippyLayoutEdit) return;
+          document.__trippyLayoutEdit = true;
+          document.addEventListener("click", (e) => {
+            var _a, _b;
+            const b = (_b = (_a = e.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, "#layoutEdit");
+            if (!b || b.disabled) return;
+            e.preventDefault();
+            setLayoutEdit(!editing());
+          });
+          document.addEventListener("keydown", (e) => {
+            if (!e.defaultPrevented && e.key === "Escape" && editing() && document.getElementById("layoutEdit") && !document.querySelector(".dockGhost, #navRail.is-open, #mPreviewModal:not([hidden])")) setLayoutEdit(false);
+          });
+          setLayoutEdit(!document.getElementById("layoutEdit"));
+        } catch {
+        }
+      }
+      var LANE_LABEL = { top: "Oben \xB7 ganze Breite", left: "Links", right: "Rechts" };
       function moveable(handle, item, lanes, scroll, save2) {
         function insert(lane, before) {
           if (before === item) return;
@@ -4273,7 +4563,7 @@
           save2();
         }
         handle.addEventListener("keydown", (e) => {
-          if (!e.key.startsWith("Arrow")) return;
+          if (!editing() || !e.key.startsWith("Arrow")) return;
           e.preventDefault();
           const lane = item.parentElement;
           if (e.key === "ArrowUp" && item.previousElementSibling) insert(lane, item.previousElementSibling);
@@ -4286,14 +4576,14 @@
         });
         handle.addEventListener("pointerdown", (e) => {
           var _a;
-          if (e.button !== 0 || e.isPrimary === false) return;
+          if (e.button !== 0 || e.isPrimary === false || !editing()) return;
           const id = e.pointerId;
           (_a = handle.setPointerCapture) == null ? void 0 : _a.call(handle, id);
           let pos, frame, ghost, destination;
           const board = lanes[0].parentElement;
           function clear() {
             for (const lane of lanes) {
-              lane.classList.remove("dockEnd");
+              lane.classList.remove("dockEnd", "dockTarget");
               for (const n of lane.children) n.classList.remove("dockBefore");
             }
           }
@@ -4301,28 +4591,34 @@
             clear();
             destination = null;
             const { clientX: x, clientY: y } = pos;
+            const r = scroll.getBoundingClientRect();
+            const inside = !(y < r.top - 15 || y > r.bottom + 15);
+            if (inside) {
+              const speed = y < r.top + 32 ? -8 : y > r.bottom - 32 ? 8 : 0;
+              if (speed) {
+                const last = scroll.scrollTop;
+                scroll.scrollTop += speed;
+                if (last !== scroll.scrollTop) frame = requestAnimationFrame(mark);
+              }
+              for (const lane of lanes) {
+                const rect = lane.getBoundingClientRect();
+                if (x < rect.left || x > rect.right || y < rect.top - 6 || y > rect.bottom + 6) continue;
+                const before = [...lane.children].find((n) => {
+                  const b = n.getBoundingClientRect();
+                  const fromAbove = item.getBoundingClientRect().top < b.top && item.getBoundingClientRect().left === b.left;
+                  return n !== item && y < b.top + (fromAbove ? 0 : b.height / 2);
+                });
+                (before || lane).classList.add(before ? "dockBefore" : "dockEnd");
+                lane.classList.add("dockTarget");
+                destination = { lane, before: before || null };
+                break;
+              }
+            }
+            const side = destination && ["top", "left", "right"].find((c) => destination.lane.classList.contains(c));
+            ghost.textContent = item.dataset.dock + (side && LANE_LABEL[side] ? "  \u2192  " + LANE_LABEL[side] : "");
+            ghost.classList.toggle("noTarget", !destination);
             ghost.style.left = Math.max(0, Math.min(x + 10, window.innerWidth - ghost.offsetWidth)) + "px";
             ghost.style.top = Math.min(y + 10, window.innerHeight - 42) + "px";
-            const r = scroll.getBoundingClientRect();
-            if (y < r.top - 15 || y > r.bottom + 15) return;
-            const speed = y < r.top + 32 ? -8 : y > r.bottom - 32 ? 8 : 0;
-            if (speed) {
-              const last = scroll.scrollTop;
-              scroll.scrollTop += speed;
-              if (last !== scroll.scrollTop) frame = requestAnimationFrame(mark);
-            }
-            for (const lane of lanes) {
-              const rect = lane.getBoundingClientRect();
-              if (x < rect.left || x > rect.right || y < rect.top - 6 || y > rect.bottom + 6) continue;
-              const before = [...lane.children].find((n) => {
-                const b = n.getBoundingClientRect();
-                const fromAbove = item.getBoundingClientRect().top < b.top && item.getBoundingClientRect().left === b.left;
-                return n !== item && y < b.top + (fromAbove ? 0 : b.height / 2);
-              });
-              (before || lane).classList.add(before ? "dockBefore" : "dockEnd");
-              destination = { lane, before: before || null };
-              break;
-            }
           }
           function move(m) {
             if (m.pointerId !== id) return;
@@ -4368,6 +4664,7 @@
         }
       }
       function fineGroups(root) {
+        bindLayoutEdit();
         const key = "trippy.focus.groups.v1", order = read(key).order;
         const save2 = () => write(key, { order: [...root.children].map((n) => n.dataset.dock) });
         for (const group of [...root.children]) {
@@ -4380,7 +4677,7 @@
           if (group) root.append(group);
         }
       }
-      function resize(handle, read2, set, save2, horizontal = false) {
+      function resize(handle, read2, set, save2, horizontal = false, reset = null) {
         let dirty = false;
         const finish = () => {
           if (dirty) save2();
@@ -4390,70 +4687,147 @@
         window.addEventListener("blur", finish);
         drag2(handle, () => {
           const initial = read2();
+          handle.classList.add("active");
+          const off = () => {
+            handle.classList.remove("active");
+            window.removeEventListener("pointerup", off);
+            window.removeEventListener("pointercancel", off);
+          };
+          window.addEventListener("pointerup", off);
+          window.addEventListener("pointercancel", off);
           return (dx, dy) => {
             dirty = true;
             set(initial + (horizontal ? dx : dy));
           };
         });
+        if (reset) handle.addEventListener("dblclick", (e) => {
+          e.preventDefault();
+          reset();
+          save2();
+        });
         handle.onkeydown = (e) => {
+          if (reset && (e.key === "Home" || e.key === "Enter")) {
+            e.preventDefault();
+            reset();
+            save2();
+            return;
+          }
           const keys = horizontal ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
           if (!keys.includes(e.key)) return;
           e.preventDefault();
-          set(read2() + (e.key === keys[0] ? -20 : 20));
+          set(read2() + (e.key === keys[0] ? -20 : 20) * (e.shiftKey ? 3 : 1));
           save2();
         };
       }
+      var RATIO = 54;
+      var MIN_H = 124;
+      var STEP_H = 80;
       function mount(root, definitions, footer = []) {
         var _a;
+        bindLayoutEdit();
         const key = "trippy.focus." + root.id + ".v1";
         const board = node("div", "dockBoard"), lanes = ["top", "left", "right"].map((x) => node("div", "dockLane " + x));
-        const split = button("dockSplit", "Spaltenbreite \xE4ndern \xB7 \u2190 \u2192");
+        const split = button("dockSplit", "Spaltenbreite \xE4ndern \xB7 \u2190 \u2192 \xB7 Doppelklick: Standard");
+        split.setAttribute("role", "separator");
+        split.setAttribute("aria-orientation", "vertical");
+        split.append(node("span", "dockSplitGrip"));
         const reset = button("dockReset", "Anordnung dieser Seite zur\xFCcksetzen", "UI zur\xFCcksetzen");
         const tools = node("div", "dockTools");
-        tools.append(node("small", "", "\u283F  Bereiche ziehen"), reset);
+        tools.append(node("small", "", "\u283F  Bereiche ziehen: links, rechts oder oben ablegen \xB7 Esc beendet"), reset);
         board.append(lanes[0], lanes[1], split, lanes[2]);
-        let ratio = 54;
+        let ratio = RATIO;
         const blocks = /* @__PURE__ */ new Map();
         function save2() {
           const layout = lanes.map((l) => [...l.children].map((n) => ({ name: n.dataset.dock, closed: n.classList.contains("shut"), height: parseInt(n.style.height, 10) || null })));
           write(key, { layout, ratio });
         }
-        function width(v) {
-          ratio = bounded2(v, 25, 75);
-          board.style.setProperty("--first", ratio + "fr");
-          board.style.setProperty("--second", 100 - ratio + "fr");
+        function limits() {
+          const total = board.clientWidth - (split.offsetWidth || 16);
+          if (!(total > 0)) return { total: 0, lo: 15, hi: 85, single: false };
+          const min = Math.max(200, Math.min(300, total * 0.25));
+          return { total, lo: Math.max(15, 100 * min / total), hi: Math.min(85, 100 - 100 * min / total), single: total < 2 * min };
         }
-        resize(split, () => lanes[1].offsetWidth, (v) => {
-          const total = Math.max(1, board.clientWidth - split.offsetWidth);
-          width(100 * bounded2(v, 260, total - 260) / total);
-        }, save2, true);
+        function apply() {
+          const l = limits();
+          board.classList.toggle("single", l.single);
+          const shown2 = l.lo <= l.hi ? bounded2(ratio, l.lo, l.hi) : 50;
+          board.style.setProperty("--first", shown2 + "fr");
+          board.style.setProperty("--second", 100 - shown2 + "fr");
+          split.setAttribute("aria-valuenow", String(Math.round(shown2)));
+          split.setAttribute("aria-valuemin", String(Math.round(l.lo)));
+          split.setAttribute("aria-valuemax", String(Math.round(l.hi)));
+        }
+        function width(v) {
+          const l = limits();
+          ratio = bounded2(Number.isFinite(v) ? v : RATIO, Math.min(l.lo, l.hi), Math.max(l.lo, l.hi));
+          apply();
+        }
+        resize(split, () => lanes[1].getBoundingClientRect().width || lanes[1].offsetWidth, (v) => {
+          const { total } = limits();
+          if (total > 0) width(100 * v / total);
+        }, save2, true, () => width(RATIO));
+        try {
+          if (typeof ResizeObserver === "function") new ResizeObserver(() => apply()).observe(board);
+          else window.addEventListener("resize", apply);
+        } catch {
+          window.addEventListener("resize", apply);
+        }
         for (const [name, index, contents] of definitions) {
           let close2 = function(value) {
             box.classList.toggle("shut", value);
             fold2.textContent = value ? "\uFF0B" : "\u2212";
             fold2.setAttribute("aria-expanded", String(!value));
             body.hidden = height.hidden = value;
+            sizes.hidden = value;
+          }, natural2 = function() {
+            return body.scrollHeight + title.offsetHeight + height.offsetHeight + 2;
+          }, setHeight2 = function(v) {
+            const max = Math.max(1600, Math.round((window.innerHeight || 800) * 3));
+            const want = bounded2(v, MIN_H, max), full = natural2();
+            if (full > MIN_H + 20 && want >= full) {
+              box.style.height = "";
+              box.classList.remove("sized");
+              return;
+            }
+            box.style.height = want + "px";
+            box.classList.add("sized");
+          }, autoHeight2 = function() {
+            box.style.height = "";
+            box.classList.remove("sized");
           };
-          var close = close2;
+          var close = close2, natural = natural2, setHeight = setHeight2, autoHeight = autoHeight2;
           const box = node("div", "dockBlock"), title = node("div", "dockTitle"), body = node("div", "dockBody");
           box.dataset.dock = name;
           const grip = button("dockGrip", name + " verschieben \xB7 Pfeiltasten", name);
-          const fold2 = button("dockFold", name + " ein- oder ausklappen"), height = button("dockHeight", "H\xF6he \xE4ndern \xB7 \u2191 \u2193");
+          const fold2 = button("dockFold", name + " ein- oder ausklappen"), height = button("dockHeight", "H\xF6he \xE4ndern \xB7 \u2191 \u2193 \xB7 Doppelklick: automatisch");
+          const sizes = node("span", "dockSizes");
+          const shrink = button("dockShrink", name + " kleiner", "\u25B4"), grow = button("dockGrow", name + " gr\xF6\xDFer", "\u25BE"), auto = button("dockAuto", name + " H\xF6he automatisch", "Auto");
+          sizes.append(shrink, grow, auto);
           fold2.onclick = () => {
             close2(!body.hidden);
             save2();
           };
-          title.append(grip, fold2);
+          shrink.onclick = () => {
+            setHeight2(box.offsetHeight - STEP_H);
+            save2();
+          };
+          grow.onclick = () => {
+            setHeight2((parseInt(box.style.height, 10) || box.offsetHeight) + STEP_H);
+            save2();
+          };
+          auto.onclick = () => {
+            autoHeight2();
+            save2();
+          };
+          title.append(grip, sizes, fold2);
           body.append(...contents);
           box.append(title, body, height);
           blocks.set(name, { box, index, close: close2 });
           moveable(grip, box, lanes, root, save2);
-          resize(height, () => box.offsetHeight, (v) => {
-            box.style.height = bounded2(v, 124, 1600) + "px";
-          }, save2);
+          resize(height, () => box.offsetHeight, setHeight2, save2, false, autoHeight2);
         }
         function restore(data) {
-          width(Number.isFinite(data.ratio) ? data.ratio : 54);
+          width(Number.isFinite(data.ratio) ? data.ratio : RATIO);
           const rest = new Map(blocks);
           lanes.forEach((lane, i) => {
             var _a2;
@@ -4463,16 +4837,20 @@
               const block = rest.get(entry == null ? void 0 : entry.name);
               if (!block) continue;
               block.close(entry.closed === true);
-              block.box.style.height = Number.isFinite(entry.height) ? bounded2(entry.height, 124, 1600) + "px" : "";
+              const h = Number.isFinite(entry.height) ? bounded2(entry.height, MIN_H, 4800) : 0;
+              block.box.style.height = h ? h + "px" : "";
+              block.box.classList.toggle("sized", !!h);
               lane.append(block.box);
               rest.delete(entry.name);
             }
           });
           for (const { box, index, close: close2 } of rest.values()) {
             box.style.height = "";
+            box.classList.remove("sized");
             close2(false);
             lanes[index].append(box);
           }
+          apply();
         }
         root.replaceChildren(tools, board, ...footer.filter(Boolean));
         const saved = read(key);
@@ -4535,7 +4913,7 @@
           ["Verwaltung", 2, [row2("aManage"), by2("aPackages"), row2("aReload"), by2("aPath")]]
         ], [by2("aInsert")]);
       }
-      module.exports = { libraries, fineGroups, resetGroups: () => write("trippy.focus.groups.v1", {}) };
+      module.exports = { libraries, fineGroups, mount, setLayoutEdit, layoutEditing: editing, resetGroups: () => write("trippy.focus.groups.v1", {}) };
     }
   });
 
@@ -4543,6 +4921,7 @@
   var require_focus = __commonJS({
     "src/focus.js"(exports, module) {
       var { drag: drag2, bounded: bounded2 } = require_drag();
+      var navigation = require_navigation();
       var key = "trippy.focus.short.v1";
       var defaults = () => {
         var _a, _b;
@@ -4656,6 +5035,11 @@
             save2();
           };
         }
+        divider.addEventListener("dblclick", () => {
+          state.split = defaults().split;
+          paint();
+          save2();
+        });
         adjustable(divider, "x", () => state.split, (n) => {
           const limit = Math.min(50, Math.max(25, 27e3 / Math.max(1, columns.clientWidth - divider.offsetWidth)));
           state.split = bounded2(n, limit, 100 - limit);
@@ -4663,6 +5047,11 @@
         });
         for (const pane of panes) {
           const handle = pane.querySelector(".heightGrip"), title = pane.querySelector(".paneTitle");
+          handle.addEventListener("dblclick", () => {
+            delete state[pane.id];
+            paint();
+            save2();
+          });
           adjustable(handle, "y", () => pane.offsetHeight, (n) => {
             state[pane.id] = bounded2(n, 180, 1600);
             pane.style.height = state[pane.id] + "px";
@@ -4670,7 +5059,7 @@
           const target = panes.find((x) => x !== pane);
           title.addEventListener("pointerdown", (e) => {
             var _a;
-            if (!state.fine || e.button !== 0 || e.target.closest("button")) return;
+            if (!require_workspace().layoutEditing() || !state.fine || e.button !== 0 || e.target.closest("button")) return;
             const id = e.pointerId;
             (_a = title.setPointerCapture) == null ? void 0 : _a.call(title, id);
             function over(m) {
@@ -4691,6 +5080,7 @@
             for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) title.addEventListener(type, end);
           });
         }
+        navigation.mount();
         paint();
       }
       module.exports = { mount, crop, sections, save: save2 };
@@ -9125,7 +9515,7 @@
         require_discord().bindDiscord(root, status2);
         const prefs = "trippy.memes.v1";
         let folder2, items = [], selected, timer, stamp, favorites = false;
-        let meta = {};
+        let meta = {}, filteredSelection;
         const gallery = require_meme_grid()(find("mGrid"), makeCard);
         const types = { png: "Bild", jpg: "Bild", jpeg: "Bild", webp: "Bild", gif: "GIF", mp4: "Video", mov: "Video", webm: "Video" };
         const { readMirror, writeMirror } = require_store();
@@ -9221,7 +9611,10 @@
           if (e.target === modal) closePreview();
         };
         document.addEventListener("keydown", (e) => {
-          if (e.key === "Escape" && !modal.hidden) closePreview();
+          if (e.key === "Escape" && !modal.hidden) {
+            e.preventDefault();
+            closePreview();
+          }
         });
         find("mPreviewBtn").onclick = () => {
           if (selected) openPreview(selected);
@@ -9335,7 +9728,10 @@
           find("mPages").hidden = !filtered.length;
           find("mCount").textContent = filtered.length + " Medien";
           gallery.update(filtered, focusId);
-          choose(filtered.find((item) => item.id === (selected == null ? void 0 : selected.id)));
+          const id = (selected == null ? void 0 : selected.id) || filteredSelection;
+          const match = id && filtered.find((item) => item.id === id);
+          filteredSelection = !match && id && items.some((item) => item.id === id) ? id : void 0;
+          choose(match);
         }
         function makeCard(item) {
           var _a;
@@ -9378,6 +9774,7 @@
         }
         function choose(item) {
           var _a, _b, _c;
+          if (item) filteredSelection = void 0;
           selected = item;
           find("mOptions").hidden = !item;
           find("mInsert").hidden = !item;
@@ -9755,7 +10152,10 @@
             const nextFolder = require_studio_paths().library("07 Meme Library", "trippy.memeFolder");
             const folderChanged = nextFolder !== folder2;
             folder2 = nextFolder;
-            if (folderChanged) aiTab.clear();
+            if (folderChanged) {
+              selected = filteredSelection = void 0;
+              aiTab.clear();
+            }
             try {
               const parsed = JSON.parse(readMirror(prefs, "Memes-Metadaten.json") || "{}");
               meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};

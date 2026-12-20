@@ -62,7 +62,7 @@ test("Meme-Auswahl bleibt außerhalb des Rasters und beim Tabwechsel erhalten",a
     return {sha256,name:"Bild "+i,file:"Medien/"+sha256+".png"};
   });
   const mock={
-    ...fs, existsSync:p=>[path.join(dir,"Medien"),path.join(dir,"Katalog.json")].includes(p),
+    ...fs, existsSync:p=>p.endsWith(".png")||[path.join(dir,"Medien"),path.join(dir,"Katalog.json")].includes(p),
     statSync:()=>({mtimeMs:1}),readdirSync:()=>rows.map(r=>path.basename(r.file)),
     readFileSync:p=>p.endsWith("Katalog.json")?JSON.stringify(rows):"{}"
   };
@@ -98,4 +98,16 @@ test("Meme-Auswahl bleibt außerhalb des Rasters und beim Tabwechsel erhalten",a
   assert.equal(grid.scrollTop,0);
   assert.equal(by("mInsert").hidden,true);
   assert.equal(grid.children.length,0);
+  by("mSearch").value="";
+  by("mSearch").dispatchEvent(new w.Event("input"));
+  assert.equal(grid.firstElementChild.getAttribute("aria-pressed"),"true");
+  assert.equal(by("mInsert").hidden,false);
+  by("layoutEdit").click();
+  by("mPreviewBtn").click();
+  assert.equal(by("mPreviewModal").hidden,false);
+  w.document.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Escape",cancelable:true}));
+  assert.equal(by("mPreviewModal").hidden,true);
+  assert.equal(by("layoutEdit").getAttribute("aria-pressed"),"true");
+  w.document.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Escape",cancelable:true}));
+  assert.equal(by("layoutEdit").getAttribute("aria-pressed"),"false");
 });

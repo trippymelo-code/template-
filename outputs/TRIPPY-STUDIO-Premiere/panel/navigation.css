@@ -422,3 +422,9 @@
     transition: none;
   }
 }
+
+body:not(.layoutEditing) #editor #resetLayout,
+body:not(.layoutEditing) #editor #swapPanes,
+body:not(.layoutEditing) #columns .paneTitle:before {display:none}
+body:not(.layoutEditing) #columns .paneTitle {cursor:default;touch-action:auto}
+body:not(.layoutEditing) #editor #fineButton {margin-left:auto}

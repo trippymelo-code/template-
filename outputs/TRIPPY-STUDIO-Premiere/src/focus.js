@@ -93,19 +93,21 @@ function mount(setFine,render) {
       save();
     };
   }
+  divider.addEventListener("dblclick",()=>{state.split=defaults().split;paint();save();});
   adjustable(divider,"x",()=>state.split,n=>{
     const limit=Math.min(50,Math.max(25,27000/Math.max(1,columns.clientWidth-divider.offsetWidth)));
     state.split=bounded(n,limit,100-limit);paint();
   });
   for(const pane of panes) {
     const handle=pane.querySelector(".heightGrip"), title=pane.querySelector(".paneTitle");
+    handle.addEventListener("dblclick",()=>{delete state[pane.id];paint();save();});
     adjustable(handle,"y",()=>pane.offsetHeight,n=>{
       state[pane.id]=bounded(n,180,1600);
       pane.style.height=state[pane.id]+"px";
     });
     const target=panes.find(x=>x!==pane);
     title.addEventListener("pointerdown",e=>{
-      if(!state.fine || e.button!==0 || e.target.closest("button"))return;
+      if(!require('./workspace').layoutEditing() || !state.fine || e.button!==0 || e.target.closest("button"))return;
       const id=e.pointerId;
       title.setPointerCapture?.(id);
       function over(m){

@@ -61,6 +61,9 @@ test("Fokus: Drag-Abbruch tauscht nichts, Loslassen im Ziel tauscht die Spalten"
   const title=q("#editing .paneTitle");
   q("#finePane").getBoundingClientRect=()=>({left:310,right:600,top:0,bottom:400});
   const send=type=>title.dispatchEvent(new w.PointerEvent(type,{pointerId:1,button:0,clientX:350,clientY:100}));
+  send("pointerdown");send("pointermove");send("pointerup");
+  assert.ok(!q("#columns").classList.contains("flipped"));
+  q("#layoutEdit").click();
   send("pointerdown");send("pointermove");send("pointercancel");
   assert.ok(!q("#columns").classList.contains("flipped"));
   send("pointerdown");send("pointermove");send("pointerup");
@@ -85,6 +88,7 @@ test("Fokus: Import zuerst, Bereiche pro Tab unabhängig verschiebbar und rücks
     if (tab==="sounds") assert.ok(q("#sounds .top .dockBlock").querySelector("#sWave"));
     assert.ok(block.querySelector("#"+id));assert.ok(block.querySelector("#"+id[0]+"Reload"));
   }
+  q("#layoutEdit").click();
   for(const tab of ["effects","memes","sounds","assets","preferences"]){
     const block=q("#"+tab+" .left .dockBlock");
     const parent=block.parentElement;
@@ -103,6 +107,7 @@ test("Fokus: Import zuerst, Bereiche pro Tab unabhängig verschiebbar und rücks
 });
 test("Fokus: Feintuning-Reihenfolge überlebt Neuaufbau und wird separat zurückgesetzt",t=>{
   const {w,q}=setup(t);
+  q("#layoutEdit").click();
   const first=q("#settings .group").dataset.dock;
   q("#settings .groupGrip").dispatchEvent(new w.KeyboardEvent("keydown",{key:"ArrowDown"}));
   q("#withTitle").dispatchEvent(new w.Event("change"));

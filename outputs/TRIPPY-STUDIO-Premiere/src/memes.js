@@ -53,7 +53,7 @@ function init(root, status, run) {
   require("./discord").bindDiscord(root, status);
   const prefs = "trippy.memes.v1";
   let folder, items = [], selected, timer, stamp, favorites = false;
-  let meta = {};
+  let meta = {}, filteredSelection;
   const gallery = require("./meme-grid")(find("mGrid"), makeCard);
   const types = { png:"Bild", jpg:"Bild", jpeg:"Bild", webp:"Bild", gif:"GIF", mp4:"Video", mov:"Video", webm:"Video" };
   const { readMirror, writeMirror } = require("./core/store");
@@ -140,7 +140,7 @@ function init(root, status, run) {
   }
   modal.querySelector("#mPreviewClose").onclick = closePreview;
   modal.onclick = e => { if (e.target === modal) closePreview(); };
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !modal.hidden) closePreview(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !modal.hidden) { e.preventDefault(); closePreview(); } });
   find("mPreviewBtn").onclick = () => { if (selected) openPreview(selected); };
 
   function refresh(force = false, focusId) {
@@ -237,7 +237,11 @@ function init(root, status, run) {
     find("mPages").hidden = !filtered.length;
     find("mCount").textContent = filtered.length + " Medien";
     gallery.update(filtered, focusId);
-    choose(filtered.find(item => item.id === selected?.id));
+    // Do not allow insertion while a filter hides the selected medium.
+    const id = selected?.id || filteredSelection;
+    const match = id && filtered.find(item => item.id === id);
+    filteredSelection = !match && id && items.some(item => item.id === id) ? id : undefined;
+    choose(match);
   }
 
   function makeCard(item) {
@@ -270,6 +274,7 @@ function init(root, status, run) {
   }
 
   function choose(item) {
+    if (item) filteredSelection = undefined;
     selected = item;
     find("mOptions").hidden = !item;
     // 0.2.28: Einfügen-Knopf erscheint fest unten im Tab, sobald ein Meme gewählt ist.
@@ -583,7 +588,7 @@ function init(root, status, run) {
       const nextFolder = require("./studio-paths").library("07 Meme Library","trippy.memeFolder");
       const folderChanged = nextFolder !== folder;
       folder = nextFolder;
-      if (folderChanged) aiTab.clear();
+      if (folderChanged) { selected = filteredSelection = undefined; aiTab.clear(); }
       try {
         const parsed = JSON.parse(readMirror(prefs, "Memes-Metadaten.json") || "{}");
         meta = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};

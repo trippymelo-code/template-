@@ -60,7 +60,7 @@
 #panel .dockBody .m-toolbar,#panel .dockBody .s-toolbar,#panel .dockBody .a-row {margin:3px 0 8px;flex-wrap:wrap}
 #panel .dockBody .dockHint {display:block;padding:14px 0;color:var(--muted)}
 #panel .dockBody .dockHint[hidden] {display:none}
-#panel .dockBlock[style*="height"] :is(#aGrid,#mGrid,#sList) {max-height:none;overflow:visible}
+#panel .dockBlock[style*="height"] :is(#aGrid,#sList) {max-height:none;overflow:visible}
 #panel #sListen {border-radius:50%;width:32px;height:32px;flex:none}
 #panel #sList {gap:5px}
 #panel .s-row {background:#23242b;padding:6px 8px}

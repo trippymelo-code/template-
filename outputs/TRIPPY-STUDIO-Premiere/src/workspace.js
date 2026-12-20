@@ -29,7 +29,7 @@ function bindLayoutEdit(){
       e.preventDefault();setLayoutEdit(!editing());
     });
     document.addEventListener("keydown",e=>{
-      if(e.key==="Escape"&&editing()&&document.getElementById("layoutEdit")&&!document.querySelector(".dockGhost"))setLayoutEdit(false);
+      if(!e.defaultPrevented&&e.key==="Escape"&&editing()&&document.getElementById("layoutEdit")&&!document.querySelector(".dockGhost, #navRail.is-open, #mPreviewModal:not([hidden])"))setLayoutEdit(false);
     });
     setLayoutEdit(!document.getElementById("layoutEdit"));
   }catch{}
@@ -45,7 +45,7 @@ function moveable(handle,item,lanes,scroll,save){
     save();
   }
   handle.addEventListener("keydown",e=>{
-    if(!e.key.startsWith("Arrow"))return;
+    if(!editing()||!e.key.startsWith("Arrow"))return;
     e.preventDefault();
     const lane=item.parentElement;
     if(e.key==="ArrowUp" && item.previousElementSibling)insert(lane,item.previousElementSibling);
