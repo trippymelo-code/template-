@@ -78,6 +78,7 @@ let db,
 const focusLayout = require("./focus");
 const open = focusLayout.sections;
 const update = require("./update");
+const tone = require("./core/audio-tracks");
 const live = require("./live-sync").liveSync(update.apply, status, () =>
   status("Im Panel gespeichert. Für Live-Bearbeitung die SHORT_-Timeline öffnen und „Werte aus aktivem Short laden“ wählen."));
 const by = (id) => document.getElementById(id);
@@ -898,8 +899,59 @@ function showLook() {
   by("titleSize").disabled = !s.title;
   preview(state, loadedSources?.game || main, state.camSource === "Separater Clip" ? (loadedSources?.camera || cam) : (loadedSources?.game || main));
 }
+// 0.2.31: Tonspuren der Quelle zuordnen. Nur sichtbar, wenn die Quelle mehrere belegte Spuren hat.
+const toneChoices = new Map();
+const toneChoice = () => toneChoices.get(tone.sourceKey(main)) || tone.detect(main?.audioLayout);
+const mixAudible = () => localStorage.getItem("trippy.mixAudible") === "1";
+function toneSplit() {
+  if (!s.shortForm || s.audio !== "Quelle" || !main?.channels || tone.detect(main.audioLayout).mode === "whole") return null;
+  const split = tone.validate(toneChoice(), main.audioLayout);
+  return split && { ...split, muteMix: !mixAudible() };
+}
+function renderTone() {
+  const box = by("audioTracks"), layout = main?.audioLayout;
+  box.textContent = "";
+  box.hidden = !s.shortForm || s.audio !== "Quelle" || !main?.channels || tone.detect(layout).mode === "whole";
+  if (box.hidden) return;
+  const choice = toneChoice();
+  el("strong", box, "Tonspuren");
+  const pickTrack = (id, label, options, value, change) => {
+    const wrap = el("label", box, label + " "), select = el("select", wrap);
+    select.id = id;
+    for (const [v, text] of options) select.add(new Option(text, v));
+    select.value = value;
+    select.onchange = () => {
+      toneChoices.set(tone.sourceKey(main), change(select.value));
+      renderTone();
+      by(id)?.focus();
+    };
+  };
+  const tracks = layout.occupied.map((n) => [String(n), tone.label(n)]);
+  pickTrack("voiceTrack", "Stimme",
+    [...(choice.mode === "ask" ? [["", "Bitte wählen …"]] : []), ...tracks, ["whole", "Gesamtton (nicht trennen)"]],
+    choice.mode === "split" ? String(choice.voice) : choice.mode === "whole" ? "whole" : "",
+    (v) => v === "" ? { mode: "ask" } : v === "whole" ? { mode: "whole" } :
+      { mode: "split", voice: Number(v), mix: Number.isInteger(choice.mix) && choice.mix !== Number(v) ? choice.mix : null });
+  if (choice.mode === "split") {
+    pickTrack("mixTrack", "Stream Mix",
+      [["", "Keine Spur"], ...tracks.filter(([v]) => Number(v) !== choice.voice)],
+      Number.isInteger(choice.mix) ? String(choice.mix) : "",
+      (v) => ({ ...choice, mix: v === "" ? null : Number(v) }));
+    if (Number.isInteger(choice.mix)) {
+      const wrap = el("label", box), check = el("input", wrap);
+      wrap.className = "check";
+      check.type = "checkbox";
+      check.id = "mixAudible";
+      check.checked = mixAudible();
+      check.onchange = () => localStorage.setItem("trippy.mixAudible", check.checked ? "1" : "0");
+      wrap.appendChild(document.createTextNode(" Stream Mix auf A6 hörbar (sonst stumm, gegen doppelten Ton)"));
+    }
+  }
+  el("small", box, tone.describe(choice, layout));
+}
 function render() {
   const {W,H}=model.dimensions(s);
+  renderTone();
   by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? (main?.sequence?" · Timeline → ":" · Replay + ")+(chosen||s.layout)+" · "+W+" × "+H : " · Replay im Quellformat");
   by("generate").textContent=(!main||main.sequence)?"Short aus Timeline erstellen":s.shortForm?"Replay + Short erstellen":"Replay erstellen";
   by("shortForm").checked=s.shortForm;
@@ -1155,11 +1207,12 @@ async function init() {
         by("source").textContent = sourceInfo(main);
         render();
       }
+      const split = toneSplit();
       status((chosen || s.layout) + " · Medienordner vorbereiten …");
       const settings = model.validate(s),
         target = await folder();
       live.bind(null);
-      const result = await host.generate(settings, main, cam, audio, target, status, chosen);
+      const result = await host.generate(settings, main, cam, audio, target, status, chosen, split);
       live.bind(result.target);
       if(result.target) localStorage.setItem("trippy.preset."+result.target.id+"."+result.target.seqId,chosen);
       loadedSources = null;

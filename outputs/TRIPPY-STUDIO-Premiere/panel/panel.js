@@ -21,7 +21,7 @@
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
       var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
-      var HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 12e4, finish: 6e4, mediaPaths: 6e4, speedUp: 45e3, rewind: 6e4, speedUpFinish: 45e3, rewindFinish: 6e4 };
+      var HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 12e4, finish: 12e4, mediaPaths: 6e4, speedUp: 45e3, rewind: 6e4, speedUpFinish: 45e3, rewindFinish: 6e4 };
       var DEFAULT_HOST_TIMEOUT = 25e3;
       var slowCalls = [];
       function recordDelay(method, elapsed) {
@@ -3680,12 +3680,15 @@
           i++;
         return base + String(i).padStart(3, "0");
       }
-      async function generate(s2, main2, cam2, extra, folder2, progress, custom) {
+      async function generate(s2, main2, cam2, extra, folder2, progress, custom, split = null) {
         const project = await call2("project"), camera = s2.cam && s2.camSource === "Separater Clip" ? cam2 : null;
         if (!main2 || [main2, camera, extra].some((c) => c && c.projectId !== project.id))
           throw Error("Auswahl im aktiven Projekt neu \xFCbernehmen.");
         if (main2.sequence && !s2.shortForm)
           throw Error("Die Timeline ist bereits das Replay. \u201EZus\xE4tzlich Short mit Template erstellen\u201C aktivieren.");
+        const tone2 = s2.shortForm && s2.audio === "Quelle" && main2.channels ? split : null;
+        if (tone2 && extra)
+          throw Error("Zusatzton und getrennte Stimme brauchen beide A2. Zusatzton entfernen oder unter \u201ETonspuren\u201C den Gesamtton w\xE4hlen.");
         const shortName = nextName(main2, custom || s2.layout, project.names);
         const replayName = "REPLAY_" + shortName.slice(6);
         const name = s2.shortForm ? shortName : replayName;
@@ -3815,7 +3818,8 @@
           p.blur,
           partner,
           p.audio.map((l) => l ? { start: l.c.start, frames: l.frames } : null),
-          !!main2.sequence
+          !!main2.sequence,
+          tone2
         );
         if (summary.textItems) disk.writeFileSync(path.join(dir, "Textebenen.json"), JSON.stringify(summary.textItems));
         for (const [index, fallback] of Object.entries(summary.fallbacks || {})) {
@@ -5339,6 +5343,43 @@
         paint();
       }
       module.exports = { mount, crop, sections, save: save2 };
+    }
+  });
+
+  // src/core/audio-tracks.js
+  var require_audio_tracks = __commonJS({
+    "src/core/audio-tracks.js"(exports, module) {
+      var OBS = { voice: 2, mix: 1 };
+      var label = (index) => "A" + (index + 1);
+      function detect(layout) {
+        const occupied = Array.isArray(layout == null ? void 0 : layout.occupied) ? layout.occupied : [];
+        if (occupied.length < 2) return { mode: "whole" };
+        if (layout.parallel && occupied.join() === "0,1,2") return { mode: "split", ...OBS };
+        return { mode: "ask" };
+      }
+      function sourceKey(source) {
+        var _a;
+        const l = source == null ? void 0 : source.audioLayout;
+        return [source == null ? void 0 : source.projectId, source == null ? void 0 : source.path, (_a = l == null ? void 0 : l.occupied) == null ? void 0 : _a.join(), !!(l == null ? void 0 : l.parallel)].join("|");
+      }
+      function validate(choice, layout) {
+        if (!choice || choice.mode === "ask")
+          throw Error("Tonspuren sind nicht eindeutig. Unter \u201ETonspuren\u201C die Stimme w\xE4hlen oder \u201EGesamtton\u201C einstellen.");
+        if (choice.mode === "whole") return null;
+        const has = (n) => layout.occupied.includes(n);
+        const mix = Number.isInteger(choice.mix) ? choice.mix : null;
+        if (!has(choice.voice)) throw Error("Die gew\xE4hlte Stimmspur ist in der Quelle leer.");
+        if (mix !== null && !has(mix)) throw Error("Die gew\xE4hlte Stream-Mix-Spur ist in der Quelle leer.");
+        if (mix === choice.voice) throw Error("Stimme und Stream Mix m\xFCssen verschiedene Spuren sein.");
+        return { voice: choice.voice, mix };
+      }
+      function describe(choice, layout) {
+        if (choice.mode === "ask") return "Nicht eindeutig. Bitte die Stimmspur w\xE4hlen.";
+        if (choice.mode === "whole") return "Der Short bekommt den Gesamtton auf A1.";
+        const game = layout.occupied.filter((n) => n !== choice.voice && n !== choice.mix).map(label);
+        return (game.length ? game.join(" + ") + " \u2192 A1 Gameplay \xB7 " : "") + label(choice.voice) + " \u2192 A2 Stimme" + (Number.isInteger(choice.mix) ? " \xB7 " + label(choice.mix) + " \u2192 A6 Stream Mix" : "");
+      }
+      module.exports = { detect, sourceKey, validate, describe, label };
     }
   });
 
@@ -11169,6 +11210,7 @@
   var focusLayout = require_focus();
   var open = focusLayout.sections;
   var update = require_update();
+  var tone = require_audio_tracks();
   var live = require_live_sync().liveSync(update.apply, status, () => status("Im Panel gespeichert. F\xFCr Live-Bearbeitung die SHORT_-Timeline \xF6ffnen und \u201EWerte aus aktivem Short laden\u201C w\xE4hlen."));
   var by = (id) => document.getElementById(id);
   function el(tag, parent, text) {
@@ -12017,8 +12059,64 @@
     by("titleSize").disabled = !s.title;
     preview(state, (loadedSources == null ? void 0 : loadedSources.game) || main, state.camSource === "Separater Clip" ? (loadedSources == null ? void 0 : loadedSources.camera) || cam : (loadedSources == null ? void 0 : loadedSources.game) || main);
   }
+  var toneChoices = /* @__PURE__ */ new Map();
+  var toneChoice = () => toneChoices.get(tone.sourceKey(main)) || tone.detect(main == null ? void 0 : main.audioLayout);
+  var mixAudible = () => localStorage.getItem("trippy.mixAudible") === "1";
+  function toneSplit() {
+    if (!s.shortForm || s.audio !== "Quelle" || !(main == null ? void 0 : main.channels) || tone.detect(main.audioLayout).mode === "whole") return null;
+    const split = tone.validate(toneChoice(), main.audioLayout);
+    return split && { ...split, muteMix: !mixAudible() };
+  }
+  function renderTone() {
+    const box = by("audioTracks"), layout = main == null ? void 0 : main.audioLayout;
+    box.textContent = "";
+    box.hidden = !s.shortForm || s.audio !== "Quelle" || !(main == null ? void 0 : main.channels) || tone.detect(layout).mode === "whole";
+    if (box.hidden) return;
+    const choice = toneChoice();
+    el("strong", box, "Tonspuren");
+    const pickTrack = (id, label, options, value, change) => {
+      const wrap = el("label", box, label + " "), select = el("select", wrap);
+      select.id = id;
+      for (const [v, text] of options) select.add(new Option(text, v));
+      select.value = value;
+      select.onchange = () => {
+        var _a;
+        toneChoices.set(tone.sourceKey(main), change(select.value));
+        renderTone();
+        (_a = by(id)) == null ? void 0 : _a.focus();
+      };
+    };
+    const tracks = layout.occupied.map((n) => [String(n), tone.label(n)]);
+    pickTrack(
+      "voiceTrack",
+      "Stimme",
+      [...choice.mode === "ask" ? [["", "Bitte w\xE4hlen \u2026"]] : [], ...tracks, ["whole", "Gesamtton (nicht trennen)"]],
+      choice.mode === "split" ? String(choice.voice) : choice.mode === "whole" ? "whole" : "",
+      (v) => v === "" ? { mode: "ask" } : v === "whole" ? { mode: "whole" } : { mode: "split", voice: Number(v), mix: Number.isInteger(choice.mix) && choice.mix !== Number(v) ? choice.mix : null }
+    );
+    if (choice.mode === "split") {
+      pickTrack(
+        "mixTrack",
+        "Stream Mix",
+        [["", "Keine Spur"], ...tracks.filter(([v]) => Number(v) !== choice.voice)],
+        Number.isInteger(choice.mix) ? String(choice.mix) : "",
+        (v) => ({ ...choice, mix: v === "" ? null : Number(v) })
+      );
+      if (Number.isInteger(choice.mix)) {
+        const wrap = el("label", box), check = el("input", wrap);
+        wrap.className = "check";
+        check.type = "checkbox";
+        check.id = "mixAudible";
+        check.checked = mixAudible();
+        check.onchange = () => localStorage.setItem("trippy.mixAudible", check.checked ? "1" : "0");
+        wrap.appendChild(document.createTextNode(" Stream Mix auf A6 h\xF6rbar (sonst stumm, gegen doppelten Ton)"));
+      }
+    }
+    el("small", box, tone.describe(choice, layout));
+  }
   function render() {
     const { W, H } = model.dimensions(s);
+    renderTone();
     by("summary").textContent = (main ? main.name : "Markierter Clip") + (s.shortForm ? ((main == null ? void 0 : main.sequence) ? " \xB7 Timeline \u2192 " : " \xB7 Replay + ") + (chosen || s.layout) + " \xB7 " + W + " \xD7 " + H : " \xB7 Replay im Quellformat");
     by("generate").textContent = !main || main.sequence ? "Short aus Timeline erstellen" : s.shortForm ? "Replay + Short erstellen" : "Replay erstellen";
     by("shortForm").checked = s.shortForm;
@@ -12312,10 +12410,11 @@
           by("source").textContent = sourceInfo(main);
           render();
         }
+        const split = toneSplit();
         status((chosen || s.layout) + " \xB7 Medienordner vorbereiten \u2026");
         const settings = model.validate(s), target = await folder();
         live.bind(null);
-        const result = await host.generate(settings, main, cam, audio, target, status, chosen);
+        const result = await host.generate(settings, main, cam, audio, target, status, chosen, split);
         live.bind(result.target);
         if (result.target) localStorage.setItem("trippy.preset." + result.target.id + "." + result.target.seqId, chosen);
         loadedSources = null;

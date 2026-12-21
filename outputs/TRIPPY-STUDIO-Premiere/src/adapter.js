@@ -83,7 +83,7 @@ function nextName(main, layout, existing) {
     i++;
   return base + String(i).padStart(3, "0");
 }
-async function generate(s, main, cam, extra, folder, progress, custom) {
+async function generate(s, main, cam, extra, folder, progress, custom, split = null) {
   const project = await call("project"),
     camera = s.cam && s.camSource === "Separater Clip" ? cam : null;
   if (
@@ -93,6 +93,9 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
     throw Error("Auswahl im aktiven Projekt neu übernehmen.");
   if (main.sequence && !s.shortForm)
     throw Error("Die Timeline ist bereits das Replay. „Zusätzlich Short mit Template erstellen“ aktivieren.");
+  const tone = s.shortForm && s.audio === "Quelle" && main.channels ? split : null;
+  if (tone && extra)
+    throw Error("Zusatzton und getrennte Stimme brauchen beide A2. Zusatzton entfernen oder unter „Tonspuren“ den Gesamtton wählen.");
   const shortName = nextName(main, custom || s.layout, project.names);
   const replayName = "REPLAY_" + shortName.slice(6);
   const name = s.shortForm ? shortName : replayName;
@@ -223,6 +226,7 @@ async function generate(s, main, cam, extra, folder, progress, custom) {
     partner,
     p.audio.map(l=>l?{start:l.c.start,frames:l.frames}:null),
     !!main.sequence,
+    tone,
   );
   if(summary.textItems)disk.writeFileSync(path.join(dir,"Textebenen.json"),JSON.stringify(summary.textItems));
   // 0.1.20: Ist eine Textebene als Bild eingesetzt worden, zeigt die gespeicherte Vorlage auf das Bild,

@@ -427,6 +427,7 @@ summary {cursor:pointer}
   gap: 6px;
   margin-top: 6px;
 }
+#audioTracks:not([hidden]) { display: grid; gap: 6px; margin: 6px 0; }
 .effects-inline-field {
   display: inline-flex;
   align-items: center;

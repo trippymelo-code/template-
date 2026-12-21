@@ -73,10 +73,35 @@ var TrippyStudioCEP=(function(){
   if(t&&(t.isSpeedReversed()||Math.abs(t.getSpeed()-1)>.0001))throw Error("Für den Ausschnitt einen Clip mit normalem Tempo wählen.");
   var start=seconds(t?t.inPoint:item.getInPoint()),end=seconds(t?t.outPoint:item.getOutPoint(audio?2:1));
   var interp=item.getFootageInterpretation(),fps=interp?Number(interp.frameRate):0;
-  var chan=null,absent=false;
-  try {var map=item.getAudioChannelMapping();if(map){absent=map.audioClipsNumber===0;if(absent)chan=0;}}catch(ignore){}
+  var chan=null,absent=false,streams=0;
+  try {var map=item.getAudioChannelMapping();if(map){streams=Number(map.audioClipsNumber)||0;absent=map.audioClipsNumber===0;if(absent)chan=0;}}catch(ignore){}
+  // 0.2.31: Mehrspurige Datei: Premiere legt je Tonstream eine Spur an (A1, A2 …).
+  var tracks=[];for(var q=0;q<streams;q++)tracks.push(q);
   return {projectId:id(p),projectName:p.name,seqName:s?s.name:"",seqId:t?String(s.sequenceID):null,timelineStart:t?seconds(t.start):null,
-   path:item.getMediaPath(),name:item.name,start:start,end:end,fps:fps,columns:item.getProjectColumnsMetadata(),audioKnownAbsent:absent,channelCount:chan};
+   path:item.getMediaPath(),name:item.name,start:start,end:end,fps:fps,columns:item.getProjectColumnsMetadata(),audioKnownAbsent:absent,channelCount:chan,audioLayout:{occupied:tracks,parallel:true}};
+ }
+ // 0.2.31: Belegte Tonspuren im Bereich a–b. parallel = jede Spur enthält an denselben Stellen dieselbe
+ // Mediendatei. So sieht eine OBS-Mehrspuraufnahme aus, auch wenn sie geschnitten ist.
+ function audioLayout(s,a,b){
+  var out=[],lists=[],i,j,k,parallel=true,tol=.6*Number(s.timebase)/254016000000;
+  for(i=0;i<s.audioTracks.numTracks;i++){
+   var list=[],clips=s.audioTracks[i].clips;
+   for(j=0;j<clips.numItems;j++){
+    var c=clips[j],from=seconds(c.start),to=seconds(c.end);
+    if(to<=a+.0005||from>=b-.0005)continue;
+    var path="";try{path=key(c.projectItem);}catch(ignore){}
+    list.push({path:path,from:from,to:to});
+   }
+   if(list.length){out.push(i);lists.push(list);}
+  }
+  for(i=0;i<lists.length&&parallel;i++){
+   if(lists[i].length!==lists[0].length){parallel=false;break;}
+   for(k=0;k<lists[i].length;k++){
+    var x=lists[i][k],y=lists[0][k];
+    if(!x.path||nested(x.path)||x.path!==y.path||Math.abs(x.from-y.from)>tol||Math.abs(x.to-y.to)>tol){parallel=false;break;}
+   }
+  }
+  return {occupied:out,parallel:parallel};
  }
  function captureTimeline(){
   var p=project(),s=p.activeSequence,i,j;
@@ -96,7 +121,7 @@ var TrippyStudioCEP=(function(){
   }
   return {projectId:id(p),projectName:p.name,seqName:s.name,seqId:null,timelineStart:null,sequence:true,
    path:"sequence:"+String(s.sequenceID),name:s.name,start:a,end:b,fps:fps,w:Number(st.videoFrameWidth),h:Number(st.videoFrameHeight),
-   channels:sound?2:0,preview:preview,previewStart:ps,previewEnd:pe};
+   channels:sound?2:0,audioLayout:audioLayout(s,a,b),preview:preview,previewStart:ps,previewEnd:pe};
  }
  function prop(comp,re){if(!comp)return null;var props=comp.properties;for(var i=0;i<props.numItems;i++)if(re.test(String(props[i].displayName)))return props[i];return null;}
  function component(clip,re){var cs=clip.components;for(var i=0;i<cs.numItems;i++)if(re.test(String(cs[i].matchName)+" "+String(cs[i].displayName)))return cs[i];return null;}
@@ -391,7 +416,83 @@ function animate(clip,v){
    catch(ae){notes.push("V"+(i+1)+": Einblend-Effekt nicht gesetzt ("+errorText(ae)+").");}
   }
  }
- function finish(pid,name,file,layers,audio,W,H,fps,blur,partner,timing,fromTimeline){
+ // 0.2.31: Getrennter Ton im Short. Jede Rolle ist eine Kopie der Quell-Sequenz, in der die übrigen
+ // Tonspuren stumm sind. Schnitte und Pegel der Quelle bleiben so erhalten, das Original bleibt unverändert.
+ var STEM=/^TON_.* · (Gameplay|Stimme|Stream Mix)$/;
+ function stemRole(clip){
+  var item=clip&&clip.projectItem,m=null;
+  try{if(item&&item.isSequence&&item.isSequence())m=STEM.exec(String(item.name));}catch(ignore){}
+  return m?m[1]:"";
+ }
+ function stemClone(p,src,name,keep){
+  var known={},i,copy=null,track,want;
+  for(i=0;i<p.sequences.numSequences;i++)known[String(p.sequences[i].sequenceID)]=true;
+  src.clone();
+  for(i=0;i<p.sequences.numSequences;i++)if(!known[String(p.sequences[i].sequenceID)]){
+   if(copy)throw Error("Tonkopie nicht eindeutig.");
+   copy=p.sequences[i];
+  }
+  if(!copy)throw Error("Premiere konnte keine Tonkopie anlegen.");
+  copy.name=name;
+  for(i=0;i<copy.audioTracks.numTracks;i++){
+   track=copy.audioTracks[i];
+   if(!track.clips.numItems||keep(i))continue;
+   track.setMute(1);
+   if(!track.isMuted())throw Error("A"+(i+1)+" ließ sich in der Tonkopie nicht stummschalten.");
+  }
+  if(!copy.projectItem||!STEM.test(String(copy.projectItem.name)))throw Error("Tonkopie „"+name+"“ ist nicht verwendbar.");
+  return copy;
+ }
+ function removeAudio(seq,match){
+  var t,j,clips;
+  for(t=0;t<seq.audioTracks.numTracks;t++){
+   clips=seq.audioTracks[t].clips;
+   for(j=clips.numItems-1;j>=0;j--)if(match(clips[j]))clips[j].remove(false,false);
+   for(j=0;j<clips.numItems;j++)if(match(clips[j]))throw Error("Ton auf A"+(t+1)+" ließ sich nicht ersetzen.");
+  }
+ }
+ function splitAudio(p,seq,src,source,time,split,name,fps,notes){
+  var main=norm(source),voice=Number(split.voice),mix=typeof split.mix==="number"?split.mix:-1,i,dur=time.frames/fps,started=false;
+  function hasClips(n){var t=src.audioTracks[n];return !!t&&t.clips.numItems>0;}
+  try{
+   if(!hasClips(voice))throw Error("Stimme fehlt auf A"+(voice+1)+" der Quelle.");
+   if(mix>=0&&(mix===voice||!hasClips(mix)))throw Error("Stream Mix fehlt auf A"+(mix+1)+" der Quelle.");
+   var base="TON_"+name.replace(/^SHORT_/i,"")+" · ",stems=[],game=false;
+   for(i=0;i<src.audioTracks.numTracks;i++)if(i!==voice&&i!==mix&&hasClips(i))game=true;
+   if(game)stems.push({track:0,seq:stemClone(p,src,base+"Gameplay",function(n){return n!==voice&&n!==mix;})});
+   stems.push({track:1,seq:stemClone(p,src,base+"Stimme",function(n){return n===voice;})});
+   if(mix>=0)stems.push({track:5,seq:stemClone(p,src,base+"Stream Mix",function(n){return n===mix;})});
+   openTimeline(p,seq);
+   ensureAudioTracks(seq,mix>=0?6:3);
+   started=true;
+   removeAudio(seq,function(c){return key(c.projectItem)===main;});
+   for(i=0;i<stems.length;i++)
+    insertTimeSegment(seq.audioTracks[stems[i].track],stems[i].track,true,stems[i].seq.projectItem,true,time.start,dur,
+     {start:0,end:dur,duration:dur,speed:1,reverse:false},fps,"A"+(stems[i].track+1));
+  }catch(e){
+   // Lieber der bisherige Gesamtton als ein Short mit fehlendem oder doppeltem Ton.
+   openTimeline(p,seq);
+   if(started){
+    removeAudio(seq,function(c){return !!stemRole(c)||key(c.projectItem)===main;});
+    if(nested(main))insertTimeSegment(seq.audioTracks[0],0,true,src.projectItem,true,time.start,dur,{start:0,end:dur,duration:dur,speed:1,reverse:false},fps,"A1");
+    else seq.audioTracks[0].overwriteClip(excerpt(sourceItem(p,source),name+" A1",time.source,dur,false,true),"0");
+   }
+   notes.push("Tonspuren nicht getrennt, Gesamtton verwendet: "+errorText(e));
+   return false;
+  }
+  var text="Ton getrennt: "+(game?"A1 Gameplay, ":"")+"A2 Stimme";
+  if(mix>=0){
+   text+=", A6 Stream Mix";
+   if(split.muteMix!==false){
+    var mt=seq.audioTracks[5],muted=false;
+    try{mt.setMute(1);muted=!!mt.isMuted();}catch(ignore){}
+    text+=muted?" (stumm)":" (bitte selbst stummschalten, sonst doppelter Ton)";
+   }
+  }
+  notes.push(text+".");
+  return true;
+ }
+ function finish(pid,name,file,layers,audio,W,H,fps,blur,partner,timing,fromTimeline,split){
   var p=project(),i,j,before={},seq=null,notes=[];
   if(id(p)!==pid)throw Error("Projekt hat gewechselt. Das Projekt mit dem Quellclip öffnen und erneut erstellen.");
   for(i=0;i<p.sequences.numSequences;i++){
@@ -514,6 +615,12 @@ function animate(clip,v){
     found[ap]=true;
    }
    for(var w in wanted)if(wanted.hasOwnProperty(w)&&!found[w])throw Error("Audio fehlt im Short: "+w);
+   if(split&&audio[0]){
+    // Bei einer Datei ist die Replay-Sequenz die Quelle; sie beginnt bei 0.
+    var toneSource=fromTimeline?findSequence(p,String(audio[0]).slice(9)):replay;
+    if(!toneSource)notes.push("Tonspuren nicht getrennt: Quell-Sequenz fehlt.");
+    else splitAudio(p,seq,toneSource,audio[0],{start:fromTimeline?timing[0].start:0,source:timing[0].start,frames:timing[0].frames},split,name,fps,notes);
+   }
    p.openSequence(seq.sequenceID);
    if(!p.activeSequence||p.activeSequence.sequenceID!==seq.sequenceID)throw Error("Der Short wurde angelegt, ließ sich aber nicht öffnen. Im Projektfenster doppelklicken.");
    notes.push("SDR/Rec.709 in den Sequenzeinstellungen prüfen.");
@@ -1144,6 +1251,7 @@ function animate(clip,v){
     if(autoTrack)continue;
     throw Error(label+" ist gesperrt.");
    }
+   if(autoTrack&&typeof track.isMuted==="function"&&track.isMuted())continue;
    // Erst hinter allen vorhandenen Clips einfügen. Die tatsächliche Länge steht erst dann fest.
    var stage=start,available=Infinity,conflict=null;
    for(i=0;i<track.clips.numItems;i++){
@@ -1684,6 +1792,11 @@ function animate(clip,v){
   if(first>Number(seg.slot)+0.55/fps)throw Error("Clips sind länger als vorgesehen ("+first.toFixed(2)+" s statt höchstens "+Number(seg.slot).toFixed(2)+" s).");
   return first;
  }
+ // Tonspuren der Quelle: A1/A2 wie bisher, dazu getrennter Ton auf weiteren Spuren (A6 Stream Mix).
+ function isSourceAudio(s,i){
+  var t=s.audioTracks[i];
+  return i<2||!!(t&&t.clips.numItems&&stemRole(t.clips[0]));
+ }
  function speedUp(pid,sid,job){
   var p=project(),s=p.activeSequence,i,notes=[];
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(String(s.name)))
@@ -1720,9 +1833,9 @@ function animate(clip,v){
      affected.push("V"+(i+1));
     }
    }
-   for(i=0;i<Math.min(2,s.audioTracks.numTracks);i++){
+   for(i=0;i<s.audioTracks.numTracks;i++){
     var at=s.audioTracks[i];
-    if(!at||!at.clips.numItems)continue;
+    if(!at||!at.clips.numItems||!isSourceAudio(s,i))continue;
     var audioSource=findClipSpanning(at,tStart+0.002,0.0001)||findClipAt(at,tStart,0.5/fps);
     if(!audioSource)continue;
     if(seconds(audioSource.end)<tEnd-0.5/fps)throw Error("Bereich auf A"+(i+1)+" enthält einen Schnitt.");
@@ -1853,9 +1966,9 @@ function animate(clip,v){
    }
   }
   if(!videoSources.length)throw Error("Kein Videoclip im gewählten Rewind-Bereich gefunden.");
-  for(i=0;i<Math.min(2,s.audioTracks.numTracks);i++){
+  for(i=0;i<s.audioTracks.numTracks;i++){
    var at=s.audioTracks[i];
-   if(!at||!at.clips.numItems)continue;
+   if(!at||!at.clips.numItems||!isSourceAudio(s,i))continue;
    var ac=findClipSpanning(at,tStart+0.002,0.0001)||findClipAt(at,tStart,0.5/fps);
    if(ac&&ac.projectItem){
     if(seconds(ac.end)<tEnd-0.5/fps)throw Error("Bereich auf A"+(i+1)+" enthält einen Schnitt.");
@@ -1879,7 +1992,7 @@ function animate(clip,v){
    for(i=0;i<s.audioTracks.numTracks;i++){
     var atr=s.audioTracks[i];
     if(!atr||!atr.clips.numItems)continue;
-    if(i<2&&findClipSpanning(atr,tEnd,0.5/fps)){
+    if(isSourceAudio(s,i)&&findClipSpanning(atr,tEnd,0.5/fps)){
      razorTrackAt(s,qeSeq,true,i,tEnd,fps);
     }
     shiftClipsFrom(atr,tEnd,delta);
