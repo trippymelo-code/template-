@@ -902,11 +902,9 @@ function showLook() {
 // 0.2.31: Tonspuren der Quelle zuordnen. Nur sichtbar, wenn die Quelle mehrere belegte Spuren hat.
 const toneChoices = new Map();
 const toneChoice = () => toneChoices.get(tone.sourceKey(main)) || tone.detect(main?.audioLayout);
-const mixAudible = () => localStorage.getItem("trippy.mixAudible") === "1";
 function toneSplit() {
   if (!s.shortForm || s.audio !== "Quelle" || !main?.channels || tone.detect(main.audioLayout).mode === "whole") return null;
-  const split = tone.validate(toneChoice(), main.audioLayout);
-  return split && { ...split, muteMix: !mixAudible() };
+  return tone.validate(toneChoice(), main.audioLayout);
 }
 function renderTone() {
   const box = by("audioTracks"), layout = main?.audioLayout;
@@ -932,21 +930,11 @@ function renderTone() {
     choice.mode === "split" ? String(choice.voice) : choice.mode === "whole" ? "whole" : "",
     (v) => v === "" ? { mode: "ask" } : v === "whole" ? { mode: "whole" } :
       { mode: "split", voice: Number(v), mix: Number.isInteger(choice.mix) && choice.mix !== Number(v) ? choice.mix : null });
-  if (choice.mode === "split") {
+  if (choice.mode === "split")
     pickTrack("mixTrack", "Stream Mix",
       [["", "Keine Spur"], ...tracks.filter(([v]) => Number(v) !== choice.voice)],
       Number.isInteger(choice.mix) ? String(choice.mix) : "",
       (v) => ({ ...choice, mix: v === "" ? null : Number(v) }));
-    if (Number.isInteger(choice.mix)) {
-      const wrap = el("label", box), check = el("input", wrap);
-      wrap.className = "check";
-      check.type = "checkbox";
-      check.id = "mixAudible";
-      check.checked = mixAudible();
-      check.onchange = () => localStorage.setItem("trippy.mixAudible", check.checked ? "1" : "0");
-      wrap.appendChild(document.createTextNode(" Stream Mix auf A6 hörbar (sonst stumm, gegen doppelten Ton)"));
-    }
-  }
   el("small", box, tone.describe(choice, layout));
 }
 function render() {

@@ -88,10 +88,14 @@ async function context(expected){
   return {p,dir,old,clip,hook,textItems,images,legacy,legacyCam,legacyItems,opts,T};
 }
 const bitmap = artworkCache();
+// 0.2.31: Liegt auf A2 der Ton derselben Datei (OBS-Mehrspur), ist das kein Zusatzton.
+function extraAudio(source,a2){
+  return a2&&a2.path.toLowerCase()!==source.path.toLowerCase()?a2:null;
+}
 function activePlan(settings,c){
   const source=c.clip("v"+(c.T.game+1)),cam=settings.camSource==="Separater Clip"?c.clip("v"+(c.T.face+1)):null;
   const {nativeTextBitmap}=require("./native-text");
-  return plan(settings,source,cam,c.clip("a2"),(layer,render,...args)=>{
+  return plan(settings,source,cam,extraAudio(source,c.clip("a2")),(layer,render,...args)=>{
     const index=layer==="hook"?c.T.hook:layer==="brand"?c.T.brand:null;
     if(index!==null && !c.images[index] && /\.mogrt$/i.test(c.clip("v"+(index+1))?.path||""))return nativeTextBitmap(layer,render,...args);
     return bitmap(layer,render,...args);

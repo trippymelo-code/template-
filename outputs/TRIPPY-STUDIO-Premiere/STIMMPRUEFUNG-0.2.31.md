@@ -13,10 +13,11 @@ Nur mit einer Projektkopie arbeiten. Der Projektname muss „Testkopie“ enthal
 | Prüfung | Erwartet |
 |---|---|
 | Timeline mit OBS-MKV, „Aktive Timeline verwenden“ | „Tonspuren“: Stimme A3, Stream Mix A2 |
-| Short erstellen | A1 Gameplay, A2 Stimme, A3–A5 leer, A6 Stream Mix stumm |
+| Short erstellen | A1 Gameplay, A2 Stimme, A3–A5 leer, A6 Stream Mix; keine Spur stumm |
 | A1, A2 und A6 einzeln abhören | Je Spur nur die passende Quelle, synchron zum Bild |
-| Alles zusammen abhören | Kein Doppelton |
-| Sound am Abspielkopf einfügen | Landet auf A3, Stimme unverändert |
+| Alles zusammen abhören | Spiel, Stimme und Stream Mix je genau einmal, kein Doppelton |
+| Spur in der Quelle stummschalten, neuen Short erstellen | Spur bleibt auch im Short still, das Panel nennt sie |
+| Sound am Abspielkopf einfügen | Landet auf A3 (sonst A4, A5, dann A7), nie auf A6 |
 | Alter Einspurclip | Keine Auswahl, Gesamtton auf A1 wie in 0.2.30 |
 | Clip direkt übernehmen („Markierten Clip übernehmen“) | Gleiche Aufteilung, Replay behält alle Spuren |
 | Quell-Timeline danach | Unverändert, keine Spur stumm |
@@ -45,7 +46,7 @@ Je Effekt: Einfügen, abhören, Entfernen, erneut abhören.
 - Bild und Sequenzlänge bleiben gleich.
 - Nach dem Entfernen ist der Tonclip wieder ein Stück.
 - Effekt direkt am Clipanfang: Das erste Bild bleibt ohne Effekt.
-- Export kurz prüfen: A6 bleibt stumm, alles synchron.
+- Export prüfen: A1, A2 und A6 sind in der MP4 hörbar und synchron.
 
 ## Belegt und offen
 

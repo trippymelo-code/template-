@@ -3055,10 +3055,13 @@
         return { p, dir, old, clip, hook, textItems, images, legacy, legacyCam, legacyItems, opts, T };
       }
       var bitmap = artworkCache();
+      function extraAudio(source, a2) {
+        return a2 && a2.path.toLowerCase() !== source.path.toLowerCase() ? a2 : null;
+      }
       function activePlan(settings, c) {
         const source = c.clip("v" + (c.T.game + 1)), cam2 = settings.camSource === "Separater Clip" ? c.clip("v" + (c.T.face + 1)) : null;
         const { nativeTextBitmap } = require_native_text();
-        return plan(settings, source, cam2, c.clip("a2"), (layer, render2, ...args) => {
+        return plan(settings, source, cam2, extraAudio(source, c.clip("a2")), (layer, render2, ...args) => {
           var _a;
           const index = layer === "hook" ? c.T.hook : layer === "brand" ? c.T.brand : null;
           if (index !== null && !c.images[index] && /\.mogrt$/i.test(((_a = c.clip("v" + (index + 1))) == null ? void 0 : _a.path) || "")) return nativeTextBitmap(layer, render2, ...args);
@@ -3638,6 +3641,7 @@
         return { nativePath };
       }
       async function capture(audio2 = false, filename = "") {
+        var _a;
         const c = await call2("capture", audio2, filename), cols = JSON.parse(c.columns || "[]");
         const info = (id) => String(
           (cols.find((v) => String(v.ColumnID).endsWith(id)) || {}).ColumnValue || ""
@@ -3656,6 +3660,7 @@
         c.channels = /stereo/i.test(sound) ? 2 : /mono/i.test(sound) ? 1 : !sound || /^(?:-|none|keine?)$/i.test(sound) ? c.audioKnownAbsent ? 0 : null : null;
         if (c.channels === null && c.channelCount !== null)
           c.channels = c.channelCount;
+        if (c.channels === null && ((_a = c.audioLayout) == null ? void 0 : _a.occupied.length) > 1) c.channels = 2;
         delete c.columns;
         return c;
       }
@@ -5372,7 +5377,7 @@
         if (!has(choice.voice)) throw Error("Die gew\xE4hlte Stimmspur ist in der Quelle leer.");
         if (mix !== null && !has(mix)) throw Error("Die gew\xE4hlte Stream-Mix-Spur ist in der Quelle leer.");
         if (mix === choice.voice) throw Error("Stimme und Stream Mix m\xFCssen verschiedene Spuren sein.");
-        return { voice: choice.voice, mix };
+        return { voice: choice.voice, mix, occupied: layout.occupied.slice() };
       }
       function describe(choice, layout) {
         if (choice.mode === "ask") return "Nicht eindeutig. Bitte die Stimmspur w\xE4hlen.";
@@ -12270,11 +12275,9 @@
   }
   var toneChoices = /* @__PURE__ */ new Map();
   var toneChoice = () => toneChoices.get(tone.sourceKey(main)) || tone.detect(main == null ? void 0 : main.audioLayout);
-  var mixAudible = () => localStorage.getItem("trippy.mixAudible") === "1";
   function toneSplit() {
     if (!s.shortForm || s.audio !== "Quelle" || !(main == null ? void 0 : main.channels) || tone.detect(main.audioLayout).mode === "whole") return null;
-    const split = tone.validate(toneChoice(), main.audioLayout);
-    return split && { ...split, muteMix: !mixAudible() };
+    return tone.validate(toneChoice(), main.audioLayout);
   }
   function renderTone() {
     const box = by("audioTracks"), layout = main == null ? void 0 : main.audioLayout;
@@ -12303,7 +12306,7 @@
       choice.mode === "split" ? String(choice.voice) : choice.mode === "whole" ? "whole" : "",
       (v) => v === "" ? { mode: "ask" } : v === "whole" ? { mode: "whole" } : { mode: "split", voice: Number(v), mix: Number.isInteger(choice.mix) && choice.mix !== Number(v) ? choice.mix : null }
     );
-    if (choice.mode === "split") {
+    if (choice.mode === "split")
       pickTrack(
         "mixTrack",
         "Stream Mix",
@@ -12311,16 +12314,6 @@
         Number.isInteger(choice.mix) ? String(choice.mix) : "",
         (v) => ({ ...choice, mix: v === "" ? null : Number(v) })
       );
-      if (Number.isInteger(choice.mix)) {
-        const wrap = el("label", box), check = el("input", wrap);
-        wrap.className = "check";
-        check.type = "checkbox";
-        check.id = "mixAudible";
-        check.checked = mixAudible();
-        check.onchange = () => localStorage.setItem("trippy.mixAudible", check.checked ? "1" : "0");
-        wrap.appendChild(document.createTextNode(" Stream Mix auf A6 h\xF6rbar (sonst stumm, gegen doppelten Ton)"));
-      }
-    }
     el("small", box, tone.describe(choice, layout));
   }
   function render() {

@@ -52,6 +52,9 @@ async function capture(audio = false, filename = "") {
         : null;
   if (c.channels === null && c.channelCount !== null)
     c.channels = c.channelCount;
+  // 0.2.31: Bei mehreren Tonspuren beschreibt die Spalte nicht immer eine Kanalart. Kanäle sind keine Spuren;
+  // die Spurzahl liefert audioLayout. Premiere führt jede Spur im Short als Stereo.
+  if (c.channels === null && c.audioLayout?.occupied.length > 1) c.channels = 2;
   delete c.columns;
   return c;
 }

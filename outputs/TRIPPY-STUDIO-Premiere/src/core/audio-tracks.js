@@ -23,7 +23,7 @@ function validate(choice, layout) {
   if (!has(choice.voice)) throw Error("Die gewählte Stimmspur ist in der Quelle leer.");
   if (mix !== null && !has(mix)) throw Error("Die gewählte Stream-Mix-Spur ist in der Quelle leer.");
   if (mix === choice.voice) throw Error("Stimme und Stream Mix müssen verschiedene Spuren sein.");
-  return { voice: choice.voice, mix };
+  return { voice: choice.voice, mix, occupied: layout.occupied.slice() };
 }
 function describe(choice, layout) {
   if (choice.mode === "ask") return "Nicht eindeutig. Bitte die Stimmspur wählen.";

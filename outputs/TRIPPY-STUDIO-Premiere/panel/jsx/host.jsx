@@ -424,6 +424,7 @@ function animate(clip,v){
   try{if(item&&item.isSequence&&item.isSequence())m=STEM.exec(String(item.name));}catch(ignore){}
   return m?m[1]:"";
  }
+ function hasStem(track){for(var i=0;i<track.clips.numItems;i++)if(stemRole(track.clips[i]))return true;return false;}
  function stemClone(p,src,name,keep){
   var known={},i,copy=null,track,want;
   for(i=0;i<p.sequences.numSequences;i++)known[String(p.sequences[i].sequenceID)]=true;
@@ -455,6 +456,11 @@ function animate(clip,v){
   var main=norm(source),voice=Number(split.voice),mix=typeof split.mix==="number"?split.mix:-1,i,dur=time.frames/fps,started=false;
   function hasClips(n){var t=src.audioTracks[n];return !!t&&t.clips.numItems>0;}
   try{
+   // Die Zuordnung gilt nur für die Spuren, die der Nutzer im Panel gesehen hat (Spuren, nicht Kanäle).
+   var occupied=[];
+   for(i=0;i<src.audioTracks.numTracks;i++)if(hasClips(i))occupied.push(i);
+   if(split.occupied&&split.occupied.join(",")!==occupied.join(","))
+    throw Error("Die Quelle hat "+occupied.length+" belegte Tonspuren, zugeordnet waren "+split.occupied.length+".");
    if(!hasClips(voice))throw Error("Stimme fehlt auf A"+(voice+1)+" der Quelle.");
    if(mix>=0&&(mix===voice||!hasClips(mix)))throw Error("Stream Mix fehlt auf A"+(mix+1)+" der Quelle.");
    var base="TON_"+name.replace(/^SHORT_/i,"")+" · ",stems=[],game=false;
@@ -469,6 +475,13 @@ function animate(clip,v){
    for(i=0;i<stems.length;i++)
     insertTimeSegment(seq.audioTracks[stems[i].track],stems[i].track,true,stems[i].seq.projectItem,true,time.start,dur,
      {start:0,end:dur,duration:dur,speed:1,reverse:false},fps,"A"+(stems[i].track+1));
+   for(i=0;i<stems.length;i++){
+    var tr=seq.audioTracks[stems[i].track],label="A"+(stems[i].track+1);
+    if(tr.clips.numItems!==1||String(tr.clips[0].projectItem.nodeId)!==String(stems[i].seq.projectItem.nodeId)||
+       Math.abs(seconds(tr.clips[0].start))>.55/fps||Math.abs(seconds(tr.clips[0].inPoint)-time.start)>.55/fps)throw Error("Ton auf "+label+" stimmt nicht.");
+    if(tr.isMuted())tr.setMute(0);
+    if(tr.isMuted())throw Error(label+" ist stumm.");
+   }
   }catch(e){
    // Lieber der bisherige Gesamtton als ein Short mit fehlendem oder doppeltem Ton.
    openTimeline(p,seq);
@@ -481,15 +494,11 @@ function animate(clip,v){
    return false;
   }
   var text="Ton getrennt: "+(game?"A1 Gameplay, ":"")+"A2 Stimme";
-  if(mix>=0){
-   text+=", A6 Stream Mix";
-   if(split.muteMix!==false){
-    var mt=seq.audioTracks[5],muted=false;
-    try{mt.setMute(1);muted=!!mt.isMuted();}catch(ignore){}
-    text+=muted?" (stumm)":" (bitte selbst stummschalten, sonst doppelter Ton)";
-   }
-  }
-  notes.push(text+".");
+  if(mix>=0)text+=", A6 Stream Mix";
+  // Stummschaltungen der Quelle bleiben erhalten. Hinweis, damit eine stille Spur nicht erst im Export auffällt.
+  var silent=[];
+  for(i=0;i<occupied.length;i++)if(src.audioTracks[occupied[i]].isMuted())silent.push("A"+(occupied[i]+1));
+  notes.push(text+"."+(silent.length?" In der Quelle stumm und deshalb nicht zu hören: "+silent.join(", ")+".":""));
   return true;
  }
  function finish(pid,name,file,layers,audio,W,H,fps,blur,partner,timing,fromTimeline,split){
@@ -1251,7 +1260,8 @@ function animate(clip,v){
     if(autoTrack)continue;
     throw Error(label+" ist gesperrt.");
    }
-   if(autoTrack&&typeof track.isMuted==="function"&&track.isMuted())continue;
+   // Spuren mit getrenntem Ton (A6 Stream Mix) auch in Lücken und unter dem Outro freihalten.
+   if(autoTrack&&((typeof track.isMuted==="function"&&track.isMuted())||hasStem(track)))continue;
    // Erst hinter allen vorhandenen Clips einfügen. Die tatsächliche Länge steht erst dann fest.
    var stage=start,available=Infinity,conflict=null;
    for(i=0;i<track.clips.numItems;i++){
@@ -1795,7 +1805,7 @@ function animate(clip,v){
  // Tonspuren der Quelle: A1/A2 wie bisher, dazu getrennter Ton auf weiteren Spuren (A6 Stream Mix).
  function isSourceAudio(s,i){
   var t=s.audioTracks[i];
-  return i<2||!!(t&&t.clips.numItems&&stemRole(t.clips[0]));
+  return i<2||!!(t&&hasStem(t));
  }
  function speedUp(pid,sid,job){
   var p=project(),s=p.activeSequence,i,notes=[];

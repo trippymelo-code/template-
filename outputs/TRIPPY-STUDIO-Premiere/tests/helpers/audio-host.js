@@ -77,11 +77,17 @@ module.exports=function setup(opts={}){
   const file=(name,streams=1,length=10)=>{const m=media("C:/Videos/"+name);m.streams=streams;m.length=length;known.set(m.getMediaPath().toLowerCase(),m);return m;};
   const p={documentID:"A",name:opts.projectName||"Projekt.prproj",path:"C:/P/"+(opts.projectName||"Projekt.prproj"),sequences:seqs,activeSequence:null,
     rootItem:{findItemsMatchingMediaPath:f=>known.has(String(f).toLowerCase())?[known.get(String(f).toLowerCase())]:[]},
-    importFiles:()=>false,openSequence(id){this.activeSequence=seqs.find(s=>s.sequenceID===String(id));},
+    importFiles(files){
+      if(opts.xml===undefined||!/\.xml$/i.test(files[0]))return false;
+      // XML-Import von Premiere: Bild vollständig, Ton je nach Fall gar nicht, nur Spur 1 oder alle Spuren.
+      const f=[...known.values()][0],s=sequence("SHORT_X",{a:3});s.fromXml=true;put(s.videoTracks[1],f,0,2,2);
+      for(let i=0;i<opts.xml;i++)put(s.audioTracks[i],f,0,2,2);
+      return true;
+    },openSequence(id){this.activeSequence=seqs.find(s=>s.sequenceID===String(id));},
     newSequence(name){return sequence(name,{a:opts.shortTracks||3});},
     createNewSequenceFromClips(name,[sub]){const s=sequence(name,{v:1,a:1,w:1920,h:1080});const r=[...sub.range];const flat=Object.assign(Object.create(sub),{range:r});
       put(s.videoTracks[0],flat,0,r[1]-r[0],r[0]);if(sub.streams)s.audioTracks[0].overwriteClip(flat,"0");return s;}};
-  class File{constructor(n){this.fsName=n;this.parent={fsName:"C:/out"};this.exists=true;}open(){return true;}close(){}write(){return true;}
+  class File{constructor(n){this.fsName=n;this.parent={fsName:"C:/out",exists:true};this.exists=!/neu\.mp4$/.test(n);}open(){return true;}close(){}write(){return true;}
     read(){return ["VideoFrameRate","VideoFrameSize","PreviewVideoFrameSize","InitialNumberOfVideoTracks"].map(k=>"<"+k+">0</"+k+">").join("");}}
   const FX=opts.effects||{
     "Pitch Shifter":()=>[param("Transpose Ratio",1),param("Precision",1)],
@@ -97,9 +103,9 @@ module.exports=function setup(opts={}){
     razor(tc){const t=parse(tc);if(opts.failRazorAt&&Math.abs(opts.failRazorAt-t)<.01)return;
       for(const c of [...tr.clips])if(c._s<t-1e-6&&c._e>t+1e-6){
         const r=clip(tr,c.projectItem,t,c._e,c._i+t-c._s);r.name=c.name;c._e=t;tr.clips.splice(tr.clips.indexOf(c)+1,0,r);}}});
-  const ctx=vm.createContext({app:{project:p,enableQE(){}},qe,Folder:{startup:{fsName:"C:/Premiere"},myDocuments:{fsName:"C:/Docs"}},File,Time});
+  const app={project:p,enableQE(){}},ctx=vm.createContext({app,qe,Folder:{startup:{fsName:"C:/Premiere"},myDocuments:{fsName:"C:/Docs"}},File,Time});
   vm.runInContext(fs.readFileSync(path.join(__dirname,"../../panel/jsx/host.jsx"),"utf8"),ctx);
   const call=(m,...a)=>JSON.parse(vm.runInContext("TrippyStudioCEP."+m+"("+a.map(x=>JSON.stringify(x)).join(",")+")",ctx));
   const audio=s=>s.audioTracks.map(t=>t.clips.map(c=>[c.projectItem.name,+c._s.toFixed(3),+c._e.toFixed(3),+c._i.toFixed(3)]));
-  return {p,seqs,sequence,file,put,call,audio,fps};
+  return {app,p,seqs,sequence,file,put,call,audio,fps};
 };
