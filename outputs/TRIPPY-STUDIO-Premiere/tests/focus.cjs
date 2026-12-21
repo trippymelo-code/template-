@@ -80,11 +80,13 @@ test("Fokus: alle sechs Seiten, Ausgabe und Presets ausschließlich in Einstellu
   assert.ok(q("#editing #look"));
   assert.equal(q('#settings [data-dock="Ausgabe"]'),null);
 });
-test("Fokus: Import zuerst, Bereiche pro Tab unabhängig verschiebbar und rücksetzbar",t=>{
+test("Fokus: Import in Verwaltung, Bereiche pro Tab unabhängig verschiebbar und rücksetzbar",t=>{
   const {w,q,calls,raw}=setup(t);
   const before=raw();
   for(const [tab,id] of [["memes","mImport"],["sounds","sAdd"]]){
-    const block=q("#"+tab+" .top #"+id).closest(".dockBlock");
+    assert.equal(q("#"+tab+" .top #"+id),null);
+    const block=q("#"+tab+" [data-dock='Verwaltung'] #"+id).closest("details");
+    assert.equal(block.open,false);
     if (tab==="sounds") assert.ok(q("#sounds .top .dockBlock").querySelector("#sWave"));
     assert.ok(block.querySelector("#"+id));assert.ok(block.querySelector("#"+id[0]+"Reload"));
   }
@@ -134,4 +136,25 @@ test("Fokus: Discord-JSON per Drop landet separat und überschreibt keinen älte
   assert.equal(fs.readFileSync(path.join(folder,exports[0],"chat.json"),"utf8"),data);
   assert.equal(fs.readFileSync(path.join(folder,"chat.json"),"utf8"),"vorher");
   assert.deepEqual(calls,[]);
+});
+
+test("Bibliotheken: Filter und seltene Werkzeuge lassen Platz für Medien",t=>{
+  const {q,w}=setup(t);
+  assert.ok(q("#editing .paneTitle #fineButton"));
+  for(const id of ["mFirst","sFirst","mAi"]){
+    const group=q("#"+id).closest("details");
+    assert.equal(group.open,false);
+    assert.equal(group.closest(".dockBlock").dataset.dock,"Verwaltung");
+  }
+  const toggle=q("#mFilterToggle");
+  assert.ok(q("#mFilters").hidden);
+  assert.ok(q("#mFilters #mQuick"));
+  toggle.click();
+  assert.equal(q("#mFilters").hidden,false);
+  q("#mSearch").value="test";
+  q("#mSearch").dispatchEvent(new w.Event("input"));
+  toggle.click();
+  assert.equal(toggle.textContent,"Filter aktiv");
+  assert.equal(toggle.getAttribute("aria-expanded"),"false");
+  assert.ok(q("#mFilters").hidden);
 });

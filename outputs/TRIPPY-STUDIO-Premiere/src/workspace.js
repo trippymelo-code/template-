@@ -227,6 +227,7 @@ function mount(root,definitions,footer=[]){
       grip.setAttribute("aria-expanded",String(!value));
       body.hidden=height.hidden=value;
       sizes.hidden=value;
+      if(opts?.action)opts.action.hidden=value;
     }
     // Natürliche Höhe (ohne feste Höhe); größer gezogen → zurück auf automatisch.
     function natural(){
@@ -244,7 +245,9 @@ function mount(root,definitions,footer=[]){
     shrink.onclick=()=>{setHeight(box.offsetHeight-STEP_H);save();};
     grow.onclick=()=>{setHeight((parseInt(box.style.height,10)||box.offsetHeight)+STEP_H);save();};
     auto.onclick=()=>{autoHeight();save();};
-    title.append(grip,sizes,fold);body.append(...contents);box.append(title,body,height);
+    title.append(grip,sizes,fold);
+    if(opts?.action)title.insertBefore(opts.action,sizes);
+    body.append(...contents);box.append(title,body,height);
     blocks.set(name,{box,index,close,defaultClosed});
     moveable(grip,box,lanes,root,save);
     resize(height,()=>box.offsetHeight,setHeight,save,false,autoHeight);
@@ -302,19 +305,38 @@ function libraries(){
     ["Zeit-Effekte",2,[q('[data-section="time"]')]],
     ["Verlauf",2,[q('[data-section="zoom-history"]')]]
   ]);
+  function tools(label,...controls){
+    const group=node("details","libraryTools");
+    group.append(node("summary","",label),...controls);
+    return group;
+  }
+  const filters=node("div","mFilters");
+  filters.id="mFilters";
+  filters.hidden=true;
+  filters.append(row("mSearch"),row("mType"),by("mQuick"));
+  const toggle=node("button","","Suche & Filter");
+  toggle.id="mFilterToggle";
+  toggle.setAttribute("aria-controls",filters.id);
+  toggle.setAttribute("aria-expanded","false");
+  toggle.onclick=()=>{
+    filters.hidden=!filters.hidden;
+    toggle.setAttribute("aria-expanded",String(!filters.hidden));
+    if(!filters.hidden)by("mSearch").focus();
+  };
   mount(by("memes"),[
-    ["Import",0,[by("mFirst"),by("mSync")]],
-    ["Meme-Bibliothek",1,[row("mSearch"),row("mType"),by("mQuick"),by("mGrid"),by("mEmpty"),by("mPages")]],
+    ["Meme-Bibliothek",1,[filters,by("mGrid"),by("mEmpty"),by("mPages")],{action:toggle}],
     ["Platzierung · V11",2,[...detail("mOptions","Wähle ein Meme aus der Bibliothek."),by("mLive")]],
     ["Discord",2,[by("mDiscordBar")]],
-    ["Verwaltung",2,[row("mClean"),row("mClean").nextElementSibling,by("mPath")]],
-    ["KI · Tags und ähnliche Memes",2,[by("mAi")]]
+    ["Verwaltung",2,[
+      tools("Import",by("mFirst"),by("mSync")),
+      tools("KI · Tags und ähnliche Memes",by("mAi")),
+      row("mClean"),row("mClean").nextElementSibling,by("mPath")
+    ],{closed:true}]
   ],[by("mInsert")]);
   mount(by("sounds"),[
     ["Wellenform · ab A3",0,detail("sOptions","Wähle einen Sound aus der Bibliothek.")],
-    ["Import",0,[by("sFirst"),by("sSync")]],
     ["Sound-Bibliothek",1,[row("sSearch"),by("sQuick"),by("sList"),by("sEmpty"),by("sPages")]],
-    ["Verwaltung",1,[row("sOpen"),row("sOpen").nextElementSibling,by("sPath")]]
+    ["Verwaltung",2,[tools("Import",by("sFirst"),by("sSync")),row("sOpen"),row("sOpen").nextElementSibling,by("sPath")],{closed:true}]
   ],[by("sInsert")]);
   mount(by("assets"),[
     ["Deadlock Essentials",1,[by("aLibrary")]],

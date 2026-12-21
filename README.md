@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21)** (Branch `main`) · **[Vorabversion 0.2.29](https://github.com/trippymelo-code/template-/releases/tag/v0.2.29)** (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
+**[Stabil 0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30)** (Branch `main`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -15,11 +15,16 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 | eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 | als KI am Projekt arbeiten | [Regeln für KI-Agenten](AGENTS.md) |
 
-**Offen** · 0.2.21 wurde nach einem Nutzertest (Short erstellt und exportiert) als stabil freigegeben. Gezielte Live-Prüfungen in Premiere Pro 26 stehen weiter aus: Sound-Spurwahl A3→A4/A5, Spurreihenfolge mit Zoom, Effekte-Tab, Memes-Vorschau/Live-Dauer, Vergleichsmessung Projektöffnen/Timeline-Clip, dazu für 0.2.22 die Fixes A-01 und A-03 bis A-06, MP4-Export sowie Neuinstallation auf einem frischen Windows-PC und Firefox-Export. Hinweise stehen in [Diagnose und Testplan](docs/Pruefung.md).
+**Offen** · Rewind und Speed-Up bleiben in Nacharbeit. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
 
-## Aktuelles Premiere-Panel · 0.2.29 (UI & Workspace Update)
+## Aktuelles Premiere-Panel · 0.2.30 (stabil)
 
-[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.29/TRIPPY-STUDIO-0.2.29-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.29/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.29)
+[Komplettpaket für Windows](https://github.com/trippymelo-code/template-/releases/download/v0.2.30/TRIPPY-STUDIO-0.2.30-Komplett.zip) · [Panel-ZIP](https://github.com/trippymelo-code/template-/releases/download/v0.2.30/TRIPPY-STUDIO-Premiere.zip) · [Release](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30)
+
+**0.2.30** · Nach dem Live-Test in Premiere freigegeben.
+- Feintuning sitzt direkt im Kopf von „Short-Setup“.
+- Die Meme-Bibliothek zeigt standardmäßig alle Medien. „Suche & Filter“ blendet Suche und Discord-Kanäle ein. Aktive Filter bleiben erkennbar.
+- Import für Memes und Sounds sowie KI-Tags für Memes liegen unter „Verwaltung“.
 
 - **0.2.29** · Neue Oberfläche: 40-px-Symbolleiste (klappt beim Darüberfahren auf, anheftbar), 30-px-Kopfzeile mit aktivem Tab, Kompaktmodus. Spaltentrenner und Bereichshöhen direkt verstellbar (Doppelklick = Standard), „Layout“-Modus zum Verschieben und Zurücksetzen, eine Spalte bei schmalen Panels. Meme-Bibliothek scrollt statt zu blättern (virtualisiertes Raster, nur sichtbare Vorschauen geladen). Einstellungen mit einklappbaren Bereichen und überspringbarer Einführung. Am 20.12. vom Nutzer in Premiere ausprobiert: funktioniert im Wesentlichen, UI wird weiter überarbeitet. 291 Node-Tests.
 

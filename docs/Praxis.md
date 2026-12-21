@@ -2,7 +2,11 @@
 
 [Projektübersicht](../README.md) · [Technik](Technik.md) · [Fehlersuche und Abnahme](Pruefung.md) · [Veröffentlichung](Release.md)
 
-Diese Anleitung gilt für **0.2.21 (stabil)** und **0.2.29 (Vorabversion)** unter Windows mit Premiere Pro 26. [Stabiler Stand 0.2.21](https://github.com/trippymelo-code/template-/releases/tag/v0.2.21) und [Vorabversion 0.2.29](https://github.com/trippymelo-code/template-/releases/tag/v0.2.29) unterscheiden sich vor allem durch die Fixes aus der Code-Analyse, den MP4-Export, die Live-Position für Memes und Assets sowie die Zeit-Effekte (Speed-Up und Rewind) die Meme-Tags per Klick mit optionaler lokaler KI und die neue Oberfläche aus 0.2.29 (Symbolleiste, Layout-Modus, Kompaktmodus, scrollbare Meme-Bibliothek).
+Diese Anleitung gilt für [0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30) unter Windows mit Premiere Pro 26.
+
+- Feintuning sitzt direkt im Kopf von „Short-Setup“.
+- Die Meme-Bibliothek zeigt standardmäßig alle Medien. „Suche & Filter“ blendet Suche und Discord-Kanäle ein. Aktive Filter bleiben erkennbar.
+- Import für Memes und Sounds sowie KI-Tags für Memes liegen unter „Verwaltung“.
 
 ## Ablage und Update
 

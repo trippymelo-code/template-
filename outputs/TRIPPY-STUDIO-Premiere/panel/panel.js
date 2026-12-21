@@ -4252,7 +4252,7 @@
     "package.json"(exports, module) {
       module.exports = {
         name: "trippy-studio-premiere",
-        version: "0.2.29",
+        version: "0.2.30",
         private: true,
         description: "TRIPPY STUDIO CEP-Panel f\xFCr Adobe Premiere Pro 26 (Windows)",
         scripts: {
@@ -5007,6 +5007,7 @@
             grip.setAttribute("aria-expanded", String(!value));
             body.hidden = height.hidden = value;
             sizes.hidden = value;
+            if (opts == null ? void 0 : opts.action) opts.action.hidden = value;
           }, natural2 = function() {
             return body.scrollHeight + title.offsetHeight + height.offsetHeight + 2;
           }, setHeight2 = function(v) {
@@ -5055,6 +5056,7 @@
             save2();
           };
           title.append(grip, sizes, fold2);
+          if (opts == null ? void 0 : opts.action) title.insertBefore(opts.action, sizes);
           body.append(...contents);
           box.append(title, body, height);
           blocks.set(name, { box, index, close: close2, defaultClosed });
@@ -5125,19 +5127,40 @@
           ["Zeit-Effekte", 2, [q('[data-section="time"]')]],
           ["Verlauf", 2, [q('[data-section="zoom-history"]')]]
         ]);
+        function tools(label, ...controls) {
+          const group = node("details", "libraryTools");
+          group.append(node("summary", "", label), ...controls);
+          return group;
+        }
+        const filters = node("div", "mFilters");
+        filters.id = "mFilters";
+        filters.hidden = true;
+        filters.append(row2("mSearch"), row2("mType"), by2("mQuick"));
+        const toggle = node("button", "", "Suche & Filter");
+        toggle.id = "mFilterToggle";
+        toggle.setAttribute("aria-controls", filters.id);
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.onclick = () => {
+          filters.hidden = !filters.hidden;
+          toggle.setAttribute("aria-expanded", String(!filters.hidden));
+          if (!filters.hidden) by2("mSearch").focus();
+        };
         mount(by2("memes"), [
-          ["Import", 0, [by2("mFirst"), by2("mSync")]],
-          ["Meme-Bibliothek", 1, [row2("mSearch"), row2("mType"), by2("mQuick"), by2("mGrid"), by2("mEmpty"), by2("mPages")]],
+          ["Meme-Bibliothek", 1, [filters, by2("mGrid"), by2("mEmpty"), by2("mPages")], { action: toggle }],
           ["Platzierung \xB7 V11", 2, [...detail("mOptions", "W\xE4hle ein Meme aus der Bibliothek."), by2("mLive")]],
           ["Discord", 2, [by2("mDiscordBar")]],
-          ["Verwaltung", 2, [row2("mClean"), row2("mClean").nextElementSibling, by2("mPath")]],
-          ["KI \xB7 Tags und \xE4hnliche Memes", 2, [by2("mAi")]]
+          ["Verwaltung", 2, [
+            tools("Import", by2("mFirst"), by2("mSync")),
+            tools("KI \xB7 Tags und \xE4hnliche Memes", by2("mAi")),
+            row2("mClean"),
+            row2("mClean").nextElementSibling,
+            by2("mPath")
+          ], { closed: true }]
         ], [by2("mInsert")]);
         mount(by2("sounds"), [
           ["Wellenform \xB7 ab A3", 0, detail("sOptions", "W\xE4hle einen Sound aus der Bibliothek.")],
-          ["Import", 0, [by2("sFirst"), by2("sSync")]],
           ["Sound-Bibliothek", 1, [row2("sSearch"), by2("sQuick"), by2("sList"), by2("sEmpty"), by2("sPages")]],
-          ["Verwaltung", 1, [row2("sOpen"), row2("sOpen").nextElementSibling, by2("sPath")]]
+          ["Verwaltung", 2, [tools("Import", by2("sFirst"), by2("sSync")), row2("sOpen"), row2("sOpen").nextElementSibling, by2("sPath")], { closed: true }]
         ], [by2("sInsert")]);
         mount(by2("assets"), [
           ["Deadlock Essentials", 1, [by2("aLibrary")]],
@@ -9952,6 +9975,12 @@
           const source = find("mSource").value;
           for (const button of find("mQuick").children)
             button.setAttribute("aria-pressed", String(source === button.dataset.source));
+          const toggle = find("mFilterToggle");
+          if (toggle) {
+            const active = !!(source || favorites || find("mType").value || find("mSearch").value.trim());
+            toggle.classList.toggle("active", active);
+            toggle.textContent = active ? "Filter aktiv" : "Suche & Filter";
+          }
           const filtered = filteredItems();
           find("mEmpty").hidden = !!filtered.length;
           find("mEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Dein erstes Meme";

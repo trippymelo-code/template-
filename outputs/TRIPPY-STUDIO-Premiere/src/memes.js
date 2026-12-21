@@ -229,6 +229,12 @@ function init(root, status, run) {
     const source = find("mSource").value;
     for (const button of find("mQuick").children)
       button.setAttribute("aria-pressed",String(source === button.dataset.source));
+    const toggle = find("mFilterToggle");
+    if (toggle) {
+      const active = !!(source || favorites || find("mType").value || find("mSearch").value.trim());
+      toggle.classList.toggle("active", active);
+      toggle.textContent = active ? "Filter aktiv" : "Suche & Filter";
+    }
     const filtered = filteredItems();
     find("mEmpty").hidden = !!filtered.length;
     find("mEmpty").querySelector("strong").textContent = items.length ? "Keine Treffer" : "Dein erstes Meme";

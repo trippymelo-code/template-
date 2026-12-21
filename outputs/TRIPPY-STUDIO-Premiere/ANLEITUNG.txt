@@ -1,5 +1,10 @@
-TRIPPY STUDIO 0.2.29 – Schnellstart
-Neu in 0.2.29 · UI & Workspace Update (Vorabversion, wird weiter verfeinert)
+TRIPPY STUDIO 0.2.30 – Schnellstart
+Neu in 0.2.30 · Stabile Version
+- Feintuning sitzt direkt im Kopf von „Short-Setup“.
+- Die Meme-Bibliothek zeigt standardmäßig alle Medien. „Suche & Filter“ blendet Suche und Discord-Kanäle ein. Aktive Filter bleiben erkennbar.
+- Import für Memes und Sounds sowie KI-Tags für Memes liegen unter „Verwaltung“.
+
+Neu in 0.2.29 · UI & Workspace Update
 - Fahre über die Symbolleiste, um die Namen einzublenden. Die Stecknadel hält die Leiste offen.
 - „Kompakt“ verkleinert die Abstände in allen Tabs. Die Auswahl bleibt nach dem Neustart erhalten.
 - Ziehe den Trenner zwischen den Spalten oder den Griff unter einem Bereich. Doppelklick stellt die Standardbreite bzw. automatische Höhe wieder her.

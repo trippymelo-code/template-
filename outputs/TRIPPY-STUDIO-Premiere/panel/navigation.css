@@ -427,7 +427,13 @@ body:not(.layoutEditing) #editor #resetLayout,
 body:not(.layoutEditing) #editor #swapPanes,
 body:not(.layoutEditing) #columns .paneTitle:before {display:none}
 body:not(.layoutEditing) #columns .paneTitle {cursor:default;touch-action:auto}
-body:not(.layoutEditing) #editor #fineButton {margin-left:auto}
+body:not(.layoutEditing) #editor > .tools {display:none}
+#editor #fineButton {position:static;margin:0 0 0 auto;padding:3px 8px;font-size:12px;background:transparent;border:0}
+#panel .dockTitle #mFilterToggle {color:var(--muted);font-size:12px}
+#panel .dockTitle #mFilterToggle[aria-expanded=true],
+#panel .dockTitle #mFilterToggle.active {color:var(--accent)}
+#panel .dockBody .libraryTools > summary {cursor:pointer;padding:7px 0;font-weight:600}
+#panel .dockBody .libraryTools {margin-bottom:6px}
 
 #panel #compactUI {display:inline-flex;align-items:center;gap:4px}
 #panel #compactUI span {margin:0;font:inherit;color:inherit}
@@ -469,5 +475,6 @@ body:not(.layoutEditing) #editor #fineButton {margin-left:auto}
 #panel.compact #editor .tools,#panel.compact #editor .preview-band {margin-bottom:var(--section-gap)}
 #panel.compact #status {padding:4px 9px}
 #panel.compact :is(#sList,#aGrid) {max-height:49vh}
+#panel #memes #mFilters[hidden] + #mGrid {max-height:68vh}
 #panel.compact #memes #mGrid {max-height:54vh}
 #panel.compact :is(.tab-action,#generate) {margin-top:var(--section-gap)}

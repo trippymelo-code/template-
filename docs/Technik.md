@@ -1,4 +1,4 @@
-# Aufbau und Datenhaltung · 0.2.29
+# Aufbau und Datenhaltung · 0.2.30
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Diagnose](Pruefung.md) · [Release](Release.md)
 
