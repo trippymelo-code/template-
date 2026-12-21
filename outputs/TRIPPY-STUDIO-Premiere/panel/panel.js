@@ -20,8 +20,8 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
-      var HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 12e4, finish: 12e4, mediaPaths: 6e4, speedUp: 45e3, rewind: 6e4, speedUpFinish: 45e3, rewindFinish: 6e4 };
+      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "voiceInfo", "voiceApply", "voiceRemove", "voiceProbe", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
+      var HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 12e4, finish: 12e4, mediaPaths: 6e4, speedUp: 45e3, voiceApply: 45e3, voiceProbe: 6e4, rewind: 6e4, speedUpFinish: 45e3, rewindFinish: 6e4 };
       var DEFAULT_HOST_TIMEOUT = 25e3;
       var slowCalls = [];
       function recordDelay(method, elapsed) {
@@ -5129,6 +5129,7 @@
           ["Effekt-Presets", 1, [q('[data-section="effect-presets"]')]],
           ["Effekte", 2, [q('[data-section="effect"]')]],
           ["Zeit-Effekte", 2, [q('[data-section="time"]')]],
+          ["Stimme", 2, [q('[data-section="voice"]')]],
           ["Verlauf", 2, [q('[data-section="zoom-history"]')]]
         ]);
         function tools(label, ...controls) {
@@ -8150,6 +8151,214 @@
         };
       }
       module.exports = { initEffectsTab };
+    }
+  });
+
+  // src/core/voice.js
+  var require_voice = __commonJS({
+    "src/core/voice.js"(exports, module) {
+      var KEY = "trippy.voice.v1";
+      var DURATION = { key: "duration", label: "Dauer", unit: "s", min: 0.2, max: 20, step: 0.1, value: 2 };
+      var EFFECTS = [
+        { id: "reverb", name: "Reverb", color: "#60a5fa", description: "Legt Hall auf die Stimme.", fields: [
+          DURATION,
+          { key: "hall", label: "Hall", unit: "%", min: 1, max: 100, step: 1, value: 40 },
+          { key: "decay", label: "Nachhall", unit: "s", min: 0.2, max: 10, step: 0.1, value: 2.5 }
+        ] },
+        { id: "demon", name: "Demon Voice", color: "#f87171", description: "Macht die Stimme tiefer.", fields: [
+          DURATION,
+          { key: "depth", label: "Halbt\xF6ne", unit: "", min: 3, max: 12, step: 1, value: 6 },
+          { key: "hall", label: "Hall", unit: "%", min: 0, max: 100, step: 1, value: 0 }
+        ] },
+        { id: "slow", name: "Slow Pitch", color: "#c084fc", description: "L\xE4sst die Stimme langsam tiefer werden.", fields: [
+          DURATION,
+          { key: "depth", label: "Halbt\xF6ne", unit: "", min: 1, max: 12, step: 1, value: 5 }
+        ], curve: true }
+      ];
+      var effect = (id) => {
+        const e = EFFECTS.find((x) => x.id === id);
+        if (!e) throw Error("Unbekannter Stimmeffekt.");
+        return e;
+      };
+      function clean(id, raw = {}) {
+        var _a;
+        const e = effect(id), out = {};
+        for (const f of e.fields) {
+          const text = String((_a = raw[f.key]) != null ? _a : f.value).trim().replace(",", "."), n = Number(text);
+          if (!text || !Number.isFinite(n) || n < f.min || n > f.max)
+            throw Error(`${e.name}: ${f.label} nur von ${f.min} bis ${f.max}${f.unit && " " + f.unit}.`);
+          out[f.key] = n;
+        }
+        if (e.curve) out.curve = raw.curve === "late" ? "late" : "even";
+        return out;
+      }
+      function read(storage2 = localStorage) {
+        let saved = null;
+        try {
+          saved = JSON.parse(storage2.getItem(KEY) || "null");
+        } catch (_) {
+        }
+        return Object.fromEntries(EFFECTS.map(({ id }) => {
+          try {
+            return [id, clean(id, (saved == null ? void 0 : saved[id]) || {})];
+          } catch (_) {
+            return [id, clean(id)];
+          }
+        }));
+      }
+      var save2 = (prefs, storage2 = localStorage) => storage2.setItem(KEY, JSON.stringify(prefs));
+      function plan(id, values, playhead, tracks, chosen2) {
+        const voice = tracks.find((t) => t.role === "Stimme");
+        const track = voice ? voice.index : chosen2 === "" || chosen2 == null ? null : Number(chosen2);
+        if (track === null)
+          throw Error("Dieser Short hat keine getrennte Stimme. Unter \u201EStimme\u201C eine Tonspur w\xE4hlen; der Effekt wirkt dann auf deren gesamten Ton.");
+        if (!tracks.some((t) => t.index === track)) throw Error("Die gew\xE4hlte Tonspur ist im Short leer.");
+        const v = clean(id, values);
+        return {
+          effect: id,
+          at: playhead,
+          track,
+          whole: !voice,
+          duration: v.duration,
+          depth: v.depth || 0,
+          hall: v.hall || 0,
+          decay: v.decay || 2.5,
+          curve: v.curve || "even"
+        };
+      }
+      module.exports = { EFFECTS, KEY, clean, read, save: save2, plan };
+    }
+  });
+
+  // src/voice-tab.js
+  var require_voice_tab = __commonJS({
+    "src/voice-tab.js"(exports, module) {
+      var { call: call2, disk, path } = require_bridge();
+      var voice = require_voice();
+      function init2(root, status2, run2) {
+        const make = (tag, parent, text, cls) => {
+          const n = document.createElement(tag);
+          if (text != null) n.textContent = text;
+          if (cls) n.className = cls;
+          parent.appendChild(n);
+          return n;
+        };
+        const prefs = voice.read(), section = make("section", root, null, "effects-section");
+        section.dataset.section = "voice";
+        make("h2", section, "Stimme");
+        make("p", section, "Wirkt ab dem Abspielkopf auf die Stimme (A2). Der erste Effekt legt eine Kopie deines Shorts an, das Original bleibt erhalten. Bild und L\xE4nge \xE4ndern sich nicht.", "time-note");
+        const targetRow = make("label", section, null, "effects-inline-field");
+        make("span", targetRow, "Tonspur");
+        const target = make("select", targetRow);
+        target.id = "voiceTarget";
+        targetRow.hidden = true;
+        const cards = make("div", section, null, "zoom-cards");
+        function showTargets(tracks) {
+          const old = target.value;
+          targetRow.hidden = tracks.some((t) => t.role === "Stimme");
+          target.textContent = "";
+          target.add(new Option("Bitte w\xE4hlen \u2026", ""));
+          for (const t of tracks) target.add(new Option("A" + (t.index + 1) + (t.role ? " \xB7 " + t.role : " \xB7 gesamter Ton"), String(t.index)));
+          target.value = tracks.some((t) => String(t.index) === old) ? old : "";
+        }
+        async function context() {
+          const info = await call2("playhead");
+          if (!info.isShort) throw Error("Zuerst eine SHORT_-Timeline in Premiere \xF6ffnen.");
+          const state = await call2("voiceInfo", info.projectId, info.seqId);
+          showTargets(state.tracks);
+          return { info, ...state };
+        }
+        const seconds = (n) => n.toFixed(2).replace(".", ",") + " s";
+        for (const eff of voice.EFFECTS) {
+          const card = make("div", cards, null, "zoom-card");
+          card.dataset.effect = eff.id;
+          card.style.setProperty("--eff-accent", eff.color);
+          const head = make("div", card, null, "zoom-card-head"), title = make("div", head, null, "zoom-card-title");
+          make("strong", title, eff.name);
+          title.title = eff.description;
+          make("span", head, "Stimme", "track-badge");
+          const body = make("div", card, null, "zoom-card-body"), controls = make("div", body, null, "zoom-controls"), inputs = {};
+          const values = () => Object.fromEntries(Object.entries(inputs).map(([k, n]) => [k, n.value]));
+          const store2 = () => {
+            try {
+              prefs[eff.id] = voice.clean(eff.id, values());
+              voice.save(prefs);
+            } catch (_) {
+            }
+          };
+          for (const f of eff.fields) {
+            const row2 = make("div", controls, null, "zoom-param-row");
+            make("span", row2, f.label, "zoom-param-label");
+            const wrap = make("span", row2, null, "zoom-num-wrap"), num = make("input", wrap, null, "zoom-num");
+            make("span", wrap, f.unit, "zoom-unit");
+            const range = make("input", row2, null, "zoom-slider");
+            num.type = "number";
+            range.type = "range";
+            for (const n of [num, range]) {
+              n.min = f.min;
+              n.max = f.max;
+              n.step = f.step;
+              n.value = String(prefs[eff.id][f.key]);
+              n.setAttribute("aria-label", eff.name + " " + f.label + (n === range ? " Regler" : ""));
+            }
+            num.dataset.param = f.key;
+            inputs[f.key] = num;
+            num.oninput = () => {
+              range.value = num.value;
+              store2();
+            };
+            range.oninput = () => {
+              num.value = range.value;
+              store2();
+            };
+          }
+          if (eff.curve) {
+            const row2 = make("div", controls, null, "zoom-param-row");
+            make("span", row2, "Verlauf", "zoom-param-label");
+            const sel = make("select", row2, null, "zoom-ease-select");
+            sel.setAttribute("aria-label", eff.name + " Verlauf");
+            sel.add(new Option("Gleichm\xE4\xDFig", "even"));
+            sel.add(new Option("Am Ende st\xE4rker", "late"));
+            sel.value = prefs[eff.id].curve;
+            sel.onchange = store2;
+            inputs.curve = sel;
+          }
+          const actions = make("div", body, null, "zoom-actions");
+          const add = make("button", actions, "Einf\xFCgen", "zoom-apply"), remove = make("button", actions, "Entfernen", "small");
+          add.type = remove.type = "button";
+          add.dataset.voiceAdd = remove.dataset.voiceRemove = eff.id;
+          add.onclick = () => run2(async () => {
+            const { info, tracks } = await context();
+            const job = voice.plan(eff.id, values(), info.playhead, tracks, target.value);
+            store2();
+            const r = await call2("voiceApply", info.projectId, info.seqId, job);
+            status2(eff.name + " eingef\xFCgt: " + r.trackLabel + ", " + seconds(r.start) + " bis " + seconds(r.end) + (r.shortened ? " (am Clipende gek\xFCrzt)" : "") + ". " + (r.note || ""));
+          });
+          remove.onclick = () => run2(async () => {
+            const { info } = await context();
+            const r = await call2("voiceRemove", info.projectId, info.seqId, { effect: eff.id, at: info.playhead });
+            status2(eff.name + " entfernt: " + r.trackLabel + ", " + seconds(r.start) + " bis " + seconds(r.end) + ".");
+          });
+        }
+        const check = make("details", section);
+        make("summary", check, "Live-Pr\xFCfung (nur Testkopie)");
+        make("p", check, "Pr\xFCft in einem Projekt mit \u201ETestkopie\u201C im Namen, welche Regler Premiere freigibt. Das Ergebnis liegt danach als Datei neben dem Projekt.", "time-note");
+        const probe = make("button", check, "Effekte pr\xFCfen", "small");
+        probe.type = "button";
+        probe.id = "voiceProbe";
+        probe.onclick = () => run2(async () => {
+          var _a;
+          const { info, tracks } = await context(), project = await call2("project");
+          const track = (_a = tracks.find((t) => t.role === "Stimme") || tracks[0]) == null ? void 0 : _a.index;
+          if (track === void 0) throw Error("Der Short enth\xE4lt keinen Ton.");
+          const report = await call2("voiceProbe", info.projectId, info.seqId, { track });
+          const file = path.join(path.dirname(project.projectPath), "Stimmprobe_" + (/* @__PURE__ */ new Date()).toISOString().replace(/[-:.]/g, "") + ".json");
+          disk.writeFileSync(file, JSON.stringify(report, null, 2));
+          const failed = report.effects.filter((e) => e.error).map((e) => e.effect + ": " + e.error);
+          status2(failed.length ? "Pr\xFCfung mit Fehlern. " + failed.join(" ") + " Bericht: " + file : "Pr\xFCfung gespeichert: " + file, !!failed.length);
+        });
+      }
+      module.exports = { init: init2 };
     }
   });
 
@@ -12427,6 +12636,7 @@
       status,
       run
     });
+    require_voice_tab().init(by("effects"), status, run);
     const assets = require_assets_tab().init(by("assets"), status, run);
     const memes = require_memes().init(by("memes"), status, run);
     const sounds = require_sounds().init(by("sounds"), status, run);

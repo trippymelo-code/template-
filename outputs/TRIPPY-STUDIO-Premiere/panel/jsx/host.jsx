@@ -2041,6 +2041,205 @@ function animate(clip,v){
   }
   return {manual:true,tracks:affected,delta:delta,segments:lay,steps:steps,selected:sel.selected,manualSelect:sel.manualSelect,note:notes.join(" ")};
  }
+ // 0.2.31: Stimmeffekte. Das Segment wird aus dem Tonclip geschnitten und bekommt „Pitch Shifter“ und/oder
+ // „Studio Reverb“. Bild, Tempo und Länge bleiben gleich. Der Clipname merkt Effekt und eigenen Schnitt am Ende (›).
+ // Namen aus den Sprachdateien von Premiere 26 (en/de), Hall-Bereiche aus adm/StudioReverb.adm.
+ var PITCH_FX=["Pitch Shifter","Tonhöhen-Schieber"],REVERB_FX=["Studio Reverb","Studio-Hall"];
+ var VOICE_MARK=/^Stimme · (Reverb|Demon Voice|Slow Pitch)( ›)?$/,VOICE_NAMES={reverb:"Reverb",demon:"Demon Voice",slow:"Slow Pitch"};
+ var P_RATIO=/^(Transpose Ratio|Verhältnis tauschen)$/i,P_DECAY=/^(Decay|Abklingen|Ausklang)$/i,P_WET=/^(Wet Output Level|Ausgangspegel Effektsignal)$/i;
+ function voiceMark(clip){return VOICE_MARK.exec(String(clip&&clip.name||""));}
+ function voiceSeq(pid,sid){
+  var p=project(),s=p.activeSequence;
+  if(id(p)!==pid||!s||String(s.sequenceID)!==sid||!/^SHORT_/i.test(String(s.name)))throw Error("Der aktive Short hat gewechselt. Eine SHORT_-Timeline öffnen.");
+  return s;
+ }
+ function voiceInfo(pid,sid){
+  var s=voiceSeq(pid,sid),tracks=[],segments=[],i,j;
+  for(i=0;i<s.audioTracks.numTracks;i++){
+   var clips=s.audioTracks[i].clips,role="";
+   if(!clips.numItems)continue;
+   for(j=0;j<clips.numItems;j++){
+    role=role||stemRole(clips[j]);
+    var m=voiceMark(clips[j]);
+    if(m)segments.push({track:i,effect:m[1],start:seconds(clips[j].start),end:seconds(clips[j].end)});
+   }
+   tracks.push({index:i,role:role});
+  }
+  return {tracks:tracks,segments:segments};
+ }
+ function audioComponent(clip,names){
+  var cs=clip.components,i,n;
+  for(i=0;i<cs.numItems;i++)for(n=0;n<names.length;n++)if(String(cs[i].displayName)===names[n])return cs[i];
+  return null;
+ }
+ function addAudioFx(track,index,at,names,fps){
+  var clip=findClipAt(track,at,0.5/fps),label="A"+(index+1),n,fx;
+  if(!clip)throw Error("Tonsegment auf "+label+" fehlt.");
+  if(audioComponent(clip,names))throw Error("Auf dem Clip liegt schon „"+names[0]+"“. Diesen Effekt zuerst in Premiere entfernen.");
+  for(n=0;n<names.length;n++){
+   try{fx=qe.project.getAudioEffectByName(names[n]);if(fx)timeQEClip(track,clip,label,fps).addAudioEffect(fx);}catch(missing){}
+   clip=findClipAt(track,at,0.5/fps);
+   var comp=clip&&audioComponent(clip,names);
+   if(comp)return comp;
+  }
+  throw Error("Premiere konnte „"+names[0]+"“ nicht auf "+label+" legen.");
+ }
+ function fxParam(comp,re,label){var pr=prop(comp,re);if(!pr)throw Error("Regler „"+label+"“ fehlt in „"+comp.displayName+"“.");return pr;}
+ function setFx(pr,v,label){
+  pr.setValue(v,1);
+  if(Math.abs(Number(pr.getValue())-v)>Math.max(.003,Math.abs(v)*.01))throw Error("Premiere übernimmt „"+label+"“ nicht ("+pr.getValue()+" statt "+v+").");
+ }
+ function ratioOf(semitones){return Math.pow(2,semitones/12);}
+ function applyPitch(clip,comp,job){
+  var pr=fxParam(comp,P_RATIO,"Transpose Ratio"),now=Number(pr.getValue()),i;
+  // Ein frischer Pitch Shifter ändert nichts, das Verhältnis ist also 1. Sonst ist die Skala unbekannt.
+  if(Math.abs(now-1)>.001)throw Error("Skala von „Transpose Ratio“ unbekannt (Startwert "+now+"). Live-Prüfung auf einer Testkopie nötig.");
+  if(job.effect==="demon"){setFx(pr,ratioOf(-job.depth),"Transpose Ratio");return;}
+  if(typeof pr.areKeyframesSupported==="function"&&!pr.areKeyframesSupported())throw Error("„Transpose Ratio“ erlaubt keine Keyframes. Slow Pitch ist hier nicht möglich.");
+  pr.setTimeVarying(true);
+  var from=seconds(clip.inPoint),len=seconds(clip.end)-seconds(clip.start),steps=8;
+  for(i=0;i<=steps;i++){
+   var x=i/steps,t=from+x*len,v=ratioOf(-job.depth*(job.curve==="late"?x*x:x));
+   pr.addKey(t);pr.setValueAtKey(t,v,1);
+   if(!(Math.abs(Number(pr.getValueAtKey(t))-v)<=.005))throw Error("Premiere übernimmt den Pitch-Keyframe bei "+t.toFixed(2)+" s nicht.");
+  }
+ }
+ function applyReverb(comp,hall,decay){
+  var d=fxParam(comp,P_DECAY,"Decay"),w=fxParam(comp,P_WET,"Wet Output Level"),now=Number(d.getValue());
+  // Decay läuft von 200 bis 10000 ms: Werte bis 1 sind also normiert, ab 200 echte Millisekunden.
+  var norm01=now>=0&&now<=1;
+  if(!norm01&&!(now>=200&&now<=10000))throw Error("Skala von „Decay“ unbekannt (Startwert "+now+"). Live-Prüfung auf einer Testkopie nötig.");
+  setFx(d,norm01?(decay*1000-200)/9800:decay*1000,"Decay");
+  setFx(w,norm01?hall/100:hall,"Wet Output Level");
+ }
+ function clipSignature(clip){
+  var out=[],cs=clip.components,i,j,v;
+  for(i=0;i<cs.numItems;i++)for(j=0;j<cs[i].properties.numItems;j++){
+   v="";try{v=String(cs[i].properties[j].getValue());}catch(ignore){}
+   out.push(cs[i].displayName+"/"+cs[i].properties[j].displayName+"="+v);
+  }
+  return String(clip.name)+"|"+out.join("|");
+ }
+ function clipEndingAt(track,t,fps){for(var i=0;i<track.clips.numItems;i++)if(Math.abs(seconds(track.clips[i].end)-t)<0.5/fps)return track.clips[i];return null;}
+ function continues(a,b,fps){
+  return !!(a&&b&&a.projectItem&&b.projectItem&&String(a.projectItem.nodeId)===String(b.projectItem.nodeId)&&
+   Math.abs(seconds(a.inPoint)+seconds(b.start)-seconds(a.start)-seconds(b.inPoint))<0.6/fps);
+ }
+ function extendTo(clip,t,fps,label){
+  var e=new Time();e.seconds=t;clip.end=e;
+  if(Math.abs(seconds(clip.end)-t)>0.55/fps)throw Error("Ton auf "+label+" ließ sich nicht wieder verbinden. Strg+Z verwenden.");
+ }
+ // Eigenen Schnitt bei t aufheben, wenn beide Seiten nahtlos und gleich eingestellt sind.
+ function healCut(track,t,fps,label){
+  var a=clipEndingAt(track,t,fps),b=findClipAt(track,t,0.5/fps);
+  if(!continues(a,b,fps)||clipSignature(a)!==clipSignature(b))return;
+  var end=seconds(b.end);b.remove(false,false);extendTo(a,end,fps,label);
+ }
+ // Effektsegment durch den unveränderten Ton links davon ersetzen.
+ function clearVoice(track,seg,fps,label,cutRight){
+  var start=seconds(seg.start),end=seconds(seg.end),left=clipEndingAt(track,start,fps);
+  if(!continues(left,seg,fps))throw Error("Der Ton vor dem Effekt auf "+label+" passt nicht mehr dazu. Effekt in Premiere mit Strg+Z oder im Effektfenster entfernen.");
+  seg.remove(false,false);
+  extendTo(left,end,fps,label);
+  if(cutRight)healCut(track,end,fps,label);
+ }
+ function voiceAdd(pid,sid,job){
+  var s=voiceSeq(pid,sid),index=Number(job.track),track=s.audioTracks[index],label="A"+(index+1),fps=254016000000/Number(s.timebase),name=VOICE_NAMES[job.effect];
+  var at=Math.round(Number(job.at)*fps)/fps,dur=Number(job.duration),depth=Number(job.depth),hall=Number(job.hall),decay=Number(job.decay),pitch=job.effect!=="reverb";
+  if(!name||!(at>=0)||!(dur>=.2&&dur<=20)||(pitch&&!(depth>=1&&depth<=12))||!(hall>=0&&hall<=100)||(hall>0&&!(decay>=.2&&decay<=10)))throw Error("Ungültige Werte für den Stimmeffekt.");
+  if(!track||!track.clips.numItems)throw Error("Auf "+label+" liegt kein Ton.");
+  if(isTrackLocked(track))throw Error(label+" ist gesperrt.");
+  var clip=findClipSpanning(track,at+0.5/fps,0.0001)||findClipAt(track,at,0.5/fps);
+  if(!clip)throw Error("Am Abspielkopf liegt auf "+label+" kein Ton.");
+  if(voiceMark(clip))throw Error("Hier liegt schon ein Stimmeffekt. Diesen zuerst entfernen.");
+  if(stemRole(clip)!=="Stimme"&&job.whole!==true)throw Error(label+" ist keine getrennte Stimme. Spur bewusst auswählen.");
+  // Links bleibt immer mindestens ein Bild unveränderter Ton: Damit lässt sich der Effekt sauber entfernen.
+  at=Math.max(at,seconds(clip.start)+1/fps);
+  var clipEnd=seconds(clip.end),end=Math.min(Math.round((at+dur)*fps)/fps,clipEnd),cutRight=clipEnd-end>0.5/fps;
+  if(!cutRight)end=clipEnd;
+  if(end-at<.2-0.5/fps)throw Error("Bis zum Clipende bleiben weniger als 0,2 s.");
+  app.enableQE();
+  var qs=qe.project.getActiveSequence(),pos=s.getPlayerPosition();
+  if(!qs||(qs.name&&String(qs.name)!==String(s.name)))throw Error("QE-Sequenz stimmt nicht mit dem Short überein.");
+  try{
+   if(cutRight)razorTrackAt(s,qs,true,index,end,fps);
+   razorTrackAt(s,qs,true,index,at,fps);
+   var seg=findClipAt(track,at,0.5/fps);
+   if(!seg||Math.abs(seconds(seg.end)-end)>0.55/fps)throw Error("Tonsegment auf "+label+" stimmt nicht.");
+   if(pitch){var pc=addAudioFx(track,index,at,PITCH_FX,fps);applyPitch(findClipAt(track,at,0.5/fps),pc,job);}
+   if(hall>0)applyReverb(addAudioFx(track,index,at,REVERB_FX,fps),hall,decay);
+   seg=findClipAt(track,at,0.5/fps);
+   seg.name="Stimme · "+name+(cutRight?" ›":"");
+   if(!voiceMark(seg))throw Error("Premiere übernimmt die Markierung des Segments nicht.");
+  }catch(e){
+   var undone="";
+   try{
+    var bad=findClipAt(track,at,0.5/fps);
+    if(bad)clearVoice(track,bad,fps,label,cutRight);else if(cutRight)healCut(track,end,fps,label);
+   }catch(u){undone=" Rücknahme unvollständig: "+errorText(u);}
+   throw Error(errorText(e)+undone);
+  }finally{try{s.setPlayerPosition(pos.ticks);}catch(ignore){}}
+  return {effect:name,trackLabel:label,start:at,end:end,shortened:end-at<dur-0.6/fps};
+ }
+ // Erster Stimmeffekt legt eine Kopie an, weitere arbeiten in dieser Kopie. Der Ausgangs-Short bleibt unverändert.
+ function voiceApply(pid,sid,job){
+  var s=voiceSeq(pid,sid);
+  if(/ · Stimme$/.test(String(s.name)))return voiceAdd(pid,sid,job);
+  return timeEffectOnCopy(voiceAdd,"Stimme")(pid,sid,job);
+ }
+ function voiceRemove(pid,sid,job){
+  var s=voiceSeq(pid,sid),fps=254016000000/Number(s.timebase),name=VOICE_NAMES[job.effect],at=Number(job.at),i,j,all=[],here=[];
+  for(i=0;i<s.audioTracks.numTracks;i++)for(j=0;j<s.audioTracks[i].clips.numItems;j++){
+   var c=s.audioTracks[i].clips[j],m=voiceMark(c);
+   if(!m||m[1]!==name)continue;
+   var hit={track:i,clip:c,cut:!!m[2]};all.push(hit);
+   if(seconds(c.start)<=at+0.5/fps&&seconds(c.end)>at+0.0001)here.push(hit);
+  }
+  if(!all.length)throw Error("In diesem Short liegt kein Effekt „"+name+"“.");
+  var pick=here.length===1?here[0]:all.length===1?all[0]:null;
+  if(!pick)throw Error("Abspielkopf auf das Segment mit „"+name+"“ setzen.");
+  var label="A"+(pick.track+1),track=s.audioTracks[pick.track];
+  if(isTrackLocked(track))throw Error(label+" ist gesperrt.");
+  var start=seconds(pick.clip.start),end=seconds(pick.clip.end);
+  clearVoice(track,pick.clip,fps,label,pick.cut);
+  return {effect:name,trackLabel:label,start:start,end:end};
+ }
+ // Phase 2: Liest auf einer Testkopie Reglernamen, Startwerte, Schreibbarkeit und Keyframes aus.
+ // Läuft nur in Projekten mit „Testkopie“ im Namen und nur auf einer eigenen Sequenzkopie.
+ function probeParam(pr,clip){
+  var r={name:String(pr.displayName),start:null,keyframes:null,writable:null,keyWritable:null},v,t=seconds(clip.inPoint)+.1;
+  try{r.start=pr.getValue();}catch(e){r.error=errorText(e);return r;}
+  try{r.keyframes=!!pr.areKeyframesSupported();}catch(ignore){}
+  if(typeof r.start!=="number")return r;
+  v=r.start>.5?r.start*.8:r.start+.1;
+  try{pr.setValue(v,1);r.writable=Math.abs(Number(pr.getValue())-v)<=Math.max(.003,Math.abs(v)*.01);r.written=v;r.readBack=pr.getValue();}catch(we){r.writable=false;r.error=errorText(we);}
+  if(r.keyframes)try{pr.setTimeVarying(true);pr.addKey(t);pr.setValueAtKey(t,v,1);r.keyReadBack=pr.getValueAtKey(t);r.keyWritable=Math.abs(Number(r.keyReadBack)-v)<=Math.max(.003,Math.abs(v)*.01);}catch(ke){r.keyWritable=false;r.error=errorText(ke);}
+  try{pr.setTimeVarying(false);}catch(ignore){}
+  try{pr.setValue(r.start,1);}catch(ignore){}
+  return r;
+ }
+ function voiceProbeOn(pid,sid,job){
+  var s=voiceSeq(pid,sid),fps=254016000000/Number(s.timebase),index=Number(job.track),track=s.audioTracks[index],out=[],k,j;
+  if(!track||!track.clips.numItems)throw Error("Auf A"+(index+1)+" liegt kein Ton.");
+  app.enableQE();
+  var at=seconds(track.clips[0].start),sets=[PITCH_FX,REVERB_FX],length=Number(s.end);
+  for(k=0;k<sets.length;k++){
+   var r={effect:sets[k][0],params:[]};
+   try{
+    var comp=addAudioFx(track,index,at,sets[k],fps);
+    r.found=String(comp.displayName);r.matchName=String(comp.matchName);
+    for(j=0;j<comp.properties.numItems;j++)r.params.push(probeParam(comp.properties[j],findClipAt(track,at,0.5/fps)));
+   }catch(e){r.error=errorText(e);}
+   out.push(r);
+  }
+  return {version:String(app.version||""),track:"A"+(index+1),effects:out,lengthUnchanged:Number(s.end)===length};
+ }
+ function voiceProbe(pid,sid,job){
+  if(!/testkopie/i.test(String(project().name)))throw Error("Die Live-Prüfung läuft nur in einem Projekt mit „Testkopie“ im Namen.");
+  var r=timeEffectOnCopy(voiceProbeOn,"Stimmprobe")(pid,sid,job),p=project(),i;
+  for(i=0;i<p.sequences.numSequences;i++)if(String(p.sequences[i].sequenceID)===sid)openTimeline(p,p.sequences[i]);
+  return r;
+ }
  function renderShort(pid,sid,destination,presetPath){
   return exportShort(pid,sid,destination,false,presetPath,true);
  }
@@ -2080,5 +2279,5 @@ function animate(clip,v){
   }
   return {jobId:String(job),output:file.fsName,started:started};
  }
- return {renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(timeEffectOnCopy(speedUp,"Speed-Up")),rewind:wrap(timeEffectOnCopy(rewind,"Rewind")),speedUpFinish:wrap(speedUpFinish),rewindFinish:wrap(rewindFinish),timeSelect:wrap(timeSelect),timeCancel:wrap(timeCancel),mediaPaths:wrap(mediaPaths)};
+ return {renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(timeEffectOnCopy(speedUp,"Speed-Up")),rewind:wrap(timeEffectOnCopy(rewind,"Rewind")),speedUpFinish:wrap(speedUpFinish),rewindFinish:wrap(rewindFinish),voiceInfo:wrap(voiceInfo),voiceApply:wrap(voiceApply),voiceRemove:wrap(voiceRemove),voiceProbe:wrap(voiceProbe),timeSelect:wrap(timeSelect),timeCancel:wrap(timeCancel),mediaPaths:wrap(mediaPaths)};
 })();

@@ -303,6 +303,7 @@ function libraries(){
     ["Effekt-Presets",1,[q('[data-section="effect-presets"]')]],
     ["Effekte",2,[q('[data-section="effect"]')]],
     ["Zeit-Effekte",2,[q('[data-section="time"]')]],
+    ["Stimme",2,[q('[data-section="voice"]')]],
     ["Verlauf",2,[q('[data-section="zoom-history"]')]]
   ]);
   function tools(label,...controls){

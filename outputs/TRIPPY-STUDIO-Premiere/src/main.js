@@ -1226,6 +1226,7 @@ async function init() {
     status,
     run,
   });
+  require("./voice-tab").init(by("effects"), status, run);
   const assets = require("./assets-tab").init(by("assets"), status, run);
   const memes = require("./memes").init(by("memes"), status, run);
   const sounds = require("./sounds").init(by("sounds"), status, run);
