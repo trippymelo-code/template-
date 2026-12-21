@@ -3,8 +3,8 @@ const {test}=require("node:test"),assert=require("node:assert/strict");
 const setup=require("./helpers/audio-host"),tone=require("../src/core/audio-tracks");
 const SPLIT={voice:2,mix:1,occupied:[0,1,2]};
 
-function cutTimeline(h,streams=3){
-  const s=h.sequence("Schnitt",{v:1,a:3,w:1920,h:1080}),f=h.file("obs.mkv",streams);
+function cutTimeline(h,streams=3,count=3){
+  const s=h.sequence("Schnitt",{v:1,a:count,w:1920,h:1080}),f=h.file("obs.mkv",streams);
   for(const [at,from] of [[0,0],[3,5]]){
     h.put(s.videoTracks[0],f,at,3,from);
     for(let i=0;i<streams;i++)h.put(s.audioTracks[i],f,at,3,from);
@@ -216,4 +216,18 @@ test("Zusatzton und getrennte Stimme zugleich: Erstellen stoppt vor jeder Änder
     el("generate").click();await settle();
     assert.match(el("status").textContent,/brauchen beide A2/);assert.equal(finishes.length,0);assert.equal(h.seqs.length,n);
   });
+});
+
+test("In/Out: weitere Spur außerhalb des Schnitts ändert die Zuordnung nicht",()=>{
+  const h=setup(),src=cutTimeline(h,3,4);
+  h.put(src.audioTracks[3],h.file("other.wav"),0,.5,0);
+  const r=fromTimeline(h,src,SPLIT);
+  assert.equal(r.ok,true,r.error);assert.match(r.value.note,/Ton getrennt/);
+  assert.equal(h.p.activeSequence.audioTracks[5].clips.length,1);
+});
+test("Unerwartetes Begleitvideo wird beim Rückfall auf Gesamtton entfernt",()=>{
+  const h=setup({foreignVideo:true}),r=fromFile(h,SPLIT);
+  assert.equal(r.ok,true,r.error);assert.match(r.value.note,/Gesamtton verwendet/);
+  assert.equal(h.p.activeSequence.videoTracks[0].clips.length,0);
+  assert.equal(h.p.activeSequence.length(),2);
 });

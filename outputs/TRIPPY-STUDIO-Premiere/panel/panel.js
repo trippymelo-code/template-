@@ -8258,8 +8258,10 @@
         target.id = "voiceTarget";
         targetRow.hidden = true;
         const cards = make("div", section, null, "zoom-cards");
-        function showTargets(tracks) {
-          const old = target.value;
+        let lastSequence;
+        function showTargets(tracks, sequence) {
+          const old = lastSequence === sequence ? target.value : "";
+          lastSequence = sequence;
           targetRow.hidden = tracks.some((t) => t.role === "Stimme");
           target.textContent = "";
           target.add(new Option("Bitte w\xE4hlen \u2026", ""));
@@ -8270,7 +8272,7 @@
           const info = await call2("playhead");
           if (!info.isShort) throw Error("Zuerst eine SHORT_-Timeline in Premiere \xF6ffnen.");
           const state = await call2("voiceInfo", info.projectId, info.seqId);
-          showTargets(state.tracks);
+          showTargets(state.tracks, JSON.stringify([info.projectId, info.seqId]));
           return { info, ...state };
         }
         const seconds = (n) => n.toFixed(2).replace(".", ",") + " s";

@@ -45,6 +45,8 @@ test("Reverb: normierte und echte Skala werden richtig gesetzt, unbekannte abgel
   assert.ok(Math.abs(val(c,"Studio Reverb","Decay").value-2300/9800)<1e-9);assert.equal(val(c,"Studio Reverb","Wet Output Level").value,.4);
   t=short({effects:real(2500)});r=t.add("reverb");assert.equal(r.ok,true,r.error);
   c=part(t.h.p.activeSequence);assert.deepEqual([val(c,"Studio-Hall","Abklingen").value,val(c,"Studio-Hall","Ausgangspegel Effektsignal").value],[2500,40]);
+  t=short({effects:real(.2)});r=t.add("reverb");assert.equal(r.ok,true,r.error);
+  assert.equal(val(part(t.h.p.activeSequence),"Studio-Hall","Ausgangspegel Effektsignal").value,40);
   t=short({effects:real(50)});r=t.add("reverb");assert.equal(r.ok,false);assert.match(r.error,/Skala/);
 });
 test("Clipanfang und Clipende: ein Bild bleibt frei, Dauer wird gekürzt, Entfernen verbindet wieder",()=>{
@@ -130,5 +132,23 @@ test("Panel: Karten unter Effekte → Stimme fügen ein, entfernen und verlangen
     assert.equal(h.audio(old)[0].length,1);assert.equal(h.p.activeSequence,old);assert.equal(q("#voiceTarget").parentElement.hidden,false);
     q("#voiceTarget").value="0";q('[data-voice-add="demon"]').click();await settle();
     assert.equal(h.p.activeSequence.name,"SHORT_ALT · Stimme");assert.equal(h.audio(h.p.activeSequence)[0].length,3);
+    const other=h.sequence("SHORT_NEXT",{a:3});h.put(other.audioTracks[0],h.file("next.mp4"),0,10,0);other.pos=2;h.p.activeSequence=other;
+    q('[data-voice-add="demon"]').click();await settle();
+    assert.equal(h.p.activeSequence,other);assert.equal(q("#voiceTarget").value,"");
   }finally{w.close();fs.rmSync(tmp,{recursive:true,force:true});}
+});
+
+test("Rückwärts gesetzte Stimmeffekte behalten den Anker zum Entfernen",()=>{
+  for(const first of ["reverb","demon"]){
+    const {h,s,add,remove}=short(),before=state(h,s);
+    assert.ok(add("reverb",{at:6}).ok);
+    assert.ok(add("demon",{at:4.5}).ok);
+    for(const e of [first,first==="demon"?"reverb":"demon"])assert.ok(remove(e,e==="demon"?5:7).ok);
+    assert.equal(state(h,h.p.activeSequence),before);
+  }
+});
+test("Entfernen erhält Keyframes im rechten Nachbarclip",()=>{
+  const {h,add,remove}=short();assert.ok(add("demon").ok);
+  const c=h.p.activeSequence,right=part(c,2);right.components[1].properties[0].setTimeVarying(true);
+  assert.ok(remove("demon",5).ok);assert.equal(part(c,1),right);
 });

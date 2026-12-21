@@ -41,7 +41,7 @@ module.exports=function setup(opts={}){
         if(item.isSequence()){
           if(opts.failInsert&&opts.failInsert(item,seq))throw Error("Einfügen verweigert");
           const src=seqs.find(s=>s.projectItem===item),len=src.length();
-          put(kind==="v"?tr:seq.videoTracks[0],item,at,len,0);
+          put(kind==="v"?tr:seq.videoTracks[0],opts.foreignVideo && /Stimme/.test(item.name)?file("extra.mp4"):item,at,len,0);
           put(kind==="a"?tr:seq.audioTracks[0],item,at,len,0);
         }else{
           const [a,b]=item.range||[0,item.length||10];

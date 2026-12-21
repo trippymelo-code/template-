@@ -454,11 +454,11 @@ function animate(clip,v){
  }
  function splitAudio(p,seq,src,source,time,split,name,fps,notes){
   var main=norm(source),voice=Number(split.voice),mix=typeof split.mix==="number"?split.mix:-1,i,dur=time.frames/fps,started=false;
-  function hasClips(n){var t=src.audioTracks[n];return !!t&&t.clips.numItems>0;}
+  var occupied;
+  function hasClips(n){for(var k=0;k<occupied.length;k++)if(occupied[k]===n)return true;return false;}
   try{
    // Die Zuordnung gilt nur für die Spuren, die der Nutzer im Panel gesehen hat (Spuren, nicht Kanäle).
-   var occupied=[];
-   for(i=0;i<src.audioTracks.numTracks;i++)if(hasClips(i))occupied.push(i);
+   occupied=audioLayout(src,time.start,time.start+dur).occupied;
    if(split.occupied&&split.occupied.join(",")!==occupied.join(","))
     throw Error("Die Quelle hat "+occupied.length+" belegte Tonspuren, zugeordnet waren "+split.occupied.length+".");
    if(!hasClips(voice))throw Error("Stimme fehlt auf A"+(voice+1)+" der Quelle.");
@@ -483,6 +483,7 @@ function animate(clip,v){
     if(tr.isMuted())throw Error(label+" ist stumm.");
    }
   }catch(e){
+   if(e&&e.stageCleanupFailed)throw e;
    // Lieber der bisherige Gesamtton als ein Short mit fehlendem oder doppeltem Ton.
    openTimeline(p,seq);
    if(started){
@@ -1668,10 +1669,11 @@ function animate(clip,v){
   }
   // Verschachtelte Sequenzen bringen u.U. Bild UND Ton mit. Hinter allen Spuren
   // arbeiten und nur die durch diesen Einfügevorgang entstandenen Begleitclips entfernen.
-  var siblings=[],s=project().activeSequence,g,t,j,tracks,tr;
+  var siblings=[],s=project().activeSequence,g,t,j,tracks,tr,counts=[];
   if(nestedSource){
    for(g=0;g<2;g++){
     tracks=g?s.audioTracks:s.videoTracks;
+    counts[g]=tracks.numTracks;
     for(t=0;t<tracks.numTracks;t++){
      tr=tracks[t];
      for(j=0;j<tr.clips.numItems;j++)stage=Math.max(stage,seconds(tr.clips[j].end));
@@ -1681,20 +1683,47 @@ function animate(clip,v){
    stage=(Math.ceil(stage*fps)+1)/fps;
   }
   at.seconds=stage;
-  track.overwriteClip(item,at);
-  for(i=0;i<siblings.length;i++){
-   tr=siblings[i].track;
-   for(j=tr.clips.numItems-1;j>=siblings[i].count;j--){
-    var extra=tr.clips[j];
-    if(Math.abs(seconds(extra.start)-stage)>0.55/fps||!extra.projectItem||
-       String(extra.projectItem.nodeId)!==String(item.nodeId))throw Error("Unerwarteter Begleitclip auf "+label+".");
-    extra.remove(false,false);
+  try{
+   track.overwriteClip(item,at);
+   if(nestedSource&&(s.videoTracks.numTracks>counts[0]||s.audioTracks.numTracks>counts[1]))throw Error("Zusätzliche Spuren beim Einfügen auf "+label+".");
+   for(i=0;i<siblings.length;i++){
+    tr=siblings[i].track;
+    for(j=tr.clips.numItems-1;j>=siblings[i].count;j--){
+     var extra=tr.clips[j];
+     if(Math.abs(seconds(extra.start)-stage)>0.55/fps||!extra.projectItem||
+        String(extra.projectItem.nodeId)!==String(item.nodeId))throw Error("Unerwarteter Begleitclip auf "+label+".");
+     extra.remove(false,false);
+    }
+    if(tr.clips.numItems!==siblings[i].count)throw Error("Begleitspur beim Einfügen auf "+label+" verändert.");
    }
-   if(tr.clips.numItems!==siblings[i].count)throw Error("Begleitspur beim Einfügen auf "+label+" verändert.");
+   var clip=findClipAt(track,stage,0.5/fps);
+   if(!clip||track.clips.numItems!==before+1)throw Error("Einfügen auf "+label+" fehlgeschlagen.");
+   if(nestedSource)trimNested(clip,srcIn,dur,fps,label);
+  }catch(insertError){
+   // Die Ablage liegt hinter allen vorhandenen Clips. Nur angehängte Elemente zurücknehmen.
+   if(nestedSource){
+    for(g=0;g<2;g++){
+     tracks=g?s.audioTracks:s.videoTracks;
+     for(t=counts[g];t<tracks.numTracks;t++)siblings.push({track:tracks[t],count:0});
+    }
+    siblings.push({track:track,count:before});
+    var cleanupFailed=false;
+    for(i=0;i<siblings.length;i++){
+     tr=siblings[i].track;
+     for(j=tr.clips.numItems-1;j>=siblings[i].count;j--){
+      try{
+       if(seconds(tr.clips[j].start)>=stage-0.55/fps)tr.clips[j].remove(false,false);
+      }catch(ignoreCleanup){}
+     }
+     if(tr.clips.numItems!==siblings[i].count)cleanupFailed=true;
+    }
+    if(cleanupFailed){
+     var failure=Error("Einfügen auf "+label+" nicht vollständig zurückgenommen. Sequenz vor dem Export prüfen.");
+     failure.stageCleanupFailed=true;throw failure;
+    }
+   }
+   throw insertError;
   }
-  var clip=findClipAt(track,stage,0.5/fps);
-  if(!clip||track.clips.numItems!==before+1)throw Error("Einfügen auf "+label+" fehlgeschlagen.");
-  if(nestedSource)trimNested(clip,srcIn,dur,fps,label);
   if(seg.reverse||Math.abs(seg.speed-1)>0.001){
    clip=applyClipSpeed(track,clip,seg.speed,!!seg.reverse,!seg.reverse,label,fps,seg.duration);
   }
@@ -2120,7 +2149,9 @@ function animate(clip,v){
   var norm01=now>=0&&now<=1;
   if(!norm01&&!(now>=200&&now<=10000))throw Error("Skala von „Decay“ unbekannt (Startwert "+now+"). Live-Prüfung auf einer Testkopie nötig.");
   setFx(d,norm01?(decay*1000-200)/9800:decay*1000,"Decay");
-  setFx(w,norm01?hall/100:hall,"Wet Output Level");
+  var wet=Number(w.getValue());
+  if(!(wet>=0&&wet<=100))throw Error("Skala von Wet Output Level unbekannt.");
+  setFx(w,wet<=1?hall/100:hall,"Wet Output Level");
  }
  function clipSignature(clip){
   var out=[],cs=clip.components,i,j,v;
@@ -2143,12 +2174,18 @@ function animate(clip,v){
  function healCut(track,t,fps,label){
   var a=clipEndingAt(track,t,fps),b=findClipAt(track,t,0.5/fps);
   if(!continues(a,b,fps)||clipSignature(a)!==clipSignature(b))return;
+  for(var i=0;i<b.components.numItems;i++){
+   var props=b.components[i].properties;
+   for(var j=0;j<props.numItems;j++){
+    try{if(props[j].isTimeVarying&&props[j].isTimeVarying())return;}catch(ignore){return;}
+   }
+  }
   var end=seconds(b.end);b.remove(false,false);extendTo(a,end,fps,label);
  }
  // Effektsegment durch den unveränderten Ton links davon ersetzen.
  function clearVoice(track,seg,fps,label,cutRight){
   var start=seconds(seg.start),end=seconds(seg.end),left=clipEndingAt(track,start,fps);
-  if(!continues(left,seg,fps))throw Error("Der Ton vor dem Effekt auf "+label+" passt nicht mehr dazu. Effekt in Premiere mit Strg+Z oder im Effektfenster entfernen.");
+  if(voiceMark(left)||!continues(left,seg,fps))throw Error("Der Ton vor dem Effekt auf "+label+" passt nicht mehr dazu. Effekt in Premiere mit Strg+Z oder im Effektfenster entfernen.");
   seg.remove(false,false);
   extendTo(left,end,fps,label);
   if(cutRight)healCut(track,end,fps,label);
@@ -2166,6 +2203,10 @@ function animate(clip,v){
   // Links bleibt immer mindestens ein Bild unveränderter Ton: Damit lässt sich der Effekt sauber entfernen.
   at=Math.max(at,seconds(clip.start)+1/fps);
   var clipEnd=seconds(clip.end),end=Math.min(Math.round((at+dur)*fps)/fps,clipEnd),cutRight=clipEnd-end>0.5/fps;
+  if(!cutRight&&voiceMark(findClipAt(track,clipEnd,0.5/fps))){
+   // Unbearbeiteten linken Anker des nachfolgenden Effekts erhalten.
+   end=clipEnd-1/fps;cutRight=true;
+  }
   if(!cutRight)end=clipEnd;
   if(end-at<.2-0.5/fps)throw Error("Bis zum Clipende bleiben weniger als 0,2 s.");
   app.enableQE();
