@@ -133,7 +133,7 @@ function blit(px, W, H, art, cx, top) {
 function outroArt(W, H, o) {
   // 0.1.26: Einfarbiger Hintergrund (Standard Schwarz), Text und Logos mit grauer Kontur, kein lila Schein.
   // 0.1.27: Größen und Konturen je Element (Werte in px bezogen auf 1080 px Breite); ohne Angabe die Standards.
-  const k = W / 1080, px = new Float32Array(W * H * 3), bg = rgb(o.bg), stroke = o.stroke || "#8C8C8C";
+  const k = W / 1080 * (o.scale || 1), px = new Float32Array(W * H * 3), bg = rgb(o.bg), stroke = o.stroke || "#8C8C8C";
   const num = (v, d) => (Number.isFinite(v) ? v : d);
   const lineSize = num(o.lineSize, 54), nameSize = num(o.nameSize, 128), logoSize = num(o.logoSize, 170);
   const lineStroke = o.lineStroke || stroke, logoStroke = o.logoStroke || stroke;

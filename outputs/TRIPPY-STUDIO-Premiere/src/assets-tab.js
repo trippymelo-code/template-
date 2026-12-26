@@ -1,8 +1,9 @@
 const { bindScale } = require("./overlay-scale");
 const { disk, path, nativeRequire, call, mediaURL } = require("./bridge");
 
-function readAssets(folder) {
-  const rows = JSON.parse(disk.readFileSync(path.join(folder, "catalog.json"), "utf8"));
+const ARCHIVE = "Items-Archiv.json";
+function readAssets(folder, name = "catalog.json") {
+  const rows = JSON.parse(disk.readFileSync(path.join(folder, name), "utf8"));
   if (!Array.isArray(rows)) throw Error("Ungültiger Asset-Katalog.");
   return rows.filter(a => a && typeof a.file === "string" &&
     /^(Helden|Items)\/(?:[^/\\:]+\/)+[^/\\:]+\.png$/i.test(a.file) &&
@@ -16,6 +17,45 @@ function readAssets(folder) {
     }));
 }
 
+// Event-Items (z. B. Weihnachten) liegen in den Spieldateien unter items/seasonal/<Event>/.
+// Valve lässt sie nach dem Event oft in den Dateien, darum sind sie je Event ausblendbar.
+const EVENTS = "trippy.assets.hiddenEvents", OLD_EVENTS = "trippy.assets.hideSeason";
+const eventOf = a => (/\/items\/seasonal\/([^/]+)\//i.exec(a.source) || [])[1]?.toLowerCase() || "";
+function hiddenEvents() {
+  try { const v = JSON.parse(localStorage.getItem(EVENTS)); if (Array.isArray(v)) return v; } catch (e) {}
+  return localStorage.getItem(OLD_EVENTS) === "1" ? ["christmas"] : [];
+}
+function toggleEvent(name) {
+  const now = hiddenEvents();
+  localStorage.setItem(EVENTS, JSON.stringify(now.includes(name) ? now.filter(e => e !== name) : [...now, name]));
+  localStorage.removeItem(OLD_EVENTS);
+}
+function visibleAssets(rows) {
+  const hidden = hiddenEvents();
+  return hidden.length ? rows.filter(a => !hidden.includes(eventOf(a))) : rows;
+}
+const eventTitle = name => name === "christmas" ? "Weihnachts-Items" : name.replace(/_/g, " ").replace(/^./, c => c.toUpperCase()) + "-Items";
+
+// Aus dem Spiel entfernte Items: Das Archiv merkt sich ihre Bilder für den Import älterer Matches.
+function readArchive(folder) {
+  try { return readAssets(folder, ARCHIVE); } catch (e) { return []; }
+}
+function archiveRemoved(folder, before, after) {
+  const now = new Set(after.map(a => a.token)), rows = new Map();
+  for (const a of [...readArchive(folder), ...before]) if (a.token && !now.has(a.token)) rows.set(a.token, a);
+  const out = [...rows.values()].map(({ key, _search, ...a }) => ({ ...a, file: path.relative(folder, a.file).split("\\").join("/") }));
+  if (out.length || disk.existsSync(path.join(folder, ARCHIVE))) disk.writeFileSync(path.join(folder, ARCHIVE), JSON.stringify(out, null, 1));
+}
+
+function changes(before, after) {
+  const missing = (rows, from) => { const has = new Set(from.map(a => a.token)); return rows.filter(a => !has.has(a.token)).map(a => a.name); };
+  const list = names => names.slice(0, 5).join(", ") + (names.length > 5 ? " …" : "");
+  const added = missing(after, before), gone = missing(before, after), out = [];
+  if (added.length) out.push(added.length + " neu (" + list(added) + ")");
+  if (gone.length) out.push(gone.length + " entfernt (" + list(gone) + ")");
+  return out.length ? "Items aktualisiert: " + out.join(", ") + "." : "Alles aktuell: " + after.length + " Items wie in den Spieldateien.";
+}
+
 function init(root, status, run) {
   const $ = id => root.querySelector("#a"+id);
   root.innerHTML = `
@@ -23,6 +63,7 @@ function init(root, status, run) {
     <div id="aLibrary">
       <div class="a-row" id="aTypes"><button>Alle</button><button>Helden</button><button>Items</button>
         <button id="aFav" aria-pressed="false" title="Nur Favoriten">☆ Favoriten</button></div>
+      <div class="a-row"><button id="aItemsUpdate" title="Liest die Spieldateien neu ein, lädt neue Items und entfernt verschwundene.">↻ Items aktualisieren</button><span id="aEvents" class="a-row"></span></div>
       <div class="a-row"><input id="aSearch" type="search" placeholder="Held, Fähigkeit oder Item" aria-label="Assets suchen">
         <select id="aGroup" aria-label="Kategorie"></select></div>
       <div class="a-row"><small id="aCount"></small><label>Vorschau <input type="range" min="64" max="140" value="90" id="aSize"></label></div>
@@ -82,7 +123,16 @@ function init(root, status, run) {
     const frag=document.createDocumentFragment();
     const groupIdx=$("Group").selectedIndex, groupVal=$("Group").value;
     const filtered=[];
-    for(const a of list) {
+    const shown=visibleAssets(list), hidden=hiddenEvents(), events=new Map();
+    for(const a of list) if(eventOf(a)) events.set(eventOf(a),(events.get(eventOf(a))||0)+1);
+    $("Events").replaceChildren(...[...events].map(([name,count])=>{
+      const b=document.createElement("button");
+      b.textContent=eventTitle(name)+(hidden.includes(name)?" wieder zeigen (":" entfernen (")+count+")";
+      b.title="Blendet sie in Assets und Longform aus. Die Bilder bleiben für ältere Matches erhalten.";
+      b.onclick=()=>{toggleEvent(name);page=0;render();};
+      return b;
+    }));
+    for(const a of shown) {
       if(type!=="Alle" && (a.kind==="item")!==(type==="Items")) continue;
       if(groupIdx>0 && a.group!==groupVal) continue;
       if(onlyFav&&!fav.has(a.key)) continue;
@@ -115,7 +165,7 @@ function init(root, status, run) {
     grid.replaceChildren(frag);
     if(!found) detail(null);
     grid.scrollTop=top;
-    $("Count").textContent=filtered.length?filtered.length+" von "+list.length:"Keine Treffer";
+    $("Count").textContent=filtered.length?filtered.length+" von "+shown.length:"Keine Treffer";
     $("Pages").hidden=pages<=1;
     $("PageInfo").textContent="Seite "+(page+1)+" / "+pages;
     $("Prev").disabled=page<=0;
@@ -131,17 +181,20 @@ function init(root, status, run) {
     catch(e) { list=[]; loadedFolder=""; catalogStamp=-1; status("Katalog fehlt oder ist ungültig. Ordner mit catalog.json auswählen oder Pakete prüfen.",true); }
     render();
   }
-  function sync(action) {
+  function sync(action,report) {
     if(busy) return;
+    const say=(text,bad)=>{$("Info").textContent=text;if(report)report(text,bad);};
+    const catalogItems=()=>{try{return readAssets(base).filter(a=>a.kind==="item");}catch(e){return [];}};
     if(path.resolve(folder).toLowerCase()!==path.resolve(base).toLowerCase()) {
-      $("Info").textContent="Eigene Ordner sind nur zum Lesen. Für Updates den lokalen Standardordner wählen.";
+      say("Eigene Ordner sind nur zum Lesen. Für Updates den lokalen Standardordner wählen.",true);
       return;
     }
     const script=path.join(base,"Tools","panel_sync.py");
-    if(!disk.existsSync(script)) { $("Info").textContent="Tools/panel_sync.py fehlt im lokalen Ordner.";return; }
+    if(!disk.existsSync(script)) { say("Tools/panel_sync.py fehlt im lokalen Ordner.",true);return; }
     busy=true;
-    $("Info").textContent=action==="check"?"Prüfe Spieldaten …":"Aktualisiere Pakete …";
-    const toggle=()=>root.querySelectorAll("#aPackages button,#aFolder").forEach(b=>b.disabled=busy);
+    const before=catalogItems();
+    say(report?"Spieldateien werden gelesen …":action==="check"?"Prüfe Spieldaten …":"Aktualisiere Pakete …");
+    const toggle=()=>root.querySelectorAll("#aPackages button,#aFolder,#aItemsUpdate").forEach(b=>b.disabled=busy);
     toggle();
     function finish(err,out) {
       try {
@@ -164,8 +217,11 @@ function init(root, status, run) {
         }
         $("All").textContent=pending?"Alle installieren / aktualisieren":"Alle prüfen";
         $("Info").textContent=(data.changed?data.changed+" PNGs exportiert. ":"")+(pending?pending+" Pakete offen.":"Alle Pakete aktuell.");
+        const after=catalogItems();
+        if(action!=="check"&&after.length) archiveRemoved(base,before,after);
+        if(report) report(changes(before,after));
         reload();
-      } catch(e) { $("Info").textContent=e.message; }
+      } catch(e) { say(e.message,true); }
       finally { busy=false;toggle(); }
     }
     // Nur die Versionsprüfung wiederholen, niemals einen begonnenen Paketabgleich.
@@ -217,6 +273,7 @@ function init(root, status, run) {
       reload();
     } catch(e) { status(e.message,true); }
   };
+  $("ItemsUpdate").onclick=()=>sync("items",status);
   $("Reload").onclick=reload;
   $("Check").onclick=()=>sync("check");
   $("All").onclick=()=>sync("all");
@@ -249,4 +306,4 @@ function init(root, status, run) {
     reload(false);
   }};
 }
-module.exports={init,readAssets};
+module.exports={init,readAssets,readArchive,visibleAssets,hiddenEvents};

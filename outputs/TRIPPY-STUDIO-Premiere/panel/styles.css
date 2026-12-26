@@ -607,3 +607,50 @@ summary {cursor:pointer}
 .time-pending-text { margin: 0 0 4px; font-size: 12px; line-height: 1.45; }
 .time-pending-note { margin: 0 0 8px; font-size: 10px; color: #a1a1aa; }
 .time-pending-actions { display: flex; gap: 8px; }
+/* Longform-Tab */
+:is(#longform,#music) .l-card {margin:10px 0;padding:10px;border:1px solid #30303a;border-radius:6px}
+:is(#longform,#music) .l-row {display:flex;justify-content:flex-start;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+:is(#longform,#music) button {margin:0;min-height:31px}
+#longform button.primary,#music button.primary,#lSearch {width:100%;margin-top:6px}
+:is(#longform,#music) input[type=number] {width:64px}
+:is(#longform,#music) select {background:#24242d;border:1px solid #454550;border-radius:5px;color:#eee;padding:6px;min-width:0}
+#longform img {object-fit:contain}
+#lLikeImage,#lIntroImage {width:150px;height:50px}
+#lGrid {display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:5px;max-height:30vh;overflow-y:auto;margin:8px 0}
+#lGrid button {min-width:0;background:#1a1a22;padding:5px}
+#lGrid button[aria-pressed=true] {background:#392759;border-color:#b592ff}
+#lGrid img {display:block;width:100%;height:52px}
+#lGrid span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}
+#lMatchId {flex:1;min-width:0}
+#lMatchClock {width:64px}
+#lMatchPlayer {width:100%}
+#lMatchList {max-height:34vh;overflow-y:auto;margin:8px 0}
+#lMatchList > div {display:flex;align-items:center;gap:8px;border-bottom:1px solid #30303a}
+#longform #lMatchList button {flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:4px 6px;border-color:transparent;background:none;text-align:left}
+#longform #lMatchList button[aria-pressed=true],#longform .l-modes button[aria-pressed=true] {background:#392759;border-color:#b592ff}
+#lMatchList span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lMatchList output {font-variant-numeric:tabular-nums;white-space:nowrap;color:#c9b6ff}
+.l-modes button {flex:1}
+#longform .l-card > .l-row > label > input[type=checkbox] {margin:0 6px 0 0}
+#lMatchList img {width:26px;height:26px}
+#lMatchList b {flex:none;width:42px;text-align:right;font-variant-numeric:tabular-nums}
+#longform #lMatchList input[type=checkbox],#longform .l-row input[type=checkbox],#music .l-row input[type=checkbox] {margin:0}
+#lStage {position:relative;width:100%;aspect-ratio:16/9;margin:8px 0;overflow:hidden;border:1px solid #454550;border-radius:5px;background:linear-gradient(135deg,#3d4a47,#2b2521);cursor:move;touch-action:none;user-select:none}
+#lStage i {position:absolute;inset:0;background:linear-gradient(#ffffff2e,#ffffff2e) center/1px 100% no-repeat,linear-gradient(#ffffff2e,#ffffff2e) center/100% 1px no-repeat}
+#longform #lStageItem {position:absolute;height:auto;transform:translate(-50%,-50%);pointer-events:none}
+#lStageItem:not([src]) {display:none}
+#longform [data-spot] {flex:1}
+#lICanvas {display:block;width:100%;height:auto;aspect-ratio:32/9;border-radius:5px;background:linear-gradient(135deg,#4d5f5a,#33291f)}
+#longform .l-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:8px 0}
+#longform .l-grid label {display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center;gap:6px;margin:0}
+#longform .l-grid :is(input,select) {width:100%;min-width:0;margin:0}
+#longform input[type=color] {height:26px;padding:1px}
+#longform [data-look] {flex:1}
+#lOutroCanvas {display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:5px;margin:8px 0;background:#000}
+/* Musik-Tab */
+.u-file {display:flex;align-items:center;gap:8px;margin:6px 0}
+.u-file span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-track {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:4px 8px;align-items:center;margin:10px 0;padding-bottom:8px;border-bottom:1px solid #30303a}
+.u-track input {width:100%;min-width:0;margin:0}
+.u-track output {text-align:right;font-variant-numeric:tabular-nums}
+#music .l-card > button,#music .l-card > small {display:block;margin-top:8px}

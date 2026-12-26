@@ -69,9 +69,9 @@ test("Fokus: Drag-Abbruch tauscht nichts, Loslassen im Ziel tauscht die Spalten"
   send("pointerdown");send("pointermove");send("pointerup");
   assert.ok(q("#columns").classList.contains("flipped"));
 });
-test("Fokus: alle sechs Seiten, Ausgabe und Presets ausschließlich in Einstellungen",t=>{
+test("Fokus: alle acht Seiten, Ausgabe und Presets ausschließlich in Einstellungen",t=>{
   const {q,d}=setup(t);
-  assert.equal(d.querySelectorAll("#tabs button").length,6);
+  assert.equal(d.querySelectorAll("#tabs button").length,8);
   q("#tabPreferences").click();
   assert.equal(q("#preferences").hidden,false);
   for(const id of ["timeline","loadShort","shortForm","aspect","outputSettings","presets"]){
