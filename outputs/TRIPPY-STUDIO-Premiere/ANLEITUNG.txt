@@ -1,4 +1,12 @@
-TRIPPY STUDIO 0.2.30 – Schnellstart
+TRIPPY STUDIO 0.2.31 – Schnellstart
+Neu in 0.2.31 · Vorabversion
+- Neuer Tab „Longform“ für 16:9-Videos: „Longform-Video erstellen“ setzt Intro, Like/Abo und Outro mit einem Klick.
+- Items einzeln oder aus einem Match einfügen, mit gemeinsamer Vorschau und angezeigter Zeit im Video. „Zurück“ nimmt das letzte Einfügen heraus.
+- Neuer Tab „Musik“: Musik unter das ganze Video legen, Tonspuren mischen, Lautstärke automatisch einstellen.
+- Stimmeffekte Reverb, Demon Voice und Slow Pitch, OBS-Mehrspurton getrennt im Short.
+- Rewind und Speed-Up abgesichert: fehlende Tonspuren werden vorher angelegt, Überlappungen brechen vor dem Schnitt ab.
+- Tab „Assets“: Items aus dem Spiel aktualisieren, Weihnachts-Items ausblenden.
+
 Neu in 0.2.30 · Stabile Version
 - Feintuning sitzt direkt im Kopf von „Short-Setup“.
 - Die Meme-Bibliothek zeigt standardmäßig alle Medien. „Suche & Filter“ blendet Suche und Discord-Kanäle ein. Aktive Filter bleiben erkennbar.

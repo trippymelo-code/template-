@@ -4261,7 +4261,7 @@
     "package.json"(exports, module) {
       module.exports = {
         name: "trippy-studio-premiere",
-        version: "0.2.30",
+        version: "0.2.31",
         private: true,
         description: "TRIPPY STUDIO CEP-Panel f\xFCr Adobe Premiere Pro 26 (Windows)",
         scripts: {

@@ -2,6 +2,8 @@
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Technik](Technik.md) · [Release](Release.md)
 
+**26.12.2026 · [v0.2.31](https://github.com/trippymelo-code/template-/releases/tag/v0.2.31) (Vorabversion)** · 381/381 Node-Tests. Neu: Longform-Tab, Musik-Tab, Stimmeffekte, Rewind- und Speed-Up-Absicherung. Live: Nutzer hat einzelne Longform-Funktionen in Premiere ausprobiert. Offen: Ein-Klick-Video, Outro, Musik-Automatik, Sichtbarkeit der Item-Bilder nach dem Einfügen, Rewind, Speed-Up, Demon Voice und Slow Pitch.
+
 **21.12.2026 · [v0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30) (stabil)** · 292/292 Node-Tests. Nutzer hat den UI-Feinschliff in Premiere getestet und freigegeben. Keine Einzelabnahme aller 16 Prüfpunkte dokumentiert. Rewind und Speed-Up bleiben offen.
 
 **20.12.2026 · [v0.2.29](https://github.com/trippymelo-code/template-/releases/tag/v0.2.29) (Vorabversion)** · 291/291 Node-Tests. Neu: Navigation/Kopfzeile, Workspace (Spaltentrenner, Höhen, Layout-Modus, einspaltig bei schmalen Panels), scrollbare Meme-Bibliothek, Einstellungen mit Einführung, Kompaktmodus. Browser-Demo bei 540, 720 und 1050 px. Live: Nutzer hat 0.2.29 in Premiere getestet, funktioniert im Wesentlichen; beim ersten Start mit einer Testkopie trat einmal ein Hänger auf (Ursache nicht abschließend geklärt, Premiere-Layouts gesichert unter `03 Backups\Premiere Layouts vor Starttest 0409`). Offen: Checkliste UI-01 bis UI-16 einzeln abhaken, Scrollen mit großer echter Bibliothek, UI-Feinschliff.

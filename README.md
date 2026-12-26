@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30)** (Branch `main`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
+**[Stabil 0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30)** (Branch `main`) · [Vorab 0.2.31](https://github.com/trippymelo-code/template-/releases/tag/v0.2.31) (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -15,7 +15,16 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 | eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 | als KI am Projekt arbeiten | [Regeln für KI-Agenten](AGENTS.md) |
 
-**Offen** · Rewind und Speed-Up bleiben in Nacharbeit. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
+**Offen** · 0.2.31 ist nur teilweise in Premiere getestet. Rewind und Speed-Up sind abgesichert, der Live-Test steht aus. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
+
+## Vorabversion · 0.2.31
+
+- Neuer Tab „Longform“ für 16:9-Videos: „Longform-Video erstellen“ setzt Intro, Like/Abo und Outro mit einem Klick.
+- Items einzeln oder aus einem Match einfügen, mit gemeinsamer Vorschau und angezeigter Zeit im Video. „Zurück“ nimmt das letzte Einfügen heraus.
+- Neuer Tab „Musik“: Musik unter das ganze Video legen, Tonspuren mischen, Lautstärke automatisch einstellen.
+- Stimmeffekte Reverb, Demon Voice und Slow Pitch, OBS-Mehrspurton getrennt im Short.
+- Rewind und Speed-Up abgesichert: fehlende Tonspuren werden vorher angelegt, Überlappungen brechen vor dem Schnitt ab.
+- Tab „Assets“: Items aus dem Spiel aktualisieren, Weihnachts-Items ausblenden.
 
 ## Aktuelles Premiere-Panel · 0.2.30 (stabil)
 
