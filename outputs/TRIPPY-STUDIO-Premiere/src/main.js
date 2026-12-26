@@ -1216,6 +1216,8 @@ async function init() {
   });
   require("./voice-tab").init(by("effects"), status, run);
   const assets = require("./assets-tab").init(by("assets"), status, run);
+  const longform = require("./longform-tab").init(by("longform"), status, run, () => s);
+  require("./music-tab").init(by("music"), status, run);
   const memes = require("./memes").init(by("memes"), status, run);
   const sounds = require("./sounds").init(by("sounds"), status, run);
   const exportOptions=require("./export-presets").init(by,status);
@@ -1236,6 +1238,7 @@ async function init() {
         by(button.getAttribute("aria-controls")).hidden = !active;
       }
       if (tab.id === "tabAssets") assets.show();
+      if (tab.id === "tabLongform") longform.show();
       memes.setVisible(tab.id === "tabMemes");
       sounds.setVisible(tab.id === "tabSounds");
       if (tab.id === "tabEffects") effectsTab.onShow();

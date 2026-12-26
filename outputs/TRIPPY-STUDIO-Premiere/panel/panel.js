@@ -20,8 +20,8 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "voiceInfo", "voiceApply", "voiceRemove", "voiceProbe", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
-      var HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 12e4, finish: 12e4, mediaPaths: 6e4, speedUp: 45e3, voiceApply: 45e3, voiceProbe: 6e4, rewind: 6e4, speedUpFinish: 45e3, rewindFinish: 6e4 };
+      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "voiceInfo", "voiceApply", "voiceRemove", "voiceProbe", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound", "longform", "longformPlan", "musicInfo", "musicLevels", "musicAdd", "musicRemove", "musicMeasure", "longformInfo", "longformRemove", "longformClear", "longformShow", "longformItems", "longformMove"]);
+      var HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 12e4, finish: 12e4, mediaPaths: 6e4, speedUp: 45e3, voiceApply: 45e3, voiceProbe: 6e4, longform: 6e4, longformPlan: 6e4, musicInfo: 6e4, musicLevels: 12e4, musicAdd: 3e5, musicRemove: 6e4, musicMeasure: 9e5, longformInfo: 6e4, longformRemove: 6e4, longformClear: 6e4, longformShow: 6e4, longformItems: 6e4, longformMove: 6e4, rewind: 6e4, speedUpFinish: 45e3, rewindFinish: 6e4 };
       var DEFAULT_HOST_TIMEOUT = 25e3;
       var slowCalls = [];
       function recordDelay(method, elapsed) {
@@ -1049,7 +1049,7 @@
         }
       }
       function outroArt(W, H, o) {
-        const k = W / 1080, px = new Float32Array(W * H * 3), bg = rgb(o.bg), stroke = o.stroke || "#8C8C8C";
+        const k = W / 1080 * (o.scale || 1), px = new Float32Array(W * H * 3), bg = rgb(o.bg), stroke = o.stroke || "#8C8C8C";
         const num = (v, d) => Number.isFinite(v) ? v : d;
         const lineSize = num(o.lineSize, 54), nameSize = num(o.nameSize, 128), logoSize = num(o.logoSize, 170);
         const lineStroke = o.lineStroke || stroke, logoStroke = o.logoStroke || stroke;
@@ -8519,8 +8519,9 @@
     "src/assets-tab.js"(exports, module) {
       var { bindScale } = require_overlay_scale();
       var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
-      function readAssets(folder2) {
-        const rows = JSON.parse(disk.readFileSync(path.join(folder2, "catalog.json"), "utf8"));
+      var ARCHIVE = "Items-Archiv.json";
+      function readAssets(folder2, name = "catalog.json") {
+        const rows = JSON.parse(disk.readFileSync(path.join(folder2, name), "utf8"));
         if (!Array.isArray(rows)) throw Error("Ung\xFCltiger Asset-Katalog.");
         return rows.filter((a) => a && typeof a.file === "string" && /^(Helden|Items)\/(?:[^/\\:]+\/)+[^/\\:]+\.png$/i.test(a.file) && !a.file.split("/").some((part) => /^\.+ *$/.test(part)) && [a.name, a.hero, a.id, a.group, a.source].every((v) => typeof v === "string")).map((a) => ({
           ...a,
@@ -8529,6 +8530,54 @@
           _search: [a.hero, a.group, a.name, a.slot, a.brawl ? "Street Brawl" : "", a.tier ? "Tier " + a.tier : ""].join(" ").toLowerCase()
         }));
       }
+      var EVENTS = "trippy.assets.hiddenEvents";
+      var OLD_EVENTS = "trippy.assets.hideSeason";
+      var eventOf = (a) => {
+        var _a;
+        return ((_a = (/\/items\/seasonal\/([^/]+)\//i.exec(a.source) || [])[1]) == null ? void 0 : _a.toLowerCase()) || "";
+      };
+      function hiddenEvents() {
+        try {
+          const v = JSON.parse(localStorage.getItem(EVENTS));
+          if (Array.isArray(v)) return v;
+        } catch (e) {
+        }
+        return localStorage.getItem(OLD_EVENTS) === "1" ? ["christmas"] : [];
+      }
+      function toggleEvent(name) {
+        const now = hiddenEvents();
+        localStorage.setItem(EVENTS, JSON.stringify(now.includes(name) ? now.filter((e) => e !== name) : [...now, name]));
+        localStorage.removeItem(OLD_EVENTS);
+      }
+      function visibleAssets(rows) {
+        const hidden = hiddenEvents();
+        return hidden.length ? rows.filter((a) => !hidden.includes(eventOf(a))) : rows;
+      }
+      var eventTitle = (name) => name === "christmas" ? "Weihnachts-Items" : name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) + "-Items";
+      function readArchive(folder2) {
+        try {
+          return readAssets(folder2, ARCHIVE);
+        } catch (e) {
+          return [];
+        }
+      }
+      function archiveRemoved(folder2, before, after) {
+        const now = new Set(after.map((a) => a.token)), rows = /* @__PURE__ */ new Map();
+        for (const a of [...readArchive(folder2), ...before]) if (a.token && !now.has(a.token)) rows.set(a.token, a);
+        const out = [...rows.values()].map(({ key, _search, ...a }) => ({ ...a, file: path.relative(folder2, a.file).split("\\").join("/") }));
+        if (out.length || disk.existsSync(path.join(folder2, ARCHIVE))) disk.writeFileSync(path.join(folder2, ARCHIVE), JSON.stringify(out, null, 1));
+      }
+      function changes(before, after) {
+        const missing = (rows, from) => {
+          const has = new Set(from.map((a) => a.token));
+          return rows.filter((a) => !has.has(a.token)).map((a) => a.name);
+        };
+        const list = (names) => names.slice(0, 5).join(", ") + (names.length > 5 ? " \u2026" : "");
+        const added = missing(after, before), gone = missing(before, after), out = [];
+        if (added.length) out.push(added.length + " neu (" + list(added) + ")");
+        if (gone.length) out.push(gone.length + " entfernt (" + list(gone) + ")");
+        return out.length ? "Items aktualisiert: " + out.join(", ") + "." : "Alles aktuell: " + after.length + " Items wie in den Spieldateien.";
+      }
       function init2(root, status2, run2) {
         const $ = (id) => root.querySelector("#a" + id);
         root.innerHTML = `
@@ -8536,6 +8585,7 @@
     <div id="aLibrary">
       <div class="a-row" id="aTypes"><button>Alle</button><button>Helden</button><button>Items</button>
         <button id="aFav" aria-pressed="false" title="Nur Favoriten">\u2606 Favoriten</button></div>
+      <div class="a-row"><button id="aItemsUpdate" title="Liest die Spieldateien neu ein, l\xE4dt neue Items und entfernt verschwundene.">\u21BB Items aktualisieren</button><span id="aEvents" class="a-row"></span></div>
       <div class="a-row"><input id="aSearch" type="search" placeholder="Held, F\xE4higkeit oder Item" aria-label="Assets suchen">
         <select id="aGroup" aria-label="Kategorie"></select></div>
       <div class="a-row"><small id="aCount"></small><label>Vorschau <input type="range" min="64" max="140" value="90" id="aSize"></label></div>
@@ -8595,7 +8645,20 @@
           const frag = document.createDocumentFragment();
           const groupIdx = $("Group").selectedIndex, groupVal = $("Group").value;
           const filtered = [];
-          for (const a of list) {
+          const shown2 = visibleAssets(list), hidden = hiddenEvents(), events = /* @__PURE__ */ new Map();
+          for (const a of list) if (eventOf(a)) events.set(eventOf(a), (events.get(eventOf(a)) || 0) + 1);
+          $("Events").replaceChildren(...[...events].map(([name, count]) => {
+            const b = document.createElement("button");
+            b.textContent = eventTitle(name) + (hidden.includes(name) ? " wieder zeigen (" : " entfernen (") + count + ")";
+            b.title = "Blendet sie in Assets und Longform aus. Die Bilder bleiben f\xFCr \xE4ltere Matches erhalten.";
+            b.onclick = () => {
+              toggleEvent(name);
+              page = 0;
+              render2();
+            };
+            return b;
+          }));
+          for (const a of shown2) {
             if (type !== "Alle" && a.kind === "item" !== (type === "Items")) continue;
             if (groupIdx > 0 && a.group !== groupVal) continue;
             if (onlyFav && !fav.has(a.key)) continue;
@@ -8632,7 +8695,7 @@
           grid.replaceChildren(frag);
           if (!found) detail(null);
           grid.scrollTop = top;
-          $("Count").textContent = filtered.length ? filtered.length + " von " + list.length : "Keine Treffer";
+          $("Count").textContent = filtered.length ? filtered.length + " von " + shown2.length : "Keine Treffer";
           $("Pages").hidden = pages <= 1;
           $("PageInfo").textContent = "Seite " + (page + 1) + " / " + pages;
           $("Prev").disabled = page <= 0;
@@ -8656,20 +8719,32 @@
           }
           render2();
         }
-        function sync(action) {
+        function sync(action, report) {
           if (busy2) return;
+          const say = (text, bad) => {
+            $("Info").textContent = text;
+            if (report) report(text, bad);
+          };
+          const catalogItems = () => {
+            try {
+              return readAssets(base).filter((a) => a.kind === "item");
+            } catch (e) {
+              return [];
+            }
+          };
           if (path.resolve(folder2).toLowerCase() !== path.resolve(base).toLowerCase()) {
-            $("Info").textContent = "Eigene Ordner sind nur zum Lesen. F\xFCr Updates den lokalen Standardordner w\xE4hlen.";
+            say("Eigene Ordner sind nur zum Lesen. F\xFCr Updates den lokalen Standardordner w\xE4hlen.", true);
             return;
           }
           const script = path.join(base, "Tools", "panel_sync.py");
           if (!disk.existsSync(script)) {
-            $("Info").textContent = "Tools/panel_sync.py fehlt im lokalen Ordner.";
+            say("Tools/panel_sync.py fehlt im lokalen Ordner.", true);
             return;
           }
           busy2 = true;
-          $("Info").textContent = action === "check" ? "Pr\xFCfe Spieldaten \u2026" : "Aktualisiere Pakete \u2026";
-          const toggle = () => root.querySelectorAll("#aPackages button,#aFolder").forEach((b) => b.disabled = busy2);
+          const before = catalogItems();
+          say(report ? "Spieldateien werden gelesen \u2026" : action === "check" ? "Pr\xFCfe Spieldaten \u2026" : "Aktualisiere Pakete \u2026");
+          const toggle = () => root.querySelectorAll("#aPackages button,#aFolder,#aItemsUpdate").forEach((b) => b.disabled = busy2);
           toggle();
           function finish(err, out) {
             try {
@@ -8692,9 +8767,12 @@
               }
               $("All").textContent = pending ? "Alle installieren / aktualisieren" : "Alle pr\xFCfen";
               $("Info").textContent = (data.changed ? data.changed + " PNGs exportiert. " : "") + (pending ? pending + " Pakete offen." : "Alle Pakete aktuell.");
+              const after = catalogItems();
+              if (action !== "check" && after.length) archiveRemoved(base, before, after);
+              if (report) report(changes(before, after));
               reload();
             } catch (e) {
-              $("Info").textContent = e.message;
+              say(e.message, true);
             } finally {
               busy2 = false;
               toggle();
@@ -8781,6 +8859,7 @@
             status2(e.message, true);
           }
         };
+        $("ItemsUpdate").onclick = () => sync("items", status2);
         $("Reload").onclick = reload;
         $("Check").onclick = () => sync("check");
         $("All").onclick = () => sync("all");
@@ -8819,7 +8898,2084 @@
           reload(false);
         } };
       }
-      module.exports = { init: init2, readAssets };
+      module.exports = { init: init2, readAssets, readArchive, visibleAssets, hiddenEvents };
+    }
+  });
+
+  // src/longform-api.js
+  var require_longform_api = __commonJS({
+    "src/longform-api.js"(exports, module) {
+      var API = "https://api.deadlock-api.com/v1/";
+      async function load(url) {
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45e3);
+        try {
+          let r;
+          try {
+            r = await fetch(API + url, { signal: stop.signal });
+          } catch (e) {
+            throw Error("Spieldaten nicht erreichbar. Internetverbindung pr\xFCfen und erneut laden.");
+          }
+          if (r.status === 404) throw Object.assign(Error("Match nicht gefunden oder noch nicht verf\xFCgbar. Match-ID pr\xFCfen oder sp\xE4ter erneut laden."), { missing: true });
+          if (r.status === 429) throw Error("Zu viele Abrufe. Der Dienst erlaubt nur 2 neue Matches pro Stunde. In etwa einer Stunde erneut laden.");
+          if (!r.ok) throw Error("Spieldaten-Dienst meldet Fehler " + r.status + ".");
+          return await r.json();
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      module.exports = { load };
+    }
+  });
+
+  // src/longform-python.js
+  var require_longform_python = __commonJS({
+    "src/longform-python.js"(exports, module) {
+      var { nativeRequire } = require_bridge();
+      var python = null;
+      async function runPython(args, timeout) {
+        const cp = nativeRequire("child_process"), options = { windowsHide: true, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 };
+        const exec = (exe, list, limit) => new Promise((ok, fail) => cp.execFile(
+          exe,
+          list,
+          { ...options, timeout: limit },
+          (e, out, err) => e ? fail(Error(String(err || "").trim().split(/\r?\n/).pop() || e.message)) : ok(out)
+        ));
+        for (const c of [["py.exe", "-3"], ["python.exe"]]) if (!python)
+          try {
+            await exec(c[0], [...c.slice(1), "-I", "-c", "import sys; sys.exit(sys.version_info < (3,10))"], 1e4);
+            python = c;
+          } catch (_) {
+          }
+        if (!python) throw Error("Python fehlt");
+        return exec(python[0], [...python.slice(1), "-I", ...args], timeout);
+      }
+      module.exports = { runPython };
+    }
+  });
+
+  // src/longform-match.js
+  var require_longform_match = __commonJS({
+    "src/longform-match.js"(exports, module) {
+      var { call: call2, mediaURL } = require_bridge();
+      var { load } = require_longform_api();
+      var { runPython } = require_longform_python();
+      var CACHE = "trippy.longform.gamedata.v1";
+      var HISTORY = "trippy.longform.matches.v1";
+      var KEEP = 5;
+      var ACCOUNT = "trippy.longform.account";
+      var GAP = 0.36;
+      var markup = `
+      <div class="l-row"><input id="lMatchId" type="text" placeholder="Match-ID oder Link" aria-label="Match-ID oder Link"><button id="lMatchLoad">Laden</button></div>
+      <label class="l-row" id="lMatchRecent" hidden>Zuletzt geladen <select id="lMatchHistory" aria-label="Zuletzt geladene Matches"></select></label>
+      <div id="lMatchAsk" hidden><small id="lMatchAskText"></small><div class="l-row"><button id="lMatchSteam">ID stimmt, \xFCber den Dienst abfragen</button></div></div>
+      <div id="lMatchBox" hidden>
+        <select id="lMatchPlayer" aria-label="Spieler"></select>
+        <div class="l-row"><label>Vorauswahl <select id="lMatchTier"><option value="1">Alle Items</option><option value="2" selected>Ab Stufe 2</option><option value="3">Ab Stufe 3</option><option value="4">Nur Stufe 4</option></select></label><small id="lMatchCount"></small></div>
+        <div id="lMatchList"></div>
+        <small>Klick auf ein Item zeigt es unten in der Vorschau.</small>
+      </div>`;
+      var finish = `
+      <div id="lMatchEnd" hidden>
+        <div class="l-row"><label>Spieluhr am Abspielkopf <input id="lMatchClock" type="text" placeholder="5:00"></label><button id="lMatchAnchor">Stelle neu \xFCbernehmen</button></div>
+        <small id="lMatchHint"></small>
+        <button class="primary" id="lMatchInsert">Ausgew\xE4hlte Items einf\xFCgen</button></div>`;
+      var HINT = "Abspielkopf auf eine Stelle mit sichtbarer Spieluhr stellen, dann die Zeit eintippen. Die Liste zeigt danach, wo jedes Item im Video landet.";
+      async function gameData(match) {
+        let data = null;
+        try {
+          data = JSON.parse(localStorage.getItem(CACHE));
+        } catch (_) {
+        }
+        const known = data && match.players.every((p) => data.heroes[p.hero_id] && p.items.every((x) => data.items[x.item_id] || data.other.includes(x.item_id)));
+        if (known) return data;
+        const [upgrades, heroes] = await Promise.all([load("assets/items/by-type/upgrade"), load("assets/heroes")]);
+        data = { items: {}, heroes: {}, other: [] };
+        for (const i of upgrades) data.items[i.id] = { token: i.class_name, name: i.name, tier: i.item_tier || 0 };
+        for (const h of heroes) data.heroes[h.id] = h.name;
+        data.other = [...new Set(match.players.flatMap((p) => p.items.map((x) => x.item_id)).filter((x) => !data.items[x]))];
+        try {
+          localStorage.setItem(CACHE, JSON.stringify(data));
+        } catch (_) {
+        }
+        return data;
+      }
+      async function local(script, id) {
+        try {
+          const found = JSON.parse(await runPython([script(), id], 2e4));
+          return found.missing ? null : found;
+        } catch (_) {
+          return null;
+        }
+      }
+      function history() {
+        try {
+          const list = JSON.parse(localStorage.getItem(HISTORY));
+          return Array.isArray(list) ? list.filter((m) => m && m.id && m.info && Array.isArray(m.info.players)) : [];
+        } catch (_) {
+          return [];
+        }
+      }
+      function remember(id, info, hero) {
+        const old = history(), before = old.find((m) => m.id === id);
+        const slim = { match_id: Number(id), match_pauses: (info.match_pauses || []).map(() => ({})), players: info.players.map((p) => ({
+          account_id: p.account_id,
+          hero_id: p.hero_id,
+          team: p.team,
+          kills: p.kills,
+          deaths: p.deaths,
+          assists: p.assists,
+          items: p.items.map((x) => ({ game_time_s: x.game_time_s, item_id: x.item_id }))
+        })) };
+        const list = [{ id, at: Date.now(), hero: hero || before && before.hero || "", info: slim }, ...old.filter((m) => m.id !== id)].slice(0, KEEP);
+        try {
+          localStorage.setItem(HISTORY, JSON.stringify(list));
+        } catch (_) {
+        }
+      }
+      var TIP = "\xD6ffne das Match in Deadlock in deiner Match-Historie und klick dann noch mal auf \u201ELaden\u201C.";
+      function clock(text) {
+        const m = /^\s*(\d{1,3})[:.](\d{2})\s*$/.exec(text);
+        if (!m || Number(m[2]) > 59) throw Error("Spieluhr als Minuten:Sekunden eingeben, z. B. 5:00.");
+        return Number(m[1]) * 60 + Number(m[2]);
+      }
+      var time = (s2) => Math.floor(s2 / 60) + ":" + String(Math.floor(s2 % 60)).padStart(2, "0");
+      function init2($, status2, run2, tab) {
+        let match = null, data = null, buys = [], shown2 = null, anchor = null, pending = null, checks = 0;
+        function count() {
+          $("MatchCount").textContent = buys.filter((b) => b.on && b.file).length + " von " + buys.length + " gew\xE4hlt";
+        }
+        function places() {
+          for (const b of buys) b.out.textContent = b.at === void 0 ? "" : b.at === null ? "nicht im Video" : "\u2192 " + time(b.at);
+        }
+        async function check() {
+          const list = buys, own = anchor, turn = ++checks;
+          if (!own || !list.length) return;
+          const plan = await call2("longformPlan", own.projectId, own.seqId, { clock: own.clock, pos: own.pos, items: list.map((b) => ({ time: b.time, file: "" })) });
+          if (turn !== checks) return;
+          list.forEach((b, i) => {
+            b.at = plan.items[i].at;
+          });
+          places();
+        }
+        const forget = (text) => {
+          anchor = null;
+          checks++;
+          for (const b of buys) b.at = void 0;
+          places();
+          $("MatchHint").textContent = text;
+        };
+        async function capture() {
+          const text = $("MatchClock").value, at = clock(text), info = await tab.sequence();
+          anchor = { projectId: info.projectId, seqId: info.seqId, pos: info.playhead, clock: at, text };
+          $("MatchHint").textContent = "Spieluhr " + time(at) + " geh\xF6rt zu " + time(info.playhead) + " im Video. Du kannst den Abspielkopf jetzt frei bewegen.";
+          try {
+            await check();
+          } catch (e) {
+            forget(e.message);
+            throw e;
+          }
+        }
+        $("MatchHint").textContent = HINT;
+        $("MatchClock").onchange = () => {
+          if (!$("MatchClock").value.trim()) {
+            forget(HINT);
+            return;
+          }
+          pending = capture().catch((e) => {
+            forget(e.message);
+          });
+        };
+        $("MatchAnchor").onclick = () => run2(async () => {
+          await pending;
+          await capture();
+          status2("Stelle \xFCbernommen.");
+        });
+        function present(b) {
+          shown2 = b;
+          for (const x of buys) x.button.setAttribute("aria-pressed", String(x === b));
+          if (b) tab.show(b);
+        }
+        function render2() {
+          if (!match) return;
+          const player = match.players.find((p) => String(p.account_id) === $("MatchPlayer").value);
+          const icons = new Map(tab.items().map((a) => [a.token, a.file])), tier = Number($("MatchTier").value);
+          buys = (player ? player.items : []).filter((x) => data.items[x.item_id]).map((x) => {
+            const i = data.items[x.item_id];
+            return { time: x.game_time_s, name: i.name, file: icons.get(i.token), token: i.token, on: i.tier >= tier };
+          }).sort((a, b) => a.time - b.time);
+          $("MatchList").replaceChildren(...buys.map((b) => {
+            const row2 = document.createElement("div"), box = document.createElement("input"), pick = document.createElement("button"), at = document.createElement("b"), img = new Image(), name = document.createElement("span"), out = document.createElement("output");
+            box.type = "checkbox";
+            box.checked = b.on && !!b.file;
+            box.disabled = !b.file;
+            box.onchange = () => {
+              b.on = box.checked;
+              count();
+            };
+            at.textContent = time(b.time);
+            name.textContent = " " + b.name + (b.file ? "" : " \xB7 Icon fehlt");
+            img.alt = "";
+            if (b.file) img.src = mediaURL(b.file);
+            box.setAttribute("aria-label", b.name + " einf\xFCgen");
+            pick.title = "In der Vorschau zeigen";
+            pick.disabled = !b.file;
+            pick.onclick = () => present(b);
+            b.button = pick;
+            b.out = out;
+            pick.append(at, img, name, out);
+            row2.append(box, pick);
+            return row2;
+          }));
+          count();
+          present(buys.find((b) => shown2 && b.token === shown2.token && b.file) || buys.find((b) => b.on && b.file) || null);
+          check().catch((e) => forget(e.message));
+        }
+        $("MatchTier").onchange = render2;
+        $("MatchPlayer").onchange = () => {
+          localStorage.setItem(ACCOUNT, $("MatchPlayer").value);
+          render2();
+          remember(String(match.match_id), match, mark());
+          recent();
+        };
+        let asked = "";
+        const typed = () => ($("MatchId").value.match(/\d{5,}/g) || []).pop();
+        $("MatchId").oninput = () => {
+          asked = "";
+          $("MatchAsk").hidden = true;
+        };
+        function recent() {
+          const list = history();
+          $("MatchRecent").hidden = !list.length;
+          $("MatchHistory").replaceChildren(new Option("Match w\xE4hlen \u2026", ""), ...list.map((m) => new Option(
+            m.id + (m.hero ? " \xB7 " + m.hero : "") + " \xB7 " + new Date(m.at).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }),
+            m.id
+          )));
+        }
+        const mark = () => {
+          const p = match && match.players.find((x) => String(x.account_id) === localStorage.getItem(ACCOUNT));
+          return p ? data.heroes[p.hero_id] || "" : "";
+        };
+        const fetchMatch = (steam) => run2(async () => {
+          const id = steam ? asked : typed();
+          if (!id) throw Error("Match-ID eingeben, z. B. 160895138.");
+          asked = "";
+          $("MatchAsk").hidden = true;
+          match = null;
+          $("MatchBox").hidden = $("MatchEnd").hidden = true;
+          status2("Match " + id + (steam ? " wird bei Steam abgefragt \u2026" : " wird geladen \u2026"));
+          const kept = history().find((m) => m.id === id);
+          let raw = kept ? { match_info: kept.info } : await local(tab.script, id);
+          const offline = !!raw;
+          try {
+            raw = raw || await load("matches/" + id + "/metadata" + (steam ? "" : "?disable_steam=true"));
+          } catch (e) {
+            if (steam || !e.missing) throw Error(e.message + " " + TIP);
+            asked = id;
+            $("MatchAsk").hidden = false;
+            $("MatchAskText").textContent = "Match " + id + " ist noch nicht gespeichert. Bitte die ID pr\xFCfen. Am besten: " + TIP + " Sonst \xFCber den Dienst, dort sind nur 2 Abfragen pro Stunde m\xF6glich.";
+            status2("Match " + id + " ist noch nicht gespeichert. Hinweis unter \u201EItems aus Match\u201C beachten.");
+            return;
+          }
+          const info = raw.match_info || raw;
+          if (!Array.isArray(info.players) || !info.players.length) throw Error("Das Match enth\xE4lt keine Spielerdaten.");
+          data = await gameData(info);
+          match = info;
+          match.match_id = id;
+          $("MatchPlayer").replaceChildren(...info.players.map((p) => new Option(
+            (data.heroes[p.hero_id] || "Held " + p.hero_id) + " \xB7 " + p.kills + "/" + p.deaths + "/" + p.assists + " \xB7 Team " + (p.team + 1),
+            p.account_id
+          )));
+          const mine = localStorage.getItem(ACCOUNT), found = info.players.some((p) => String(p.account_id) === mine);
+          if (found) $("MatchPlayer").value = mine;
+          $("MatchBox").hidden = $("MatchEnd").hidden = false;
+          render2();
+          remember(id, info, mark());
+          recent();
+          status2((offline ? "Match von deinem PC geladen. " : "Match geladen. ") + (found ? "Dein Spieler ist ausgew\xE4hlt." : "Deinen Helden w\xE4hlen.") + ((info.match_pauses || []).length ? " Achtung: Das Match hatte Pausen, Zeiten danach pr\xFCfen." : ""));
+        });
+        $("MatchHistory").onchange = () => {
+          const id = $("MatchHistory").value;
+          if (id) {
+            $("MatchId").value = id;
+            fetchMatch(false);
+          }
+        };
+        recent();
+        $("MatchLoad").onclick = () => fetchMatch(false);
+        $("MatchSteam").onclick = () => fetchMatch(true);
+        $("MatchInsert").onclick = () => run2(async () => {
+          await pending;
+          if (!anchor || anchor.text !== $("MatchClock").value) await capture();
+          const chosen2 = buys.filter((b) => b.on && b.file);
+          if (!chosen2.length) throw Error("Keine Items ausgew\xE4hlt.");
+          const info = await tab.sequence(), jobs = [];
+          if (info.seqId !== anchor.seqId) throw Error("Die Spieluhr geh\xF6rt zu einer anderen Sequenz. \u201EStelle neu \xFCbernehmen\u201C klicken.");
+          for (const b of chosen2) jobs.push(await tab.job(b));
+          const plan = await call2("longformPlan", info.projectId, info.seqId, { clock: anchor.clock, pos: anchor.pos, items: chosen2.map((b, i) => ({ time: b.time, file: jobs[i].file })) });
+          const todo = plan.items.map((p, i) => ({ ...p, job: jobs[i], name: chosen2[i].name })).filter((p) => p.at !== null && !p.present).sort((a, b) => a.at - b.at);
+          const missing = plan.items.filter((p) => p.at === null).length, present2 = plan.items.filter((p) => p.present).length;
+          let free = 0, done = 0, late = 0, first = null;
+          const undo = tab.undo(info);
+          for (const p of todo) {
+            const length = p.job.hold + GAP, at = Math.max(p.at, free);
+            if (at + length > plan.end) {
+              late++;
+              continue;
+            }
+            p.job.at = at;
+            try {
+              undo.add(await call2("longform", info.projectId, info.seqId, p.job));
+            } catch (e) {
+              throw Error(done + " Items eingef\xFCgt, dann Abbruch bei " + p.name + ": " + e.message + (done ? " \u201EZur\xFCck\u201C nimmt sie wieder heraus." : ""));
+            }
+            if (first === null) first = at;
+            free = at + length + 0.04;
+            done++;
+            status2(done + " von " + todo.length + " Items eingef\xFCgt \u2026");
+          }
+          const lost = done ? await undo.show(first + 0.6) : 0;
+          status2(done + " Items eingef\xFCgt." + (lost ? " Achtung: " + lost + " Bilder oder Sounds fehlen in der Timeline." : "") + (missing ? " " + missing + " nicht im Video." : "") + (present2 ? " " + present2 + " waren schon da." : "") + (late ? " " + late + " am Videoende ohne Platz." : ""));
+        });
+        return { render: render2 };
+      }
+      module.exports = { init: init2, markup, finish };
+    }
+  });
+
+  // src/item-card.js
+  var require_item_card = __commonJS({
+    "src/item-card.js"(exports, module) {
+      var W = 760;
+      var PAD = 30;
+      var SLOT = { weapon: ["#c8792b", "#4a2c12", "#2b1b0e"], vitality: ["#6f9a35", "#2c3d17", "#1a2410"], spirit: ["#8a5cc0", "#38245a", "#211636"] };
+      var EFFECT = { StatusEffectEMP: "silenced", StatusEffectDisarmed: "disarmed", StatusEffectStun: "stun", StatusEffectImmobilize: "immobilize", StatusEffectInvisible: "invisible" };
+      var WORDS = {
+        english: { passive: "Passive", active: "Active", souls: "Souls" },
+        german: { passive: "Passiv", active: "Aktiv", souls: "Seelen" }
+      };
+      function stat(p) {
+        if (!p || p.value === void 0 || p.value === null || !p.label) return null;
+        const raw = String(p.value).trim(), n = parseFloat(raw);
+        if (!raw || n === 0) return null;
+        const unit = p.postfix && !raw.endsWith(p.postfix.trim()) ? p.postfix : "";
+        const sign = /sign/.test(p.prefix || "") ? n > 0 && !/^[+-]/.test(raw) ? "+" : "" : (p.prefix || "").replace(/\{[^}]*\}/g, "");
+        return { value: sign + raw + unit, label: p.label, css: p.css_class || "" };
+      }
+      function runs(html) {
+        const out = [];
+        let hi = 0;
+        const clean = String(html || "").replace(/\s+/g, " ").replace(/<svg[\s\S]*?<\/svg>/gi, "").replace(/<br\s*\/?>/gi, " \n ");
+        const open2 = [];
+        for (const part of clean.split(/(<[^>]*>)/)) {
+          if (/^<span/i.test(part)) {
+            const on = /highlight/i.test(part);
+            open2.push(on);
+            if (on) hi++;
+          } else if (/^<\/span/i.test(part)) {
+            if (open2.pop()) hi--;
+          } else if (part && part[0] !== "<") out.push({ t: part.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&"), hi: hi > 0 });
+        }
+        return out;
+      }
+      function parse(item) {
+        const props = item.properties || {}, stats = (names, seen) => (names || []).filter((n) => !seen.has(n) && seen.add(n)).map((n) => stat(props[n])).filter(Boolean);
+        const effects = (list) => (list || []).filter((x) => x && x.localized_name && !props[x.name]).map((x) => ({ value: "", label: x.localized_name, css: EFFECT[x.name] || "" }));
+        const sections = (item.tooltip_sections || []).map((s2) => {
+          const seen = /* @__PURE__ */ new Set(), cooldown = (s2.section_attributes || []).some((a) => [...a.properties || [], ...a.elevated_properties || []].includes("AbilityCooldown")) && stat(props.AbilityCooldown);
+          if (cooldown) seen.add("AbilityCooldown");
+          return { type: s2.section_type || "innate", cooldown: cooldown ? cooldown.value : "", blocks: (s2.section_attributes || []).map((a) => ({
+            text: runs(a.loc_string),
+            main: [...stats([...a.important_properties || [], ...(a.important_properties_with_icon || []).map((x) => x && x.name || x)], seen), ...effects(a.important_properties_with_icon)],
+            more: stats([...a.elevated_properties || [], ...a.properties || []], seen)
+          })).filter((b) => b.text.length || b.main.length || b.more.length) };
+        }).filter((s2) => s2.blocks.length);
+        if (!sections.some((s2) => s2.blocks.some((b) => b.text.length)) && item.description && item.description.desc)
+          sections.push({ type: "passive", blocks: [{ text: runs(item.description.desc), main: [], more: [] }] });
+        return { name: item.name, cost: item.cost || 0, slot: item.item_slot_type || "weapon", sections };
+      }
+      function wrap(g, parts, width, size) {
+        const lines = [[]];
+        let x = 0;
+        for (const p of parts) for (const word of p.t.split(/( +|\n)/)) {
+          if (!word) continue;
+          if (word === "\n") {
+            if (lines[lines.length - 1].length) lines.push([]);
+            x = 0;
+            continue;
+          }
+          g.font = (p.hi ? "700 " : "400 ") + size + "px 'Segoe UI', sans-serif";
+          const w = g.measureText(word).width;
+          if (x + w > width && x > 0) {
+            lines.push([]);
+            x = 0;
+          }
+          if (!x && !word.trim()) continue;
+          lines[lines.length - 1].push({ t: word, x, hi: p.hi });
+          x += w;
+        }
+        return lines.filter((l) => l.length);
+      }
+      function draw(canvas, model2, icon, language) {
+        const g = canvas.getContext("2d"), words = WORDS[language] || WORDS.english, [accent, mid, dark] = SLOT[model2.slot] || SLOT.weapon;
+        const font = (size, weight) => {
+          g.font = (weight || 400) + " " + size + "px 'Segoe UI', sans-serif";
+        };
+        const text = (parts, x, y, size, paint) => {
+          const lines = wrap(g, parts, W - PAD - x, size), step = Math.round(size * 1.32);
+          if (paint) lines.forEach((l, i) => l.forEach((p) => {
+            font(size, p.hi ? 700 : 400);
+            g.fillStyle = p.hi ? "#ffffff" : "#e6dccb";
+            g.fillText(p.t, x + p.x, y + i * step + size);
+          }));
+          return lines.length * step;
+        };
+        const row2 = (s2, x, y, paint, big) => text([{ t: s2.value, hi: true }, { t: " " + s2.label, hi: false }], x, y, big ? 32 : 28, paint);
+        const pass = (paint) => {
+          let y = 166;
+          if (paint) {
+            g.fillStyle = mid;
+            g.fillRect(0, 0, W, y);
+            g.fillStyle = accent;
+            g.fillRect(0, y - 5, W, 5);
+            g.fillStyle = "#f1e4cc";
+            g.fillRect(PAD, 24, 112, 112);
+            if (icon) g.drawImage(icon, PAD + 6, 30, 100, 100);
+            let size = 46;
+            font(size, 700);
+            while (size > 26 && g.measureText(model2.name).width > W - PAD * 2 - 136) font(--size, 700);
+            g.fillStyle = "#fff4dc";
+            g.fillText(model2.name, PAD + 136, 72);
+            font(34, 700);
+            g.fillStyle = "#8df5cf";
+            if (model2.cost) g.fillText(model2.cost.toLocaleString(language === "german" ? "de-DE" : "en-US") + " " + words.souls, PAD + 136, 122);
+          }
+          y += 18;
+          for (const s2 of model2.sections) {
+            if (words[s2.type]) {
+              if (paint) {
+                g.fillStyle = "rgba(0,0,0,.38)";
+                g.fillRect(0, y, W, 46);
+                font(26, 700);
+                g.fillStyle = accent;
+                g.fillText(words[s2.type] + (s2.cooldown ? " \xB7 " + s2.cooldown : ""), PAD, y + 33);
+              }
+              y += 60;
+            }
+            for (const b of s2.blocks) {
+              if (b.text.length) y += text(b.text, PAD, y, 30, paint) + 12;
+              for (const m of b.main) {
+                const h = row2(m, PAD + 20, y + 10, false, true) + 24;
+                if (paint) {
+                  g.fillStyle = "rgba(0,0,0,.3)";
+                  g.fillRect(PAD, y, W - PAD * 2, h);
+                  g.fillStyle = accent;
+                  g.fillRect(PAD, y, 6, h);
+                  row2(m, PAD + 20, y + 10, true, true);
+                }
+                y += h + 8;
+              }
+              for (const m of b.more) y += row2(m, PAD, y, paint, false) + 2;
+              y += 10;
+            }
+          }
+          return y + 12;
+        };
+        canvas.width = W;
+        canvas.height = 10;
+        const H = Math.ceil(pass(false));
+        canvas.height = H;
+        g.beginPath();
+        const r = 18;
+        g.moveTo(r, 0);
+        g.arcTo(W, 0, W, H, r);
+        g.arcTo(W, H, 0, H, r);
+        g.arcTo(0, H, 0, 0, r);
+        g.arcTo(0, 0, W, 0, r);
+        g.closePath();
+        g.clip();
+        g.fillStyle = dark;
+        g.fillRect(0, 0, W, H);
+        pass(true);
+        return { width: W, height: H };
+      }
+      module.exports = { parse, draw };
+    }
+  });
+
+  // src/item-original.js
+  var require_item_original = __commonJS({
+    "src/item-original.js"(exports, module) {
+      var S = 2;
+      var W = 450;
+      var M = 15;
+      var COURAGE = "#EC9719";
+      var SPIRIT = "#CE90FF";
+      var ARMOR = "#00FF99";
+      var SHARD = "#99FFD6";
+      var WHITE = "#FFEFD7";
+      var ICONS = {
+        souls: ["soul.svg", SHARD],
+        cast: ["cast.png"],
+        distance: ["distance.svg", WHITE],
+        range: ["range.svg", WHITE],
+        radius: ["range.svg", WHITE],
+        health: ["health.svg", ARMOR],
+        healing: ["heal.svg", ARMOR],
+        bullet_armor_up: ["armor_bullet_color.svg"],
+        bullet_armor_down: ["armor_bullet_color.svg"],
+        combat_barrier: ["armor_alt.svg", ARMOR],
+        bullet_damage: ["damage_bullet_color.svg"],
+        melee_damage: ["melee.svg", COURAGE],
+        tech_damage: ["damage_magic_color.svg"],
+        tech_power: ["spirit.svg", SPIRIT],
+        spirit: ["spirit.svg", SPIRIT],
+        damage: ["damage_crit.svg", "#FF6A6A"],
+        fire_rate: ["fire_rate.svg", COURAGE],
+        tech_armor_up: ["armor_spirit_color.svg"],
+        tech_armor_down: ["armor_spirit_color.svg"],
+        duration: ["duration.svg", WHITE],
+        slow: ["condition_slow.svg", SPIRIT],
+        move_speed: ["move_speed.svg", ARMOR],
+        movement_speed: ["move_speed.svg", ARMOR],
+        clipsize: ["ammo_clip_size.svg", COURAGE],
+        reload_speed: ["ammo_reload.svg", COURAGE],
+        silenced: ["condition_silence.svg", SPIRIT],
+        disarmed: ["condition_disarm.svg", COURAGE],
+        stun: ["condition_stun.svg", WHITE],
+        immobilize: ["condition_immobilize.svg", WHITE],
+        invisible: ["invisible.svg", WHITE]
+      };
+      var LABEL_COLOR = { bullet_damage: COURAGE, tech_damage: SPIRIT, silenced: SPIRIT, healing: ARMOR, health: ARMOR, souls_penalty: "#ff8888" };
+      var FONTS = {
+        "TS Oracle": ["valveoracle-semibold.ttf", "700"],
+        "TS Pulp": ["valvepulp-bold.ttf", "700"],
+        "TS Radiance": ["radiance-regular.otf", "400"],
+        "TS Radiance#600": ["radiance-semibold.otf", "600"],
+        "TS Radiance#700": ["radiance-bold.otf", "700"],
+        "TS Radiance#i": ["radiance-semibolditalic.otf", "600", "italic"]
+      };
+      var WORDS = { english: { passive: "Passive", active: "Active" }, german: { passive: "Passiv", active: "Aktiv" } };
+      function files(model2) {
+        const out = new Set(["backer", "mask", "header"].map((n) => n + "_" + model2.slot + ".png").concat("soul.svg", "cooldown.png"));
+        for (const s2 of model2.sections) for (const b of s2.blocks) for (const m of b.main) if (ICONS[m.css]) out.add(ICONS[m.css][0]);
+        return [...out];
+      }
+      function draw(canvas, model2, icon, language, parts) {
+        const g = canvas.getContext("2d"), words = WORDS[language] || WORDS.english;
+        const font = (size, weight, family, style) => {
+          g.font = (style ? style + " " : "") + weight + " " + size + "px '" + (family || "TS Radiance") + "', 'Segoe UI', sans-serif";
+        };
+        function wash(img, color2, x, y, w, h) {
+          if (!img) return;
+          const ratio = (img.naturalWidth || 1) / (img.naturalHeight || 1), dw = Math.min(w, h * ratio), dh = dw / ratio;
+          const c = document.createElement("canvas"), k2 = c.getContext("2d");
+          c.width = Math.ceil(dw * S * 2);
+          c.height = Math.ceil(dh * S * 2);
+          k2.drawImage(img, 0, 0, c.width, c.height);
+          if (color2) {
+            k2.globalCompositeOperation = "source-in";
+            k2.fillStyle = color2;
+            k2.fillRect(0, 0, c.width, c.height);
+          }
+          g.drawImage(c, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+        }
+        function lines(parts2, width, size) {
+          const out = [[]];
+          let x = 0;
+          for (const p of parts2) for (const word of p.t.split(/( +|\n)/)) {
+            if (!word) continue;
+            if (word === "\n") {
+              if (out[out.length - 1].length) out.push([]);
+              x = 0;
+              continue;
+            }
+            font(size, p.w);
+            const w = g.measureText(word).width;
+            if (x + w > width && x > 0) {
+              out.push([]);
+              x = 0;
+            }
+            if (!x && !word.trim()) continue;
+            out[out.length - 1].push({ ...p, t: word, x });
+            x += w;
+            out[out.length - 1].width = word.trim() ? x : out[out.length - 1].width;
+          }
+          return out.filter((l) => l.length);
+        }
+        function text(parts2, x, y, width, size, step, paint, centre) {
+          const all = lines(parts2, width, size);
+          if (paint) all.forEach((l, i) => l.forEach((p) => {
+            font(size, p.w);
+            g.fillStyle = p.c;
+            g.fillText(p.t, x + p.x + (centre ? (width - l.width) / 2 : 0), y + i * step + step * 0.74);
+          }));
+          return all.length * step;
+        }
+        const row2 = (s2) => [{ t: s2.value + " ", w: 700, c: WHITE }, { t: s2.label, w: 400, c: "#CDCDCD" }];
+        const box = (x, y, w, h, alpha) => {
+          g.fillStyle = "rgba(0,0,0," + alpha + ")";
+          g.fillRect(x, y, w, h);
+        };
+        function important(s2, x, y, w, h, paint) {
+          const label = [{ t: s2.label, w: 600, c: LABEL_COLOR[s2.css] || WHITE }], tall = text(label, 0, 0, w - 12, 16, 17, false), total = (s2.value ? 27 : 24) + tall;
+          if (!paint) return total + 20;
+          box(x, y, w, h, 0.38);
+          const top = y + (h - total) / 2, symbol = ICONS[s2.css], image = symbol && parts[symbol[0]];
+          font(22, 700);
+          const number = g.measureText(s2.value).width, all = number + (image ? 20 + (s2.value ? 4 : 0) : 0), left = x + (w - all) / 2;
+          if (image) wash(image, symbol[1], left, top + 2, 20, 20);
+          g.fillStyle = "#ffffff";
+          g.fillText(s2.value, left + all - number, top + 20);
+          text(label, x + 6, top + (s2.value ? 27 : 24), w - 12, 16, 17, true, true);
+          return total + 20;
+        }
+        function stats(b, x, y, w, innate, paint) {
+          const main2 = b.main, more = b.more, list = (lx, ly, lw, p) => more.reduce((a, s2) => a + text(row2(s2), lx, ly + a, lw, 18, 24, p), 0);
+          if (innate) return [...main2, ...more].reduce((a, s2) => a + text(row2(s2), x, y + a, w, 19, 26, paint), 0);
+          if (!main2.length) {
+            if (!more.length) return 0;
+            const h2 = Math.max(40, list(0, 0, w - 30, false) + 20);
+            if (paint) {
+              box(x, y, w, h2, 0.38);
+              list(x + 15, y + 10, w - 30, true);
+            }
+            return h2;
+          }
+          if (main2.length === 1 && more.length) {
+            const h2 = Math.max(80, important(main2[0], 0, 0, 130, 0, false), list(0, 0, w - 162, false) + 20);
+            if (paint) {
+              important(main2[0], x, y, 130, h2, true);
+              box(x + 132, y, w - 132, h2, 0.4);
+              list(x + 147, y + (h2 - list(0, 0, w - 162, false)) / 2, w - 162, true);
+            }
+            return h2;
+          }
+          let used = 0;
+          const columns = main2.length === 4 ? 2 : Math.min(3, main2.length), cell = (w - 3 * (columns - 1)) / columns;
+          for (let i = 0; i < main2.length; i += columns) {
+            const part = main2.slice(i, i + columns), h2 = Math.max(main2.length === 4 ? 70 : 80, ...part.map((s2) => important(s2, 0, 0, cell, 0, false)));
+            if (paint) part.forEach((s2, k2) => important(s2, x + k2 * (cell + 3), y + used, cell, h2, true));
+            used += h2 + 3;
+          }
+          if (!more.length) return used - 3;
+          const half = (w - 40) / 2;
+          let h = 20;
+          const cells = [];
+          for (let i = 0; i < more.length; i += 2) {
+            const pair = more.slice(i, i + 2), wide = pair.length === 1 ? w - 30 : half;
+            cells.push([pair, h - 10, wide]);
+            h += Math.max(...pair.map((s2) => text(row2(s2), 0, 0, wide, 18, 24, false)));
+          }
+          if (paint) {
+            box(x, y + used, w, h, 0.4);
+            for (const [pair, dy, wide] of cells) pair.forEach((s2, k2) => text(row2(s2), x + 15 + k2 * (half + 10), y + used + dy, wide, 18, 24, true));
+          }
+          return used + h;
+        }
+        function pass(paint) {
+          const head = 96;
+          let y = head + 11;
+          if (paint) {
+            const top = parts["header_" + model2.slot + ".png"];
+            if (top) {
+              g.save();
+              g.beginPath();
+              g.rect(0, 0, W, head);
+              g.clip();
+              g.drawImage(top, 0, 0, W, W * (top.naturalHeight || 200) / (top.naturalWidth || 781));
+              g.restore();
+            }
+            g.fillStyle = WHITE;
+            g.fillRect(25, 20, 56, 56);
+            if (icon) g.drawImage(icon, 27, 22, 52, 52);
+            let size = 36;
+            font(size, 700, "TS Oracle");
+            while (size > 18 && g.measureText(model2.name).width > W - 95 - 22) font(--size, 700, "TS Oracle");
+            const line = model2.cost ? 48 : 60;
+            g.fillStyle = "rgba(0,0,0,.56)";
+            g.fillText(model2.name, 97, line + 2);
+            g.fillStyle = WHITE;
+            g.fillText(model2.name, 95, line);
+            if (model2.cost) {
+              wash(parts["soul.svg"], SHARD, 95, 56, 16, 20);
+              font(20, 700, "TS Pulp");
+              g.fillStyle = SHARD;
+              g.fillText(model2.cost.toLocaleString(language === "german" ? "de-DE" : "en-US"), 115, 73);
+            }
+          }
+          for (const s2 of model2.sections) {
+            const word = words[s2.type];
+            if (word) {
+              if (paint) {
+                g.fillStyle = s2.type === "active" ? "rgba(16,19,13,.67)" : "rgba(16,19,13,.56)";
+                g.fillRect(20, y, W - 40, 32);
+                g.globalAlpha = s2.type === "active" ? 1 : 0.5;
+                font(18, s2.type === "active" ? 700 : 600, "", s2.type === "active" ? "" : "italic");
+                g.fillStyle = WHITE;
+                g.fillText(word, 30, y + 22);
+                g.globalAlpha = 1;
+                if (s2.cooldown) {
+                  font(18, 700);
+                  const w = g.measureText(s2.cooldown).width + 67;
+                  g.fillStyle = "#10130D";
+                  g.fillRect(W - 20 - w, y, w, 32);
+                  wash(parts["cooldown.png"], "", W - w, y + 5, 22, 22);
+                  g.fillStyle = WHITE;
+                  g.fillText(s2.cooldown, W - w + 27, y + 22);
+                }
+              }
+              y += 32;
+            }
+            s2.blocks.forEach((b, i) => {
+              if (i) y += 10;
+              if (b.text.length) y += (word ? 8 : 0) + text(b.text.map((p) => ({ t: p.t, w: p.hi ? 600 : 400, c: p.hi ? "#F8F8F8" : "#CDCDCD" })), 21, y + (word ? 8 : 0), W - 42, 18, 24, paint);
+              if (b.main.length || b.more.length) {
+                if (word || b.text.length) y += 10;
+                y += stats(b, 20, y, W - 40, !word, paint);
+              }
+            });
+            y += 12;
+          }
+          return y + 18;
+        }
+        const H = Math.ceil(pass(false));
+        canvas.width = W * S;
+        canvas.height = H * S;
+        g.scale(S, S);
+        g.fillStyle = "#10130D";
+        g.fillRect(0, 0, W, H);
+        const back = parts["backer_" + model2.slot + ".png"], mask = parts["mask_" + model2.slot + ".png"];
+        if (back) g.drawImage(back, 0, 0, W, H);
+        pass(true);
+        if (mask) {
+          g.globalCompositeOperation = "destination-in";
+          g.drawImage(mask, 0, 0, W, H);
+          g.globalCompositeOperation = "source-over";
+        }
+        const card = document.createElement("canvas"), k = card.getContext("2d");
+        card.width = canvas.width;
+        card.height = canvas.height;
+        k.drawImage(canvas, 0, 0);
+        canvas.width = (W + M * 2) * S;
+        canvas.height = (H + M * 2) * S;
+        g.save();
+        g.shadowColor = "#000";
+        g.shadowBlur = 10 * S;
+        g.drawImage(card, M * S, M * S);
+        g.restore();
+        g.drawImage(card, M * S, M * S);
+      }
+      module.exports = { draw, files, FONTS };
+    }
+  });
+
+  // src/longform-items.js
+  var require_longform_items = __commonJS({
+    "src/longform-items.js"(exports, module) {
+      var { disk, path, mediaURL } = require_bridge();
+      var { studio } = require_studio_paths();
+      var { runPython } = require_longform_python();
+      var card = require_item_card();
+      var original = require_item_original();
+      var { load } = require_longform_api();
+      var KEY = "trippy.longform.itemview.v1";
+      var WEEK = 7 * 24 * 3600 * 1e3;
+      var HOLD = { card: 3, icon: 1.4 };
+      var SPOTS = { "Links": [0.16, 0.36], "Mitte": [0.5, 0.5], "Oben Mitte": [0.5, 0.25], "Rechts": [0.84, 0.36] };
+      var markup = `
+      <div class="l-row"><label>Ansicht <select id="lItemView"><option value="card">Karte mit Beschreibung</option><option value="icon">Nur Icon</option></select></label>
+        <label>Sprache <select id="lItemLang"><option value="english">Englisch</option><option value="german">Deutsch</option></select></label></div>
+      <div id="lStage" role="group" aria-label="Position im Bild"><i></i><img id="lStageItem" alt="" draggable="false"></div>
+      <small>Item in der Vorschau an die gew\xFCnschte Stelle ziehen. An der Bildmitte rastet es ein.</small>
+      <div class="l-row">${Object.keys(SPOTS).map((n) => `<button data-spot="${n}">${n}</button>`).join("")}</div>
+      <div class="l-row"><label>Gr\xF6\xDFe <input id="lItemSize" type="range" min="50" max="180" value="100"></label>
+        <label>Standzeit (s) <input id="lItemHold" type="number" min="0.1" max="30" step="0.1" value="3"></label></div>
+      <small>Schon eingef\xFCgt, passt aber nicht? Position oben \xE4ndern, dann:</small>
+      <div class="l-row"><button id="lMoveHere">Item am Abspielkopf anpassen</button><button id="lMoveAll">Alle Items anpassen</button></div>`;
+      function hash(text) {
+        let h = 2166136261;
+        for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+        return (h >>> 0).toString(16);
+      }
+      function picture(file) {
+        return new Promise((ok, fail) => {
+          const img = new Image();
+          img.onload = () => ok(img);
+          img.onerror = () => fail(Error("Icon nicht lesbar: " + path.basename(file)));
+          img.src = "data:image/" + (/\.svg$/i.test(file) ? "svg+xml" : "png") + ";base64," + disk.readFileSync(file).toString("base64");
+        });
+      }
+      var ready = null;
+      function originals(folder2, script) {
+        const target = path.join(folder2, "Original"), tools = path.join(studio("08 Deadlock Essentials"), "Tools");
+        async function fetchParts() {
+          if (!disk.existsSync(path.join(tools, "library.py")) || !disk.existsSync(script)) throw Error("Werkzeuge fehlen");
+          await runPython([script, tools, target], 12e4);
+        }
+        if (!ready) ready = (async () => {
+          if (!disk.existsSync(path.join(target, "teile.json"))) await fetchParts();
+          if (typeof FontFace === "function") for (const [name, [file, weight, style]] of Object.entries(original.FONTS)) {
+            const face = new FontFace(name.split("#")[0], new Uint8Array(disk.readFileSync(path.join(target, file))).buffer, { weight, style: style || "normal" });
+            document.fonts.add(await face.load());
+          }
+          return target;
+        })().catch((e) => {
+          ready = null;
+          throw e;
+        });
+        return ready;
+      }
+      function init2($, run2, status2, script) {
+        let state = { view: "card", lang: "english", x: 0.16, y: 0.36, size: 100, hold: null };
+        try {
+          state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) };
+        } catch (_) {
+        }
+        const texts = {};
+        let note = "", shown2 = { file: "", width: 200, height: 200 }, asked = 0;
+        const save2 = () => localStorage.setItem(KEY, JSON.stringify(state));
+        async function descriptions(token) {
+          const lang = state.lang, folder2 = path.join(studio("Longform-Medien"), "Karten"), file = path.join(folder2, "texte2-" + lang + ".json");
+          if (!texts[lang]) try {
+            texts[lang] = JSON.parse(disk.readFileSync(file, "utf8"));
+          } catch (_) {
+          }
+          const old = texts[lang];
+          if (!old || Date.now() - old.at > WEEK || !old.items[token]) try {
+            status2("Item-Beschreibungen werden geladen \u2026");
+            const rows = await load("assets/items/by-type/upgrade?language=" + lang), items = {};
+            for (const i of rows) if (i.shopable) items[i.class_name] = card.parse(i);
+            texts[lang] = { at: Date.now(), items };
+            disk.mkdirSync(folder2, { recursive: true });
+            disk.writeFileSync(file, JSON.stringify(texts[lang]));
+          } catch (e) {
+            if (!old || !old.items[token]) throw Error(e.message + " Alternativ Ansicht \u201ENur Icon\u201C w\xE4hlen.");
+          }
+          const model2 = texts[lang].items[token];
+          if (!model2) throw Error("F\xFCr dieses Item gibt es keine Beschreibung. Ansicht \u201ENur Icon\u201C w\xE4hlen.");
+          return { model: model2, lang, folder: folder2 };
+        }
+        async function visual(item) {
+          if (state.view === "icon") return item.file;
+          const { model: model2, lang, folder: folder2 } = await descriptions(item.token);
+          let parts = null;
+          try {
+            parts = await originals(folder2, script());
+          } catch (_) {
+            note = " Originalteile nicht lesbar, darum einfache Karte.";
+          }
+          const file = path.join(folder2, String(item.token).replace(/[^\w-]/g, "_") + "-" + lang + "-" + hash((parts ? "original1" : "2") + JSON.stringify(model2)) + ".png");
+          if (!disk.existsSync(file)) {
+            const canvas = document.createElement("canvas"), icon = await picture(item.file);
+            if (parts) {
+              const images = {};
+              for (const name of original.files(model2)) if (disk.existsSync(path.join(parts, name))) images[name] = await picture(path.join(parts, name));
+              original.draw(canvas, model2, icon, lang, images);
+            } else card.draw(canvas, model2, icon, lang);
+            disk.mkdirSync(folder2, { recursive: true });
+            disk.writeFileSync(file, canvas.toDataURL("image/png").split(",")[1], "base64");
+          }
+          return file;
+        }
+        function place(width, height, view = state.view) {
+          const ratio = height / width * (16 / 9);
+          let w = (view === "icon" ? 0.075 : 0.224) * state.size / 100;
+          if (w * ratio > 0.94) w = 0.94 / ratio;
+          const fit = (v, half) => Math.min(Math.max(v, half + 0.01), 0.99 - half);
+          return { width: w, x: fit(state.x, w / 2), y: fit(state.y, w * ratio / 2) };
+        }
+        function layout() {
+          const p = place(shown2.width, shown2.height), img = $("StageItem");
+          img.style.width = p.width * 100 + "%";
+          img.style.left = p.x * 100 + "%";
+          img.style.top = p.y * 100 + "%";
+        }
+        async function preview2(item, quiet) {
+          const turn = ++asked;
+          if (!item) return;
+          note = "";
+          const file = await visual(item);
+          if (turn !== asked) return;
+          if (!quiet) status2(item.name + " ausgew\xE4hlt." + note);
+          const img = $("StageItem");
+          img.onload = () => {
+            shown2 = { file, width: img.naturalWidth || 200, height: img.naturalHeight || 200 };
+            layout();
+          };
+          img.src = mediaURL(file);
+        }
+        let current = null;
+        function select(item) {
+          current = item;
+          run2(() => preview2(item));
+        }
+        function show(item) {
+          current = item;
+          return preview2(item, true).catch((e) => status2(e.message, true));
+        }
+        function controls() {
+          $("ItemView").value = state.view;
+          $("ItemLang").value = state.lang;
+          $("ItemLang").disabled = state.view === "icon";
+          $("ItemSize").value = state.size;
+          $("ItemHold").value = state.hold || HOLD[state.view];
+        }
+        $("ItemView").onchange = () => {
+          state.view = $("ItemView").value;
+          state.hold = null;
+          save2();
+          controls();
+          layout();
+          select(current);
+        };
+        $("ItemLang").onchange = () => {
+          state.lang = $("ItemLang").value;
+          save2();
+          select(current);
+        };
+        $("ItemSize").oninput = () => {
+          state.size = Number($("ItemSize").value);
+          save2();
+          layout();
+        };
+        $("ItemHold").onchange = () => {
+          state.hold = Number($("ItemHold").value) || null;
+          save2();
+        };
+        for (const b of $("Stage").parentNode.querySelectorAll("[data-spot]"))
+          b.onclick = () => {
+            [state.x, state.y] = SPOTS[b.dataset.spot];
+            save2();
+            layout();
+          };
+        const drag2 = (e) => {
+          const r = $("Stage").getBoundingClientRect(), snap = (v) => Math.abs(v - 0.5) < 0.02 ? 0.5 : Math.min(1, Math.max(0, v));
+          if (!r.width || !r.height) return;
+          state.x = snap((e.clientX - r.left) / r.width);
+          state.y = snap((e.clientY - r.top) / r.height);
+          layout();
+        };
+        $("Stage").onpointerdown = (e) => {
+          if ($("Stage").setPointerCapture && e.pointerId !== void 0) $("Stage").setPointerCapture(e.pointerId);
+          $("Stage").onpointermove = drag2;
+          drag2(e);
+        };
+        $("Stage").onpointerup = $("Stage").onpointercancel = () => {
+          $("Stage").onpointermove = null;
+          save2();
+        };
+        controls();
+        layout();
+        return { visual, place, select, show };
+      }
+      module.exports = { init: init2, markup };
+    }
+  });
+
+  // src/intro-text.js
+  var require_intro_text = __commonJS({
+    "src/intro-text.js"(exports, module) {
+      var W = 2560;
+      var H = 720;
+      var EDGE = 130;
+      var TWITCH = "M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z";
+      var DEFAULTS = {
+        title: "TRIPPYMELO",
+        link: "twitch.tv/trippymelo",
+        logo: true,
+        font: "Segoe UI",
+        weight: 600,
+        italic: false,
+        size: 100,
+        spacing: 6,
+        color: "#ffffff",
+        linkColor: "#ffffff",
+        stroke: 0,
+        strokeColor: "#000000",
+        shadow: 45,
+        shadowBlur: 20,
+        shadowDistance: 6,
+        shadowColor: "#000000"
+      };
+      var LOOKS = {
+        "Schlicht": { color: "#ffffff", linkColor: "#ffffff", stroke: 0, shadow: 45, shadowBlur: 20, shadowDistance: 6, shadowColor: "#000000" },
+        "Kontur": { color: "#ffffff", linkColor: "#ffffff", stroke: 12, strokeColor: "#000000", shadow: 0 },
+        "Schatten": { color: "#ffffff", linkColor: "#ffffff", stroke: 0, shadow: 90, shadowBlur: 10, shadowDistance: 14, shadowColor: "#000000" },
+        "Leuchten": { color: "#ffffff", linkColor: "#ffffff", stroke: 0, shadow: 100, shadowBlur: 60, shadowDistance: 0, shadowColor: "#a855f7" }
+      };
+      var number = (v, min, max, or) => Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Number(v))) : or;
+      var colour = (v, or) => /^#[0-9a-f]{6}$/i.test(v) ? v : or;
+      function clean(raw) {
+        const s2 = { ...DEFAULTS, ...raw }, d = DEFAULTS;
+        return {
+          title: String(s2.title).slice(0, 60),
+          link: String(s2.link).slice(0, 80),
+          logo: !!s2.logo,
+          font: String(s2.font || d.font),
+          italic: !!s2.italic,
+          weight: number(s2.weight, 100, 900, d.weight),
+          size: number(s2.size, 30, 200, d.size),
+          spacing: number(s2.spacing, 0, 40, d.spacing),
+          color: colour(s2.color, d.color),
+          linkColor: colour(s2.linkColor, d.linkColor),
+          stroke: number(s2.stroke, 0, 40, 0),
+          strokeColor: colour(s2.strokeColor, d.strokeColor),
+          shadow: number(s2.shadow, 0, 100, 0),
+          shadowBlur: number(s2.shadowBlur, 0, 100, 0),
+          shadowDistance: number(s2.shadowDistance, 0, 60, 0),
+          shadowColor: colour(s2.shadowColor, d.shadowColor)
+        };
+      }
+      function draw(canvas, raw) {
+        const s2 = clean(raw), layer = document.createElement("canvas"), g = layer.getContext("2d");
+        layer.width = canvas.width = W;
+        layer.height = canvas.height = H;
+        const setFont = (px) => {
+          g.font = (s2.italic ? "italic " : "") + s2.weight + " " + px + "px '" + s2.font.replace(/['\\]/g, "") + "', 'Segoe UI', sans-serif";
+        };
+        const lines = [];
+        if (s2.title.trim()) lines.push({ text: s2.title.trim(), px: 250, color: s2.color });
+        if (s2.link.trim()) lines.push({ text: s2.link.trim(), px: 96, color: s2.linkColor, logo: s2.logo });
+        const measure = (l, k2) => {
+          const px = l.px * k2, gap = px * s2.spacing / 100;
+          setFont(px);
+          const chars = gap ? [...l.text] : [l.text], widths = chars.map((c) => g.measureText(c).width), icon = l.logo ? px * 1.25 : 0;
+          return { px, gap, chars, widths, icon, width: icon + widths.reduce((a, b) => a + b, 0) + gap * (chars.length - 1) };
+        };
+        let k = s2.size / 100;
+        const widest = Math.max(1, ...lines.map((l) => measure(l, k).width)), tall = lines.reduce((a, l) => a + l.px * 1.3, 0) * k || 1;
+        k *= Math.min(1, (W - EDGE * 2) / widest, (H - EDGE) / tall);
+        let y = (H - lines.reduce((a, l) => a + l.px * 1.3, 0) * k) / 2;
+        g.textBaseline = "alphabetic";
+        g.lineJoin = "round";
+        for (const l of lines) {
+          const m = measure(l, k), base = y + m.px * 1.02, left = (W - m.width) / 2, stroke = s2.stroke * k * 2 * (l.px === 250 ? 1 : 0.55);
+          const each = (paint) => {
+            let x = left + m.icon;
+            m.chars.forEach((c, i) => {
+              g[paint](c, x, base);
+              x += m.widths[i] + m.gap;
+            });
+          };
+          const icon = l.logo && typeof Path2D === "function" ? new Path2D(TWITCH) : null, scale = m.px * 0.92 / 24;
+          const logo = (paint) => {
+            if (!icon) return;
+            g.save();
+            g.translate(left, base - m.px * 0.8);
+            g.scale(scale, scale);
+            if (paint === "stroke") g.lineWidth = stroke / scale;
+            g[paint](icon);
+            g.restore();
+          };
+          if (stroke) {
+            g.strokeStyle = s2.strokeColor;
+            g.lineWidth = stroke;
+            logo("stroke");
+            each("strokeText");
+          }
+          g.fillStyle = l.color;
+          logo("fill");
+          each("fillText");
+          y += l.px * 1.3 * k;
+        }
+        const out = canvas.getContext("2d");
+        out.clearRect(0, 0, W, H);
+        if (s2.shadow) {
+          out.save();
+          out.shadowColor = s2.shadowColor + Math.round(s2.shadow * 2.55).toString(16).padStart(2, "0");
+          out.shadowBlur = s2.shadowBlur;
+          out.shadowOffsetX = out.shadowOffsetY = s2.shadowDistance;
+          out.drawImage(layer, 0, 0);
+          out.restore();
+        }
+        out.drawImage(layer, 0, 0);
+      }
+      module.exports = { draw, clean, DEFAULTS, LOOKS };
+    }
+  });
+
+  // src/longform-intro.js
+  var require_longform_intro = __commonJS({
+    "src/longform-intro.js"(exports, module) {
+      var { disk, path } = require_bridge();
+      var { studio } = require_studio_paths();
+      var { families } = require_fonts();
+      var { draw, clean, DEFAULTS, LOOKS } = require_intro_text();
+      var KEY = "trippy.longform.introtext.v1";
+      var slider = (id, label, min, max) => `<label>${label} <input id="lI${id}" type="range" min="${min}" max="${max}"></label>`;
+      var markup = `<div id="lIntroEdit">
+      <canvas id="lICanvas" aria-label="Vorschau des Introtexts"></canvas>
+      <div class="l-row">${Object.keys(LOOKS).map((n) => `<button data-look="${n}">${n}</button>`).join("")}</div>
+      <div class="l-grid">
+        <label>Text <input id="lItitle" type="text" maxlength="60"></label>
+        <label>Zweite Zeile <input id="lIlink" type="text" maxlength="80"></label>
+        <label>Schriftart <select id="lIfont"></select></label>
+        <label>Schnitt <select id="lIweight"><option value="400">Normal</option><option value="600">Halbfett</option><option value="700">Fett</option><option value="900">Extra fett</option></select></label>
+        ${slider("size", "Gr\xF6\xDFe", 30, 200)}${slider("spacing", "Abstand", 0, 40)}
+        <label>Textfarbe <input id="lIcolor" type="color"></label><label>Farbe 2. Zeile <input id="lIlinkColor" type="color"></label>
+        ${slider("stroke", "Kontur", 0, 40)}<label>Konturfarbe <input id="lIstrokeColor" type="color"></label>
+        ${slider("shadow", "Schatten", 0, 100)}<label>Schattenfarbe <input id="lIshadowColor" type="color"></label>
+        ${slider("shadowBlur", "Weichheit", 0, 100)}${slider("shadowDistance", "Versatz", 0, 60)}
+      </div>
+      <div class="l-row"><label><input id="lIlogo" type="checkbox"> Twitch-Logo</label><label><input id="lIitalic" type="checkbox"> Kursiv</label></div></div>`;
+      function hash(text) {
+        let h = 2166136261;
+        for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+        return (h >>> 0).toString(16);
+      }
+      function init2($) {
+        let style = clean({}), fonts = false;
+        try {
+          style = clean(JSON.parse(localStorage.getItem(KEY)) || {});
+        } catch (_) {
+        }
+        const field = (k) => $("I" + k), keys = Object.keys(DEFAULTS);
+        function fill() {
+          if (![...field("font").options].some((o) => o.value === style.font)) field("font").add(new Option(style.font, style.font));
+          for (const k of keys) if (typeof DEFAULTS[k] === "boolean") field(k).checked = style[k];
+          else field(k).value = String(style[k]);
+        }
+        function change() {
+          const next = {};
+          for (const k of keys) next[k] = typeof DEFAULTS[k] === "boolean" ? field(k).checked : field(k).value;
+          style = clean(next);
+          localStorage.setItem(KEY, JSON.stringify(style));
+          draw($("ICanvas"), style);
+        }
+        for (const k of keys) field(k).oninput = field(k).onchange = change;
+        for (const b of $("IntroEdit").querySelectorAll("[data-look]"))
+          b.onclick = () => {
+            style = clean({ ...style, ...LOOKS[b.dataset.look] });
+            fill();
+            change();
+          };
+        fill();
+        return {
+          show() {
+            if (!fonts) {
+              fonts = true;
+              field("font").replaceChildren(...families().map((f) => new Option(f, f)));
+              fill();
+            }
+            draw($("ICanvas"), style);
+          },
+          file() {
+            if (!style.title.trim() && !style.link.trim()) throw Error("Introtext ist leer. Text oder zweite Zeile eingeben.");
+            const folder2 = path.join(studio("Longform-Medien"), "Intro"), file = path.join(folder2, "Intro-" + hash("1" + JSON.stringify(style)) + ".png");
+            if (!disk.existsSync(file)) {
+              const canvas = document.createElement("canvas");
+              draw(canvas, style);
+              disk.mkdirSync(folder2, { recursive: true });
+              disk.writeFileSync(file, canvas.toDataURL("image/png").split(",")[1], "base64");
+            }
+            return file;
+          }
+        };
+      }
+      module.exports = { init: init2, markup };
+    }
+  });
+
+  // src/longform-outro.js
+  var require_longform_outro = __commonJS({
+    "src/longform-outro.js"(exports, module) {
+      var { disk, path } = require_bridge();
+      var { outroArt } = require_outro();
+      var { weights } = require_model();
+      var SCALE = 0.68;
+      function options(s2) {
+        return {
+          line: s2.outroLine,
+          name: s2.outroName,
+          bg: s2.outroBg,
+          ink: s2.outroInk,
+          stroke: s2.outroStroke,
+          font: s2.outroFont,
+          weight: weights[s2.outroWeight] || 900,
+          logos: [["YouTube", s2.outroYouTube], ["TikTok", s2.outroTikTok], ["Twitch", s2.outroTwitch]].filter((l) => l[1]).map((l) => l[0]),
+          lineSize: s2.outroLineSize,
+          lineInk: s2.outroLineInk,
+          lineStroke: s2.outroLineStroke,
+          lineStrokeWidth: s2.outroLineStrokeWidth,
+          nameSize: s2.outroNameSize,
+          nameStrokeWidth: s2.outroNameStrokeWidth,
+          logoSize: s2.outroLogoSize,
+          logoStroke: s2.outroLogoStroke,
+          logoBorder: s2.outroLogoBorder,
+          scale: SCALE
+        };
+      }
+      function hash(text) {
+        let h = 5381;
+        for (let i = 0; i < text.length; i++) h = (Math.imul(h, 33) ^ text.charCodeAt(i)) >>> 0;
+        return h.toString(16);
+      }
+      function file(folder2, settings) {
+        const o = options(settings), target = path.join(folder2, "Outro-" + hash("1" + JSON.stringify(o)) + ".tga");
+        if (!disk.existsSync(target)) {
+          disk.mkdirSync(folder2, { recursive: true });
+          disk.writeFileSync(target, outroArt(1920, 1080, o).bytes);
+        }
+        return target;
+      }
+      function preview2(canvas, settings) {
+        const art = outroArt(480, 270, options(settings)), g = canvas.getContext("2d"), image = g.createImageData(480, 270);
+        for (let i = 0; i < 480 * 270 * 4; i += 4) {
+          image.data[i] = art.bytes[18 + i + 2];
+          image.data[i + 1] = art.bytes[18 + i + 1];
+          image.data[i + 2] = art.bytes[18 + i];
+          image.data[i + 3] = 255;
+        }
+        g.putImageData(image, 0, 0);
+      }
+      var markup = `
+    <section class="l-card"><strong>Outro</strong>
+      <canvas id="lOutroCanvas" width="480" height="270"></canvas>
+      <small>Wie bei den Shorts. Text, Farben und Logos \xE4nderst du im Tab Short unter Outro.</small>
+      <div class="l-row"><label>Dauer (s) <input id="lOutroHold" type="number" min="1" max="20" step="0.5" value="5"></label></div>
+      <button class="primary" id="lOutroInsert">Outro ans Videoende setzen</button></section>`;
+      module.exports = { file, preview: preview2, markup, options };
+    }
+  });
+
+  // src/longform-likes.js
+  var require_longform_likes = __commonJS({
+    "src/longform-likes.js"(exports, module) {
+      var AUTO = [[60, 1], [15 * 60, 2], [Infinity, 3]];
+      var NEAR = 30;
+      function spread(end, length, wanted) {
+        const count = wanted || AUTO.find(([limit]) => end < limit)[1];
+        const edge = Math.min(45, Math.max(8, end * 0.06)), first = edge, last = end - edge - length;
+        if (last < 0 || count > 1 && last - first < (count - 1) * (length + 10))
+          throw Error("Das Video ist f\xFCr " + count + " Einblendung" + (count > 1 ? "en" : "") + " zu kurz.");
+        if (count === 1) return [Math.min(first, last)];
+        return Array.from({ length: count }, (_, i) => first + (last - first) * i / (count - 1));
+      }
+      var missing = (times, present) => times.filter((t) => !present.some((p) => Math.abs(p - t) < NEAR));
+      var clock = (t) => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+      module.exports = { spread, missing, clock };
+    }
+  });
+
+  // src/wav.js
+  var require_wav = __commonJS({
+    "src/wav.js"(exports, module) {
+      function encode(channels, rate) {
+        const n = channels[0].length, c = channels.length, out = new ArrayBuffer(44 + n * c * 2), v = new DataView(out);
+        const text = (at, s2) => {
+          for (let i = 0; i < s2.length; i++) v.setUint8(at + i, s2.charCodeAt(i));
+        };
+        text(0, "RIFF");
+        v.setUint32(4, 36 + n * c * 2, true);
+        text(8, "WAVEfmt ");
+        v.setUint32(16, 16, true);
+        v.setUint16(20, 1, true);
+        v.setUint16(22, c, true);
+        v.setUint32(24, rate, true);
+        v.setUint32(28, rate * c * 2, true);
+        v.setUint16(32, c * 2, true);
+        v.setUint16(34, 16, true);
+        text(36, "data");
+        v.setUint32(40, n * c * 2, true);
+        for (let i = 0, at = 44; i < n; i++) for (let k = 0; k < c; k++, at += 2) v.setInt16(at, Math.round(Math.max(-1, Math.min(1, channels[k][i])) * 32767), true);
+        return new Uint8Array(out);
+      }
+      function decode(bytes) {
+        const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), tag = (at2) => String.fromCharCode(v.getUint8(at2), v.getUint8(at2 + 1), v.getUint8(at2 + 2), v.getUint8(at2 + 3));
+        if (v.byteLength < 44 || tag(0) !== "RIFF" || tag(8) !== "WAVE") throw Error("Messdatei ist keine WAV-Datei.");
+        let at = 12, format = null;
+        while (at + 8 <= v.byteLength) {
+          const name = tag(at), size = v.getUint32(at + 4, true), body = at + 8;
+          if (name === "fmt ") format = { count: v.getUint16(body + 2, true), rate: v.getUint32(body + 4, true), bits: v.getUint16(body + 14, true) };
+          if (name === "data") {
+            if (!format || ![16, 24].includes(format.bits)) throw Error("WAV-Format der Messdatei nicht unterst\xFCtzt.");
+            const step = format.bits / 8, n = Math.floor(Math.min(size, v.byteLength - body) / (step * format.count));
+            const channels = Array.from({ length: format.count }, () => new Float32Array(n));
+            for (let i = 0, p = body; i < n; i++) for (let c = 0; c < format.count; c++, p += step)
+              channels[c][i] = step === 2 ? v.getInt16(p, true) / 32768 : (v.getInt8(p + 2) << 16 | v.getUint16(p, true)) / 8388608;
+            return { rate: format.rate, channels };
+          }
+          at = body + size + (size & 1);
+        }
+        throw Error("Messdatei enth\xE4lt keinen Ton.");
+      }
+      var STAGES = [[1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585], [1, -2, 1, -1.99004745483398, 0.99007225036621]];
+      function blocks({ rate, channels }) {
+        if (rate !== 48e3) throw Error("Messdatei muss 48 kHz haben.");
+        const hop = 4800, steps = Math.floor(channels[0].length / hop), energy = new Float64Array(steps);
+        let peak = 0;
+        for (const data of channels.slice(0, 2)) {
+          const z = STAGES.map(() => [0, 0]);
+          for (let i = 0; i < steps * hop; i++) {
+            let x = data[i];
+            const a = Math.abs(x);
+            if (a > peak) peak = a;
+            for (let k = 0; k < 2; k++) {
+              const [b0, b1, b2, a1, a2] = STAGES[k], y = b0 * x + z[k][0];
+              z[k][0] = b1 * x - a1 * y + z[k][1];
+              z[k][1] = b2 * x - a2 * y;
+              x = y;
+            }
+            energy[i / hop | 0] += x * x;
+          }
+        }
+        const out = [];
+        for (let i = 0; i + 4 <= steps; i++) out.push((energy[i] + energy[i + 1] + energy[i + 2] + energy[i + 3]) / (hop * 4));
+        return { out, peak };
+      }
+      var mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+      var lufs = (e) => -0.691 + 10 * Math.log10(e);
+      function loudness(parts) {
+        let all = [], peak = 0;
+        for (const p of parts) {
+          const b = blocks(p);
+          all = all.concat(b.out);
+          peak = Math.max(peak, b.peak);
+        }
+        all = all.filter((e) => e > 0 && lufs(e) > -70);
+        if (!all.length) return null;
+        const gate = lufs(mean(all)) - 10, loud = all.filter((e) => lufs(e) > gate);
+        return { lufs: lufs(mean(loud)), peak: 20 * Math.log10(peak) };
+      }
+      module.exports = { encode, decode, loudness };
+    }
+  });
+
+  // src/whoosh.js
+  var require_whoosh = __commonJS({
+    "src/whoosh.js"(exports, module) {
+      var { encode } = require_wav();
+      var RATE = 48e3;
+      function shape(fade) {
+        const length = Math.min(6, Math.max(1.8, fade * 1.1 + 0.6)), peak = length * 0.58;
+        return { length, peak };
+      }
+      function whoosh(fade) {
+        const { length, peak } = shape(fade), n = Math.round(length * RATE), out = [new Float32Array(n), new Float32Array(n)];
+        let seed = 20261226, top = 0;
+        const noise = () => {
+          seed = Math.imul(seed, 1664525) + 1013904223 >>> 0;
+          return seed / 2147483648 - 1;
+        };
+        for (let c = 0; c < 2; c++) {
+          let low = 0, band = 0, low2 = 0, band2 = 0, phase = 0;
+          for (let i = 0; i < n; i++) {
+            const t = i / RATE, x = t < peak ? t / peak : Math.max(0, 1 - (t - peak) / (length - peak));
+            const level = t < peak ? Math.pow(x, 2.6) : x * x, sweep = t < peak ? x * x : Math.sqrt(x);
+            const f = 2 * Math.sin(Math.PI * (180 + 3200 * sweep) / RATE), white = noise();
+            low += f * band;
+            band += f * (white - low - 0.9 * band);
+            const f2 = f * 0.35;
+            low2 += f2 * band2;
+            band2 += f2 * (white - low2 - 0.8 * band2);
+            phase += 2 * Math.PI * (38 + 34 * sweep) / RATE;
+            const side = c ? 1 - 0.25 * Math.cos(Math.PI * t / length) : 1 + 0.25 * Math.cos(Math.PI * t / length);
+            const v = level * (side * (band + 1.1 * band2) + 0.35 * Math.sin(phase));
+            out[c][i] = v;
+            if (Math.abs(v) > top) top = Math.abs(v);
+          }
+        }
+        for (const data of out) for (let i = 0; i < n; i++) data[i] *= 0.7 / top;
+        return encode(out, RATE);
+      }
+      module.exports = { whoosh, shape };
+    }
+  });
+
+  // src/longform-tab.js
+  var require_longform_tab = __commonJS({
+    "src/longform-tab.js"(exports, module) {
+      var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
+      var { studio } = require_studio_paths();
+      var { readAssets, readArchive, visibleAssets, hiddenEvents } = require_assets_tab();
+      var match = require_longform_match();
+      var view = require_longform_items();
+      var introText = require_longform_intro();
+      var outro = require_longform_outro();
+      var likes = require_longform_likes();
+      var { whoosh, shape } = require_whoosh();
+      var PREFS = "trippy.longform.";
+      var LIMIT = 60;
+      function panelDir() {
+        var _a, _b;
+        const raw = String(((_b = (_a = window.__adobe_cep__) == null ? void 0 : _a.getSystemPath) == null ? void 0 : _b.call(_a, "extension")) || "");
+        const dir = /^file:/i.test(raw) ? decodeURIComponent(raw.replace(/^file:\/\/\/?/i, "")) : raw;
+        if (!dir) throw Error("Panelordner nicht gefunden. Panel in Premiere neu \xF6ffnen.");
+        return dir;
+      }
+      function bundled(name) {
+        const target = path.join(studio("Longform-Medien"), name);
+        if (!disk.existsSync(target)) {
+          const source = path.join(panelDir(), "longform", name);
+          disk.mkdirSync(path.dirname(target), { recursive: true });
+          disk.copyFileSync(source, target);
+        }
+        return target;
+      }
+      function pngSize(file) {
+        const head = nativeRequire("buffer").Buffer.alloc(24), fd = disk.openSync(file, "r");
+        try {
+          disk.readSync(fd, head, 0, 24, 0);
+        } finally {
+          disk.closeSync(fd);
+        }
+        if (head.toString("latin1", 1, 4) !== "PNG") throw Error("Keine g\xFCltige PNG-Datei: " + path.basename(file));
+        return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
+      }
+      function pickFile() {
+        const chooser = window.cep && window.cep.fs;
+        if (!chooser || typeof chooser.showOpenDialog !== "function") throw Error("Dateiauswahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
+        const r = chooser.showOpenDialog(false, false, "PNG oder MOV w\xE4hlen", "", ["png", "mov"]);
+        if (r.err) throw Error("CEP-Dateidialog meldet Fehler " + r.err);
+        const file = r.data && r.data[0];
+        if (file && !/\.(png|mov)$/i.test(file)) throw Error("Bitte eine PNG- oder MOV-Datei w\xE4hlen.");
+        return file || null;
+      }
+      function init2(root, status2, run2, settings) {
+        const $ = (id) => root.querySelector("#l" + id);
+        const card = (key, title, spots, hold, extra) => `
+    <section class="l-card"><strong>${title}</strong>
+      <div class="l-row"><img id="l${key}Image" alt=""><small id="l${key}File"></small></div>
+      <div class="l-row"><button id="l${key}Pick">Eigene Datei \u2026</button><button id="l${key}Reset">Standard</button></div>
+      <div class="l-row"><label>Position <select id="l${key}Spot">${spots}</select></label>
+        <label>Standzeit (s) <input id="l${key}Hold" type="number" min="0.1" max="30" step="0.1" value="${hold}"></label></div>
+      ${extra}<button class="primary" id="l${key}Insert">${title} einf\xFCgen</button></section>`;
+        root.innerHTML = `
+    <small>Bausteine kommen am Abspielkopf auf freie Spuren einer 16:9-Sequenz.</small>
+    <section class="l-card"><strong>Longform-Video</strong>
+      <div class="l-row"><label><input id="lWithIntro" type="checkbox" checked> Intro</label><label><input id="lWithLike" type="checkbox" checked> Like/Abo</label><label><input id="lWithOutro" type="checkbox" checked> Outro</label></div>
+      <button class="primary" id="lVideoCreate">Longform-Video erstellen</button>
+      <div class="l-row"><button id="lVideoUndo" disabled>Zur\xFCck</button></div>
+      <small>F\xFCgt alles mit einem Klick ein: Intro an den Anfang, Like/Abo verteilt, Outro ans Ende. Es gelten die Einstellungen der Karten unten. Was schon da ist, wird nicht doppelt eingef\xFCgt. Items f\xFCgst du selbst ein.</small></section>
+    <section class="l-card"><strong>Items</strong>
+      <div class="l-row l-modes" role="group" aria-label="Quelle der Items"><button data-mode="one">Einzelnes Item</button><button data-mode="match">Aus Match</button></div>
+      <div id="lModeOne">
+      <input id="lSearch" type="search" placeholder="Item suchen" aria-label="Item suchen">
+      <div id="lGrid"></div><small id="lCount"></small></div>
+      <div id="lModeMatch">${match.markup}</div>
+${view.markup}
+      <label class="l-row"><input id="lPop" type="checkbox" checked> Pop-Sound</label>
+      <button class="primary" id="lItemInsert" disabled>Item einf\xFCgen</button>
+      <div id="lModeEnd">${match.finish}</div>
+      <div class="l-row"><button id="lItemUndo" disabled>Zur\xFCck</button><button id="lItemClear">Alle Items entfernen</button></div>
+      <small>\u201EZur\xFCck\u201C nimmt das letzte Einf\xFCgen heraus. \u201EAlle Items entfernen\u201C l\xF6scht nur Items und ihre Sounds aus diesem Tab.</small></section>
+    ${card(
+          "Like",
+          "Like/Abo",
+          '<option value="0.5,0.7407">Unten Mitte</option><option value="0.5,0.15">Oben Mitte</option><option value="0.15625,0.5">Links</option>',
+          "2.5",
+          '<label class="l-row"><input id="lClick" type="checkbox" checked> Klick-Ton der Animation</label><div class="l-row"><label>Anzahl <select id="lLikeCount"><option value="0">Automatisch</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label><button id="lLikeSpread">\xDCbers ganze Video verteilen</button></div><small>Automatisch: Anfang und Ende, ab 15 Minuten auch die Mitte.</small>'
+        )}
+    ${card(
+          "Intro",
+          "Intro",
+          '<option value="0.5,0.5">Mitte</option><option value="0.5,0.25">Oben</option>',
+          "1.8",
+          introText.markup + '<label class="l-row">Unsch\xE4rfe am Anfang <input id="lBlur" type="range" min="0" max="100" value="40"></label><label class="l-row">Verlauf ins Match <input id="lFade" type="range" min="0.5" max="10" step="0.5" value="3"> <output id="lFadeText"></output></label><small>Nach der Standzeit werden Text und Unsch\xE4rfe \xFCber diese Zeit immer schw\xE4cher. Im gesamten Intro darf kein Schnitt im Gameplay liegen.</small><div class="l-row"><label><input id="lWhoosh" type="checkbox" checked> Whoosh im \xDCbergang</label><label>Lautst\xE4rke <input id="lWhooshGain" type="range" min="-30" max="0" value="-10"></label><button id="lWhooshPlay">Anh\xF6ren</button></div>'
+        )}
+    ${outro.markup}`;
+        let items = [], archive = [], selected = null, stamp = "";
+        function render2() {
+          const words = $("Search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+          const hits = visibleAssets(items).filter((a) => words.every((w) => a._search.includes(w)));
+          $("Grid").replaceChildren(...hits.slice(0, LIMIT).map((a) => {
+            const btn2 = document.createElement("button"), img = new Image(), label = document.createElement("span");
+            img.alt = "";
+            img.loading = "lazy";
+            img.src = mediaURL(a.file);
+            label.textContent = a.name;
+            btn2.title = a.name;
+            btn2.append(img, label);
+            btn2.setAttribute("aria-pressed", String(selected === a));
+            btn2.onclick = () => {
+              for (const other of $("Grid").children) other.setAttribute("aria-pressed", String(other === btn2));
+              selected = a;
+              $("ItemInsert").disabled = false;
+              look.select(a);
+            };
+            return btn2;
+          }));
+          $("Count").textContent = !hits.length ? "Keine Treffer" : hits.length > LIMIT ? LIMIT + " von " + hits.length + " \xB7 Suche eingrenzen" : hits.length + " Items";
+          if (!hits.includes(selected)) {
+            selected = null;
+            $("ItemInsert").disabled = true;
+          }
+        }
+        const look = view.init($, run2, status2, () => bundled("karten_teile.py"));
+        $("Search").oninput = render2;
+        function makeJob(kind, key, file, extra) {
+          if (!disk.existsSync(file)) throw Error("Datei fehlt: " + file);
+          const hold = /\.mov$/i.test(file) ? 30 : Number($(key + "Hold").value);
+          if (!(hold >= 0.1 && hold <= 30)) throw Error("Standzeit 0,1\u201330 s w\xE4hlen.");
+          const [x, y] = extra && extra.x !== void 0 ? [extra.x, extra.y] : $(key + "Spot").value.split(",").map(Number);
+          const job = { kind, file, hold, x, y, ...extra };
+          if (/\.png$/i.test(file)) job.naturalWidth = pngSize(file).width;
+          return job;
+        }
+        async function sequence() {
+          const info = await call2("playhead");
+          if (!info.seqId) throw Error("Zuerst eine 16:9-Sequenz \xF6ffnen.");
+          if (info.isShort) throw Error("Longform-Bausteine geh\xF6ren in eine 16:9-Sequenz, nicht in einen Short.");
+          return info;
+        }
+        function history(button, amount) {
+          const steps = [];
+          const state = () => {
+            const last = steps[steps.length - 1];
+            button.disabled = !last;
+            button.textContent = last ? "Zur\xFCck (" + amount(last.count) + ")" : "Zur\xFCck";
+          };
+          button.onclick = () => run2(async () => {
+            const info = await sequence(), last = steps[steps.length - 1];
+            if (!last) return;
+            if (last.seqId !== info.seqId || last.projectId !== info.projectId) throw Error("Das liegt in einer anderen Sequenz. Diese zuerst \xF6ffnen.");
+            const done = await call2("longformRemove", info.projectId, info.seqId, { clips: last.clips });
+            steps.pop();
+            state();
+            status2(amount(last.count) + " zur\xFCckgenommen." + (done.missing ? " " + done.missing + " Clips waren schon weg oder wurden ge\xE4ndert." : ""));
+          });
+          return {
+            open(info) {
+              const step = { seqId: info.seqId, projectId: info.projectId, clips: [], count: 0 };
+              return {
+                add(done) {
+                  if (!step.count) steps.push(step);
+                  step.clips.push(...done.clips || []);
+                  step.count++;
+                  state();
+                },
+                // Zeichnet die Timeline neu und liefert, wie viele der eingefügten Clips fehlen.
+                async show(at) {
+                  if (!step.count) return 0;
+                  try {
+                    return step.clips.length - (await call2("longformShow", info.projectId, info.seqId, { at, clips: step.clips })).found;
+                  } catch (_) {
+                    return 0;
+                  }
+                }
+              };
+            },
+            forget(seqId) {
+              for (let i = steps.length - 1; i >= 0; i--) if (steps[i].seqId === seqId) steps.splice(i, 1);
+              state();
+            }
+          };
+        }
+        const itemSteps = history($("ItemUndo"), (n) => n === 1 ? "1 Item" : n + " Items");
+        const partSteps = history($("VideoUndo"), (n) => n === 1 ? "1 Baustein" : n + " Bausteine");
+        const insert = (kind, key, file, extra) => place(makeJob(kind, key, file, extra));
+        async function place(job, item) {
+          const info = await sequence();
+          job.at = info.playhead;
+          const done = await call2("longform", info.projectId, info.seqId, job);
+          const step = (item ? itemSteps : partSteps).open(info);
+          step.add(done);
+          await step.show();
+          status2("Eingef\xFCgt auf " + done.label + "." + (done.note ? " " + done.note : ""));
+        }
+        async function itemJob(item) {
+          const file = await look.visual(item), size = pngSize(file);
+          return makeJob("item", "Item", file, { ...look.place(size.width, size.height), sound: $("Pop").checked ? { file: bundled("pop.wav"), gain: -6 } : null });
+        }
+        $("ItemInsert").onclick = () => run2(async () => place(await itemJob(selected), true));
+        let armed = null;
+        const disarm = () => {
+          if (armed) clearTimeout(armed.timer);
+          armed = null;
+          $("ItemClear").textContent = "Alle Items entfernen";
+        };
+        $("ItemClear").onclick = () => run2(async () => {
+          const info = await sequence(), sure = armed && armed.seqId === info.seqId;
+          disarm();
+          const job = { cards: path.join(studio("Longform-Medien"), "Karten"), icons: iconFolder(), pop: path.join(studio("Longform-Medien"), "pop.wav") };
+          const found = await call2("longformClear", info.projectId, info.seqId, { ...job, count: !sure });
+          const text = (found.images === 1 ? "1 Item" : found.images + " Items") + " und " + (found.sounds === 1 ? "1 Sound" : found.sounds + " Sounds");
+          if (!found.images && !found.sounds) {
+            status2("In der Sequenz liegen keine Items aus diesem Tab.");
+            return;
+          }
+          if (!sure) {
+            armed = { seqId: info.seqId, timer: setTimeout(disarm, 1e4) };
+            $("ItemClear").textContent = "Wirklich entfernen: " + text;
+            status2("Zum Best\xE4tigen noch mal klicken.");
+            return;
+          }
+          itemSteps.forget(info.seqId);
+          status2(text + " entfernt. Du kannst neu einf\xFCgen.");
+        });
+        const iconFolder = () => path.join(localStorage.getItem("trippy.assets.folder") || studio("08 Deadlock Essentials"), "Items");
+        async function moveItems(here) {
+          const info = await sequence(), cards = path.join(studio("Longform-Medien"), "Karten");
+          const icons = iconFolder();
+          const found = await call2("longformItems", info.projectId, info.seqId, { folders: [cards, icons], here }), list = [];
+          const inCards = (file) => path.resolve(file).toLowerCase().startsWith(path.resolve(cards).toLowerCase() + path.sep);
+          let skipped = found.skipped;
+          for (const clip of found.items) {
+            if (!disk.existsSync(clip.file)) {
+              skipped++;
+              continue;
+            }
+            const size = pngSize(clip.file);
+            list.push({ clipNodeId: clip.clipNodeId, naturalWidth: size.width, ...look.place(size.width, size.height, inCards(clip.file) ? "card" : "icon") });
+          }
+          const rest = skipped ? " " + skipped + " \xFCbersprungen (gesperrt, von Hand ge\xE4ndert oder Bild fehlt)." : "";
+          if (!list.length) throw Error((here ? "Kein passendes Item am Abspielkopf. Abspielkopf auf das Item setzen." : "Keine eingef\xFCgten Items gefunden.") + rest);
+          const done = await call2("longformMove", info.projectId, info.seqId, { items: list });
+          status2((done.moved === 1 ? "1 Item" : done.moved + " Items") + " angepasst." + rest);
+        }
+        $("MoveHere").onclick = () => run2(() => moveItems(true));
+        $("MoveAll").onclick = () => run2(() => moveItems(false));
+        let mode = localStorage.getItem(PREFS + "itemmode") === "match" ? "match" : "one", shownInMatch = null;
+        function modes() {
+          for (const b of root.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+          $("ModeOne").hidden = $("ItemInsert").hidden = mode !== "one";
+          $("ModeMatch").hidden = $("ModeEnd").hidden = mode !== "match";
+          const item = mode === "one" ? selected : shownInMatch;
+          if (item) look.show(item);
+        }
+        for (const b of root.querySelectorAll("[data-mode]")) b.onclick = () => {
+          mode = b.dataset.mode;
+          localStorage.setItem(PREFS + "itemmode", mode);
+          modes();
+        };
+        const matchTab = match.init($, status2, run2, { items: () => [...archive, ...items], sequence, job: itemJob, undo: itemSteps.open, show: (item) => {
+          shownInMatch = item;
+          if (mode === "match") look.show(item);
+        }, script: () => bundled("match_lokal.py") });
+        modes();
+        function animated(name) {
+          const file = name && path.join(studio("Longform-Medien"), name + ".mov");
+          return file && disk.existsSync(file) ? file : null;
+        }
+        const editor = introText.init($);
+        function slot(kind, key, standard, extra, animation) {
+          const pref = PREFS + kind + ".file";
+          const show = () => {
+            const own = localStorage.getItem(pref), file = own || animated(animation), mov = /\.mov$/i.test(file || "");
+            $(key + "File").textContent = file ? path.basename(file) + (mov ? " \xB7 eigene L\xE4nge und Position" : "") : standard === editor ? "Eigener Text, unten bearbeiten" : "Standardgrafik";
+            if (standard === editor) $("IntroEdit").hidden = !!file;
+            $(key + "Image").hidden = mov || standard === editor && !file;
+            $(key + "Spot").disabled = $(key + "Hold").disabled = mov;
+            if (file && !mov) $(key + "Image").src = mediaURL(file);
+            else if (!file && standard !== editor) $(key + "Image").src = "longform/" + standard;
+            $(key + "Reset").disabled = !own;
+          };
+          $(key + "Pick").onclick = () => run2(async () => {
+            const file = pickFile();
+            if (file) {
+              localStorage.setItem(pref, file);
+              show();
+            }
+          });
+          $(key + "Reset").onclick = () => {
+            localStorage.removeItem(pref);
+            show();
+          };
+          const source = () => localStorage.getItem(pref) || animated(animation) || (standard === editor ? editor.file() : bundled(standard));
+          $(key + "Insert").onclick = () => run2(() => {
+            show();
+            const file = source();
+            return insert(kind, key, file, extra(file));
+          });
+          show();
+          return () => {
+            const file = source();
+            return makeJob(kind, key, file, extra(file));
+          };
+        }
+        const likeJob = slot("like", "Like", "Like-Abo.png", (file) => {
+          const sound = file.replace(/\.mov$/i, ".wav");
+          return { width: 0.25, sound: file === animated("Like-Abo-Glocke") && $("Click").checked && disk.existsSync(sound) ? { file: sound, gain: 6 } : null };
+        }, "Like-Abo-Glocke");
+        const outroFolder = () => path.join(studio("Longform-Medien"), "Outro");
+        async function addIntro(info, step) {
+          const job = introJob(), video = await call2("longformInfo", info.projectId, info.seqId, { file: job.file, prefix: path.join(studio("Longform-Medien"), "Intro", "Intro-") });
+          if (video.present.length) return "Intro war schon da.";
+          const done = await call2("longform", info.projectId, info.seqId, { ...job, at: 0 });
+          step.add(done);
+          return "Intro eingef\xFCgt." + (done.note ? " " + done.note : "");
+        }
+        async function addLikes(info, step) {
+          const first = likeJob(), video = await call2("longformInfo", info.projectId, info.seqId, { file: first.file, skip: outroFolder() + path.sep });
+          if (!(video.end > 0)) throw Error("Die Sequenz ist noch leer.");
+          const length = video.length ? Math.min(video.length, first.hold + 0.5) : first.hold + 0.5;
+          const all = likes.spread(video.end, length, Number($("LikeCount").value)), todo = likes.missing(all, video.present), done = [];
+          for (const at of todo) {
+            try {
+              step.add(await call2("longform", info.projectId, info.seqId, { ...likeJob(), at }));
+            } catch (e) {
+              throw Error(done.length + " von " + todo.length + " eingef\xFCgt, dann Abbruch bei " + likes.clock(at) + ": " + e.message);
+            }
+            done.push(likes.clock(at));
+          }
+          const kept = all.length - todo.length;
+          return (done.length ? "Like/Abo eingef\xFCgt bei " + done.join(", ") + "." : "Kein Like/Abo eingef\xFCgt.") + (kept ? " " + kept + " war" + (kept > 1 ? "en" : "") + " schon da." : "");
+        }
+        async function addOutro(info, step) {
+          const hold = Number($("OutroHold").value);
+          if (!(hold >= 1 && hold <= 20)) throw Error("Dauer 1\u201320 s w\xE4hlen.");
+          const file = outro.file(outroFolder(), settings()), video = await call2("longformInfo", info.projectId, info.seqId, { file, prefix: path.join(outroFolder(), "Outro-") });
+          if (!(video.end > 0)) throw Error("Die Sequenz ist noch leer.");
+          if (video.present.length) return "Outro war schon da. F\xFCr ein neues das alte erst l\xF6schen.";
+          step.add(await call2("longform", info.projectId, info.seqId, { kind: "outro", file, at: video.end, hold: hold - 0.75, x: 0.5, y: 0.5, width: 1, naturalWidth: 1920 }));
+          return "Outro eingef\xFCgt bei " + likes.clock(video.end) + ".";
+        }
+        const single = (part) => run2(async () => {
+          const info = await sequence(), step = partSteps.open(info);
+          try {
+            status2(await part(info, step));
+          } finally {
+            await step.show();
+          }
+        });
+        $("OutroInsert").onclick = () => single(addOutro);
+        $("LikeSpread").onclick = () => single(addLikes);
+        const parts = [["WithIntro", "Intro", addIntro], ["WithLike", "Like/Abo", addLikes], ["WithOutro", "Outro", addOutro]];
+        for (const [id] of parts) {
+          $(id).checked = localStorage.getItem(PREFS + id) !== "false";
+          $(id).onchange = () => localStorage.setItem(PREFS + id, $(id).checked);
+        }
+        $("VideoCreate").onclick = () => run2(async () => {
+          const chosen2 = parts.filter(([id]) => $(id).checked), said = [], failed = [];
+          if (!chosen2.length) throw Error("Mindestens einen Baustein ankreuzen.");
+          const info = await sequence(), step = partSteps.open(info);
+          for (const [, name, part] of chosen2) {
+            status2(name + " wird eingef\xFCgt \u2026");
+            try {
+              said.push(await part(info, step));
+            } catch (e) {
+              failed.push(name + " fehlt: " + e.message);
+            }
+          }
+          const lost = await step.show();
+          if (lost) failed.push(lost + " Clips fehlen in der Timeline.");
+          if (failed.length) throw Error([...failed, ...said].join(" "));
+          status2(said.join(" "));
+        });
+        function whooshFile() {
+          const fade = Number($("Fade").value), folder2 = path.join(studio("Longform-Medien"), "Intro"), file = path.join(folder2, "Whoosh-1-" + fade.toFixed(1).replace(".", "_") + "s.wav");
+          if (!disk.existsSync(file)) {
+            disk.mkdirSync(folder2, { recursive: true });
+            disk.writeFileSync(file, whoosh(fade));
+          }
+          return file;
+        }
+        function whooshSound() {
+          if (!$("Whoosh").checked) return null;
+          const fade = Number($("Fade").value), hold = Number($("IntroHold").value);
+          return { file: whooshFile(), gain: Number($("WhooshGain").value), offset: Math.max(0, 0.6 + hold + fade / 2 - shape(fade).peak) };
+        }
+        $("WhooshPlay").onclick = () => run2(async () => {
+          const audio2 = new Audio(mediaURL(whooshFile()));
+          audio2.volume = Math.pow(10, Number($("WhooshGain").value) / 20);
+          await audio2.play();
+        });
+        for (const [id, key] of [["Whoosh", "checked"], ["WhooshGain", "value"]]) {
+          const saved = localStorage.getItem(PREFS + "intro." + id);
+          if (saved !== null) $(id)[key] = key === "checked" ? saved === "true" : saved;
+          $(id).onchange = () => localStorage.setItem(PREFS + "intro." + id, $(id)[key]);
+        }
+        const introJob = slot("intro", "Intro", editor, () => ({ width: localStorage.getItem(PREFS + "intro.file") ? 0.5 : 1, blur: Number($("Blur").value), fade: Number($("Fade").value), sound: whooshSound() }));
+        for (const key of ["Blur", "Fade"]) {
+          const saved = localStorage.getItem(PREFS + "intro." + key + (key === "Fade" ? "Seconds" : ""));
+          if (saved !== null) $(key).value = saved;
+          $(key).onchange = () => localStorage.setItem(PREFS + "intro." + key + (key === "Fade" ? "Seconds" : ""), $(key).value);
+        }
+        const fadeText = () => {
+          $("FadeText").textContent = Number($("Fade").value).toLocaleString("de-DE") + " s";
+        };
+        $("Fade").oninput = fadeText;
+        fadeText();
+        return {
+          show() {
+            editor.show();
+            try {
+              outro.preview($("OutroCanvas"), settings());
+            } catch (_) {
+            }
+            const folder2 = localStorage.getItem("trippy.assets.folder") || studio("08 Deadlock Essentials");
+            try {
+              const now = folder2 + disk.statSync(path.join(folder2, "catalog.json")).mtimeMs + hiddenEvents();
+              if (now === stamp) return;
+              items = readAssets(folder2).filter((a) => a.kind === "item");
+              archive = readArchive(folder2);
+              stamp = now;
+              render2();
+              matchTab.render();
+            } catch (e) {
+              items = [];
+              stamp = "";
+              render2();
+              $("Count").textContent = "Item-Katalog nicht lesbar. Pakete im Tab \u201EAssets\u201C pr\xFCfen.";
+            }
+          }
+        };
+      }
+      module.exports = { init: init2 };
+    }
+  });
+
+  // src/music-balance.js
+  var require_music_balance = __commonJS({
+    "src/music-balance.js"(exports, module) {
+      var VOICE = -16;
+      var ROLES = { mic: "Mikrofon", game: "Game-Sound", music: "Musik", mix: "Stream Mix" };
+      function guess(info) {
+        const out = {}, at = (i) => info.tracks.find((t) => t.index === i && !t.music), a = at(0), b = at(1), c = at(2);
+        for (const t of info.tracks) if (t.music) out[t.index] = "music";
+        if (info.isShort) {
+          if (a) out[0] = "game";
+          if (b) out[1] = "mic";
+          if (at(5)) out[5] = "mix";
+        } else if (a && b && c && a.file && a.file === b.file && a.file === c.file) {
+          out[0] = "game";
+          out[1] = "mix";
+          out[2] = "mic";
+        }
+        return out;
+      }
+      function ranges(end) {
+        if (end <= 100) return [[0, end]];
+        return Array.from({ length: 5 }, (_, i) => {
+          const mid = end * (i + 0.5) / 5;
+          return [mid - 10, mid + 10];
+        });
+      }
+      function balance(tracks, quieter) {
+        const target = { mic: VOICE, game: VOICE - quieter.game, music: VOICE - quieter.music };
+        const room = (t) => Math.min(-1 - t.peak, 15 - t.db), down = (v) => Math.floor(v * 10 + 1e-6) / 10;
+        let shift = 0;
+        for (const t of tracks) if (t.role === "mic") shift = Math.min(shift, room(t) - (VOICE - t.lufs));
+        return tracks.filter((t) => target[t.role] !== void 0).map((t) => ({ index: t.index, delta: down(Math.min(target[t.role] + shift - t.lufs, room(t))) }));
+      }
+      module.exports = { ROLES, VOICE, guess, ranges, balance };
+    }
+  });
+
+  // src/music-tab.js
+  var require_music_tab = __commonJS({
+    "src/music-tab.js"(exports, module) {
+      var { nativeRequire, call: call2, disk, path } = require_bridge();
+      var { decode, loudness } = require_wav();
+      var { ROLES, guess, ranges, balance } = require_music_balance();
+      var KEY = "trippy.music.v1";
+      var TYPES = ["mp3", "wav", "m4a", "aac", "aif", "aiff"];
+      var show = (db2) => (db2 > 0 ? "+" : "") + db2.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " dB";
+      function init2(root, status2, run2) {
+        const $ = (id) => root.querySelector("#u" + id);
+        root.innerHTML = `
+    <section class="l-card"><strong>Musik</strong>
+      <div id="uFiles"></div>
+      <button id="uPick">Musik hinzuf\xFCgen \u2026</button>
+      <label class="l-row"><input id="uRepeat" type="checkbox" checked> Wiederholen bis zum Videoende</label>
+      <label class="l-row"><input id="uAuto" type="checkbox" checked> Danach Lautst\xE4rke automatisch einstellen</label>
+      <label class="l-row">Ausblenden am Ende (s) <input id="uFade" type="number" min="0" max="20" step="0.5" value="3"></label>
+      <button class="primary" id="uInsert">Musik einf\xFCgen</button>
+      <button id="uRemove">Musik entfernen</button></section>
+    <section class="l-card"><strong>Mischpult</strong>
+      <button id="uLoad">Tonspuren laden</button>
+      <div id="uTracks"></div><small id="uHint"></small>
+      <label class="l-row">Game leiser als Stimme <input id="uGame" type="range" min="0" max="24" value="8"> <output id="uGameText"></output></label>
+      <label class="l-row">Musik leiser als Stimme <input id="uMusic" type="range" min="4" max="34" value="14"> <output id="uMusicText"></output></label>
+      <button class="primary" id="uBalance">Automatisch einstellen</button>
+      <button id="uUndo" disabled>Automatik zur\xFCcknehmen</button>
+      <small>Die Automatik misst f\xFCnf Stellen im Video. Premiere ist dabei kurz besch\xE4ftigt. Danach kannst du jede Spur oben von Hand nachregeln.</small></section>`;
+        let state = { files: [], repeat: true, auto: true, fade: 3, game: 8, music: 14 };
+        try {
+          state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) };
+        } catch (_) {
+        }
+        if (!Array.isArray(state.files)) state.files = [];
+        const save2 = () => localStorage.setItem(KEY, JSON.stringify(state));
+        let info = null, roles = {}, undo = null;
+        function files() {
+          $("Files").replaceChildren(...state.files.map((file, i) => {
+            const row2 = document.createElement("div"), name = document.createElement("span"), drop = document.createElement("button");
+            row2.className = "u-file";
+            name.textContent = i + 1 + ". " + path.basename(file);
+            name.title = file;
+            drop.textContent = "\u2715";
+            drop.title = "Aus der Liste nehmen";
+            drop.onclick = () => {
+              state.files.splice(i, 1);
+              save2();
+              files();
+            };
+            row2.append(name, drop);
+            return row2;
+          }));
+          $("Insert").disabled = !state.files.length;
+        }
+        $("Repeat").checked = state.repeat;
+        $("Auto").checked = state.auto;
+        $("Fade").value = state.fade;
+        $("Repeat").onchange = () => {
+          state.repeat = $("Repeat").checked;
+          save2();
+        };
+        $("Auto").onchange = () => {
+          state.auto = $("Auto").checked;
+          save2();
+        };
+        $("Fade").onchange = () => {
+          state.fade = Math.min(20, Math.max(0, Number($("Fade").value) || 0));
+          $("Fade").value = state.fade;
+          save2();
+        };
+        for (const [id, key] of [["Game", "game"], ["Music", "music"]]) {
+          const text = () => {
+            $(id + "Text").textContent = $(id).value + " dB";
+          };
+          $(id).value = state[key];
+          text();
+          $(id).oninput = text;
+          $(id).onchange = () => {
+            state[key] = Number($(id).value);
+            save2();
+          };
+        }
+        $("Pick").onclick = () => run2(async () => {
+          const chooser = window.cep && window.cep.fs;
+          if (!chooser || typeof chooser.showOpenDialog !== "function") throw Error("Dateiauswahl in dieser CEP-Sitzung nicht verf\xFCgbar.");
+          const r = chooser.showOpenDialog(true, false, "Musik w\xE4hlen", "", TYPES);
+          if (r.err) throw Error("Dateiauswahl fehlgeschlagen.");
+          for (const file of r.data || []) if (TYPES.includes(path.extname(file).slice(1).toLowerCase()) && !state.files.includes(file)) state.files.push(file);
+          save2();
+          files();
+        });
+        async function sequence() {
+          const seq = await call2("playhead");
+          if (!seq.seqId) throw Error("Zuerst eine Sequenz \xF6ffnen.");
+          return seq;
+        }
+        const rolesKey = (seq) => "trippy.music.roles." + seq.seqId;
+        async function load(seq) {
+          info = { ...await call2("musicInfo", seq.projectId, seq.seqId), projectId: seq.projectId, seqId: seq.seqId };
+          let own = {};
+          try {
+            own = JSON.parse(localStorage.getItem(rolesKey(seq))) || {};
+          } catch (_) {
+          }
+          roles = { ...guess(info), ...own };
+          for (const t of info.tracks) if (t.music) roles[t.index] = "music";
+          else if (roles[t.index] === "music" && own[t.index] !== "music") delete roles[t.index];
+          render2();
+        }
+        function hint() {
+          const mix = info.tracks.find((t) => roles[t.index] === "mix" && !t.muted);
+          $("Hint").textContent = !info.tracks.length ? "In der Sequenz liegt kein Ton." : mix ? "A" + (mix.index + 1) + " Stream Mix ist h\xF6rbar. Er enth\xE4lt meist schon Stimme und Game, dann ist beides doppelt. In Premiere stummschalten." : !Object.values(roles).some((r) => r === "mic" || r === "game") ? "W\xE4hle je Spur, ob dort Mikrofon oder Game-Sound liegt." : "";
+        }
+        function render2() {
+          $("Tracks").replaceChildren(...info.tracks.map((t) => {
+            const row2 = document.createElement("div"), name = document.createElement("b"), role = document.createElement("select"), slider = document.createElement("input"), text = document.createElement("output");
+            row2.className = "u-track";
+            name.textContent = "A" + (t.index + 1) + (t.muted ? " \xB7 stumm" : "") + (t.locked ? " \xB7 gesperrt" : "");
+            name.title = t.name;
+            role.append(new Option("Sonstiges", ""), ...Object.entries(ROLES).map(([k, v]) => new Option(v, k)));
+            role.value = roles[t.index] || "";
+            role.disabled = t.music;
+            role.setAttribute("aria-label", "Inhalt von A" + (t.index + 1));
+            role.onchange = () => {
+              roles[t.index] = role.value;
+              localStorage.setItem(rolesKey(info), JSON.stringify(Object.fromEntries(info.tracks.filter((x) => !x.music).map((x) => [x.index, roles[x.index] || ""]))));
+              hint();
+            };
+            slider.type = "range";
+            slider.min = -60;
+            slider.max = 15;
+            slider.step = 0.5;
+            slider.value = t.db;
+            slider.disabled = t.locked || t.db <= -200;
+            slider.setAttribute("aria-label", "Lautst\xE4rke A" + (t.index + 1));
+            const label = (db2) => {
+              text.textContent = db2 <= -200 ? "stumm" : show(db2);
+              text.title = t.uneven ? "Lautester Clip. Unterschiede zwischen den Clips bleiben erhalten." : "";
+            };
+            label(t.db);
+            slider.oninput = () => label(Number(slider.value));
+            slider.onchange = () => run2(async () => {
+              const want = Number(slider.value), used = info;
+              try {
+                await call2("musicLevels", used.projectId, used.seqId, { tracks: [{ index: t.index, delta: want - t.db }] });
+              } catch (e) {
+                slider.value = t.db;
+                label(t.db);
+                throw e;
+              }
+              t.db = want;
+              status2("A" + (t.index + 1) + " steht auf " + show(want) + ".");
+            });
+            row2.append(name, role, slider, text);
+            return row2;
+          }));
+          hint();
+        }
+        $("Load").onclick = () => run2(async () => {
+          await load(await sequence());
+          status2(info.tracks.length + " Tonspuren geladen.");
+        });
+        async function measure(seq, tracks) {
+          const folder2 = disk.mkdtempSync(path.join(nativeRequire("os").tmpdir(), "trippy-pegel-"));
+          try {
+            const done = await call2("musicMeasure", seq.projectId, seq.seqId, { dir: folder2, tracks: tracks.map((t) => t.index), ranges: ranges(info.end) }), out = [];
+            for (const t of done.tracks) {
+              const found = loudness(t.files.map((f) => decode(disk.readFileSync(f)))), track = tracks.find((x) => x.index === t.index);
+              if (found) out.push({ index: t.index, role: roles[t.index], db: track.db, ...found });
+            }
+            return { list: out, note: done.note };
+          } finally {
+            try {
+              for (const f of disk.readdirSync(folder2)) disk.unlinkSync(path.join(folder2, f));
+              disk.rmdirSync(folder2);
+            } catch (_) {
+            }
+          }
+        }
+        async function auto(seq, prefix) {
+          await load(seq);
+          const tracks = info.tracks.filter((t) => ["mic", "game", "music"].includes(roles[t.index]) && !t.muted && !t.locked && t.db > -200);
+          if (!tracks.some((t) => roles[t.index] !== "music")) throw Error(prefix + "W\xE4hle im Mischpult, auf welcher Spur Mikrofon und Game-Sound liegen. Dann \u201EAutomatisch einstellen\u201C klicken.");
+          status2(prefix + "Premiere misst die Lautst\xE4rke \u2026");
+          const measured = await measure(seq, tracks), change = balance(measured.list, state).filter((c) => Math.abs(c.delta) >= 0.1);
+          if (!measured.list.length) throw Error(prefix + "An den gemessenen Stellen ist kein Ton zu h\xF6ren.");
+          if (change.length) await call2("musicLevels", seq.projectId, seq.seqId, { tracks: change });
+          undo = change.length ? { seqId: seq.seqId, tracks: change.map((c) => ({ index: c.index, delta: -c.delta })) } : null;
+          $("Undo").disabled = !undo;
+          await load(seq);
+          const silent = tracks.filter((t) => !measured.list.some((m) => m.index === t.index)).map((t) => "A" + (t.index + 1));
+          status2(prefix + (change.length ? "Eingestellt: " + change.map((c) => (ROLES[roles[c.index]] || "A" + (c.index + 1)) + " " + show(c.delta)).join(", ") + "." : "Die Lautst\xE4rke passt schon.") + (silent.length ? " Ohne Ton: " + silent.join(", ") + "." : "") + (measured.note ? " " + measured.note : ""));
+        }
+        $("Balance").onclick = () => run2(async () => auto(await sequence(), ""));
+        $("Undo").onclick = () => run2(async () => {
+          const seq = await sequence();
+          if (!undo || undo.seqId !== seq.seqId) throw Error("Die Automatik lief in einer anderen Sequenz. Diese zuerst \xF6ffnen.");
+          await call2("musicLevels", seq.projectId, seq.seqId, { tracks: undo.tracks });
+          undo = null;
+          $("Undo").disabled = true;
+          await load(seq);
+          status2("Automatik zur\xFCckgenommen.");
+        });
+        $("Insert").onclick = () => run2(async () => {
+          const gone = state.files.find((f) => !disk.existsSync(f));
+          if (gone) throw Error("Musikdatei fehlt: " + gone);
+          const seq = await sequence();
+          status2("Musik wird eingef\xFCgt \u2026");
+          const done = await call2("musicAdd", seq.projectId, seq.seqId, { files: state.files, db: -18, fade: state.fade, repeat: state.repeat });
+          const text = "Musik liegt auf " + done.label + (done.until < done.end - 3 ? ", endet aber vor dem Video" : "") + ". ";
+          if (state.auto) await auto(seq, text);
+          else {
+            await load(seq);
+            status2(text.trim());
+          }
+        });
+        $("Remove").onclick = () => run2(async () => {
+          const seq = await sequence(), done = await call2("musicRemove", seq.projectId, seq.seqId);
+          await load(seq);
+          status2(done.removed ? "Musik entfernt." : "In der Sequenz liegt keine Musik aus diesem Tab.");
+        });
+        files();
+      }
+      module.exports = { init: init2 };
     }
   });
 
@@ -12633,6 +14789,8 @@
     });
     require_voice_tab().init(by("effects"), status, run);
     const assets = require_assets_tab().init(by("assets"), status, run);
+    const longform = require_longform_tab().init(by("longform"), status, run, () => s);
+    require_music_tab().init(by("music"), status, run);
     const memes = require_memes().init(by("memes"), status, run);
     const sounds = require_sounds().init(by("sounds"), status, run);
     const exportOptions = require_export_presets().init(by, status);
@@ -12653,6 +14811,7 @@
           by(button.getAttribute("aria-controls")).hidden = !active;
         }
         if (tab.id === "tabAssets") assets.show();
+        if (tab.id === "tabLongform") longform.show();
         memes.setVisible(tab.id === "tabMemes");
         sounds.setVisible(tab.id === "tabSounds");
         if (tab.id === "tabEffects") effectsTab.onShow();

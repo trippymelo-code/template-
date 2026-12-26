@@ -40,8 +40,8 @@ test("Navigation Phase 1: HTML-Struktur, CSS-Reihenfolge, IDs und Layout-Button"
   assert.ok(wsIdx >= 0 && navIdx > wsIdx, "navigation.css muss nach workspace.css eingebunden sein");
 
   const tabButtons = d.querySelectorAll("#tabs button");
-  assert.equal(tabButtons.length, 6, "Genau 6 Tab-Buttons in #tabs erhalten");
-  const expectedIds = ["tabShort", "tabEffects", "tabMemes", "tabSounds", "tabAssets", "tabPreferences"];
+  assert.equal(tabButtons.length, 8, "Genau 8 Tab-Buttons in #tabs erhalten");
+  const expectedIds = ["tabShort", "tabEffects", "tabMemes", "tabSounds", "tabAssets", "tabLongform", "tabMusic", "tabPreferences"];
   assert.deepEqual(Array.from(tabButtons).map((b) => b.id), expectedIds);
 
   assert.ok(q("header .studioLogo"));

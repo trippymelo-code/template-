@@ -2,8 +2,8 @@ const nativeRequire =
   (window.cep_node && window.cep_node.require) || window.require;
 const disk = nativeRequire("fs"),
   path = nativeRequire("path");
-const allowed = new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "voiceInfo", "voiceApply", "voiceRemove", "voiceProbe", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound"]);
-const HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 120000, finish: 120000, mediaPaths: 60000, speedUp: 45000, voiceApply: 45000, voiceProbe: 60000, rewind: 60000, speedUpFinish: 45000, rewindFinish: 60000 };
+const allowed = new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "voiceInfo", "voiceApply", "voiceRemove", "voiceProbe", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound", "longform", "longformPlan", "musicInfo", "musicLevels", "musicAdd", "musicRemove", "musicMeasure", "longformInfo", "longformRemove", "longformClear", "longformShow", "longformItems", "longformMove"]);
+const HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 120000, finish: 120000, mediaPaths: 60000, speedUp: 45000, voiceApply: 45000, voiceProbe: 60000, longform: 60000, longformPlan: 60000, musicInfo: 60000, musicLevels: 120000, musicAdd: 300000, musicRemove: 60000, musicMeasure: 900000, longformInfo: 60000, longformRemove: 60000, longformClear: 60000, longformShow: 60000, longformItems: 60000, longformMove: 60000, rewind: 60000, speedUpFinish: 45000, rewindFinish: 60000 };
 const DEFAULT_HOST_TIMEOUT = 25000;
 const slowCalls = [];
 function recordDelay(method, elapsed) {
