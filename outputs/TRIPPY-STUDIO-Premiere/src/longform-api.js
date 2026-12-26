@@ -10,7 +10,7 @@ async function load(url) {
     if (r.status === 404) throw Object.assign(Error("Match nicht gefunden oder noch nicht verfügbar. Match-ID prüfen oder später erneut laden."), { missing: true });
     if (r.status === 429) throw Error("Zu viele Abrufe. Der Dienst erlaubt nur 2 neue Matches pro Stunde. In etwa einer Stunde erneut laden.");
     if (!r.ok) throw Error("Spieldaten-Dienst meldet Fehler " + r.status + ".");
-    return await r.json();
+    try { return await r.json(); } catch (_) { throw Error("Spieldaten-Dienst antwortet fehlerhaft. Später erneut laden."); }
   } finally { clearTimeout(timer); }
 }
 module.exports = { load };

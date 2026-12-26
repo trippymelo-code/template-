@@ -1,4 +1,5 @@
 // Musik-Tab: Musik unter das ganze Video legen und Mikrofon, Game-Sound und Musik aufeinander abstimmen.
+const remember = require("./remember");
 const { nativeRequire, call, disk, path } = require("./bridge");
 const { decode, loudness } = require("./wav");
 const { ROLES, guess, ranges, balance } = require("./music-balance");
@@ -24,20 +25,22 @@ function init(root, status, run) {
       <label class="l-row">Musik leiser als Stimme <input id="uMusic" type="range" min="4" max="34" value="14"> <output id="uMusicText"></output></label>
       <button class="primary" id="uBalance">Automatisch einstellen</button>
       <button id="uUndo" disabled>Automatik zurücknehmen</button>
-      <small>Die Automatik misst fünf Stellen im Video. Premiere ist dabei kurz beschäftigt. Danach kannst du jede Spur oben von Hand nachregeln.</small></section>`;
+      <small>Die Automatik misst fünf Stellen im Video. Premiere ist dabei kurz beschäftigt. Solo in Premiere vorher ausschalten, sonst stimmt die Messung nicht. Danach kannst du jede Spur oben von Hand nachregeln.</small></section>`;
 
   let state = { files: [], repeat: true, auto: true, fade: 3, game: 8, music: 14 };
   try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch (_) {}
   if (!Array.isArray(state.files)) state.files = [];
-  const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+  const save = () => remember(KEY, JSON.stringify(state));
   let info = null, roles = {}, undo = null;
 
   function files() {
     $("Files").replaceChildren(...state.files.map((file, i) => {
-      const row = document.createElement("div"), name = document.createElement("span"), drop = document.createElement("button");
+      const row = document.createElement("div"), name = document.createElement("span"), drop = document.createElement("button"), up = document.createElement("button");
       row.className = "u-file"; name.textContent = (i + 1) + ". " + path.basename(file); name.title = file;
       drop.textContent = "✕"; drop.title = "Aus der Liste nehmen"; drop.onclick = () => { state.files.splice(i, 1); save(); files(); };
-      row.append(name, drop); return row;
+      up.textContent = "↑"; up.title = "Früher spielen"; up.disabled = !i;
+      up.onclick = () => { state.files.splice(i - 1, 0, state.files.splice(i, 1)[0]); save(); files(); };
+      row.append(name, up, drop); return row;
     }));
     $("Insert").disabled = !state.files.length;
   }
@@ -78,6 +81,12 @@ function init(root, status, run) {
       : mix ? "A" + (mix.index + 1) + " Stream Mix ist hörbar. Er enthält meist schon Stimme und Game, dann ist beides doppelt. In Premiere stummschalten."
       : !Object.values(roles).some((r) => r === "mic" || r === "game") ? "Wähle je Spur, ob dort Mikrofon oder Game-Sound liegt." : "";
   }
+  // Von Hand geänderte Spuren nimmt „Automatik zurücknehmen“ nicht mehr an; ohne Nummer gilt das für alle.
+  const forget = (index) => {
+    if (undo) undo.tracks = index === undefined ? [] : undo.tracks.filter((t) => t.index !== index);
+    if (undo && !undo.tracks.length) undo = null;
+    $("Undo").disabled = !undo;
+  };
   function render() {
     $("Tracks").replaceChildren(...info.tracks.map((t) => {
       const row = document.createElement("div"), name = document.createElement("b"), role = document.createElement("select"), slider = document.createElement("input"), text = document.createElement("output");
@@ -86,7 +95,7 @@ function init(root, status, run) {
       role.setAttribute("aria-label", "Inhalt von A" + (t.index + 1));
       role.onchange = () => {
         roles[t.index] = role.value;
-        localStorage.setItem(rolesKey(info), JSON.stringify(Object.fromEntries(info.tracks.filter((x) => !x.music).map((x) => [x.index, roles[x.index] || ""])))); hint();
+        remember(rolesKey(info), JSON.stringify(Object.fromEntries(info.tracks.filter((x) => !x.music).map((x) => [x.index, roles[x.index] || ""])))); hint();
       };
       slider.type = "range"; slider.min = -60; slider.max = 15; slider.step = 0.5; slider.value = t.db; slider.disabled = t.locked || t.db <= -200;
       slider.setAttribute("aria-label", "Lautstärke A" + (t.index + 1));
@@ -96,7 +105,7 @@ function init(root, status, run) {
         const want = Number(slider.value), used = info;
         try { await call("musicLevels", used.projectId, used.seqId, { tracks: [{ index: t.index, delta: want - t.db }] }); }
         catch (e) { slider.value = t.db; label(t.db); throw e; }
-        t.db = want; status("A" + (t.index + 1) + " steht auf " + show(want) + ".");
+        t.db = want; forget(t.index); status("A" + (t.index + 1) + " steht auf " + show(want) + ".");
       });
       row.append(name, role, slider, text); return row;
     }));
@@ -106,15 +115,20 @@ function init(root, status, run) {
 
   async function measure(seq, tracks) {
     const folder = disk.mkdtempSync(path.join(nativeRequire("os").tmpdir(), "trippy-pegel-"));
+    let late = false;
     try {
-      const done = await call("musicMeasure", seq.projectId, seq.seqId, { dir: folder, tracks: tracks.map((t) => t.index), ranges: ranges(info.end) }), out = [];
+      const done = await call("musicMeasure", seq.projectId, seq.seqId, { dir: folder, tracks: tracks.map((t) => t.index), ranges: tracks.map((t) => ranges(t.from, t.until)) }), out = [];
       for (const t of done.tracks) {
         const found = loudness(t.files.map((f) => decode(disk.readFileSync(f)))), track = tracks.find((x) => x.index === t.index);
         if (found) out.push({ index: t.index, role: roles[t.index], db: track.db, ...found });
       }
       return { list: out, note: done.note };
+    } catch (e) {
+      // Nach einem Timeout schreibt Premiere noch in den Ordner.
+      late = /nicht rechtzeitig/.test(e.message);
+      throw late ? Error(e.message + " Premiere misst eventuell noch: kurz warten und prüfen, ob wieder die Original-Sequenz offen ist.") : e;
     } finally {
-      try { for (const f of disk.readdirSync(folder)) disk.unlinkSync(path.join(folder, f)); disk.rmdirSync(folder); } catch (_) {}
+      if (!late) try { for (const f of disk.readdirSync(folder)) disk.unlinkSync(path.join(folder, f)); disk.rmdirSync(folder); } catch (_) {}
     }
   }
   async function auto(seq, prefix) {
@@ -144,11 +158,13 @@ function init(root, status, run) {
     const seq = await sequence();
     status("Musik wird eingefügt …");
     const done = await call("musicAdd", seq.projectId, seq.seqId, { files: state.files, db: -18, fade: state.fade, repeat: state.repeat });
+    forget();
     const text = "Musik liegt auf " + done.label + (done.until < done.end - 3 ? ", endet aber vor dem Video" : "") + ". ";
     if (state.auto) await auto(seq, text); else { await load(seq); status(text.trim()); }
   });
   $("Remove").onclick = () => run(async () => {
     const seq = await sequence(), done = await call("musicRemove", seq.projectId, seq.seqId);
+    if (done.removed) forget();
     await load(seq); status(done.removed ? "Musik entfernt." : "In der Sequenz liegt keine Musik aus diesem Tab.");
   });
   files();

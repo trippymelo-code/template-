@@ -1,3 +1,4 @@
+const remember = require("./remember");
 const { bindScale } = require("./overlay-scale");
 const { disk, path, nativeRequire, call, mediaURL } = require("./bridge");
 
@@ -27,7 +28,7 @@ function hiddenEvents() {
 }
 function toggleEvent(name) {
   const now = hiddenEvents();
-  localStorage.setItem(EVENTS, JSON.stringify(now.includes(name) ? now.filter(e => e !== name) : [...now, name]));
+  remember(EVENTS, JSON.stringify(now.includes(name) ? now.filter(e => e !== name) : [...now, name]));
   localStorage.removeItem(OLD_EVENTS);
 }
 function visibleAssets(rows) {
@@ -256,7 +257,7 @@ function init(root, status, run) {
   };
   $("Size").oninput=()=>{
     root.style.setProperty("--thumb",$("Size").value+"px");
-    localStorage.setItem(prefs+"size",$("Size").value);
+    remember(prefs+"size",$("Size").value);
   };
   $("Group").onchange=()=>{page=0;$("Grid").scrollTop=0;render();};
   $("Search").oninput=()=>{
@@ -268,7 +269,7 @@ function init(root, status, run) {
       const picked=require("./folder-picker").pickFolder("Deadlock Essentials auswählen",folder,true);
       if(!picked)return;
       folder=picked;
-      localStorage.setItem(prefs+"folder",folder);
+      remember(prefs+"folder",folder);
       $("Rows").textContent="";$("Info").textContent="";
       reload();
     } catch(e) { status(e.message,true); }

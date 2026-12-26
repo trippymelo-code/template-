@@ -1445,7 +1445,11 @@ function animate(clip,v){
    var frame=Math.round((tSec+offsets[k])*fps);
    try{
     var t=new Time();t.seconds=(frame+0.25)/fps;
-    if(st&&st.videoFrameRate&&typeof t.getFormatted==="function")add(t.getFormatted(st.videoFrameRate,st.videoDisplayFormat));
+    if(st&&st.videoFrameRate&&typeof t.getFormatted==="function"){
+     // Premiere zählt hier manchmal mit 30 statt 60 Bildern. Nur übernehmen, was zur Zielzeit passt.
+     var own=t.getFormatted(st.videoFrameRate,st.videoDisplayFormat);
+     if(Math.abs(tcSeconds(own,fps,0)-frame/fps)<=1.01/fps)add(own);
+    }
    }catch(ignore){}
    add(formatTC(frame/fps,fps,ntsc));
   }
@@ -1622,7 +1626,10 @@ function animate(clip,v){
   try{st=seq.getSettings();}catch(ignore){}
   try{
    var t=new Time();t.seconds=(frame+0.25)/fps;
-   if(st&&st.videoFrameRate&&typeof t.getFormatted==="function")add(t.getFormatted(st.videoFrameRate,st.videoDisplayFormat));
+   if(st&&st.videoFrameRate&&typeof t.getFormatted==="function"){
+    var own=t.getFormatted(st.videoFrameRate,st.videoDisplayFormat); // siehe razorTimecodes
+    if(Math.abs(tcSeconds(own,fps,0)-frame/fps)<=1.01/fps)add(own);
+   }
   }catch(ignore){}
   add(formatTC(frame/fps,fps,ntsc));
   add(formatTC(frame/fps,fps,false));
@@ -2481,8 +2488,13 @@ function animate(clip,v){
  // Longform-Tab: Bausteine für 16:9-Sequenzen. Eigene Funktionen, damit SHORT_-Abläufe unverändert bleiben.
  // Vorhandene Clips werden nie verschoben oder überschrieben; bei Fehlern wird alles Eingefügte entfernt.
  var LF_TIMES={item:[0.18,0.18],like:[0.25,0.25],intro:[0.60,0.50],outro:[0.25,0.50]};
+ // clip.move() ändert nur die Zeit, nicht den Platz in der Clipliste der Spur. Stimmt die Reihenfolge nicht, zeichnet Premiere Clips nicht.
+ function lfSorted(track){
+  for(var i=1;i<track.clips.numItems;i++)if(seconds(track.clips[i].start)<seconds(track.clips[i-1].start)-0.001)return false;
+  return true;
+ }
  function lfTrackFree(track,start,end,fps){
-  if(isTrackLocked(track)||(typeof track.isMuted==="function"&&track.isMuted()))return false;
+  if(isTrackLocked(track)||(typeof track.isMuted==="function"&&track.isMuted())||!lfSorted(track))return false;
   for(var i=0;i<track.clips.numItems;i++){
    var c=track.clips[i];
    if(Math.round(seconds(c.start)*fps)<end&&Math.round(seconds(c.end)*fps)>start)return false;
@@ -2501,14 +2513,15 @@ function animate(clip,v){
   if(s.videoTracks.numTracks<=n)throw Error("Keine freie Bildspur. In Premiere oben eine Bildspur hinzufügen und erneut einfügen.");
   return n;
  }
- // Hinter allen Clips der Spur einsetzen, Länge setzen, dann in die geprüfte Lücke schieben.
- // Alle Spuren werden überwacht: Premiere kann Begleitclips auf anderen Spuren ablegen.
+ // Probeweise hinter allen Clips einsetzen: zeigt Begleitclips auf anderen Spuren und die ungekürzte Länge.
+ // Danach direkt an der Zielstelle einsetzen, nie dorthin schieben (siehe lfSorted), und kürzen.
  function lfPut(track,item,start,frames,fps,label,placed){
-  var s=project().activeSequence,i,j,g,tracks,stage=start,ids={},clip=null,count=track.clips.numItems,stray=false;
+  var s=project().activeSequence,i,j,g,tracks,stage=start,ids={},clip=null,count=track.clips.numItems,stray=false,others=[],natural;
   for(g=0;g<2;g++){
    tracks=g?s.audioTracks:s.videoTracks;
    for(i=0;i<tracks.numTracks;i++)for(j=0;j<tracks[i].clips.numItems;j++){
     stage=Math.max(stage,Math.ceil(seconds(tracks[i].clips[j].end)*fps-0.001));ids[String(tracks[i].clips[j].nodeId)]=true;
+    others.push({clip:tracks[i].clips[j],start:seconds(tracks[i].clips[j].start),end:seconds(tracks[i].clips[j].end)});
    }
   }
   var t=new Time();t.seconds=stage/fps;
@@ -2524,9 +2537,22 @@ function animate(clip,v){
    }
   }
   if(stray)throw Error("Unerwarteter Begleitclip beim Einfügen auf "+label+".");
-  if(frames)placeStill(clip,stage,frames,fps,label);
-  else frames=Math.round((seconds(clip.end)-seconds(clip.start))*fps);
-  if(stage!==start){var d=new Time();d.seconds=(start-stage)/fps;clip.move(d);}
+  natural=Math.round((seconds(clip.end)-seconds(clip.start))*fps);
+  var trim=frames>0;if(!trim)frames=natural;
+  if(stage!==start){
+   clip.remove(false,false);
+   if(track.clips.numItems!==count)throw Error("Probeclip auf "+label+" konnte nicht entfernt werden. Timeline prüfen.");
+   placed.pop();clip=null;
+   if(!lfTrackFree(track,start,start+Math.max(natural,frames),fps))throw Error("Auf "+label+" ist hier zu wenig Platz.");
+   t=new Time();t.seconds=start/fps;track.overwriteClip(item,t);
+   for(i=0;i<track.clips.numItems;i++)if(!ids[String(track.clips[i].nodeId)]){clip=track.clips[i];break;}
+   if(!clip||track.clips.numItems!==count+1)throw Error("Einfügen auf "+label+" konnte nicht bestätigt werden. Timeline prüfen.");
+   placed.push(clip);
+   for(i=0;i<others.length;i++)if(Math.abs(seconds(others[i].clip.start)-others[i].start)>.55/fps||Math.abs(seconds(others[i].clip.end)-others[i].end)>.55/fps)
+    throw Error("Beim Einfügen auf "+label+" hat sich ein anderer Clip verändert. Mit Strg+Z zurücknehmen.");
+  }
+  if(trim)placeStill(clip,start,frames,fps,label);
+  if(!lfSorted(track))throw Error("Premiere hat den Clip auf "+label+" falsch einsortiert; er wäre unsichtbar.");
   if(Math.abs(seconds(clip.start)-start/fps)>.55/fps||Math.abs(seconds(clip.end)-(start+frames)/fps)>.55/fps)
    throw Error("Baustein liegt auf "+label+" nicht an der vorgesehenen Stelle.");
   return clip;
@@ -2534,12 +2560,15 @@ function animate(clip,v){
  // Keyframes auf ganze, voneinander verschiedene Frames legen; Premiere fasst engere Zeiten zusammen.
  function lfKeys(clip,pr,list,fps,label){
   if(!pr)throw Error("Effektparameter fehlt: "+label);
-  var t0=seconds(clip.inPoint),k,t,got,frame=-1;
+  var t0=seconds(clip.inPoint),k,t,key,got,want,ok,frame=-1;
   pr.setTimeVarying(true);
   for(k=0;k<list.length;k++){
-   frame=Math.max(frame+1,Math.round(list[k][0]*fps));t=t0+frame/fps;pr.addKey(t);pr.setValueAtKey(t,list[k][1],1);
-   got=typeof pr.getValueAtKey==="function"?pr.getValueAtKey(t):list[k][1];
-   if(!(list[k][1] instanceof Array)&&!(Math.abs(Number(got)-list[k][1])<0.055))throw Error("Premiere übernimmt Keyframes für "+label+" nicht.");
+   frame=Math.max(frame+1,Math.round(list[k][0]*fps));t=t0+frame/fps;want=list[k][1];pr.addKey(t);key=findKeyNear(pr,t);pr.setValueAtKey(key,want,1);
+   got=typeof pr.getValueAtKey==="function"?pr.getValueAtKey(key):want;
+   // Pegel liegen zwischen 0 und 1 und brauchen eine engere Prüfung als Prozentwerte.
+   if(want instanceof Array)ok=got&&Math.abs(Number(got[0])-want[0])<0.011&&Math.abs(Number(got[1])-want[1])<0.011;
+   else ok=Math.abs(Number(got)-want)<(Math.abs(want)<=1?Math.abs(want)*0.02+0.0001:0.055);
+   if(!ok)throw Error("Premiere übernimmt Keyframes für "+label+" nicht.");
   }
  }
  // Weicher Verlauf von a nach b: langsam los, langsam aus, damit der Übergang nicht ruckt.
@@ -2554,6 +2583,12 @@ function animate(clip,v){
    if(!bin)bin=p.rootItem.createBin("TRIPPY Longform");
    if(bin)item.moveBin(bin);
   }catch(ignore){}
+ }
+ // Neu importierte Dateien in den Ordner legen; schon vorhandene bleiben, wo sie sind.
+ function lfItem(p,file){
+  var old=p.rootItem.findItemsMatchingMediaPath(file,true),item=sourceItem(p,file);
+  if(!(old&&old.length))lfBin(p,item);
+  return item;
  }
  // Gameplay für das Intro: unterstes Bild am Abspielkopf. Alles prüfen, bevor etwas eingefügt wird.
  function lfGameplay(s,start,end,fps){
@@ -2573,7 +2608,7 @@ function animate(clip,v){
   throw Error("Am Abspielkopf liegt kein Gameplay.");
  }
  function lfSound(p,s,sound,start,fps,placed){
-  var item=sourceItem(p,sound.file),len=0,i,n=s.audioTracks.numTracks,ti=-1;
+  var item=lfItem(p,sound.file),len=0,i,n=s.audioTracks.numTracks,ti=-1;
   try{len=seconds(item.getOutPoint(2))-(typeof item.getInPoint==="function"?seconds(item.getInPoint(2)):0);}catch(ignore){}
   if(!(len>0&&len<=30))throw Error("Sound muss zwischen 0 und 30 s lang sein.");
   var end=start+Math.ceil(len*fps);
@@ -2620,12 +2655,15 @@ function animate(clip,v){
   if(!(job.x>=0&&job.x<=1&&job.y>=0&&job.y<=1&&job.width>0&&job.width<=1))throw Error("Position oder Größe ungültig.");
   if(png&&!(job.naturalWidth>0))throw Error("Bildbreite fehlt.");
   // Intro: der Verlauf ins Match (0,5–10 s) folgt auf die Standzeit.
-  var fin=times[0],fout=job.kind==="intro"&&job.fade>=0.5&&job.fade<=10?Number(job.fade):times[1],total=fin+Number(job.hold)+fout,start=Math.round(job.at*fps),item=sourceItem(p,job.file),frames;
+  var fin=times[0],fout=job.kind==="intro"&&job.fade>=0.5&&job.fade<=10?Number(job.fade):times[1],total=fin+Number(job.hold)+fout,start=Math.round(job.at*fps),item=lfItem(p,job.file),frames;
   if(mov){
    var src=0;try{src=seconds(item.getOutPoint(1));}catch(ignore){}
    if(src>0)total=Math.min(total,src);
   }
   frames=Math.max(1,Math.round(total*fps));total=frames/fps;
+  // Bilder kommen erst in Standardlänge (meist 5 s) auf die Spur; so viel Platz muss frei sein.
+  var room=frames,still=0;
+  if(png){try{still=seconds(item.getOutPoint(1))-(typeof item.getInPoint==="function"?seconds(item.getInPoint(1)):0);}catch(ignore5){}room=Math.max(frames,Math.ceil((still>0&&still<=60?still:5)*fps));}
   var game=job.kind==="intro"?lfGameplay(s,start,start+frames,fps):null;
   try{
    if(game){
@@ -2641,7 +2679,7 @@ function animate(clip,v){
     lfKeys(copy,cs,lfFade(turn>0?[[0,game.scale*1.06]]:[],turn,total,game.scale*1.06,game.scale),fps,"Zoom");
     if(game.clip.components.numItems>2)note+="Weitere Effekte des Gameplays, z. B. Farbe, sind in der Intro-Kopie nicht enthalten.";
    }
-   var vi=lfVideoTrack(s,start,start+frames,fps);
+   var vi=lfVideoTrack(s,start,start+room,fps);
    if(mov){item=excerpt(item,"Longform",0,total,true,false);lfBin(p,item);}
    var clip=lfPut(s.videoTracks[vi],item,start,frames,fps,"V"+(vi+1),placed);
    if(png){
@@ -2659,7 +2697,8 @@ function animate(clip,v){
      else lfKeys(clip,op,[[0,0],[fin,100],[last,100],[total,0]],fps,"Deckkraft");
     }
    }
-   if(job.sound&&job.sound.file)soundLabel=lfSound(p,s,job.sound,start+Math.max(0,Math.round((Number(job.sound.offset)||0)*fps)),fps,placed);
+   // peak: Höhepunkt des Sounds in s; er liegt mitten im Verlauf ins Match, auch wenn eine MOV die Länge vorgibt.
+   if(job.sound&&job.sound.file)soundLabel=lfSound(p,s,job.sound,start+(job.sound.peak>=0?Math.max(0,Math.round((total-Math.min(fout,total)/2-Number(job.sound.peak))*fps)):0),fps,placed);
   }catch(err){
    var failed=false;
    for(i=placed.length-1;i>=0;i--)try{placed[i].remove(false,false);}catch(ignore4){failed=true;}
@@ -2674,9 +2713,82 @@ function animate(clip,v){
   if(typeof c.isSpeedReversed==="function"&&c.isSpeedReversed())return 0;
   var v=typeof c.getSpeed==="function"?Math.abs(Number(c.getSpeed())):1;return v>0&&isFinite(v)?v:0;
  }
+ // Bereiche der Aufnahme (Spielpausen) auf einer Sequenzkopie herausschneiden und alles dahinter aufrücken lassen.
+ // job.ranges: [von,bis] in derselben Zeitrechnung wie job.clock.
+ function longformCut(pid,sid,job){
+  var p=project(),s=lfSequence(pid,sid),fps=254016000000/Number(s.timebase),pos=Number(job.pos),i,j,k,c,ref=null,cuts=[],known={},copy=null,removed=0;
+  checkTracksUnlocked(s);
+  for(i=0;i<s.videoTracks.numTracks&&!ref;i++)for(j=0;j<s.videoTracks[i].clips.numItems;j++){
+   c=s.videoTracks[i].clips[j];if(seconds(c.start)<=pos+0.002&&seconds(c.end)>pos+0.0001){ref=c;break;}
+  }
+  if(!ref)throw Error("An der Stelle der Spieluhr liegt kein Gameplay.");
+  if(Math.abs(lfSpeed(ref)-1)>0.001)throw Error("Das Gameplay hat ein geändertes Tempo. Pause bitte von Hand schneiden.");
+  var key=lfSource(ref),offset=seconds(ref.inPoint)+pos-seconds(ref.start)-Number(job.clock);
+  for(k=0;k<job.ranges.length;k++)for(i=0;i<s.videoTracks.numTracks;i++)for(j=0;j<s.videoTracks[i].clips.numItems;j++){
+   c=s.videoTracks[i].clips[j];if(lfSource(c)!==key||Math.abs(lfSpeed(c)-1)>0.001)continue;
+   var shift=seconds(c.start)-seconds(c.inPoint)+offset,a=Math.ceil((Number(job.ranges[k][0])+shift)*fps-0.001),b=Math.floor((Number(job.ranges[k][1])+shift)*fps+0.001),dup=false;
+   if(!(b>a&&a/fps>seconds(c.start)+0.5/fps&&b/fps<seconds(c.end)-0.5/fps))continue;
+   for(var d=0;d<cuts.length;d++)if(cuts[d].a===a)dup=true;
+   if(!dup)cuts.push({a:a,b:b});
+  }
+  if(!cuts.length)throw Error("Im Video liegt keine ungeschnittene Pause. Vielleicht ist sie schon herausgeschnitten.");
+  cuts.sort(function(x,y){return y.a-x.a;});
+  // Erst alles prüfen: In der Pause darf nur durchlaufende Aufnahme liegen.
+  for(k=0;k<cuts.length;k++)lfEach(s,function(clip,track,label){
+   var from=seconds(clip.start)*fps,to=seconds(clip.end)*fps;
+   if(to<=cuts[k].a+0.5||from>=cuts[k].b-0.5)return;
+   if(MUSIC_MARK.test(String(clip.name)))throw Error("Musik erst nach dem Schneiden einfügen. Bitte im Musik-Tab „Musik entfernen“ klicken.");
+   if(isStillClip(clip)||from>=cuts[k].a-0.5||to<=cuts[k].b+0.5)throw Error("In der Pause liegt auf "+label+" noch „"+String(clip.name)+"“. Erst entfernen, dann schneiden.");
+  });
+  for(i=0;i<p.sequences.numSequences;i++)known[String(p.sequences[i].sequenceID)]=true;
+  try{
+   s.clone();
+   for(i=0;i<p.sequences.numSequences;i++)if(!known[String(p.sequences[i].sequenceID)]){if(copy)throw Error("Sequenzkopie nicht eindeutig.");copy=p.sequences[i];}
+   if(!copy)throw Error("Premiere konnte keine Sequenzkopie anlegen.");
+   copy.name=String(s.name)+" · ohne Pause";
+   openTimeline(p,copy);
+   app.enableQE();var q=qe.project.getActiveSequence();
+   if(!q||(q.name&&String(q.name)!==String(copy.name)))throw Error("Falsche QE-Sequenz.");
+   for(k=0;k<cuts.length;k++){
+    var ta=cuts[k].a/fps,tb=cuts[k].b/fps,before=lfCount(copy),spans=0,g,tracks;
+    for(g=0;g<2;g++){
+     tracks=g?copy.audioTracks:copy.videoTracks;
+     for(i=0;i<tracks.numTracks;i++)if(findClipSpanning(tracks[i],ta,0.5/fps)){razorTrackAt(copy,q,g===1,i,tb,fps);razorTrackAt(copy,q,g===1,i,ta,fps);spans++;}
+    }
+    // Je Spur neu suchen: Premiere kann verknüpften Ton zusammen mit dem Bild entfernen.
+    for(g=0;g<2;g++){
+     tracks=g?copy.audioTracks:copy.videoTracks;
+     for(i=0;i<tracks.numTracks;i++){c=findClipAt(tracks[i],ta,0.6/fps);if(c&&Math.abs(seconds(c.end)-tb)<=0.6/fps)c.remove(false,false);}
+    }
+    if(lfCount(copy)!==before+spans)throw Error("Pause konnte nicht sauber entfernt werden.");
+    lfClose(copy,tb,ta-tb,fps);removed+=tb-ta;if(pos>tb-0.001)pos-=tb-ta;
+   }
+   lfEach(copy,function(clip,track,label){if(!lfSorted(track))throw Error("Reihenfolge auf "+label+" stimmt nicht.");});
+   var show=new Time();show.seconds=pos;copy.setPlayerPosition(show.ticks);
+  }catch(e){
+   var left="";
+   if(copy){
+    try{openTimeline(p,s);}catch(ignore){}
+    if(!dropSequence(p,copy))left=" Die Kopie „"+String(copy.name)+"“ kann gelöscht werden.";
+   }
+   throw Error(errorText(e)+" Das Original ist unverändert."+left);
+  }
+  return {seqId:String(copy.sequenceID),name:String(copy.name),pos:pos,removed:removed,count:cuts.length};
+ }
+ function lfCount(s){var n=0;lfEach(s,function(){n++;});return n;}
+ // Alles ab „at“ verschieben. Verknüpfter Ton kann mit dem Bild mitwandern, darum zählt für jeden Clip sein Ziel.
+ function lfClose(s,at,delta,fps){
+  var list=[],i,d;
+  lfEach(s,function(c,t,label){if(seconds(c.start)>=at-0.5/fps)list.push({clip:c,to:seconds(c.start)+delta,label:label});});
+  list.sort(function(x,y){return x.to-y.to;});
+  for(i=0;i<list.length;i++){
+   d=new Time();d.seconds=list[i].to-seconds(list[i].clip.start);
+   if(Math.abs(d.seconds)>0.0005)list[i].clip.move(d);
+  }
+  for(i=0;i<list.length;i++)if(Math.abs(seconds(list[i].clip.start)-list[i].to)>0.55/fps)throw Error("Clip auf "+list[i].label+" ist nicht richtig aufgerückt.");
+ }
  function longformPlan(pid,sid,job){
-  var p=project(),s=p.activeSequence,i,j,k,c,v,ref=null,end=0,out=[];
-  if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Die aktive Sequenz hat gewechselt. Erneut einfügen.");
+  var s=lfSequence(pid,sid),i,j,k,c,v,ref=null,end=0,out=[],claimed={};
   // Die Uhrzeit gehört zu der Stelle, an der sie eingetippt wurde, nicht zum späteren Abspielkopf.
   var pos=typeof job.pos==="number"?job.pos:seconds(s.getPlayerPosition()),tr=s.videoTracks;
   if(!(Number(job.clock)>=0))throw Error("Spielzeit am Abspielkopf fehlt.");
@@ -2688,20 +2800,38 @@ function animate(clip,v){
   v=lfSpeed(ref);if(!v)throw Error("Das Gameplay läuft am Abspielkopf rückwärts. Andere Stelle wählen.");
   var key=lfSource(ref),offset=seconds(ref.inPoint)+(pos-seconds(ref.start))*v-Number(job.clock);
   for(k=0;k<job.items.length;k++){
-   var want=Number(job.items[k].time)+offset,at=null,present=false,name=String(job.items[k].file).split(/[\\\/]/).pop();
+   var want=Number(job.items[k].time)+offset,at=null;
    for(i=0;i<tr.numTracks&&at===null;i++)for(j=0;j<tr[i].clips.numItems;j++){
     c=tr[i].clips[j];if(lfSource(c)!==key)continue;
     v=lfSpeed(c);if(!v)continue;
     var t=seconds(c.start)+(want-seconds(c.inPoint))/v;
     if(t>=seconds(c.start)-0.0005&&t<seconds(c.end)-0.0005){at=t;break;}
    }
-   if(at!==null)for(i=0;i<tr.numTracks;i++)for(j=0;j<tr[i].clips.numItems;j++){
-    c=tr[i].clips[j];
-    if(String(c.name)===name&&seconds(c.start)>=at-1&&seconds(c.start)<at+10)present=true;
-   }
-   out.push({at:at,present:present});
+   out.push({at:at,present:false});
   }
-  return {items:out,end:end};
+  // Schon eingefügt? Jeder Clip zählt nur für einen Kauf, der späteste Kauf zuerst. names: Icon, token: Anfang des Kartennamens.
+  var order=[];for(k=0;k<out.length;k++)if(out[k].at!==null)order.push(k);
+  order.sort(function(a,b){return out[b].at-out[a].at||b-a;});
+  for(var o=0;o<order.length;o++){
+   k=order[o];var q=job.items[k],best=null,names=[String(q.file||"").split(/[\\\/]/).pop(),String(q.icon||"").split(/[\\\/]/).pop()],token=q.token?String(q.token).replace(/[^\w-]/g,"_")+"-":"";
+   for(i=0;i<tr.numTracks;i++)for(j=0;j<tr[i].clips.numItems;j++){
+    c=tr[i].clips[j];var nm=String(c.name),from=seconds(c.start);
+    if(!nm||claimed[String(c.nodeId)]||from<out[k].at-1||from>=out[k].at+30)continue;
+    if(nm!==names[0]&&nm!==names[1]&&!(token&&nm.indexOf(token)===0))continue;
+    if(!best||from<seconds(best.start))best=c;
+   }
+   if(best){claimed[String(best.nodeId)]=true;out[k].present=true;}
+  }
+  // Übrige Clips derselben Items liegen an einer anderen Stelle, z. B. von einem früheren Einfügen mit anderer Spieluhr.
+  var misplaced=0;
+  for(i=0;i<tr.numTracks;i++)for(j=0;j<tr[i].clips.numItems;j++){
+   c=tr[i].clips[j];var cn=String(c.name);if(claimed[String(c.nodeId)])continue;
+   for(k=0;k<job.items.length;k++){
+    var it=job.items[k],tk=it.token?String(it.token).replace(/[^\w-]/g,"_")+"-":"",ic=String(it.icon||"").split(/[\\\/]/).pop();
+    if((tk&&cn.indexOf(tk)===0)||(ic&&cn===ic)){misplaced++;break;}
+   }
+  }
+  return {items:out,end:end,misplaced:misplaced};
  }
  // Videolänge, vorhandene Einblendungen derselben Datei und deren Länge. Die Timeline bleibt unverändert.
  function longformInfo(pid,sid,job){
@@ -2715,7 +2845,7 @@ function animate(clip,v){
    if(skip&&file.indexOf(skip)===0)continue;
    if(file===want||(prefix&&file.indexOf(prefix)===0))present.push(seconds(c.start));else end=Math.max(end,seconds(c.end));
   }
-  var length=0;if(/\.mov$/i.test(want))try{length=seconds(sourceItem(project(),job.file).getOutPoint(1));}catch(ignore2){}
+  var length=0;if(end>0&&/\.mov$/i.test(want))try{length=seconds(sourceItem(project(),job.file).getOutPoint(1));}catch(ignore2){}
   return {end:end,present:present,length:length};
  }
  // Schon eingefügte Items nachträglich versetzen. Erkannt werden nur Clips aus den Item-Ordnern mit der Pop-Animation dieses Tabs.
@@ -2731,6 +2861,8 @@ function animate(clip,v){
   var p=project(),s=p.activeSequence;
   if(id(p)!==pid||!s||String(s.sequenceID)!==sid)throw Error("Die aktive Sequenz hat gewechselt. Erneut versuchen.");
   if(/^SHORT_/i.test(String(s.name)))throw Error("Longform-Bausteine gehören in eine 16:9-Sequenz, nicht in einen Short.");
+  var st=s.getSettings(),w=Number(st.videoFrameWidth),h=Number(st.videoFrameHeight);
+  if(!(w>0&&h>0&&Math.abs(w/h-16/9)<0.01))throw Error("Longform benötigt eine 16:9-Sequenz. Aktuell "+w+" × "+h+".");
   return s;
  }
  function longformItems(pid,sid,job){
@@ -2800,11 +2932,9 @@ function animate(clip,v){
   if(!job.count)lfRemove(hits);
   return {images:images,sounds:hits.length-images};
  }
- // Premiere zeichnet per Skript verschobene Bilder nicht immer nach. Timeline neu öffnen, zur Stelle springen, Clips nachzählen.
+ // Zur Stelle springen und die eingefügten Clips nachzählen.
  function longformShow(pid,sid,job){
   var p=project(),s=lfSequence(pid,sid),want={},found=0,i;
-  try{p.openSequence(s.sequenceID);}catch(ignore){}
-  s=p.activeSequence&&String(p.activeSequence.sequenceID)===sid?p.activeSequence:s;
   if(typeof job.at==="number"&&typeof s.setPlayerPosition==="function"){var t=new Time();t.seconds=job.at;s.setPlayerPosition(t.ticks);}
   for(i=0;i<job.clips.length;i++)want["#"+job.clips[i].id]=true;
   lfEach(s,function(c){if(want["#"+String(c.nodeId)])found++;});
@@ -2835,10 +2965,11 @@ function animate(clip,v){
   for(i=0;i<s.videoTracks.numTracks;i++)for(j=0;j<s.videoTracks[i].clips.numItems;j++)end=Math.max(end,seconds(s.videoTracks[i].clips[j].end));
   for(i=0;i<s.audioTracks.numTracks;i++){
    t=s.audioTracks[i];if(!t.clips.numItems)continue;
-   row={index:i,clips:t.clips.numItems,name:String(t.clips[0].name||""),file:"",muted:typeof t.isMuted==="function"&&!!t.isMuted(),locked:isTrackLocked(t),music:true,db:-200,uneven:false};
+   row={index:i,clips:t.clips.numItems,name:String(t.clips[0].name||""),file:"",stem:stemRole(t.clips[0])||"",from:seconds(t.clips[0].start),until:0,muted:typeof t.isMuted==="function"&&!!t.isMuted(),locked:isTrackLocked(t),music:true,db:-200,uneven:false};
    try{file=t.clips[0].projectItem.getMediaPath();row.file=String(file||"");}catch(ignore){}
    for(j=0;j<t.clips.numItems;j++){
     c=t.clips[j];if(!MUSIC_MARK.test(String(c.name)))row.music=false;
+    row.from=Math.min(row.from,seconds(c.start));row.until=Math.max(row.until,seconds(c.end));
     level=mixLevel(c);if(!level)continue;
     list=mixValues(level);top=-200;for(k=0;k<list.length;k++)top=Math.max(top,mixDb(list[k].value));
     if(row.db>-200&&Math.abs(top-row.db)>0.15)row.uneven=true;
@@ -2849,7 +2980,7 @@ function animate(clip,v){
   }
   return {name:String(s.name),isShort:/^SHORT_/i.test(String(s.name)),end:end,tracks:tracks};
  }
- function mixSet(level,entry,value){if(entry.key===null)level.setValue(value,1);else level.setValueAtKey(entry.key,value,1);}
+ function mixSet(level,entry,value,draw){if(entry.key===null)level.setValue(value,draw?1:0);else level.setValueAtKey(entry.key,value,draw?1:0);}
  // Um delta dB ändern. Unterschiede zwischen Clips und Blenden bleiben erhalten. Erst alles prüfen, dann ändern.
  function musicLevels(pid,sid,job){
   var s=mixSequence(pid,sid),jobs=[],i,j,k,t,level,list,factor,done=[],delta;
@@ -2869,12 +3000,12 @@ function animate(clip,v){
   }
   try{
    for(i=0;i<jobs.length;i++){
-    done.push(jobs[i]);mixSet(jobs[i].level,jobs[i].entry,jobs[i].want);
+    done.push(jobs[i]);mixSet(jobs[i].level,jobs[i].entry,jobs[i].want,i===jobs.length-1);
     var got=jobs[i].entry.key===null?Number(jobs[i].level.getValue()):Number(jobs[i].level.getValueAtKey(jobs[i].entry.key));
     if(Math.abs(got-jobs[i].want)>jobs[i].want*0.02+1e-5)throw Error("Premiere übernimmt die Lautstärke nicht.");
    }
   }catch(e){
-   var failed=false;for(i=done.length-1;i>=0;i--)try{mixSet(done[i].level,done[i].entry,done[i].entry.value);}catch(ignore){failed=true;}
+   var failed=false;for(i=done.length-1;i>=0;i--)try{mixSet(done[i].level,done[i].entry,done[i].entry.value,i===0);}catch(ignore){failed=true;}
    throw Error(errorText(e)+(failed?" Rücknahme unvollständig; Pegel prüfen.":" Alle Pegel sind wie vorher."));
   }
   return {changed:jobs.length};
@@ -2898,8 +3029,10 @@ function animate(clip,v){
     var item=sourceItem(p,job.files[k%job.files.length]),len=0;
     try{len=seconds(item.getOutPoint(2))-(typeof item.getInPoint==="function"?seconds(item.getInPoint(2)):0);}catch(ignore2){}
     if(!(len>=1))throw Error("Musikdatei nicht lesbar oder kürzer als 1 s: "+job.files[k%job.files.length]);
-    var frames=Math.min(Math.floor(len*fps+0.001),endF-pos);
-    clip=lfPut(s.audioTracks[ti],item,pos,frames,fps,label,placed);
+    // Nur das letzte Stück kürzen; volle Clips behalten die Länge, die Premiere ihnen gibt.
+    var rest=endF-pos;
+    clip=lfPut(s.audioTracks[ti],item,pos,len*fps>=rest?rest:0,fps,label,placed);
+    var frames=Math.max(1,Math.ceil(seconds(clip.end)*fps-0.01)-pos);
     clip.name="Musik · "+String(item.name||"").replace(/\.[^.]+$/,"");
     soundLevel(clip,Number(job.db));
     pos+=frames;k++;
@@ -2934,13 +3067,20 @@ function animate(clip,v){
    copy.name=String(s.name)+" · Messkopie";
    openTimeline(p,copy);
    for(i=0;i<job.tracks.length;i++){
-    for(j=0;j<copy.audioTracks.numTracks;j++)copy.audioTracks[j].setMute(j===Number(job.tracks[i])?0:1);
+    for(j=0;j<copy.audioTracks.numTracks;j++){
+     var at=copy.audioTracks[j],mute=j!==Number(job.tracks[i]);at.setMute(mute?1:0);
+     if(typeof at.isMuted==="function"&&!!at.isMuted()!==mute)throw Error("A"+(j+1)+" ließ sich zum Messen nicht "+(mute?"stumm":"hörbar")+" schalten.");
+    }
     var files=[];
-    for(k=0;k<job.ranges.length;k++){
-     copy.setInPoint(Number(job.ranges[k][0]));copy.setOutPoint(Number(job.ranges[k][1]));
+    for(k=0;k<job.ranges[i].length;k++){
+     // Erst Out, dann In: sonst läge In beim nächsten Bereich kurz hinter dem alten Out.
+     var from=Number(job.ranges[i][k][0]),to=Number(job.ranges[i][k][1]);copy.setOutPoint(to);copy.setInPoint(from);
+     if(typeof copy.getInPointAsTime==="function"&&typeof copy.getOutPointAsTime==="function"&&(Math.abs(seconds(copy.getInPointAsTime())-from)>0.5||Math.abs(seconds(copy.getOutPointAsTime())-to)>0.5))
+      throw Error("Messbereich ließ sich nicht setzen.");
      var file=new File(String(job.dir).replace(/\\/g,"/")+"/A"+(Number(job.tracks[i])+1)+"-"+k+".wav");
      var ok=copy.exportAsMediaDirect(file.fsName,preset.fsName,1),written=new File(file.fsName);
-     if(!ok||!written.exists)throw Error("Premiere konnte A"+(Number(job.tracks[i])+1)+" nicht messen.");
+     // Je nach Version kommt true, 0, "No Error" oder "Error: …" zurück. Verlässlich ist nur eine WAV mit Inhalt.
+     if(ok===false||(typeof ok==="string"&&/error/i.test(ok)&&!/^no error/i.test(ok))||!written.exists||!(written.length>44))throw Error("Premiere konnte A"+(Number(job.tracks[i])+1)+" nicht messen.");
      files.push(file.fsName);
     }
     out.push({index:Number(job.tracks[i]),files:files});
@@ -2952,11 +3092,11 @@ function animate(clip,v){
    if(p.activeSequence&&String(p.activeSequence.sequenceID)!==copyId){
     try{p.deleteSequence(copy);}catch(ignore){}
     left=false;for(i=0;i<p.sequences.numSequences;i++)if(String(p.sequences[i].sequenceID)===copyId)left=true;
-   }
-   if(left)note="Die Sequenz „"+String(copy.name)+"“ kann im Projekt gelöscht werden.";
+    if(left)note="Die Sequenz „"+String(copy.name)+"“ kann im Projekt gelöscht werden.";
+   }else note="Achtung: Die Messkopie „"+String(copy.name)+"“ ist noch geöffnet. Erst zur Original-Sequenz wechseln, dann die Kopie löschen.";
   }
   if(problem)throw Error(problem+" Die Original-Sequenz ist unverändert."+(note?" "+note:""));
   return {tracks:out,note:note};
  }
- return {musicInfo:wrap(musicInfo),musicLevels:wrap(musicLevels),musicAdd:wrap(musicAdd),musicRemove:wrap(musicRemove),musicMeasure:wrap(musicMeasure),longformInfo:wrap(longformInfo),longformRemove:wrap(longformRemove),longformClear:wrap(longformClear),longformShow:wrap(longformShow),longformItems:wrap(longformItems),longformMove:wrap(longformMove),longformPlan:wrap(longformPlan),longform:wrap(longform),renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(timeEffectOnCopy(speedUp,"Speed-Up")),rewind:wrap(timeEffectOnCopy(rewind,"Rewind")),speedUpFinish:wrap(speedUpFinish),rewindFinish:wrap(rewindFinish),voiceInfo:wrap(voiceInfo),voiceApply:wrap(voiceApply),voiceRemove:wrap(voiceRemove),voiceProbe:wrap(voiceProbe),timeSelect:wrap(timeSelect),timeCancel:wrap(timeCancel),mediaPaths:wrap(mediaPaths)};
+ return {musicInfo:wrap(musicInfo),musicLevels:wrap(musicLevels),musicAdd:wrap(musicAdd),musicRemove:wrap(musicRemove),musicMeasure:wrap(musicMeasure),longformInfo:wrap(longformInfo),longformRemove:wrap(longformRemove),longformClear:wrap(longformClear),longformShow:wrap(longformShow),longformItems:wrap(longformItems),longformMove:wrap(longformMove),longformPlan:wrap(longformPlan),longformCut:wrap(longformCut),longform:wrap(longform),renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(timeEffectOnCopy(speedUp,"Speed-Up")),rewind:wrap(timeEffectOnCopy(rewind,"Rewind")),speedUpFinish:wrap(speedUpFinish),rewindFinish:wrap(rewindFinish),voiceInfo:wrap(voiceInfo),voiceApply:wrap(voiceApply),voiceRemove:wrap(voiceRemove),voiceProbe:wrap(voiceProbe),timeSelect:wrap(timeSelect),timeCancel:wrap(timeCancel),mediaPaths:wrap(mediaPaths)};
 })();

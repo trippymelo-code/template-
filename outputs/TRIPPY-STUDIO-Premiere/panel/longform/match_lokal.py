@@ -67,7 +67,8 @@ def parse(data, match):
         items = [fields(x) for x in p.get(4, [])]
         players.append(dict(account_id=one(p, 1), hero_id=one(p, 12), team=one(p, 6), kills=one(p, 8), deaths=one(p, 9),
                             assists=one(p, 10), items=[dict(game_time_s=one(x, 1), item_id=one(x, 2)) for x in items]))
-    return dict(match_info=dict(match_id=match, players=players, match_pauses=[{} for _ in info.get(14, [])]))
+    return dict(match_info=dict(match_id=match, players=players, match_pauses=[
+        dict(game_time_s=one(p, 1), pause_duration_s=one(p, 2)) for p in map(fields, info.get(14, []))]))
 
 
 def cache():
@@ -83,10 +84,14 @@ if __name__ == '__main__':
     result, error = None, None
     for file in folder.glob('*/*'):
         try:
-            data = file.read_bytes()
-            if wanted.search(data):
-                result = parse(data, match)
-                break
+            # Die Adresse steht am Dateianfang; der Zwischenspeicher kann sehr groß sein.
+            with file.open('rb') as f:
+                head = f.read(4096)
+                if not wanted.search(head):
+                    continue
+                data = head + f.read()
+            result = parse(data, match)
+            break
         except OSError:
             continue  # Steam schreibt gerade oder hat die Datei entfernt.
         except Exception as e:

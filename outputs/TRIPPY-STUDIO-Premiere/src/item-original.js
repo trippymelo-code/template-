@@ -55,14 +55,18 @@ function draw(canvas, model, icon, language, parts) {
   const box = (x, y, w, h, alpha) => { g.fillStyle = "rgba(0,0,0," + alpha + ")"; g.fillRect(x, y, w, h); };
   // Hervorgehobener Wert: Symbol und Zahl, darunter die Bezeichnung.
   function important(s, x, y, w, h, paint) {
-    const label = [{ t: s.label, w: 600, c: LABEL_COLOR[s.css] || WHITE }], tall = text(label, 0, 0, w - 12, 16, 17, false), total = (s.value ? 27 : 24) + tall;
+    const label = [{ t: s.label, w: 600, c: LABEL_COLOR[s.css] || WHITE }];
+    // Lange Einzelwörter verkleinern statt in das Nachbarfeld ragen zu lassen.
+    let size = 16; const wide = () => { font(size, 600); return Math.max(...s.label.split(/\s+/).map((x) => g.measureText(x).width)); };
+    while (size > 9 && wide() > w - 12) size--;
+    const tall = text(label, 0, 0, w - 12, size, 17, false), total = (s.value ? 27 : 24) + tall;
     if (!paint) return total + 20;
     box(x, y, w, h, 0.38);
     const top = y + (h - total) / 2, symbol = ICONS[s.css], image = symbol && parts[symbol[0]];
     font(22, 700); const number = g.measureText(s.value).width, all = number + (image ? 20 + (s.value ? 4 : 0) : 0), left = x + (w - all) / 2;
     if (image) wash(image, symbol[1], left, top + 2, 20, 20);
     g.fillStyle = "#ffffff"; g.fillText(s.value, left + all - number, top + 20);
-    text(label, x + 6, top + (s.value ? 27 : 24), w - 12, 16, 17, true, true);
+    text(label, x + 6, top + (s.value ? 27 : 24), w - 12, size, 17, true, true);
     return total + 20;
   }
   function stats(b, x, y, w, innate, paint) {

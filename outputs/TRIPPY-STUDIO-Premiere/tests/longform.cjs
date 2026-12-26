@@ -124,6 +124,21 @@ test("Unerwarteter Begleitclip: Abbruch und vollständige Rücknahme",()=>{
   const w=world({stray:true});w.game();const r=w.run(item({sound:null}));
   assert.equal(r.ok,false);assert.match(r.error,/Begleitclip/);assert.equal(w.all().length,1);
 });
+test("Items vor späteren Clips: Reihenfolge der Spur stimmt, sonst zeichnet Premiere sie nicht",()=>{
+  // Wie Premiere: move() ändert nur die Zeit, der Clip behält seinen Platz in der Liste der Spur.
+  const w=world({audio:3});w.game(0,3000);const order=t=>[...t.clips].map(c=>c.start.seconds),sorted=t=>assert.deepEqual(order(t),order(t).sort((a,b)=>a-b));
+  for(const at of [45,944,2586])assert.equal(w.run({kind:"like",file:"C:/like.mov",at,hold:2.5,x:.5,y:.7,width:.18}).ok,true);
+  for(const at of [59,243,675,678.4,1039]){const r=w.run(item({at,hold:3}));assert.equal(r.ok,true,r.error);}
+  for(const t of [...w.seq.videoTracks,...w.seq.audioTracks])sorted(t);
+  assert.equal(w.seq.videoTracks[1].clips.length,8);
+  // Kurz vor einem fremden Clip reicht der Platz für das ungekürzte Bild nicht: andere Spur, nichts überschreiben.
+  const like=w.seq.videoTracks[1].clips.find(c=>c.start.seconds===944);
+  assert.equal(w.run(item({at:940,hold:3})).ok,true);near(like.start.seconds,944);near(like.duration.seconds,2);
+  assert.equal(w.seq.videoTracks[2].clips.length,1);near(w.seq.videoTracks[2].clips[0].duration.seconds,3.36);
+  // Eine schon durcheinandergeratene Spur bekommt nichts Neues.
+  const v2=w.seq.videoTracks[1].clips;v2.push(v2.shift());
+  assert.equal(w.run(item({at:1500})).ok,true);assert.equal(v2.length,8);assert.equal(w.seq.videoTracks[2].clips.length,2);
+});
 test("Match-Zeiten: Schnitte, Lücken, Tempo und vorhandene Items",()=>{
   const w=world();
   // Aufnahme: Spielzeit 0:00 bei Quellsekunde 30. Teil 60–100 s liegt ab 0, Teil 160–200 s ab 40.
@@ -150,21 +165,22 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   fs.writeFileSync(path.join(base,"catalog.json"),JSON.stringify([row("Popgun"),row("Close Quarters")]));
   const dom=new JSDOM(fs.readFileSync(path.join(panel,"index.html"),"utf8"),{url:"https://panel.invalid",runScripts:"outside-only"});
   const w=dom.window,by=id=>w.document.getElementById(id),jobs=[],plans=[],urls=[],moves=[],tools=[];let head=3,laid=()=>({end:600,present:[570],length:8}),broken="";let found=[];t.after(()=>{w.close();fs.rmSync(home,{recursive:true,force:true});});
-  const localMatches={},py=[];
-  const execFile=(exe,args,o,cb)=>{const s=args.find(a=>/match_lokal\.py$/.test(a));if(s){py.push(args.at(-1));return cb(null,JSON.stringify(localMatches[args.at(-1)]||{missing:true}),"");}cb(args.includes("-c")?null:Error("kein Spiel"),"","");};
+  const localMatches={},py=[];let pyError="",offline=false,misplaced=0;
+  const execFile=(exe,args,o,cb)=>{const s=args.find(a=>/match_lokal\.py$/.test(a));if(s){assert.equal(path.dirname(s),path.join(panel,"longform"));py.push(args.at(-1));if(pyError)return cb(Error("exit 1"),"",pyError);return cb(null,JSON.stringify(localMatches[args.at(-1)]||{missing:true}),"");}cb(args.includes("-c")?null:Error("kein Spiel"),"","");};
   w.cep_node={require:x=>x==="os"?{...os,homedir:()=>home}:x==="child_process"?{execFile}:require(x)};
   const own=path.join(home,"eigenes.mov");fs.writeFileSync(own,"x");
   w.cep={fs:{showOpenDialog:()=>({err:0,data:[own]})}};
   w.__adobe_cep__={getSystemPath:k=>k==="extension"?"file:///"+encodeURI(panel.replace(/\\/g,"/")):"",evalScript(code,cb){const m=/\.longform\("P","S",(.*)\)$/.exec(code);if(m)jobs.push(JSON.parse(m[1]));if(m&&jobs.at(-1).kind===broken)return cb(JSON.stringify({ok:false,error:"Im Intro liegt ein Schnitt."}));
-    if(/\.longformPlan\(/.test(code)){plans.push(JSON.parse(/"P","S",(.*)\)$/.exec(code)[1]));return cb(JSON.stringify({ok:true,value:{end:100,items:plans.at(-1).items.map(x=>({at:x.time===65?20:x.time===66?20.5:null,present:false}))}}));}
+    if(/\.longformPlan\(/.test(code)){plans.push(JSON.parse(/"P","S",(.*)\)$/.exec(code)[1]));return cb(JSON.stringify({ok:true,value:{end:100,misplaced,items:plans.at(-1).items.map(x=>({at:x.time===65?20:x.time===66?20.5:null,present:false}))}}));}
     const rm=/\.longform(Remove|Clear|Show)\("P","S",(.*)\)$/.exec(code);if(rm){const j=JSON.parse(rm[2]);tools.push([rm[1],j]);return cb(JSON.stringify({ok:true,value:rm[1]==="Remove"?{removed:j.clips.length,missing:0}:rm[1]==="Show"?{found:j.clips.length}:{images:2,sounds:1}}));}
+    if(/\.longformCut\(/.test(code)){tools.push(["Cut",JSON.parse(/"P","S",(.*)\)$/.exec(code)[1])]);return cb(JSON.stringify({ok:true,value:{seqId:"S",name:"Match · ohne Pause",pos:2,removed:31,count:1}}));}
     if(/\.longformInfo\(/.test(code))return cb(JSON.stringify({ok:true,value:laid(JSON.parse(/"P","S",(.*)\)$/.exec(code)[1]))}));
     const mv=/\.longform(Items|Move)\("P","S",(.*)\)$/.exec(code);if(mv){moves.push([mv[1],JSON.parse(mv[2])]);return cb(JSON.stringify({ok:true,value:mv[1]==="Items"?{items:found,skipped:1}:{moved:found.length}}));}
     cb(JSON.stringify({ok:true,value:m?{label:"V2",note:"",clips:[{id:"n"+jobs.length,name:"x.png"}]}:{projectId:"P",seqId:"S",seqName:"Match",isShort:false,playhead:head}}));}};
   const ctx=new Proxy({},{get:(o,k)=>k==="measureText"?s=>({width:s.length*10}):o[k]||(()=>{}),set:(o,k,v)=>(o[k]=v,true)});
   w.HTMLCanvasElement.prototype.getContext=()=>ctx;w.HTMLCanvasElement.prototype.toDataURL=()=>"data:image/png;base64,"+png.toString("base64");
   const reply=(status,body)=>({ok:status===200,status,json:async()=>body});
-  w.fetch=async url=>{urls.push(url);
+  w.fetch=async url=>{urls.push(url);if(offline)throw Error("offline");
     if(/heroes$/.test(url))return reply(200,[{id:1,name:"Infernus"},{id:2,name:"Seven"}]);
     if(/upgrade$/.test(url))return reply(200,[{id:11,class_name:"upgrade_popgun",name:"Popgun",item_tier:2},{id:12,class_name:"upgrade_close_quarters",name:"Close Quarters",item_tier:1}]);
     if(/upgrade\?language=english$/.test(url))return reply(200,[{class_name:"upgrade_popgun",name:"Popgun",shopable:true,cost:800,item_slot_type:"weapon",properties:{},tooltip_sections:[]}]);
@@ -196,6 +212,14 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   fs.writeFileSync(anim+".mov","x");fs.writeFileSync(anim+".wav","x");
   by("lLikeReset").click();await click("lLikeInsert");assert.equal(jobs[3].file,anim+".mov");assert.equal(jobs[3].sound.file,anim+".wav");
   await click("lLikePick");
+  // Item ohne Beschreibung (nicht mehr im Spiel): Icon statt Abbruch, und nur ein Abruf der Liste.
+  const lists=()=>urls.filter(u=>/upgrade\?language=english$/.test(u)).length;
+  const until=async re=>{for(let k=0;k<100&&!re.test(by("status").textContent);k++)await new Promise(r=>setTimeout(r,20));assert.match(by("status").textContent,re);await new Promise(r=>setTimeout(r,20));};
+  const view=v=>{by("status").textContent="";by("lItemView").value=v;by("lItemView").onchange();},term=by("lSearch").value;
+  by("lSearch").value="";by("lSearch").oninput();by("status").textContent="";
+  [...by("lGrid").children].find(b=>b.title==="Close Quarters").click();await until(/Close Quarters ausgewählt/);
+  for(let i=0;i<2;i++){view("card");await until(/Close Quarters.*nur als Icon/);view("icon");await until(/Close Quarters ausgewählt/);}
+  assert.equal(lists(),1);by("lSearch").value=term;by("lSearch").oninput();by("lGrid").firstChild.click();await new Promise(r=>setTimeout(r,30));
   // Match-Import
   by("lMatchId").value="https://statlocker.gg/match/404404";await click("lMatchLoad");
   // Unbekannte ID: zuerst ohne Steam, Steam nur nach Bestätigung und nie mit einer inzwischen geänderten ID.
@@ -226,9 +250,35 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   head=50;plans.length=0;by("lMatchTier").value="1";by("lMatchTier").onchange();await new Promise(r=>setTimeout(r,30));assert.equal(plans[0].pos,3);
   await click("lMatchAnchor");assert.equal(plans.at(-1).pos,50);assert.match(by("lMatchHint").textContent,/5:00 gehört zu 0:50/);head=3;
   by("lMatchTier").value="2";by("lMatchTier").onchange();await new Promise(r=>setTimeout(r,30));
+  // Items liegen schon woanders: erst warnen, beim zweiten Klick trotzdem einfügen.
+  assert.equal(by("lMatchPauseRow").hidden,true);misplaced=2;jobs.length=0;await click("lMatchInsert");
+  assert.equal(jobs.length,0);assert.match(by("status").textContent,/2 Items.*anderer Stelle.*Alle Items entfernen/);misplaced=0;
   // Zurück nimmt genau den letzten Import heraus, danach das Einzel-Item davor.
   tools.length=0;assert.equal(by("lItemUndo").textContent,"Zurück (2 Items)");await click("lItemUndo");
   assert.equal(tools[0][0],"Remove");assert.deepEqual(tools[0][1].clips.map(c=>c.id),["n1","n2"]);assert.equal(by("lItemUndo").textContent,"Zurück (1 Item)");
+  // Link mit Spieler-ID dahinter, Match ohne Item-Liste, ohne Netz: der gemerkte Stand reicht.
+  const typed=by("lMatchId").value,cache=JSON.parse(w.localStorage.getItem("trippy.longform.gamedata.v1"));
+  w.localStorage.setItem("trippy.longform.gamedata.v1",JSON.stringify({...cache,at:0}));offline=true;
+  localMatches["666666"]={match_info:{match_id:666666,players:[{account_id:5,hero_id:1,team:0,kills:1,deaths:2,assists:3},{account_id:6,hero_id:77,team:1,kills:0,deaths:0,assists:0,items:[{game_time_s:9,item_id:11}]}]}};
+  by("lMatchId").value="https://tracklock.gg/matches/666666/player/987654321";await click("lMatchLoad");
+  assert.equal(py.at(-1),"666666");assert.match(by("status").textContent,/von deinem PC geladen.*Neue Items oder Helden fehlen/);
+  // Match mit Pause: Käufe danach rücken nach hinten, abschaltbar; die Uhr während der Pause ist keine Bezugsstelle.
+  offline=false;localMatches["888888"]={match_info:{match_id:888888,match_pauses:[{game_time_s:100,pause_duration_s:0},{game_time_s:100,pause_duration_s:33}],players:[{account_id:6,hero_id:1,team:0,kills:1,deaths:2,assists:3,items:[{game_time_s:65,item_id:11},{game_time_s:300,item_id:11}]}]}};
+  by("lMatchId").value="888888";await click("lMatchLoad");assert.equal(by("lMatchPauseRow").hidden,false);assert.match(by("lMatchPauseText").textContent,/1:40/);
+  plans.length=0;by("lMatchClock").value="5:00";by("lMatchClock").onchange();await new Promise(r=>setTimeout(r,60));
+  assert.deepEqual([plans.at(-1).clock,plans.at(-1).items.map(x=>x.time)],[333.5,[65,333.5]]);
+  assert.equal(by("lMatchCut").hidden,false);tools.length=0;await click("lMatchCut");await new Promise(r=>setTimeout(r,30));
+  assert.deepEqual(tools[0],["Cut",{clock:333.5,pos:3,ranges:[[102,133]]}]);assert.match(by("status").textContent,/31 s Pause.*Original ist unverändert/);assert.equal(plans.at(-1).pos,2);
+  by("lMatchPause").checked=false;by("lMatchPause").onchange();await new Promise(r=>setTimeout(r,60));assert.deepEqual([plans.at(-1).clock,plans.at(-1).items.map(x=>x.time)],[300,[65,300]]);
+  by("lMatchPause").checked=true;by("lMatchPause").onchange();plans.length=0;by("lMatchClock").value="1:40";by("lMatchClock").onchange();await new Promise(r=>setTimeout(r,60));
+  assert.equal(plans.length,0);assert.match(by("lMatchHint").textContent,/Pause/);
+  // Aus dem Verlauf geöffnet gelten die Pausen weiter; alte Einträge ohne Zeiten werden neu geladen.
+  py.length=0;await click("lMatchLoad");assert.equal(py.length,0);assert.equal(by("lMatchPauseRow").hidden,false);
+  const hist=JSON.parse(w.localStorage.getItem("trippy.longform.matches.v1"));hist.find(m=>m.id==="888888").info.match_pauses=[{},{}];w.localStorage.setItem("trippy.longform.matches.v1",JSON.stringify(hist));
+  await click("lMatchLoad");assert.equal(py.at(-1),"888888");by("lMatchClock").value="5:00";
+  pyError="ModuleNotFoundError: No module named 'compression'";by("lMatchId").value="404404";await click("lMatchLoad");
+  assert.match(by("lMatchAskText").textContent,/Python 3\.14/);pyError="";
+  w.localStorage.setItem("trippy.longform.gamedata.v1",JSON.stringify(cache));by("lMatchId").value=typed;await click("lMatchLoad");by("lMatchPlayer").value="6";by("lMatchPlayer").onchange();await new Promise(r=>setTimeout(r,30));
   // Alle entfernen: erster Klick zählt nur, zweiter löscht.
   tools.length=0;await click("lItemClear");assert.equal(tools[0][1].count,true);assert.match(by("lItemClear").textContent,/Wirklich entfernen: 2 Items und 1 Sound/);
   await click("lItemClear");assert.equal(tools[1][1].count,false);assert.match(tools[1][1].cards,/Karten$/);assert.equal(by("lItemUndo").disabled,true);assert.equal(by("lItemClear").textContent,"Alle Items entfernen");
@@ -337,6 +387,11 @@ test("Originalkarte: Teileliste, Abklingzeit im Kopf, Zustände und Zeichnen ohn
   assert.ok(files(m).includes("condition_silence.svg")&&files(m).includes("backer_spirit.png"));
   const texts=[],make=()=>{const ctx=new Proxy({},{get:(o,k)=>k==="measureText"?s=>({width:s.length*9}):k==="fillText"?s=>texts.push(s):o[k]||(()=>{}),set:(o,k,v)=>(o[k]=v,true)});return {width:0,height:0,getContext:()=>ctx};};
   global.document={createElement:make};try{const c=make();draw(c,m,null,"german",{});assert.equal(c.width,960);assert.ok(c.height>300);}finally{delete global.document;}
+  // Langes Einzelwort in drei Spalten: Schrift wird kleiner, bis es passt.
+  let font=16,least=99;const small=()=>{const ctx=new Proxy({},{get:(o,k)=>k==="measureText"?s=>({width:s.length*font*.56}):k==="fillText"?s=>{if(s==="Bewegungsgeschwindigkeit")least=Math.min(least,s.length*font*.56);}:o[k]||(()=>{}),set:(o,k,v)=>{if(k==="font")font=Number(/([\d.]+)px/.exec(v)[1]);o[k]=v;return true;}});return {width:0,height:0,getContext:()=>ctx};};
+  const wide=JSON.parse(JSON.stringify(m));wide.sections[0].blocks[0].main=[1,2,3].map(()=>({value:"5",label:"Bewegungsgeschwindigkeit",css:""}));wide.sections[0].blocks[0].more=[];
+  global.document={createElement:small};try{draw(small(),wide,null,"german",{});}finally{delete global.document;}
+  assert.ok(least<=(450-40-6)/3-12+.01,"Breite "+least);
   assert.ok(texts.includes("Aktiv")&&texts.includes("30s")&&texts.includes("3.200"));
 });
 test("Like/Abo-Automatik: Anfang und Ende immer, Mitte ab 15 Minuten, nichts doppelt",()=>{
@@ -359,12 +414,12 @@ test("Lokales Match: Steam-Datei wird gelesen, fremde und kaputte Dateien nicht"
   const v=n=>{const o=[];while(n>127){o.push(n%128+128);n=Math.floor(n/128);}return Buffer.from([...o,n]);};
   const num=(f,n)=>Buffer.concat([v(f*8),v(n)]),sub=(f,b)=>Buffer.concat([v(f*8+2),v(b.length),b]);
   const player=Buffer.concat([num(1,5),num(12,2),num(6,1),num(8,3),num(9,4),num(10,300),sub(4,Buffer.concat([num(1,65),num(2,3000000000)]))]);
-  const body=id=>num(1,1).length&&Buffer.concat([num(1,1),sub(2,sub(2,Buffer.concat([sub(4,player),num(6,id),sub(14,num(1,9))]))),num(3,id)]);
+  const body=id=>num(1,1).length&&Buffer.concat([num(1,1),sub(2,sub(2,Buffer.concat([sub(4,player),num(6,id),sub(14,Buffer.concat([num(1,9),num(2,33)]))]))),num(3,id)]);
   const store=(name,url,data)=>{fs.mkdirSync(path.join(dir,"aa"),{recursive:true});fs.writeFileSync(path.join(dir,"raw"),data);const f=path.join(dir,"aa",name);
     const r=run("-c","import bz2,sys;open(sys.argv[2],'wb').write(sys.argv[3].encode()+b'\\0'+bz2.compress(open(sys.argv[1],'rb').read()))",path.join(dir,"raw"),f,url);assert.equal(r.status,0,r.stderr);};
   store("a","/1422450/777777_1.meta.bz2",body(777777));store("b","/1422450/888888_1.meta.bz2",body(777777));
   const script=path.join(panel,"longform/match_lokal.py"),read=id=>run(script,String(id),dir);
-  assert.deepEqual(JSON.parse(read(777777).stdout),{match_info:{match_id:777777,players:[{account_id:5,hero_id:2,team:1,kills:3,deaths:4,assists:300,items:[{game_time_s:65,item_id:3000000000}]}],match_pauses:[{}]}});
+  assert.deepEqual(JSON.parse(read(777777).stdout),{match_info:{match_id:777777,players:[{account_id:5,hero_id:2,team:1,kills:3,deaths:4,assists:300,items:[{game_time_s:65,item_id:3000000000}]}],match_pauses:[{game_time_s:9,pause_duration_s:33}]}});
   assert.deepEqual(JSON.parse(read(77777).stdout),{missing:true});
   const bad=read(888888);assert.notEqual(bad.status,0);assert.match(bad.stderr,/nicht lesbar/);
 });
@@ -376,8 +431,11 @@ test("Whoosh: Höhepunkt im Verlauf, kein Übersteuern, Ton sitzt versetzt im In
     const top=rms.indexOf(Math.max(...rms))/10;assert.ok(Math.abs(top-s.peak)<.45,fade+": "+top+" / "+s.peak);
     assert.ok(channels[1].every(v=>Math.abs(v)<=.71));assert.ok(rms[0]<rms[Math.round(s.peak*10)-1]/20&&Math.abs(channels[0].at(-1))<.01);
   }
-  const w=world();w.game();const r=w.run(intro({fade:3,sound:{file:"C:/Whoosh.wav",gain:-10,offset:1.5}}));assert.equal(r.ok,true,r.error);
-  near(w.all().find(c=>c.name==="Whoosh.wav").start.seconds,1.5);
+  const w=world();w.game();const r=w.run(intro({fade:3,sound:{file:"C:/Whoosh.wav",gain:-10,peak:2.4}}));assert.equal(r.ok,true,r.error);
+  near(w.all().find(c=>c.name==="Whoosh.wav").start.seconds,1.5); // 0,6 + 1,8 + 3/2 − 2,4
+  // Eigene MOV (2 s): Mitte des Verlaufs ab dem echten Ende gerechnet.
+  const v=world();v.game();const q=v.run({...intro({fade:1,hold:30,sound:{file:"C:/Whoosh.wav",gain:-10,peak:.5}}),file:"C:/eigen.mov"});assert.equal(q.ok,true,q.error);
+  near(v.all().find(c=>c.name==="Whoosh.wav").start.seconds,1);
 });
 test("Lautheit: Sinus nach BS.1770, Stille wird ausgeblendet",()=>{
   const {loudness,encode,decode}=require("../src/wav"),n=48000*3,sine=a=>Float32Array.from({length:n},(_,i)=>a*Math.sin(2*Math.PI*997*i/48000)),hush=new Float32Array(n);
@@ -404,7 +462,7 @@ test("Musik: füllt das Video, wiederholt, blendet aus und lässt sich entfernen
   let r=add();assert.equal(r.ok,true,r.error);assert.equal(r.value.label,"A2");
   const m=[...w.seq.audioTracks[1].clips];assert.deepEqual(m.map(c=>Math.round(c.start.seconds)),[0,5,10,15,20]);near(m.at(-1).end.seconds,23);assert.ok(m.every(c=>/^Musik · /.test(c.name)));
   near(lvl(m[0]).value,Math.pow(10,-33/20));near(lvl(m[4]).keys.at(-1)[1],0);assert.match(add().error,/schon Musik/);
-  const info=w.host("musicInfo",{}).value;assert.equal(info.end,23);assert.deepEqual([...info.tracks].map(t=>[t.index,t.music,Math.round(t.db)]),[[1,true,-18],[2,false,0]]);
+  const info=w.host("musicInfo",{}).value;assert.equal(info.end,23);assert.deepEqual([info.tracks[0].from,Math.round(info.tracks[0].until)],[0,23]);assert.deepEqual([...info.tracks].map(t=>[t.index,t.music,Math.round(t.db)]),[[1,true,-18],[2,false,0]]);
   // Pegel: Keyframes wandern mit, zu viel Anhebung ändert nichts.
   r=w.host("musicLevels",{tracks:[{index:1,delta:-6},{index:2,delta:3}]});assert.equal(r.ok,true,r.error);
   assert.ok(Math.abs(15+20*Math.log10(lvl(m[4]).keys[0][1])+24)<.01);assert.equal(lvl(m[4]).keys.at(-1)[1],0);assert.ok(Math.abs(15+20*Math.log10(lvl(voice).value)-3)<.01);
@@ -419,28 +477,131 @@ test("Musik: füllt das Video, wiederholt, blendet aus und lässt sich entfernen
 });
 test("Messen: eigene Kopie, eine Spur hörbar, Original bleibt unberührt",()=>{
   for(const fail of [false,true]){
-    const w=world({audio:3}),log=[];w.game(0,60);w.ctx.Folder.startup={fsName:"C:/P"};w.ctx.File=function(f){this.fsName=f;this.exists=true;};
+    const w=world({audio:3}),log=[];w.game(0,60);w.ctx.Folder.startup={fsName:"C:/P"};w.ctx.File=function(f){this.fsName=f;this.exists=true;this.length=9999;};
     w.seq.exportAsMediaDirect=()=>assert.fail("Original exportiert");w.project.openSequence=i=>{w.project.activeSequence=[...w.project.sequences].find(s=>s.sequenceID===i);};
     w.project.deleteSequence=s=>w.project.sequences.splice(w.project.sequences.indexOf(s),1);
     w.seq.clone=()=>{const c={name:"Kopie",sequenceID:"K",range:[],setInPoint(v){this.range[0]=v;},setOutPoint(v){this.range[1]=v;},audioTracks:list([0,1,2].map(()=>({m:0,setMute(v){this.m=v;}})),"numTracks"),
       exportAsMediaDirect(f,p,area){log.push([f.split("/").pop(),this.audioTracks.map(t=>t.m).join(""),this.range.join("-"),area]);return !fail;}};w.project.sequences.push(c);};
-    const r=w.host("musicMeasure",{dir:"C:\\t",tracks:[0,2],ranges:[[0,20],[30,50]]});
+    const r=w.host("musicMeasure",{dir:"C:\\t",tracks:[0,2],ranges:[[[0,20],[30,50]],[[0,20],[30,50]]]});
     assert.equal(w.project.activeSequence,w.seq);assert.equal(w.project.sequences.length,1);
     if(fail){assert.match(r.error,/nicht messen.*unverändert/);continue;}
     assert.equal(r.ok,true,r.error);assert.deepEqual(log,[["A1-0.wav","011","0-20",1],["A1-1.wav","011","30-50",1],["A3-0.wav","110","0-20",1],["A3-1.wav","110","30-50",1]]);
     assert.deepEqual([...r.value.tracks].map(t=>t.index),[0,2]);
   }
 });
+test("Messen: Fehlertext, leere WAV, falscher Bereich und hängende Stummschaltung brechen ab",()=>{
+  const go=({result=true,length=9999,shift=0,stuck=false,stay=false})=>{
+    const w=world({audio:3});w.game(0,60);w.ctx.Folder.startup={fsName:"C:/P"};w.ctx.File=function(f){this.fsName=f;this.exists=true;this.length=length;};
+    w.seq.exportAsMediaDirect=()=>assert.fail("Original exportiert");
+    w.project.openSequence=i=>{if(stay&&i==="S"&&w.project.activeSequence.sequenceID==="K")throw Error("bleibt");w.project.activeSequence=[...w.project.sequences].find(s=>s.sequenceID===i);};
+    w.project.deleteSequence=s=>w.project.sequences.splice(w.project.sequences.indexOf(s),1);
+    // Wie Premiere: In hinter Out wird abgelehnt.
+    w.seq.clone=()=>w.project.sequences.push({name:"Kopie",sequenceID:"K",a:0,b:60,setInPoint(v){if(v<this.b)this.a=v+shift;},setOutPoint(v){if(v>this.a)this.b=v;},getInPointAsTime(){return new Time(this.a);},getOutPointAsTime(){return new Time(this.b);},
+      audioTracks:list([0,1,2].map(()=>({m:0,setMute(v){if(!stuck)this.m=v;},isMuted(){return !!this.m;}})),"numTracks"),exportAsMediaDirect:()=>result});
+    return w.host("musicMeasure",{dir:"C:\\t",tracks:[0],ranges:[[[0,20],[30,50]]]});
+  };
+  for(const result of [true,0,"No Error"])assert.equal(go({result}).ok,true);
+  assert.match(go({result:"Error: disk"}).error,/nicht messen/);assert.match(go({length:44}).error,/nicht messen/);
+  assert.match(go({shift:3}).error,/Messbereich/);assert.match(go({stuck:true}).error,/stumm schalten/);
+  assert.match(go({stay:true}).error,/noch geöffnet/);
+});
+test("Keyframes: falscher Musikpegel und falsche Position fallen auf",()=>{
+  const spoil=(w,name,bad)=>{for(const t of [...w.seq.videoTracks,...w.seq.audioTracks]){const put=t.overwriteClip;t.overwriteClip=function(...a){put.apply(this,a);for(const c of this.clips){const p=P(c,name);p.setValueAtKey=function(k){this.keys.at(-1)[1]=bad;};}};}};
+  let w=world({audio:2});w.game(0,20);spoil(w,"Level",0);
+  assert.match(w.host("musicAdd",{files:["C:/a.mp3"],db:-18,fade:3,repeat:true}).error,/Keyframes für Musik/);
+  w=world({video:2});w.game();spoil(w,"Position",[.1,.1]);
+  assert.match(w.run({kind:"like",file:"C:/like.png",at:5,hold:2.5,x:.5,y:.7,width:.18,naturalWidth:2172}).error,/Keyframes für Position/);assert.equal(w.all().length,1);
+});
 test("Automatik: Abstände, Spitzen und Grenzen",()=>{
   const {balance,guess,ranges}=require("../src/music-balance"),q={game:8,music:14},run=(...t)=>balance(t,q).map(x=>x.delta);
   const t=(role,lufs,peak=-20,db=0)=>({index:0,role,lufs,peak,db});
   assert.deepEqual(run(t("mic",-26),t("game",-20),t("music",-12)),[10,-4,-18]);
-  assert.deepEqual(run(t("mic",-26,-5),t("game",-20),t("music",-12)),[4,-10,-24]); // Stimme durch Spitzen begrenzt, Rest rückt mit
+  assert.deepEqual(run(t("mic",-26,-5),t("game",-20),t("music",-12)),[2,-12,-26]); // Stimme durch Spitzen begrenzt, Rest rückt mit
   assert.deepEqual(run(t("mic",-40,-30,5)),[10]);assert.deepEqual(run(t("mix",-20),t("game",-24)),[0]);
-  assert.deepEqual(ranges(60),[[0,60]]);assert.deepEqual(ranges(1000)[0],[90,110]);assert.equal(ranges(2700).length,5);
+  assert.deepEqual(run(t("mic",-65,0),t("music",0)),[-3,-79]); // extreme Pegel bleiben im erlaubten Bereich
+  assert.deepEqual(ranges(0,60),[[0,60]]);assert.deepEqual(ranges(0,1000)[0],[90,110]);assert.equal(ranges(0,2700).length,5);
+  assert.ok(ranges(100,280).every(([a,b])=>a>=100&&b<=280)); // kurzer Song in langem Video
   const k=(index,file,music=false)=>({index,file,music});
   assert.deepEqual(guess({tracks:[k(0,"a"),k(1,"a"),k(2,"a"),k(3,"m",true)]}),{0:"game",1:"mix",2:"mic",3:"music"});
-  assert.deepEqual(guess({tracks:[k(0,"a"),k(1,"b")]}),{});assert.deepEqual(guess({isShort:true,tracks:[k(0,"a"),k(1,"b")]}),{0:"game",1:"mic"});
+  assert.deepEqual(guess({tracks:[k(0,"a"),k(1,"b")]}),{});assert.deepEqual(guess({isShort:true,tracks:[k(0,"a"),k(1,"b")]}),{});
+  assert.deepEqual(guess({isShort:true,tracks:["Gameplay","Stimme","","","","Stream Mix"].map((stem,i)=>({...k(i,"a"),stem}))}),{0:"game",1:"mic",5:"mix"});
+});
+test("Musik mit krummer Länge: volle Clips bleiben ganz, nichts überlappt",()=>{
+  const w=world({audio:2,fps:30000/1001});w.game(0,31);w.project.rootItem.findItemsMatchingMediaPath=f=>[w.media(f,7.013)];
+  const r=w.host("musicAdd",{files:["C:/a.mp3"],db:-18,fade:2,repeat:true});assert.equal(r.ok,true,r.error);
+  const m=[...w.seq.audioTracks[1].clips];assert.equal(m.length,5);near(m.at(-1).end.seconds,31);
+  m.slice(0,-1).forEach((c,i)=>{near(c.duration.seconds,7.013);const gap=m[i+1].start.seconds-c.end.seconds;assert.ok(gap>-1e-3&&gap<.04,"Lücke "+gap);});
+});
+test("Match: vorhandene Items trotz Ansichtswechsel und Stau erkannt, jeder Clip nur einmal",()=>{
+  const w=world({video:2});w.game(0,200);w.seq.pos=0;
+  const buys=[["upgrade_a",300],["upgrade_b",300],["upgrade_c",300],["upgrade_d",300],["upgrade_a",320]];
+  const ask=(view)=>[...w.plan({clock:290,items:buys.map(([token,time])=>({time,token,icon:"C:/I/"+token+".png",file:view==="icon"?"C:/I/"+token+".png":"C:/K/"+token+"-german-ff.png"}))}).value.items].map(x=>x.present);
+  assert.deepEqual(ask("card"),[false,false,false,false,false]);
+  ["a","b","c","d"].forEach((x,i)=>assert.equal(w.run(item({at:10+i*3.5,hold:3,file:"C:/K/upgrade_"+x+"-english-12.png"})).ok,true));
+  assert.deepEqual(ask("card"),[true,true,true,true,false]);assert.deepEqual(ask("icon"),[true,true,true,true,false]);
+  assert.equal(w.run(item({at:30,hold:3,file:"C:/I/upgrade_a.png"})).ok,true);assert.deepEqual(ask("card"),[true,true,true,true,true]);
+});
+test("Pausen: Aufnahme läuft weiter, während die Spieluhr steht",()=>{
+  const {pauses,real}=require("../src/longform-pauses");
+  // Echtes Match: bei 6:58 dreimal Pause (64, 33, 12 s). Im Video gemessen: vorher 3,6 s Versatz, danach 114 bis 115 s.
+  const raw=[[0],[64],[0],[33],[0],[12]].map(([d])=>({game_time_s:418,pause_duration_s:d})),p=pauses({match_pauses:raw});
+  assert.deepEqual(p.map(x=>[x.at,x.length]),[[418,110.5]]);
+  assert.equal(real(355,p),355);assert.equal(real(418,p),418);near(real(583,p),693.5);near(real(670,p)+3.6,784.1);
+  assert.equal(real(583,[]),583);assert.deepEqual(pauses({}),[]);assert.equal(pauses({match_pauses:[{}]}),null); // alter Verlauf ohne Zeiten
+  // Verschiedene Zeitpunkte bleiben getrennt.
+  const two=pauses({match_pauses:[{game_time_s:800,pause_duration_s:7},{game_time_s:484,pause_duration_s:33}]});assert.deepEqual(two.map(x=>x.at),[484,800]);near(real(600,two),633.5);near(real(900,two),941);
+});
+test("Pause rausschneiden: nur die Kopie, alle Spuren synchron, Items landen danach richtig",()=>{
+  const {pauses,real,cuts}=require("../src/longform-pauses"),p=pauses({match_pauses:[{game_time_s:418,pause_duration_s:64},{game_time_s:418,pause_duration_s:33},{game_time_s:418,pause_duration_s:12},{game_time_s:600,pause_duration_s:1}]});
+  assert.deepEqual(cuts(p),[[420,527]]); // 1-s-Pause bleibt stehen
+  const build=(o={})=>{
+    const w=world({video:2,audio:2,fps:60}),fill=(q,x)=>{for(const t of [q.seq.videoTracks[0],q.seq.audioTracks[0]])clipOn(t,w.media("C:/match.mp4",4000),0,2590,59.62);clipOn(q.seq.videoTracks[1],w.media("C:/like.mov",8),45,8);clipOn(q.seq.videoTracks[1],w.media("C:/like.mov",8),1292,8);if(x)clipOn(...x(q));};fill(w,o.extra);
+    w.project.openSequence=id=>{w.project.activeSequence=[...w.project.sequences].find(s=>s.sequenceID===id);};
+    w.project.deleteSequence=s=>w.project.sequences.splice(w.project.sequences.indexOf(s),1);
+    w.seq.clone=()=>{const k=world({video:2,audio:2,fps:60});fill(k,o.extra);k.seq.sequenceID="K";k.seq.setPlayerPosition=function(t){this.pos=Number(t)/TICKS;};w.project.sequences.push(k.seq);};
+    // Schnittwerkzeug: teilt nur auf dieser Spur. linked: Bild entfernen oder verschieben nimmt den Ton mit.
+    const qt=t=>({numItems:t.clips.length,getItemAt:()=>null,razor(tc){if(o.broken)return;const [h,m,s,f]=tc.split(":").map(Number),at=h*3600+m*60+s+f/60,c=t.clips.find(c=>c.start.seconds<at-.001&&c.end.seconds>at+.001);if(!c)return;const end=c.end.seconds;c.end=new Time(at);const r=clipOn(t,c.projectItem,at,end-at,c.inPoint.seconds+at-c.start.seconds);r.name=c.name;
+      const sq=w.project.activeSequence;if(o.linked&&[...sq.videoTracks].includes(t)){const mate=()=>sq.audioTracks[0].clips.find(x=>Math.abs(x.start.seconds-r.start.seconds)<.001),move=r.move,remove=r.remove;
+        r.move=function(d){const m=mate();move.call(this,d);if(m)m.move(d);};r.remove=function(){const m=mate();remove.call(this);if(m)m.remove();};}}});
+    w.ctx.qe.project.getActiveSequence=()=>{const s=w.project.activeSequence;return {name:s.name,getVideoTrackAt:i=>qt(s.videoTracks[i]),getAudioTrackAt:i=>qt(s.audioTracks[i])};};
+    return w;};
+  const job={clock:355,pos:358.6,ranges:cuts(p)},l=build({linked:true}),lr=l.host("longformCut",job);assert.equal(lr.ok,true,lr.error);
+  for(const t of [l.project.activeSequence.videoTracks[0],l.project.activeSequence.audioTracks[0]])assert.deepEqual([...t.clips].map(c=>[c.start.seconds.toFixed(1),c.end.seconds.toFixed(1)]),[["0.0","423.6"],["423.6","2483.0"]]);
+  const w=build(),r=w.host("longformCut",job);assert.equal(r.ok,true,r.error);
+  assert.equal(r.value.seqId,"K");near(r.value.removed,107);near(r.value.pos,358.6);assert.match(r.value.name,/ohne Pause/);
+  assert.equal(w.seq.videoTracks[0].clips.length,1);near(w.seq.videoTracks[0].clips[0].end.seconds,2590); // Original
+  const k=w.project.activeSequence;for(const t of [k.videoTracks[0],k.audioTracks[0]]){assert.equal(t.clips.length,2);near(t.clips[0].end.seconds,423.6);near(t.clips[1].start.seconds,423.6);near(t.clips[1].inPoint.seconds,59.62+530.6);near(t.clips[1].end.seconds,2483);}
+  assert.deepEqual([...k.videoTracks[1].clips].map(c=>Math.round(c.start.seconds)),[45,1185]);
+  // Item-Kauf nach der Pause (Spieluhr 9:43) liegt in der Kopie 107 s früher als im Original.
+  const plan=id=>{w.ctx.job=JSON.stringify({clock:355,pos:358.6,items:[{time:real(355,p)},{time:real(583,p)}]});return JSON.parse(vm.runInContext('TrippyStudioCEP.longformPlan("P","'+id+'",JSON.parse(job))',w.ctx)).value.items.map(x=>x.at);};
+  const cut=plan("K");near(cut[0],358.6);near(cut[1],583+110.5+3.6-107);
+  w.ctx.job=JSON.stringify(job);assert.match(JSON.parse(vm.runInContext('TrippyStudioCEP.longformCut("P","K",JSON.parse(job))',w.ctx)).error,/schon herausgeschnitten/);
+  // Live am 26.12.: Premiere formatiert die Zeit einer 60er-Sequenz mit 30 Bildern (00:17:42:17 statt 00:08:51:17).
+  const two=n=>String(n).padStart(2,"0");Time.prototype.getFormatted=function(){const n=Math.floor(this.seconds*60),s=Math.floor(n/30);return "00:"+two(Math.floor(s/60))+":"+two(s%60)+":"+two(n%30);};
+  try{const x=build();x.seq.getSettings=()=>({videoFrameWidth:1920,videoFrameHeight:1080,videoFrameRate:{},videoDisplayFormat:1});const clone=x.seq.clone;x.seq.clone=()=>{clone();x.project.sequences.at(-1).getSettings=x.seq.getSettings;};
+    const y=x.host("longformCut",job);assert.equal(y.ok,true,y.error);near(x.project.activeSequence.videoTracks[0].clips[1].start.seconds,423.6);}finally{delete Time.prototype.getFormatted;}
+  // Fremdes in der Pause oder misslungener Schnitt: Original aktiv, keine Kopie übrig.
+  for(const [o,re] of [[{extra:q=>[q.seq.videoTracks[1],w.media("C:/item.png",5),450,3]},/V2 noch „item\.png“/],[{extra:q=>[q.seq.audioTracks[1],{...w.media("C:/x.mp3",900),name:"Musik · x"},0,900]},/Musik erst nach/],[{broken:true},/nicht schneiden.*Original ist unverändert/]]){
+    const x=build(o),y=x.host("longformCut",job);assert.equal(y.ok,false);assert.match(y.error,re);assert.equal(x.project.activeSequence,x.seq);assert.equal(x.project.sequences.length,1);assert.equal(x.seq.videoTracks[0].clips.length,1);}
+});
+test("Plan meldet Items dieses Matches, die an anderer Stelle liegen",()=>{
+  const w=world({video:2});w.game(0,300);w.seq.pos=0;
+  const ask=time=>w.plan({clock:0,items:[{time,token:"upgrade_a",icon:"C:/I/A.png",file:"C:/K/upgrade_a-german-1.png"}]}).value;
+  assert.equal(ask(20).misplaced,0);assert.equal(w.run(item({at:20,file:"C:/K/upgrade_a-english-1.png"})).ok,true);
+  assert.equal(ask(20).misplaced,0);assert.equal(ask(20).items[0].present,true);
+  assert.equal(ask(130).items[0].present,false);assert.equal(ask(130).misplaced,1);
+});
+test("Nur 16:9: Plan, Info und Anpassen lehnen ab, ohne etwas zu importieren",()=>{
+  const w=world({w:1440});w.game();w.project.rootItem.findItemsMatchingMediaPath=()=>assert.fail("importiert");
+  for(const r of [w.plan({clock:0,items:[]}),w.host("longformInfo",{file:"C:/like.mov"}),w.host("longformMove",{items:[]}),w.host("longformItems",{folders:[]})])assert.match(r.error,/16:9-Sequenz\. Aktuell 1440/);
+  const leer=world();leer.project.rootItem.findItemsMatchingMediaPath=()=>assert.fail("importiert");assert.equal(leer.host("longformInfo",{file:"C:/like.mov"}).value.end,0);
+});
+test("Neue Importe landen im Ordner, vorhandene bleiben liegen",()=>{
+  for(const known of [false,true]){
+    const w=world(),moved=[],seen={};w.game();w.project.importFiles=f=>{seen[f[0]]=true;return true;};
+    w.project.rootItem.findItemsMatchingMediaPath=f=>known||seen[f]?[{...w.media(f,/wav/.test(f)?.3:5),moveBin(){moved.push(this.name);}}]:[];
+    const r=w.run(item());assert.equal(r.ok,true,r.error);assert.deepEqual(moved,known?[]:["item.png","pop.wav"]);
+  }
 });
 test("Panel: Musik-Tab fügt ein, misst, stellt ein und nimmt zurück",async t=>{
   const {JSDOM}=require("jsdom"),{encode}=require("../src/wav"),home=fs.mkdtempSync(path.join(os.tmpdir(),"musik-")),song=path.join(home,"Lied.mp3");fs.writeFileSync(song,"x");
@@ -450,10 +611,10 @@ test("Panel: Musik-Tab fügt ein, misst, stellt ein und nimmt zurück",async t=>
   w.cep_node={require:x=>x==="os"?{...os,homedir:()=>home,tmpdir:()=>home}:require(x)};w.cep={fs:{showOpenDialog:()=>({err:0,data:[song,path.join(home,"bild.png")]})}};
   w.__adobe_cep__={getSystemPath:()=>"",evalScript(code,cb){
     const m=/TrippyStudioCEP\.(\w+)\((.*)\)$/s.exec(code),args=JSON.parse("["+m[2]+"]"),job=args[2],ok=value=>cb(JSON.stringify({ok:true,value}));if(m[1]!=="playhead")calls.push([m[1],job]);
-    if(m[1]==="musicInfo")return ok({name:"M",isShort:false,end:300,tracks:[0,1,2].map(index=>({index,clips:1,name:"R",file:"C:/r.mkv",muted:index===1,locked:false,music:false,db:db[index],uneven:false})).concat(music?[{index:3,clips:2,name:"Musik · Lied",file:song,muted:false,locked:false,music:true,db:db[3],uneven:false}]:[])});
+    if(m[1]==="musicInfo")return ok({name:"M",isShort:false,end:300,tracks:[0,1,2].map(index=>({index,clips:1,name:"R",file:"C:/r.mkv",from:0,until:300,muted:index===1,locked:false,music:false,db:db[index],uneven:false})).concat(music?[{index:3,clips:2,name:"Musik · Lied",file:song,from:0,until:180,muted:false,locked:false,music:true,db:db[3],uneven:false}]:[])});
     if(m[1]==="musicAdd"){music=true;db[3]=job.db;return ok({index:3,label:"A4",clips:2,until:300,end:300});}
     if(m[1]==="musicLevels"){for(const x of job.tracks)db[x.index]+=x.delta;return ok({changed:1});}
-    if(m[1]==="musicMeasure"){dir=job.dir;const amp={0:.1,2:.05,3:.02};return ok({note:"",tracks:job.tracks.map(index=>({index,files:job.ranges.slice(0,2).map((r,k)=>{const f=path.join(dir,index+"-"+k+".wav"),d=Float32Array.from({length:48000},(_,i)=>amp[index]*Math.sin(2*Math.PI*997*i/48000));fs.writeFileSync(f,encode([d,d],48000));return f;})}))});}
+    if(m[1]==="musicMeasure"){dir=job.dir;const amp={0:.1,2:.05,3:.02};return ok({note:"",tracks:job.tracks.map(index=>({index,files:job.ranges[job.tracks.indexOf(index)].slice(0,2).map((r,k)=>{const f=path.join(dir,index+"-"+k+".wav"),d=Float32Array.from({length:48000},(_,i)=>amp[index]*Math.sin(2*Math.PI*997*i/48000));fs.writeFileSync(f,encode([d,d],48000));return f;})}))});}
     ok({projectId:"P",seqId:"S",seqName:"M",isShort:false,playhead:0});}};
   w.HTMLCanvasElement.prototype.getContext=()=>null;w.eval(fs.readFileSync(path.join(panel,"panel.js"),"utf8"));
   const click=async id=>{by(id).click();await new Promise(r=>setTimeout(r,250));},said=()=>by("status").textContent;
@@ -464,7 +625,8 @@ test("Panel: Musik-Tab fügt ein, misst, stellt ein und nimmt zurück",async t=>
   // Sinus 0,1/0,05/0,02 stereo = -20/-26/-34 LUFS, Ziele -16/-24/-30
   const is=(i,v)=>assert.ok(Math.abs(db[i]-v)<=.15,"A"+(i+1)+" "+db[i]+" ≠ "+v);is(2,10);is(0,-4);is(3,-14);is(1,0);
   const slider=by("uTracks").querySelectorAll("input")[0];slider.value=-9;slider.onchange();await new Promise(r=>setTimeout(r,60));is(0,-9);assert.match(said(),/A1 steht auf -9,0 dB/);
-  await click("uUndo");is(2,0);is(3,-18);assert.equal(by("uUndo").disabled,true);
+  assert.ok(calls.find(c=>c[0]==="musicMeasure")[1].ranges[2].every(r=>r[1]<=180)); // Musik nur dort messen, wo sie liegt
+  await click("uUndo");is(2,0);is(3,-18);is(0,-9);assert.equal(by("uUndo").disabled,true);
 });
 test("Zurück, alle Items entfernen und Nachzählen treffen nur eigene Clips",()=>{
   const w=world({audio:2}),card=n=>"C:\\S\\Karten\\"+n+".png";w.game(0,100);w.project.openSequence=()=>{};w.seq.setPlayerPosition=function(t){this.pos=Number(t)/TICKS;};

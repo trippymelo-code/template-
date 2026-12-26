@@ -1,4 +1,5 @@
 // Longform-Tab: Item-Kauf, Like/Abo und Intro für 16:9-Sequenzen.
+const remember = require("./remember");
 const { disk, path, nativeRequire, call, mediaURL } = require("./bridge");
 const { studio } = require("./studio-paths");
 const { readAssets, readArchive, visibleAssets, hiddenEvents } = require("./assets-tab");
@@ -27,10 +28,12 @@ function bundled(name) {
   }
   return target;
 }
+// Hilfsskripte laufen direkt aus dem Panel, damit ein Update sie mitnimmt.
+const helper = (name) => path.join(panelDir(), "longform", name);
 function pngSize(file) {
   const head = nativeRequire("buffer").Buffer.alloc(24), fd = disk.openSync(file, "r");
   try { disk.readSync(fd, head, 0, 24, 0); } finally { disk.closeSync(fd); }
-  if (head.toString("latin1", 1, 4) !== "PNG") throw Error("Keine gültige PNG-Datei: " + path.basename(file));
+  if (head.toString("latin1", 1, 4) !== "PNG" || !head.readUInt32BE(16) || !head.readUInt32BE(20)) throw Error("Keine gültige PNG-Datei: " + path.basename(file));
   return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
 }
 function pickFile() {
@@ -76,7 +79,7 @@ ${view.markup}
     ${card("Intro", "Intro", '<option value="0.5,0.5">Mitte</option><option value="0.5,0.25">Oben</option>', "1.8",
       introText.markup + '<label class="l-row">Unschärfe am Anfang <input id="lBlur" type="range" min="0" max="100" value="40"></label><label class="l-row">Verlauf ins Match <input id="lFade" type="range" min="0.5" max="10" step="0.5" value="3"> <output id="lFadeText"></output></label><small>Nach der Standzeit werden Text und Unschärfe über diese Zeit immer schwächer. Im gesamten Intro darf kein Schnitt im Gameplay liegen.</small><div class="l-row"><label><input id="lWhoosh" type="checkbox" checked> Whoosh im Übergang</label><label>Lautstärke <input id="lWhooshGain" type="range" min="-30" max="0" value="-10"></label><button id="lWhooshPlay">Anhören</button></div>')}
     ${outro.markup}`;
-  let items = [], archive = [], selected = null, stamp = "";
+  let items = [], archive = [], selected = null, stamp = "", outroLook = "";
 
   function render() {
     const words = $("Search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -95,7 +98,7 @@ ${view.markup}
     $("Count").textContent = !hits.length ? "Keine Treffer" : hits.length > LIMIT ? LIMIT + " von " + hits.length + " · Suche eingrenzen" : hits.length + " Items";
     if (!hits.includes(selected)) { selected = null; $("ItemInsert").disabled = true; }
   }
-  const look = view.init($, run, status, () => bundled("karten_teile.py"));
+  const look = view.init($, run, status, () => helper("karten_teile.py"));
   $("Search").oninput = render;
 
   // Eine MOV bringt eigene Länge und Position mit; der Host kürzt auf die Quelllänge.
@@ -159,7 +162,7 @@ ${view.markup}
   }
   async function itemJob(item) {
     const file = await look.visual(item), size = pngSize(file);
-    return makeJob("item", "Item", file, { ...look.place(size.width, size.height), sound: $("Pop").checked ? { file: bundled("pop.wav"), gain: -6 } : null });
+    return makeJob("item", "Item", file, { ...look.place(size.width, size.height, file === item.file ? "icon" : undefined), sound: $("Pop").checked ? { file: bundled("pop.wav"), gain: -6 } : null });
   }
   $("ItemInsert").onclick = () => run(async () => place(await itemJob(selected), true));
   // Erster Klick zählt, zweiter löscht.
@@ -206,8 +209,8 @@ ${view.markup}
     const item = mode === "one" ? selected : shownInMatch;
     if (item) look.show(item);
   }
-  for (const b of root.querySelectorAll("[data-mode]")) b.onclick = () => { mode = b.dataset.mode; localStorage.setItem(PREFS + "itemmode", mode); modes(); };
-  const matchTab = match.init($, status, run, { items: () => [...archive, ...items], sequence, job: itemJob, undo: itemSteps.open, show: (item) => { shownInMatch = item; if (mode === "match") look.show(item); }, script: () => bundled("match_lokal.py") });
+  for (const b of root.querySelectorAll("[data-mode]")) b.onclick = () => { mode = b.dataset.mode; remember(PREFS + "itemmode", mode); modes(); };
+  const matchTab = match.init($, status, run, { items: () => [...archive, ...items], sequence, job: itemJob, notes: look.notes, undo: itemSteps.open, show: (item) => { shownInMatch = item; if (mode === "match") look.show(item); }, script: () => helper("match_lokal.py") });
 
   modes();
 
@@ -229,10 +232,11 @@ ${view.markup}
       if (file && !mov) $(key + "Image").src = mediaURL(file);
       else if (!file && standard !== editor) $(key + "Image").src = "longform/" + standard;
       $(key + "Reset").disabled = !own;
+      if (key === "Like") $("Click").disabled = file !== animated("Like-Abo-Glocke");
     };
     $(key + "Pick").onclick = () => run(async () => {
       const file = pickFile();
-      if (file) { localStorage.setItem(pref, file); show(); }
+      if (file) { remember(pref, file); show(); }
     });
     $(key + "Reset").onclick = () => { localStorage.removeItem(pref); show(); };
     const source = () => localStorage.getItem(pref) || animated(animation) || (standard === editor ? editor.file() : bundled(standard));
@@ -287,7 +291,7 @@ ${view.markup}
   const parts = [["WithIntro", "Intro", addIntro], ["WithLike", "Like/Abo", addLikes], ["WithOutro", "Outro", addOutro]];
   for (const [id] of parts) {
     $(id).checked = localStorage.getItem(PREFS + id) !== "false";
-    $(id).onchange = () => localStorage.setItem(PREFS + id, $(id).checked);
+    $(id).onchange = () => remember(PREFS + id, $(id).checked);
   }
   $("VideoCreate").onclick = () => run(async () => {
     const chosen = parts.filter(([id]) => $(id).checked), said = [], failed = [];
@@ -307,11 +311,11 @@ ${view.markup}
     if (!disk.existsSync(file)) { disk.mkdirSync(folder, { recursive: true }); disk.writeFileSync(file, whoosh(fade)); }
     return file;
   }
-  // Höhepunkt in die Mitte des Verlaufs legen. 0,6 s ist die Einblendung im Host.
+  // Der Host legt den Höhepunkt in die Mitte des Verlaufs.
   function whooshSound() {
     if (!$("Whoosh").checked) return null;
-    const fade = Number($("Fade").value), hold = Number($("IntroHold").value);
-    return { file: whooshFile(), gain: Number($("WhooshGain").value), offset: Math.max(0, 0.6 + hold + fade / 2 - shape(fade).peak) };
+    const fade = Number($("Fade").value);
+    return { file: whooshFile(), gain: Number($("WhooshGain").value), peak: shape(fade).peak };
   }
   $("WhooshPlay").onclick = () => run(async () => {
     const audio = new Audio(mediaURL(whooshFile())); audio.volume = Math.pow(10, Number($("WhooshGain").value) / 20);
@@ -320,13 +324,13 @@ ${view.markup}
   for (const [id, key] of [["Whoosh", "checked"], ["WhooshGain", "value"]]) {
     const saved = localStorage.getItem(PREFS + "intro." + id);
     if (saved !== null) $(id)[key] = key === "checked" ? saved === "true" : saved;
-    $(id).onchange = () => localStorage.setItem(PREFS + "intro." + id, $(id)[key]);
+    $(id).onchange = () => remember(PREFS + "intro." + id, $(id)[key]);
   }
   const introJob = slot("intro", "Intro", editor, () => ({ width: localStorage.getItem(PREFS + "intro.file") ? 0.5 : 1, blur: Number($("Blur").value), fade: Number($("Fade").value), sound: whooshSound() }));
   for (const key of ["Blur", "Fade"]) {
     const saved = localStorage.getItem(PREFS + "intro." + key + (key === "Fade" ? "Seconds" : ""));
     if (saved !== null) $(key).value = saved;
-    $(key).onchange = () => localStorage.setItem(PREFS + "intro." + key + (key === "Fade" ? "Seconds" : ""), $(key).value);
+    $(key).onchange = () => remember(PREFS + "intro." + key + (key === "Fade" ? "Seconds" : ""), $(key).value);
   }
   const fadeText = () => { $("FadeText").textContent = Number($("Fade").value).toLocaleString("de-DE") + " s"; };
   $("Fade").oninput = fadeText; fadeText();
@@ -334,7 +338,8 @@ ${view.markup}
   return {
     show() {
       editor.show();
-      try { outro.preview($("OutroCanvas"), settings()); } catch (_) {} // Vorschau ist nur Beiwerk
+      // Nur bei geänderten Einstellungen neu zeichnen; Vorschau ist nur Beiwerk.
+      try { const look = JSON.stringify(outro.options(settings())); if (look !== outroLook) { outro.preview($("OutroCanvas"), settings()); outroLook = look; } } catch (_) {}
       const folder = localStorage.getItem("trippy.assets.folder") || studio("08 Deadlock Essentials");
       try {
         const now = folder + disk.statSync(path.join(folder, "catalog.json")).mtimeMs + hiddenEvents();

@@ -1,7 +1,9 @@
 // Match-Import: Item-Käufe eines Matches laden (deadlock-api.com) und zeitgenau einfügen. Gesendet wird nur die Match-ID.
+const rememberValue = require("./remember");
 const { call, mediaURL } = require("./bridge");
 const { load } = require("./longform-api");
 const { runPython } = require("./longform-python");
+const { pauses, real, cuts } = require("./longform-pauses");
 const CACHE = "trippy.longform.gamedata.v1";
 const HISTORY = "trippy.longform.matches.v1", KEEP = 5;
 const ACCOUNT = "trippy.longform.account";
@@ -20,6 +22,8 @@ const markup = `
 const finish = `
       <div id="lMatchEnd" hidden>
         <div class="l-row"><label>Spieluhr am Abspielkopf <input id="lMatchClock" type="text" placeholder="5:00"></label><button id="lMatchAnchor">Stelle neu übernehmen</button></div>
+        <label class="l-row" id="lMatchPauseRow" hidden><input id="lMatchPause" type="checkbox" checked> <span id="lMatchPauseText"></span></label>
+        <button id="lMatchCut" hidden>Pause rausschneiden</button>
         <small id="lMatchHint"></small>
         <button class="primary" id="lMatchInsert">Ausgewählte Items einfügen</button></div>`;
 const HINT = "Abspielkopf auf eine Stelle mit sichtbarer Spieluhr stellen, dann die Zeit eintippen. Die Liste zeigt danach, wo jedes Item im Video landet.";
@@ -28,21 +32,26 @@ const HINT = "Abspielkopf auf eine Stelle mit sichtbarer Spieluhr stellen, dann 
 async function gameData(match) {
   let data = null;
   try { data = JSON.parse(localStorage.getItem(CACHE)); } catch (_) {}
+  const old = data, fresh = data && Date.now() - data.at < 7 * 864e5;
   const known = data && match.players.every((p) => data.heroes[p.hero_id] && p.items.every((x) => data.items[x.item_id] || data.other.includes(x.item_id)));
-  if (known) return data;
-  const [upgrades, heroes] = await Promise.all([load("assets/items/by-type/upgrade"), load("assets/heroes")]);
-  data = { items: {}, heroes: {}, other: [] };
+  if (known && fresh) return data;
+  let upgrades, heroes;
+  try { [upgrades, heroes] = await Promise.all([load("assets/items/by-type/upgrade"), load("assets/heroes")]); }
+  catch (e) { if (!old) throw e; return { ...old, partial: !known }; } // ohne Netz gilt der letzte Stand
+  data = { at: Date.now(), items: { ...(old && old.items) }, heroes: { ...(old && old.heroes) }, other: [] };
   for (const i of upgrades) data.items[i.id] = { token: i.class_name, name: i.name, tier: i.item_tier || 0 };
   for (const h of heroes) data.heroes[h.id] = h.name;
   // Fähigkeiten merken, damit sie beim nächsten Match nicht als unbekannt gelten.
-  data.other = [...new Set(match.players.flatMap((p) => p.items.map((x) => x.item_id)).filter((x) => !data.items[x]))];
-  try { localStorage.setItem(CACHE, JSON.stringify(data)); } catch (_) {}
+  data.other = [...new Set([...((old && old.other) || []), ...match.players.flatMap((p) => p.items.map((x) => x.item_id))].filter((x) => !data.items[x]))];
+  try { rememberValue(CACHE, JSON.stringify(data)); } catch (_) {}
   return data;
 }
 // Steam legt Matches lokal ab, sobald sie im Spiel geöffnet wurden. Das zählt nicht gegen das Limit des Dienstes.
 async function local(script, id) {
-  try { const found = JSON.parse(await runPython([script(), id], 20000)); return found.missing ? null : found; }
-  catch (_) { return null; }
+  try { const found = JSON.parse(await runPython([script(), id], 20000)); return found.missing ? {} : { raw: found }; }
+  catch (e) {
+    return { reason: /Python fehlt|compression|zstd/.test(e.message) ? "Matches von deinem PC lassen sich nur mit Python 3.14 oder neuer lesen." : "Die Match-Datei auf deinem PC ist nicht lesbar (" + e.message + ")." };
+  }
 }
 // Geladene Matches mit den nötigen Feldern merken: erneutes Öffnen braucht keinen Abruf mehr.
 function history() {
@@ -51,11 +60,11 @@ function history() {
 }
 function remember(id, info, hero) {
   const old = history(), before = old.find((m) => m.id === id);
-  const slim = { match_id: Number(id), match_pauses: (info.match_pauses || []).map(() => ({})), players: info.players.map((p) => ({
+  const slim = { match_id: Number(id), match_pauses: (info.match_pauses || []).map((p) => ({ game_time_s: p.game_time_s, pause_duration_s: p.pause_duration_s })), players: info.players.map((p) => ({
     account_id: p.account_id, hero_id: p.hero_id, team: p.team, kills: p.kills, deaths: p.deaths, assists: p.assists,
     items: p.items.map((x) => ({ game_time_s: x.game_time_s, item_id: x.item_id })) })) };
   const list = [{ id, at: Date.now(), hero: hero || (before && before.hero) || "", info: slim }, ...old.filter((m) => m.id !== id)].slice(0, KEEP);
-  try { localStorage.setItem(HISTORY, JSON.stringify(list)); } catch (_) {}
+  try { rememberValue(HISTORY, JSON.stringify(list)); } catch (_) {}
 }
 const TIP = "Öffne das Match in Deadlock in deiner Match-Historie und klick dann noch mal auf „Laden“.";
 function clock(text) {
@@ -66,7 +75,9 @@ function clock(text) {
 const time = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
 function init($, status, run, tab) {
-  let match = null, data = null, buys = [], shown = null, anchor = null, pending = null, checks = 0;
+  let match = null, data = null, buys = [], shown = null, anchor = null, pending = null, checks = 0, breaks = [], sure = null;
+  // Spielzeit in Aufnahmezeit umrechnen; gilt für die Käufe und für die eingetippte Spieluhr.
+  const inVideo = (t) => real(t, $("MatchPause").checked ? breaks : []);
 
   function count() { $("MatchCount").textContent = buys.filter((b) => b.on && b.file).length + " von " + buys.length + " gewählt"; }
   function places() {
@@ -76,7 +87,7 @@ function init($, status, run, tab) {
   async function check() {
     const list = buys, own = anchor, turn = ++checks;
     if (!own || !list.length) return;
-    const plan = await call("longformPlan", own.projectId, own.seqId, { clock: own.clock, pos: own.pos, items: list.map((b) => ({ time: b.time, file: "" })) });
+    const plan = await call("longformPlan", own.projectId, own.seqId, { clock: inVideo(own.clock), pos: own.pos, items: list.map((b) => ({ time: inVideo(b.time), file: "" })) });
     if (turn !== checks) return;
     list.forEach((b, i) => { b.at = plan.items[i].at; }); places();
   }
@@ -84,6 +95,7 @@ function init($, status, run, tab) {
   // Uhrzeit und Abspielkopf gehören zusammen: beides wird beim Eintippen festgehalten.
   async function capture() {
     const text = $("MatchClock").value, at = clock(text), info = await tab.sequence();
+    if ($("MatchPause").checked && breaks.some((p) => Math.abs(at - p.at) <= 1)) throw Error("Bei " + time(at) + " war eine Pause, die Spieluhr stand. Bitte eine andere Stelle nehmen.");
     anchor = { projectId: info.projectId, seqId: info.seqId, pos: info.playhead, clock: at, text };
     $("MatchHint").textContent = "Spieluhr " + time(at) + " gehört zu " + time(info.playhead) + " im Video. Du kannst den Abspielkopf jetzt frei bewegen.";
     try { await check(); } catch (e) { forget(e.message); throw e; }
@@ -93,6 +105,21 @@ function init($, status, run, tab) {
     if (!$("MatchClock").value.trim()) { forget(HINT); return; }
     pending = capture().catch((e) => { forget(e.message); });
   };
+  $("MatchPause").onchange = () => { check().catch((e) => forget(e.message)); };
+  // Schneidet auf einer Sequenzkopie; danach gehört die Spieluhr zur Kopie.
+  $("MatchCut").onclick = () => run(async () => {
+    await pending;
+    if (!$("MatchClock").value.trim()) throw Error("Zuerst unten die Spieluhr am Abspielkopf eintippen, damit das Panel die Pause im Video findet.");
+    if (!anchor || anchor.text !== $("MatchClock").value) await capture();
+    const info = await tab.sequence();
+    if (info.seqId !== anchor.seqId) throw Error("Die Spieluhr gehört zu einer anderen Sequenz. „Stelle neu übernehmen“ klicken.");
+    $("MatchPause").checked = true; status("Pause wird herausgeschnitten …");
+    const done = await call("longformCut", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, ranges: cuts(breaks) });
+    anchor = { ...anchor, seqId: done.seqId, pos: done.pos };
+    $("MatchHint").textContent = "Spieluhr " + time(anchor.clock) + " gehört zu " + time(done.pos) + " im Video. Du kannst den Abspielkopf jetzt frei bewegen.";
+    await check();
+    status(Math.round(done.removed) + " s Pause herausgeschnitten. Offen ist jetzt die Kopie „" + done.name + "“, das Original ist unverändert.");
+  });
   $("MatchAnchor").onclick = () => run(async () => { await pending; await capture(); status("Stelle übernommen."); });
   function present(b) {
     shown = b;
@@ -122,11 +149,11 @@ function init($, status, run, tab) {
     check().catch((e) => forget(e.message));
   }
   $("MatchTier").onchange = render;
-  $("MatchPlayer").onchange = () => { localStorage.setItem(ACCOUNT, $("MatchPlayer").value); render(); remember(String(match.match_id), match, mark()); recent(); };
+  $("MatchPlayer").onchange = () => { rememberValue(ACCOUNT, $("MatchPlayer").value); render(); remember(String(match.match_id), match, mark()); recent(); };
 
   // Reihenfolge: lokaler Steam-Zwischenspeicher, gespeicherte Matches des Dienstes, Steam-Abfrage (2 pro Stunde) nur nach Bestätigung.
   let asked = "";
-  const typed = () => ($("MatchId").value.match(/\d{5,}/g) || []).pop();
+  const typed = () => { const text = $("MatchId").value, link = /match(?:es)?\/(\d{5,})/i.exec(text); return link ? link[1] : (text.match(/\d{5,}/g) || []).pop(); };
   $("MatchId").oninput = () => { asked = ""; $("MatchAsk").hidden = true; };
   function recent() {
     const list = history();
@@ -141,28 +168,32 @@ function init($, status, run, tab) {
     asked = ""; $("MatchAsk").hidden = true;
     match = null; $("MatchBox").hidden = $("MatchEnd").hidden = true;
     status("Match " + id + (steam ? " wird bei Steam abgefragt …" : " wird geladen …"));
-    const kept = history().find((m) => m.id === id);
-    let raw = kept ? { match_info: kept.info } : await local(tab.script, id);
+    const kept = history().find((m) => m.id === id && pauses(m.info));
+    const own = kept ? { raw: { match_info: kept.info } } : await local(tab.script, id), tip = own.reason || TIP;
+    let raw = own.raw;
     const offline = !!raw;
     try { raw = raw || await load("matches/" + id + "/metadata" + (steam ? "" : "?disable_steam=true")); }
     catch (e) {
-      if (steam || !e.missing) throw Error(e.message + " " + TIP);
+      if (steam || !e.missing) throw Error(e.message + " " + tip);
       asked = id; $("MatchAsk").hidden = false;
-      $("MatchAskText").textContent = "Match " + id + " ist noch nicht gespeichert. Bitte die ID prüfen. Am besten: " + TIP + " Sonst über den Dienst, dort sind nur 2 Abfragen pro Stunde möglich.";
+      $("MatchAskText").textContent = "Match " + id + " ist noch nicht gespeichert. Bitte die ID prüfen. " + (own.reason || "Am besten: " + TIP) + " Sonst über den Dienst, dort sind nur 2 Abfragen pro Stunde möglich.";
       status("Match " + id + " ist noch nicht gespeichert. Hinweis unter „Items aus Match“ beachten.");
       return;
     }
     const info = raw.match_info || raw;
     if (!Array.isArray(info.players) || !info.players.length) throw Error("Das Match enthält keine Spielerdaten.");
-    data = await gameData(info); match = info; match.match_id = id;
+    for (const p of info.players) if (!Array.isArray(p.items)) p.items = [];
+    data = await gameData(info); breaks = pauses(info) || []; sure = null; match = info; match.match_id = id;
     $("MatchPlayer").replaceChildren(...info.players.map((p) => new Option(
       (data.heroes[p.hero_id] || "Held " + p.hero_id) + " · " + p.kills + "/" + p.deaths + "/" + p.assists + " · Team " + (p.team + 1), p.account_id)));
     const mine = localStorage.getItem(ACCOUNT), found = info.players.some((p) => String(p.account_id) === mine);
     if (found) $("MatchPlayer").value = mine;
+    $("MatchPauseRow").hidden = !breaks.length; $("MatchCut").hidden = !cuts(breaks).length; $("MatchPause").checked = true;
+    $("MatchPauseText").textContent = "Pausen einrechnen (" + breaks.map((p) => "bei " + time(p.at) + ": " + Math.round(p.length) + " s").join(", ") + "). Nur ausschalten, wenn die Aufnahme die Pause nicht enthält.";
     $("MatchBox").hidden = $("MatchEnd").hidden = false; render();
     remember(id, info, mark()); recent();
     status((offline ? "Match von deinem PC geladen. " : "Match geladen. ") + (found ? "Dein Spieler ist ausgewählt." : "Deinen Helden wählen.") +
-      ((info.match_pauses || []).length ? " Achtung: Das Match hatte Pausen, Zeiten danach prüfen." : ""));
+      (breaks.length ? " Pausen im Match werden eingerechnet." : "") + (data.partial ? " Neue Items oder Helden fehlen, weil die Spieldaten nicht erreichbar sind." : ""));
   });
 
   $("MatchHistory").onchange = () => { const id = $("MatchHistory").value; if (id) { $("MatchId").value = id; fetchMatch(false); } };
@@ -177,10 +208,17 @@ function init($, status, run, tab) {
     if (!chosen.length) throw Error("Keine Items ausgewählt.");
     const info = await tab.sequence(), jobs = [];
     if (info.seqId !== anchor.seqId) throw Error("Die Spieluhr gehört zu einer anderen Sequenz. „Stelle neu übernehmen“ klicken.");
+    tab.notes.clear();
     for (const b of chosen) jobs.push(await tab.job(b));
-    const plan = await call("longformPlan", info.projectId, info.seqId, { clock: anchor.clock, pos: anchor.pos, items: chosen.map((b, i) => ({ time: b.time, file: jobs[i].file })) });
+    const plan = await call("longformPlan", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, items: chosen.map((b, i) => ({ time: inVideo(b.time), file: jobs[i].file, icon: b.file, token: b.token })) });
     const todo = plan.items.map((p, i) => ({ ...p, job: jobs[i], name: chosen[i].name })).filter((p) => p.at !== null && !p.present).sort((a, b) => a.at - b.at);
     const missing = plan.items.filter((p) => p.at === null).length, present = plan.items.filter((p) => p.present).length;
+    // Alte Einfügungen an anderer Stelle würden sonst doppelt erscheinen. Zweiter Klick fügt trotzdem ein.
+    const again = sure && sure.seqId === info.seqId && Date.now() - sure.at < 15000; sure = null;
+    if (todo.length && plan.misplaced && !again) {
+      sure = { seqId: info.seqId, at: Date.now() };
+      throw Error((plan.misplaced === 1 ? "1 Item dieses Matches liegt" : plan.misplaced + " Items dieses Matches liegen") + " schon an anderer Stelle. Erst „Alle Items entfernen“ klicken, sonst erscheinen sie doppelt. Noch mal klicken fügt trotzdem ein.");
+    }
     let free = 0, done = 0, late = 0, first = null;
     const undo = tab.undo(info);
     for (const p of todo) {
@@ -195,7 +233,7 @@ function init($, status, run, tab) {
       status(done + " von " + todo.length + " Items eingefügt …");
     }
     const lost = done ? await undo.show(first + 0.6) : 0;
-    status(done + " Items eingefügt." + (lost ? " Achtung: " + lost + " Bilder oder Sounds fehlen in der Timeline." : "") + (missing ? " " + missing + " nicht im Video." : "") + (present ? " " + present + " waren schon da." : "") + (late ? " " + late + " am Videoende ohne Platz." : ""));
+    status(done + " Items eingefügt." + (lost ? " Achtung: " + lost + " Bilder oder Sounds fehlen in der Timeline." : "") + (missing ? " " + missing + " nicht im Video." : "") + (present ? " " + present + " waren schon da." : "") + (late ? " " + late + " am Videoende ohne Platz." : "") + [...tab.notes].join(""));
   });
   return { render };
 }

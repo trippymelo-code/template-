@@ -1,4 +1,5 @@
 // Item-Ansicht im Longform-Tab: Karte oder Icon erzeugen, Position in einer 16:9-Vorschau setzen.
+const remember = require("./remember");
 const { disk, path, mediaURL } = require("./bridge");
 const { studio } = require("./studio-paths");
 const { runPython } = require("./longform-python");
@@ -36,15 +37,24 @@ function picture(file) {
 }
 
 // Originalteile einmalig aus der lokalen Deadlock-Installation holen. Ohne Spiel oder Python gilt die einfache Karte.
-let ready = null;
+let ready = null, readyStamp = 0;
+// Zeitpunkt des letzten Item-Abgleichs aus den Spieldateien.
+function catalogTime() {
+  try { return disk.statSync(path.join(studio("08 Deadlock Essentials"), "catalog.json")).mtimeMs; } catch (_) { return 0; }
+}
 function originals(folder, script) {
   const target = path.join(folder, "Original"), tools = path.join(studio("08 Deadlock Essentials"), "Tools");
   async function fetchParts() {
     if (!disk.existsSync(path.join(tools, "library.py")) || !disk.existsSync(script)) throw Error("Werkzeuge fehlen");
     await runPython([script, tools, target], 120000);
   }
+  // Nach „Items aktualisieren“ neu holen; klappt das nicht, gelten die vorhandenen Teile.
+  const done = path.join(target, "teile.json"), stamp = catalogTime();
+  if (stamp !== readyStamp) ready = null;
   if (!ready) ready = (async () => {
-    if (!disk.existsSync(path.join(target, "teile.json"))) await fetchParts();
+    readyStamp = stamp;
+    if (!disk.existsSync(done)) await fetchParts();
+    else if (disk.statSync(done).mtimeMs < stamp) try { await fetchParts(); } catch (_) {}
     if (typeof FontFace === "function") for (const [name, [file, weight, style]] of Object.entries(original.FONTS)) {
       const face = new FontFace(name.split("#")[0], new Uint8Array(disk.readFileSync(path.join(target, file))).buffer, { weight, style: style || "normal" });
       document.fonts.add(await face.load());
@@ -57,34 +67,42 @@ function originals(folder, script) {
 function init($, run, status, script) {
   let state = { view: "card", lang: "english", x: 0.16, y: 0.36, size: 100, hold: null };
   try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch (_) {}
-  const texts = {};
+  const texts = {}, refreshed = {}, failed = {};
+  const notes = new Set();
   let note = "", shown = { file: "", width: 200, height: 200 }, asked = 0;
-  const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+  const save = () => remember(KEY, JSON.stringify(state));
 
   // Beschreibungen je Sprache einmal pro Woche laden; ohne Netz gilt der letzte Stand.
   async function descriptions(token) {
     const lang = state.lang, folder = path.join(studio("Longform-Medien"), "Karten"), file = path.join(folder, "texte2-" + lang + ".json");
     if (!texts[lang]) try { texts[lang] = JSON.parse(disk.readFileSync(file, "utf8")); } catch (_) {}
     const old = texts[lang];
-    if (!old || Date.now() - old.at > WEEK || !old.items[token]) try {
+    // Ein unbekanntes Item löst je Sprache nur einen Abruf pro Panel-Start aus.
+    const stale = !old || Date.now() - old.at > WEEK || old.at < catalogTime();
+    if (!old || (stale && !(Date.now() - failed[lang] < 60000)) || (!old.items[token] && !refreshed[lang])) try {
       status("Item-Beschreibungen werden geladen …");
       const rows = await load("assets/items/by-type/upgrade?language=" + lang), items = {};
       for (const i of rows) if (i.shopable) items[i.class_name] = card.parse(i);
-      texts[lang] = { at: Date.now(), items };
+      refreshed[lang] = true;
+      texts[lang] = { at: Date.now(), items: { ...(old && old.items), ...items } };
       disk.mkdirSync(folder, { recursive: true });
       disk.writeFileSync(file, JSON.stringify(texts[lang]));
-    } catch (e) { if (!old || !old.items[token]) throw Error(e.message + " Alternativ Ansicht „Nur Icon“ wählen."); }
+    } catch (e) { failed[lang] = Date.now(); if (!old || !old.items[token]) throw Error(e.message + " Alternativ Ansicht „Nur Icon“ wählen."); }
     const model = texts[lang].items[token];
-    if (!model) throw Error("Für dieses Item gibt es keine Beschreibung. Ansicht „Nur Icon“ wählen.");
+    if (!model) return null; // nicht mehr im Spiel
     return { model, lang, folder };
   }
   // Liefert die Bilddatei für ein Item. Der Dateiname hängt vom Inhalt ab, damit alte Projekte nach einem Patch ihre Karte behalten.
   async function visual(item) {
     if (state.view === "icon") return item.file;
-    const { model, lang, folder } = await descriptions(item.token);
+    const found = await descriptions(item.token);
+    if (!found) { note = " Ohne Beschreibung, darum nur als Icon."; notes.add(" " + item.name + " ohne Beschreibung, darum nur als Icon."); return item.file; }
+    const { model, lang, folder } = found;
     let parts = null;
-    try { parts = await originals(folder, script()); } catch (_) { note = " Originalteile nicht lesbar, darum einfache Karte."; }
-    const file = path.join(folder, String(item.token).replace(/[^\w-]/g, "_") + "-" + lang + "-" + hash((parts ? "original1" : "2") + JSON.stringify(model)) + ".png");
+    try { parts = await originals(folder, script()); } catch (_) { note = " Originalteile nicht lesbar, darum einfache Karte."; notes.add(note); }
+    // Geänderte Originalteile ergeben eine neue Datei.
+    const sizes = parts ? original.files(model).map((n) => { try { return disk.statSync(path.join(parts, n)).size; } catch (_) { return 0; } }).join() : "";
+    const file = path.join(folder, String(item.token).replace(/[^\w-]/g, "_") + "-" + lang + "-" + hash((parts ? "original2" + sizes : "2") + JSON.stringify(model)) + ".png");
     if (!disk.existsSync(file)) {
       const canvas = document.createElement("canvas"), icon = await picture(item.file);
       if (parts) {
@@ -146,6 +164,6 @@ function init($, run, status, script) {
   };
   $("Stage").onpointerup = $("Stage").onpointercancel = () => { $("Stage").onpointermove = null; save(); };
   controls(); layout();
-  return { visual, place, select, show };
+  return { visual, place, select, show, notes };
 }
 module.exports = { init, markup };

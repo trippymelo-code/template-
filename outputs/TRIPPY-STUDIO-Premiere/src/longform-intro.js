@@ -1,4 +1,5 @@
 // Texteditor für das Intro. Die fertige Grafik liegt je Gestaltung als eigene Datei im Studio-Ordner.
+const remember = require("./remember");
 const { disk, path } = require("./bridge");
 const { studio } = require("./studio-paths");
 const { families } = require("./fonts");
@@ -39,7 +40,7 @@ function init($) {
   function change() {
     const next = {};
     for (const k of keys) next[k] = typeof DEFAULTS[k] === "boolean" ? field(k).checked : field(k).value;
-    style = clean(next); localStorage.setItem(KEY, JSON.stringify(style)); draw($("ICanvas"), style);
+    style = clean(next); remember(KEY, JSON.stringify(style)); draw($("ICanvas"), style);
   }
   for (const k of keys) field(k).oninput = field(k).onchange = change;
   for (const b of $("IntroEdit").querySelectorAll("[data-look]"))
