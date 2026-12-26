@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30)** (Branch `main`) · [Vorab 0.2.31](https://github.com/trippymelo-code/template-/releases/tag/v0.2.31) (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
+**[Stabil 0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30)** (Branch `main`) · [Vorab 0.2.32](https://github.com/trippymelo-code/template-/releases/tag/v0.2.32) (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -15,9 +15,18 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 | eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 | als KI am Projekt arbeiten | [Regeln für KI-Agenten](AGENTS.md) |
 
-**Offen** · 0.2.31 ist nur teilweise in Premiere getestet. Rewind und Speed-Up sind abgesichert, der Live-Test steht aus. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
+**Offen** · 0.2.32 ist nur teilweise in Premiere getestet: Items, Intro und Outro laufen, der Musik-Tab ist noch ungetestet. Rewind und Speed-Up sind abgesichert, der Live-Test steht aus. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
 
-## Vorabversion · 0.2.31
+## Vorabversion · 0.2.32
+
+- Spielpausen im Match werden eingerechnet: Items sitzen auch nach einer Pause an der richtigen Stelle.
+- Neuer Knopf „Pause rausschneiden“: schneidet Bild und Ton auf einer Sequenzkopie „· ohne Pause“, das Original bleibt unverändert.
+- Eingefügte Items sind in Premiere wieder sichtbar. Sie werden direkt an der Zielstelle eingesetzt, damit die Reihenfolge auf der Spur stimmt.
+- Warnung, wenn Items desselben Matches schon an anderer Stelle liegen.
+- Schnitt bei 60 fps: Von Premiere falsch gezählte Zeitcodes werden verworfen, auch bei der Dauer für Speed-Up.
+- Viele kleinere Korrekturen in Longform- und Musik-Tab aus einer Code-Analyse.
+
+Aus 0.2.31:
 
 - Neuer Tab „Longform“ für 16:9-Videos: „Longform-Video erstellen“ setzt Intro, Like/Abo und Outro mit einem Klick.
 - Items einzeln oder aus einem Match einfügen, mit gemeinsamer Vorschau und angezeigter Zeit im Video. „Zurück“ nimmt das letzte Einfügen heraus.

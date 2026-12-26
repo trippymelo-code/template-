@@ -2,7 +2,7 @@
 
 [Projektübersicht](README.md) · [Offene Praxistests](docs/Pruefung.md) · [Release-Ablauf](docs/Release.md)
 
-Stand 21.12.2026 · 0.2.30 ist nach dem Live-Test in Premiere stabil. Der UI-Feinschliff ist vorerst abgeschlossen. 0.2.31 (Vorab, 26.12.2026) bringt Longform-Tab, Musik-Tab und Stimmeffekte und sichert Rewind und Speed-Up ab. Als Nächstes folgt der Live-Test. 0.1.30 bleibt Rückfallversion.
+Stand 26.12.2026 · 0.2.30 ist nach dem Live-Test in Premiere stabil. Der UI-Feinschliff ist vorerst abgeschlossen. 0.2.31 (Vorab, 26.12.2026) bringt Longform-Tab, Musik-Tab und Stimmeffekte und sichert Rewind und Speed-Up ab. 0.2.32 (Vorab, 26.12.2026) rechnet Spielpausen ein, schneidet sie auf Wunsch heraus und macht eingefügte Items wieder sichtbar. Als Nächstes folgen der Musik-Test, ein besserer Übergangston mit Auswahl und das Merken der letzten Einstellungen. 0.1.30 bleibt Rückfallversion.
 
 | Version | Geplanter Funktionsumfang | Stand |
 | --- | --- | --- |

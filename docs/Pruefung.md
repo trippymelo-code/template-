@@ -2,6 +2,8 @@
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Technik](Technik.md) · [Release](Release.md)
 
+**26.12.2026 · [v0.2.32](https://github.com/trippymelo-code/template-/releases/tag/v0.2.32) (Vorabversion)** · 391/391 Node-Tests. Neu: Spielpausen beim Match-Import, „Pause rausschneiden“, Items direkt an der Zielstelle, Zeitcode-Prüfung vor dem Schnitt. Live vom Nutzer bestätigt: Items sichtbar und richtig platziert, Intro und Outro. Offen: Musik-Tab, Rewind, Speed-Up, Demon Voice, Slow Pitch. Bekannt: Der Übergangston im Intro gefällt nicht, mehrere Einstellungen werden nach dem Neustart nicht gemerkt.
+
 **26.12.2026 · [v0.2.31](https://github.com/trippymelo-code/template-/releases/tag/v0.2.31) (Vorabversion)** · 381/381 Node-Tests. Neu: Longform-Tab, Musik-Tab, Stimmeffekte, Rewind- und Speed-Up-Absicherung. Live: Nutzer hat einzelne Longform-Funktionen in Premiere ausprobiert. Offen: Ein-Klick-Video, Outro, Musik-Automatik, Sichtbarkeit der Item-Bilder nach dem Einfügen, Rewind, Speed-Up, Demon Voice und Slow Pitch.
 
 **21.12.2026 · [v0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30) (stabil)** · 292/292 Node-Tests. Nutzer hat den UI-Feinschliff in Premiere getestet und freigegeben. Keine Einzelabnahme aller 16 Prüfpunkte dokumentiert. Rewind und Speed-Up bleiben offen.

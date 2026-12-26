@@ -20,8 +20,8 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "voiceInfo", "voiceApply", "voiceRemove", "voiceProbe", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound", "longform", "longformPlan", "musicInfo", "musicLevels", "musicAdd", "musicRemove", "musicMeasure", "longformInfo", "longformRemove", "longformClear", "longformShow", "longformItems", "longformMove"]);
-      var HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 12e4, finish: 12e4, mediaPaths: 6e4, speedUp: 45e3, voiceApply: 45e3, voiceProbe: 6e4, longform: 6e4, longformPlan: 6e4, musicInfo: 6e4, musicLevels: 12e4, musicAdd: 3e5, musicRemove: 6e4, musicMeasure: 9e5, longformInfo: 6e4, longformRemove: 6e4, longformClear: 6e4, longformShow: 6e4, longformItems: 6e4, longformMove: 6e4, rewind: 6e4, speedUpFinish: 45e3, rewindFinish: 6e4 };
+      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "voiceInfo", "voiceApply", "voiceRemove", "voiceProbe", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound", "longform", "longformPlan", "longformCut", "musicInfo", "musicLevels", "musicAdd", "musicRemove", "musicMeasure", "longformInfo", "longformRemove", "longformClear", "longformShow", "longformItems", "longformMove"]);
+      var HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 12e4, finish: 12e4, mediaPaths: 6e4, speedUp: 45e3, voiceApply: 45e3, voiceProbe: 6e4, longform: 6e4, longformPlan: 6e4, longformCut: 18e4, musicInfo: 6e4, musicLevels: 12e4, musicAdd: 3e5, musicRemove: 6e4, musicMeasure: 9e5, longformInfo: 6e4, longformRemove: 6e4, longformClear: 6e4, longformShow: 6e4, longformItems: 6e4, longformMove: 6e4, rewind: 6e4, speedUpFinish: 45e3, rewindFinish: 6e4 };
       var DEFAULT_HOST_TIMEOUT = 25e3;
       var slowCalls = [];
       function recordDelay(method, elapsed) {
@@ -4261,7 +4261,7 @@
     "package.json"(exports, module) {
       module.exports = {
         name: "trippy-studio-premiere",
-        version: "0.2.31",
+        version: "0.2.32",
         private: true,
         description: "TRIPPY STUDIO CEP-Panel f\xFCr Adobe Premiere Pro 26 (Windows)",
         scripts: {
@@ -8369,6 +8369,20 @@
     }
   });
 
+  // src/remember.js
+  var require_remember = __commonJS({
+    "src/remember.js"(exports, module) {
+      module.exports = (key, value) => {
+        try {
+          localStorage.setItem(key, value);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      };
+    }
+  });
+
   // src/overlay-scale.js
   var require_overlay_scale = __commonJS({
     "src/overlay-scale.js"(exports, module) {
@@ -8517,6 +8531,7 @@
   // src/assets-tab.js
   var require_assets_tab = __commonJS({
     "src/assets-tab.js"(exports, module) {
+      var remember = require_remember();
       var { bindScale } = require_overlay_scale();
       var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
       var ARCHIVE = "Items-Archiv.json";
@@ -8546,7 +8561,7 @@
       }
       function toggleEvent(name) {
         const now = hiddenEvents();
-        localStorage.setItem(EVENTS, JSON.stringify(now.includes(name) ? now.filter((e) => e !== name) : [...now, name]));
+        remember(EVENTS, JSON.stringify(now.includes(name) ? now.filter((e) => e !== name) : [...now, name]));
         localStorage.removeItem(OLD_EVENTS);
       }
       function visibleAssets(rows) {
@@ -8831,7 +8846,7 @@
         };
         $("Size").oninput = () => {
           root.style.setProperty("--thumb", $("Size").value + "px");
-          localStorage.setItem(prefs + "size", $("Size").value);
+          remember(prefs + "size", $("Size").value);
         };
         $("Group").onchange = () => {
           page = 0;
@@ -8851,7 +8866,7 @@
             const picked = require_folder_picker().pickFolder("Deadlock Essentials ausw\xE4hlen", folder2, true);
             if (!picked) return;
             folder2 = picked;
-            localStorage.setItem(prefs + "folder", folder2);
+            remember(prefs + "folder", folder2);
             $("Rows").textContent = "";
             $("Info").textContent = "";
             reload();
@@ -8918,7 +8933,11 @@
           if (r.status === 404) throw Object.assign(Error("Match nicht gefunden oder noch nicht verf\xFCgbar. Match-ID pr\xFCfen oder sp\xE4ter erneut laden."), { missing: true });
           if (r.status === 429) throw Error("Zu viele Abrufe. Der Dienst erlaubt nur 2 neue Matches pro Stunde. In etwa einer Stunde erneut laden.");
           if (!r.ok) throw Error("Spieldaten-Dienst meldet Fehler " + r.status + ".");
-          return await r.json();
+          try {
+            return await r.json();
+          } catch (_) {
+            throw Error("Spieldaten-Dienst antwortet fehlerhaft. Sp\xE4ter erneut laden.");
+          }
         } finally {
           clearTimeout(timer);
         }
@@ -8953,12 +8972,36 @@
     }
   });
 
+  // src/longform-pauses.js
+  var require_longform_pauses = __commonJS({
+    "src/longform-pauses.js"(exports, module) {
+      function pauses(info) {
+        const raw = Array.isArray(info.match_pauses) ? info.match_pauses : [], out = [];
+        for (const p of raw) {
+          if (!p || !Number.isFinite(p.game_time_s)) return null;
+          if (!(p.pause_duration_s > 0)) continue;
+          const same2 = out.find((x) => x.at === p.game_time_s), length = p.pause_duration_s + 0.5;
+          if (same2) {
+            same2.length += length;
+            same2.sure += p.pause_duration_s;
+          } else out.push({ at: p.game_time_s, length, sure: p.pause_duration_s });
+        }
+        return out.sort((a, b) => a.at - b.at);
+      }
+      var real = (time, list) => list.reduce((sum, p) => time > p.at ? sum + p.length : sum, time);
+      var cuts = (list) => list.map((p) => [real(p.at, list) + 2, real(p.at, list) + p.sure]).filter(([a, b]) => b - a >= 1);
+      module.exports = { pauses, real, cuts };
+    }
+  });
+
   // src/longform-match.js
   var require_longform_match = __commonJS({
     "src/longform-match.js"(exports, module) {
+      var rememberValue = require_remember();
       var { call: call2, mediaURL } = require_bridge();
       var { load } = require_longform_api();
       var { runPython } = require_longform_python();
+      var { pauses, real, cuts } = require_longform_pauses();
       var CACHE = "trippy.longform.gamedata.v1";
       var HISTORY = "trippy.longform.matches.v1";
       var KEEP = 5;
@@ -8977,6 +9020,8 @@
       var finish = `
       <div id="lMatchEnd" hidden>
         <div class="l-row"><label>Spieluhr am Abspielkopf <input id="lMatchClock" type="text" placeholder="5:00"></label><button id="lMatchAnchor">Stelle neu \xFCbernehmen</button></div>
+        <label class="l-row" id="lMatchPauseRow" hidden><input id="lMatchPause" type="checkbox" checked> <span id="lMatchPauseText"></span></label>
+        <button id="lMatchCut" hidden>Pause rausschneiden</button>
         <small id="lMatchHint"></small>
         <button class="primary" id="lMatchInsert">Ausgew\xE4hlte Items einf\xFCgen</button></div>`;
       var HINT = "Abspielkopf auf eine Stelle mit sichtbarer Spieluhr stellen, dann die Zeit eintippen. Die Liste zeigt danach, wo jedes Item im Video landet.";
@@ -8986,15 +9031,22 @@
           data = JSON.parse(localStorage.getItem(CACHE));
         } catch (_) {
         }
+        const old = data, fresh = data && Date.now() - data.at < 7 * 864e5;
         const known = data && match.players.every((p) => data.heroes[p.hero_id] && p.items.every((x) => data.items[x.item_id] || data.other.includes(x.item_id)));
-        if (known) return data;
-        const [upgrades, heroes] = await Promise.all([load("assets/items/by-type/upgrade"), load("assets/heroes")]);
-        data = { items: {}, heroes: {}, other: [] };
+        if (known && fresh) return data;
+        let upgrades, heroes;
+        try {
+          [upgrades, heroes] = await Promise.all([load("assets/items/by-type/upgrade"), load("assets/heroes")]);
+        } catch (e) {
+          if (!old) throw e;
+          return { ...old, partial: !known };
+        }
+        data = { at: Date.now(), items: { ...old && old.items }, heroes: { ...old && old.heroes }, other: [] };
         for (const i of upgrades) data.items[i.id] = { token: i.class_name, name: i.name, tier: i.item_tier || 0 };
         for (const h of heroes) data.heroes[h.id] = h.name;
-        data.other = [...new Set(match.players.flatMap((p) => p.items.map((x) => x.item_id)).filter((x) => !data.items[x]))];
+        data.other = [...new Set([...old && old.other || [], ...match.players.flatMap((p) => p.items.map((x) => x.item_id))].filter((x) => !data.items[x]))];
         try {
-          localStorage.setItem(CACHE, JSON.stringify(data));
+          rememberValue(CACHE, JSON.stringify(data));
         } catch (_) {
         }
         return data;
@@ -9002,9 +9054,9 @@
       async function local(script, id) {
         try {
           const found = JSON.parse(await runPython([script(), id], 2e4));
-          return found.missing ? null : found;
-        } catch (_) {
-          return null;
+          return found.missing ? {} : { raw: found };
+        } catch (e) {
+          return { reason: /Python fehlt|compression|zstd/.test(e.message) ? "Matches von deinem PC lassen sich nur mit Python 3.14 oder neuer lesen." : "Die Match-Datei auf deinem PC ist nicht lesbar (" + e.message + ")." };
         }
       }
       function history() {
@@ -9017,7 +9069,7 @@
       }
       function remember(id, info, hero) {
         const old = history(), before = old.find((m) => m.id === id);
-        const slim = { match_id: Number(id), match_pauses: (info.match_pauses || []).map(() => ({})), players: info.players.map((p) => ({
+        const slim = { match_id: Number(id), match_pauses: (info.match_pauses || []).map((p) => ({ game_time_s: p.game_time_s, pause_duration_s: p.pause_duration_s })), players: info.players.map((p) => ({
           account_id: p.account_id,
           hero_id: p.hero_id,
           team: p.team,
@@ -9028,7 +9080,7 @@
         })) };
         const list = [{ id, at: Date.now(), hero: hero || before && before.hero || "", info: slim }, ...old.filter((m) => m.id !== id)].slice(0, KEEP);
         try {
-          localStorage.setItem(HISTORY, JSON.stringify(list));
+          rememberValue(HISTORY, JSON.stringify(list));
         } catch (_) {
         }
       }
@@ -9040,7 +9092,8 @@
       }
       var time = (s2) => Math.floor(s2 / 60) + ":" + String(Math.floor(s2 % 60)).padStart(2, "0");
       function init2($, status2, run2, tab) {
-        let match = null, data = null, buys = [], shown2 = null, anchor = null, pending = null, checks = 0;
+        let match = null, data = null, buys = [], shown2 = null, anchor = null, pending = null, checks = 0, breaks = [], sure = null;
+        const inVideo = (t) => real(t, $("MatchPause").checked ? breaks : []);
         function count() {
           $("MatchCount").textContent = buys.filter((b) => b.on && b.file).length + " von " + buys.length + " gew\xE4hlt";
         }
@@ -9050,7 +9103,7 @@
         async function check() {
           const list = buys, own = anchor, turn = ++checks;
           if (!own || !list.length) return;
-          const plan = await call2("longformPlan", own.projectId, own.seqId, { clock: own.clock, pos: own.pos, items: list.map((b) => ({ time: b.time, file: "" })) });
+          const plan = await call2("longformPlan", own.projectId, own.seqId, { clock: inVideo(own.clock), pos: own.pos, items: list.map((b) => ({ time: inVideo(b.time), file: "" })) });
           if (turn !== checks) return;
           list.forEach((b, i) => {
             b.at = plan.items[i].at;
@@ -9066,6 +9119,7 @@
         };
         async function capture() {
           const text = $("MatchClock").value, at = clock(text), info = await tab.sequence();
+          if ($("MatchPause").checked && breaks.some((p) => Math.abs(at - p.at) <= 1)) throw Error("Bei " + time(at) + " war eine Pause, die Spieluhr stand. Bitte eine andere Stelle nehmen.");
           anchor = { projectId: info.projectId, seqId: info.seqId, pos: info.playhead, clock: at, text };
           $("MatchHint").textContent = "Spieluhr " + time(at) + " geh\xF6rt zu " + time(info.playhead) + " im Video. Du kannst den Abspielkopf jetzt frei bewegen.";
           try {
@@ -9085,6 +9139,23 @@
             forget(e.message);
           });
         };
+        $("MatchPause").onchange = () => {
+          check().catch((e) => forget(e.message));
+        };
+        $("MatchCut").onclick = () => run2(async () => {
+          await pending;
+          if (!$("MatchClock").value.trim()) throw Error("Zuerst unten die Spieluhr am Abspielkopf eintippen, damit das Panel die Pause im Video findet.");
+          if (!anchor || anchor.text !== $("MatchClock").value) await capture();
+          const info = await tab.sequence();
+          if (info.seqId !== anchor.seqId) throw Error("Die Spieluhr geh\xF6rt zu einer anderen Sequenz. \u201EStelle neu \xFCbernehmen\u201C klicken.");
+          $("MatchPause").checked = true;
+          status2("Pause wird herausgeschnitten \u2026");
+          const done = await call2("longformCut", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, ranges: cuts(breaks) });
+          anchor = { ...anchor, seqId: done.seqId, pos: done.pos };
+          $("MatchHint").textContent = "Spieluhr " + time(anchor.clock) + " geh\xF6rt zu " + time(done.pos) + " im Video. Du kannst den Abspielkopf jetzt frei bewegen.";
+          await check();
+          status2(Math.round(done.removed) + " s Pause herausgeschnitten. Offen ist jetzt die Kopie \u201E" + done.name + "\u201C, das Original ist unver\xE4ndert.");
+        });
         $("MatchAnchor").onclick = () => run2(async () => {
           await pending;
           await capture();
@@ -9132,13 +9203,16 @@
         }
         $("MatchTier").onchange = render2;
         $("MatchPlayer").onchange = () => {
-          localStorage.setItem(ACCOUNT, $("MatchPlayer").value);
+          rememberValue(ACCOUNT, $("MatchPlayer").value);
           render2();
           remember(String(match.match_id), match, mark());
           recent();
         };
         let asked = "";
-        const typed = () => ($("MatchId").value.match(/\d{5,}/g) || []).pop();
+        const typed = () => {
+          const text = $("MatchId").value, link = /match(?:es)?\/(\d{5,})/i.exec(text);
+          return link ? link[1] : (text.match(/\d{5,}/g) || []).pop();
+        };
         $("MatchId").oninput = () => {
           asked = "";
           $("MatchAsk").hidden = true;
@@ -9163,22 +9237,26 @@
           match = null;
           $("MatchBox").hidden = $("MatchEnd").hidden = true;
           status2("Match " + id + (steam ? " wird bei Steam abgefragt \u2026" : " wird geladen \u2026"));
-          const kept = history().find((m) => m.id === id);
-          let raw = kept ? { match_info: kept.info } : await local(tab.script, id);
+          const kept = history().find((m) => m.id === id && pauses(m.info));
+          const own = kept ? { raw: { match_info: kept.info } } : await local(tab.script, id), tip = own.reason || TIP;
+          let raw = own.raw;
           const offline = !!raw;
           try {
             raw = raw || await load("matches/" + id + "/metadata" + (steam ? "" : "?disable_steam=true"));
           } catch (e) {
-            if (steam || !e.missing) throw Error(e.message + " " + TIP);
+            if (steam || !e.missing) throw Error(e.message + " " + tip);
             asked = id;
             $("MatchAsk").hidden = false;
-            $("MatchAskText").textContent = "Match " + id + " ist noch nicht gespeichert. Bitte die ID pr\xFCfen. Am besten: " + TIP + " Sonst \xFCber den Dienst, dort sind nur 2 Abfragen pro Stunde m\xF6glich.";
+            $("MatchAskText").textContent = "Match " + id + " ist noch nicht gespeichert. Bitte die ID pr\xFCfen. " + (own.reason || "Am besten: " + TIP) + " Sonst \xFCber den Dienst, dort sind nur 2 Abfragen pro Stunde m\xF6glich.";
             status2("Match " + id + " ist noch nicht gespeichert. Hinweis unter \u201EItems aus Match\u201C beachten.");
             return;
           }
           const info = raw.match_info || raw;
           if (!Array.isArray(info.players) || !info.players.length) throw Error("Das Match enth\xE4lt keine Spielerdaten.");
+          for (const p of info.players) if (!Array.isArray(p.items)) p.items = [];
           data = await gameData(info);
+          breaks = pauses(info) || [];
+          sure = null;
           match = info;
           match.match_id = id;
           $("MatchPlayer").replaceChildren(...info.players.map((p) => new Option(
@@ -9187,11 +9265,15 @@
           )));
           const mine = localStorage.getItem(ACCOUNT), found = info.players.some((p) => String(p.account_id) === mine);
           if (found) $("MatchPlayer").value = mine;
+          $("MatchPauseRow").hidden = !breaks.length;
+          $("MatchCut").hidden = !cuts(breaks).length;
+          $("MatchPause").checked = true;
+          $("MatchPauseText").textContent = "Pausen einrechnen (" + breaks.map((p) => "bei " + time(p.at) + ": " + Math.round(p.length) + " s").join(", ") + "). Nur ausschalten, wenn die Aufnahme die Pause nicht enth\xE4lt.";
           $("MatchBox").hidden = $("MatchEnd").hidden = false;
           render2();
           remember(id, info, mark());
           recent();
-          status2((offline ? "Match von deinem PC geladen. " : "Match geladen. ") + (found ? "Dein Spieler ist ausgew\xE4hlt." : "Deinen Helden w\xE4hlen.") + ((info.match_pauses || []).length ? " Achtung: Das Match hatte Pausen, Zeiten danach pr\xFCfen." : ""));
+          status2((offline ? "Match von deinem PC geladen. " : "Match geladen. ") + (found ? "Dein Spieler ist ausgew\xE4hlt." : "Deinen Helden w\xE4hlen.") + (breaks.length ? " Pausen im Match werden eingerechnet." : "") + (data.partial ? " Neue Items oder Helden fehlen, weil die Spieldaten nicht erreichbar sind." : ""));
         });
         $("MatchHistory").onchange = () => {
           const id = $("MatchHistory").value;
@@ -9210,10 +9292,17 @@
           if (!chosen2.length) throw Error("Keine Items ausgew\xE4hlt.");
           const info = await tab.sequence(), jobs = [];
           if (info.seqId !== anchor.seqId) throw Error("Die Spieluhr geh\xF6rt zu einer anderen Sequenz. \u201EStelle neu \xFCbernehmen\u201C klicken.");
+          tab.notes.clear();
           for (const b of chosen2) jobs.push(await tab.job(b));
-          const plan = await call2("longformPlan", info.projectId, info.seqId, { clock: anchor.clock, pos: anchor.pos, items: chosen2.map((b, i) => ({ time: b.time, file: jobs[i].file })) });
+          const plan = await call2("longformPlan", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, items: chosen2.map((b, i) => ({ time: inVideo(b.time), file: jobs[i].file, icon: b.file, token: b.token })) });
           const todo = plan.items.map((p, i) => ({ ...p, job: jobs[i], name: chosen2[i].name })).filter((p) => p.at !== null && !p.present).sort((a, b) => a.at - b.at);
           const missing = plan.items.filter((p) => p.at === null).length, present2 = plan.items.filter((p) => p.present).length;
+          const again = sure && sure.seqId === info.seqId && Date.now() - sure.at < 15e3;
+          sure = null;
+          if (todo.length && plan.misplaced && !again) {
+            sure = { seqId: info.seqId, at: Date.now() };
+            throw Error((plan.misplaced === 1 ? "1 Item dieses Matches liegt" : plan.misplaced + " Items dieses Matches liegen") + " schon an anderer Stelle. Erst \u201EAlle Items entfernen\u201C klicken, sonst erscheinen sie doppelt. Noch mal klicken f\xFCgt trotzdem ein.");
+          }
           let free = 0, done = 0, late = 0, first = null;
           const undo = tab.undo(info);
           for (const p of todo) {
@@ -9234,7 +9323,7 @@
             status2(done + " von " + todo.length + " Items eingef\xFCgt \u2026");
           }
           const lost = done ? await undo.show(first + 0.6) : 0;
-          status2(done + " Items eingef\xFCgt." + (lost ? " Achtung: " + lost + " Bilder oder Sounds fehlen in der Timeline." : "") + (missing ? " " + missing + " nicht im Video." : "") + (present2 ? " " + present2 + " waren schon da." : "") + (late ? " " + late + " am Videoende ohne Platz." : ""));
+          status2(done + " Items eingef\xFCgt." + (lost ? " Achtung: " + lost + " Bilder oder Sounds fehlen in der Timeline." : "") + (missing ? " " + missing + " nicht im Video." : "") + (present2 ? " " + present2 + " waren schon da." : "") + (late ? " " + late + " am Videoende ohne Platz." : "") + [...tab.notes].join(""));
         });
         return { render: render2 };
       }
@@ -9517,7 +9606,14 @@
           g.fillRect(x, y, w, h);
         };
         function important(s2, x, y, w, h, paint) {
-          const label = [{ t: s2.label, w: 600, c: LABEL_COLOR[s2.css] || WHITE }], tall = text(label, 0, 0, w - 12, 16, 17, false), total = (s2.value ? 27 : 24) + tall;
+          const label = [{ t: s2.label, w: 600, c: LABEL_COLOR[s2.css] || WHITE }];
+          let size = 16;
+          const wide = () => {
+            font(size, 600);
+            return Math.max(...s2.label.split(/\s+/).map((x2) => g.measureText(x2).width));
+          };
+          while (size > 9 && wide() > w - 12) size--;
+          const tall = text(label, 0, 0, w - 12, size, 17, false), total = (s2.value ? 27 : 24) + tall;
           if (!paint) return total + 20;
           box(x, y, w, h, 0.38);
           const top = y + (h - total) / 2, symbol = ICONS[s2.css], image = symbol && parts[symbol[0]];
@@ -9526,7 +9622,7 @@
           if (image) wash(image, symbol[1], left, top + 2, 20, 20);
           g.fillStyle = "#ffffff";
           g.fillText(s2.value, left + all - number, top + 20);
-          text(label, x + 6, top + (s2.value ? 27 : 24), w - 12, 16, 17, true, true);
+          text(label, x + 6, top + (s2.value ? 27 : 24), w - 12, size, 17, true, true);
           return total + 20;
         }
         function stats(b, x, y, w, innate, paint) {
@@ -9672,6 +9768,7 @@
   // src/longform-items.js
   var require_longform_items = __commonJS({
     "src/longform-items.js"(exports, module) {
+      var remember = require_remember();
       var { disk, path, mediaURL } = require_bridge();
       var { studio } = require_studio_paths();
       var { runPython } = require_longform_python();
@@ -9706,14 +9803,29 @@
         });
       }
       var ready = null;
+      var readyStamp = 0;
+      function catalogTime() {
+        try {
+          return disk.statSync(path.join(studio("08 Deadlock Essentials"), "catalog.json")).mtimeMs;
+        } catch (_) {
+          return 0;
+        }
+      }
       function originals(folder2, script) {
         const target = path.join(folder2, "Original"), tools = path.join(studio("08 Deadlock Essentials"), "Tools");
         async function fetchParts() {
           if (!disk.existsSync(path.join(tools, "library.py")) || !disk.existsSync(script)) throw Error("Werkzeuge fehlen");
           await runPython([script, tools, target], 12e4);
         }
+        const done = path.join(target, "teile.json"), stamp = catalogTime();
+        if (stamp !== readyStamp) ready = null;
         if (!ready) ready = (async () => {
-          if (!disk.existsSync(path.join(target, "teile.json"))) await fetchParts();
+          readyStamp = stamp;
+          if (!disk.existsSync(done)) await fetchParts();
+          else if (disk.statSync(done).mtimeMs < stamp) try {
+            await fetchParts();
+          } catch (_) {
+          }
           if (typeof FontFace === "function") for (const [name, [file, weight, style]] of Object.entries(original.FONTS)) {
             const face = new FontFace(name.split("#")[0], new Uint8Array(disk.readFileSync(path.join(target, file))).buffer, { weight, style: style || "normal" });
             document.fonts.add(await face.load());
@@ -9731,9 +9843,10 @@
           state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) };
         } catch (_) {
         }
-        const texts = {};
+        const texts = {}, refreshed = {}, failed = {};
+        const notes = /* @__PURE__ */ new Set();
         let note = "", shown2 = { file: "", width: 200, height: 200 }, asked = 0;
-        const save2 = () => localStorage.setItem(KEY, JSON.stringify(state));
+        const save2 = () => remember(KEY, JSON.stringify(state));
         async function descriptions(token) {
           const lang = state.lang, folder2 = path.join(studio("Longform-Medien"), "Karten"), file = path.join(folder2, "texte2-" + lang + ".json");
           if (!texts[lang]) try {
@@ -9741,30 +9854,47 @@
           } catch (_) {
           }
           const old = texts[lang];
-          if (!old || Date.now() - old.at > WEEK || !old.items[token]) try {
+          const stale = !old || Date.now() - old.at > WEEK || old.at < catalogTime();
+          if (!old || stale && !(Date.now() - failed[lang] < 6e4) || !old.items[token] && !refreshed[lang]) try {
             status2("Item-Beschreibungen werden geladen \u2026");
             const rows = await load("assets/items/by-type/upgrade?language=" + lang), items = {};
             for (const i of rows) if (i.shopable) items[i.class_name] = card.parse(i);
-            texts[lang] = { at: Date.now(), items };
+            refreshed[lang] = true;
+            texts[lang] = { at: Date.now(), items: { ...old && old.items, ...items } };
             disk.mkdirSync(folder2, { recursive: true });
             disk.writeFileSync(file, JSON.stringify(texts[lang]));
           } catch (e) {
+            failed[lang] = Date.now();
             if (!old || !old.items[token]) throw Error(e.message + " Alternativ Ansicht \u201ENur Icon\u201C w\xE4hlen.");
           }
           const model2 = texts[lang].items[token];
-          if (!model2) throw Error("F\xFCr dieses Item gibt es keine Beschreibung. Ansicht \u201ENur Icon\u201C w\xE4hlen.");
+          if (!model2) return null;
           return { model: model2, lang, folder: folder2 };
         }
         async function visual(item) {
           if (state.view === "icon") return item.file;
-          const { model: model2, lang, folder: folder2 } = await descriptions(item.token);
+          const found = await descriptions(item.token);
+          if (!found) {
+            note = " Ohne Beschreibung, darum nur als Icon.";
+            notes.add(" " + item.name + " ohne Beschreibung, darum nur als Icon.");
+            return item.file;
+          }
+          const { model: model2, lang, folder: folder2 } = found;
           let parts = null;
           try {
             parts = await originals(folder2, script());
           } catch (_) {
             note = " Originalteile nicht lesbar, darum einfache Karte.";
+            notes.add(note);
           }
-          const file = path.join(folder2, String(item.token).replace(/[^\w-]/g, "_") + "-" + lang + "-" + hash((parts ? "original1" : "2") + JSON.stringify(model2)) + ".png");
+          const sizes = parts ? original.files(model2).map((n) => {
+            try {
+              return disk.statSync(path.join(parts, n)).size;
+            } catch (_) {
+              return 0;
+            }
+          }).join() : "";
+          const file = path.join(folder2, String(item.token).replace(/[^\w-]/g, "_") + "-" + lang + "-" + hash((parts ? "original2" + sizes : "2") + JSON.stringify(model2)) + ".png");
           if (!disk.existsSync(file)) {
             const canvas = document.createElement("canvas"), icon = await picture(item.file);
             if (parts) {
@@ -9866,7 +9996,7 @@
         };
         controls();
         layout();
-        return { visual, place, select, show };
+        return { visual, place, select, show, notes };
       }
       module.exports = { init: init2, markup };
     }
@@ -9997,6 +10127,7 @@
   // src/longform-intro.js
   var require_longform_intro = __commonJS({
     "src/longform-intro.js"(exports, module) {
+      var remember = require_remember();
       var { disk, path } = require_bridge();
       var { studio } = require_studio_paths();
       var { families } = require_fonts();
@@ -10039,7 +10170,7 @@
           const next = {};
           for (const k of keys) next[k] = typeof DEFAULTS[k] === "boolean" ? field(k).checked : field(k).value;
           style = clean(next);
-          localStorage.setItem(KEY, JSON.stringify(style));
+          remember(KEY, JSON.stringify(style));
           draw($("ICanvas"), style);
         }
         for (const k of keys) field(k).oninput = field(k).onchange = change;
@@ -10285,6 +10416,7 @@
   // src/longform-tab.js
   var require_longform_tab = __commonJS({
     "src/longform-tab.js"(exports, module) {
+      var remember = require_remember();
       var { disk, path, nativeRequire, call: call2, mediaURL } = require_bridge();
       var { studio } = require_studio_paths();
       var { readAssets, readArchive, visibleAssets, hiddenEvents } = require_assets_tab();
@@ -10312,6 +10444,7 @@
         }
         return target;
       }
+      var helper = (name) => path.join(panelDir(), "longform", name);
       function pngSize(file) {
         const head = nativeRequire("buffer").Buffer.alloc(24), fd = disk.openSync(file, "r");
         try {
@@ -10319,7 +10452,7 @@
         } finally {
           disk.closeSync(fd);
         }
-        if (head.toString("latin1", 1, 4) !== "PNG") throw Error("Keine g\xFCltige PNG-Datei: " + path.basename(file));
+        if (head.toString("latin1", 1, 4) !== "PNG" || !head.readUInt32BE(16) || !head.readUInt32BE(20)) throw Error("Keine g\xFCltige PNG-Datei: " + path.basename(file));
         return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
       }
       function pickFile() {
@@ -10374,7 +10507,7 @@ ${view.markup}
           introText.markup + '<label class="l-row">Unsch\xE4rfe am Anfang <input id="lBlur" type="range" min="0" max="100" value="40"></label><label class="l-row">Verlauf ins Match <input id="lFade" type="range" min="0.5" max="10" step="0.5" value="3"> <output id="lFadeText"></output></label><small>Nach der Standzeit werden Text und Unsch\xE4rfe \xFCber diese Zeit immer schw\xE4cher. Im gesamten Intro darf kein Schnitt im Gameplay liegen.</small><div class="l-row"><label><input id="lWhoosh" type="checkbox" checked> Whoosh im \xDCbergang</label><label>Lautst\xE4rke <input id="lWhooshGain" type="range" min="-30" max="0" value="-10"></label><button id="lWhooshPlay">Anh\xF6ren</button></div>'
         )}
     ${outro.markup}`;
-        let items = [], archive = [], selected = null, stamp = "";
+        let items = [], archive = [], selected = null, stamp = "", outroLook = "";
         function render2() {
           const words = $("Search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
           const hits = visibleAssets(items).filter((a) => words.every((w) => a._search.includes(w)));
@@ -10401,7 +10534,7 @@ ${view.markup}
             $("ItemInsert").disabled = true;
           }
         }
-        const look = view.init($, run2, status2, () => bundled("karten_teile.py"));
+        const look = view.init($, run2, status2, () => helper("karten_teile.py"));
         $("Search").oninput = render2;
         function makeJob(kind, key, file, extra) {
           if (!disk.existsSync(file)) throw Error("Datei fehlt: " + file);
@@ -10475,7 +10608,7 @@ ${view.markup}
         }
         async function itemJob(item) {
           const file = await look.visual(item), size = pngSize(file);
-          return makeJob("item", "Item", file, { ...look.place(size.width, size.height), sound: $("Pop").checked ? { file: bundled("pop.wav"), gain: -6 } : null });
+          return makeJob("item", "Item", file, { ...look.place(size.width, size.height, file === item.file ? "icon" : void 0), sound: $("Pop").checked ? { file: bundled("pop.wav"), gain: -6 } : null });
         }
         $("ItemInsert").onclick = () => run2(async () => place(await itemJob(selected), true));
         let armed = null;
@@ -10535,13 +10668,13 @@ ${view.markup}
         }
         for (const b of root.querySelectorAll("[data-mode]")) b.onclick = () => {
           mode = b.dataset.mode;
-          localStorage.setItem(PREFS + "itemmode", mode);
+          remember(PREFS + "itemmode", mode);
           modes();
         };
-        const matchTab = match.init($, status2, run2, { items: () => [...archive, ...items], sequence, job: itemJob, undo: itemSteps.open, show: (item) => {
+        const matchTab = match.init($, status2, run2, { items: () => [...archive, ...items], sequence, job: itemJob, notes: look.notes, undo: itemSteps.open, show: (item) => {
           shownInMatch = item;
           if (mode === "match") look.show(item);
-        }, script: () => bundled("match_lokal.py") });
+        }, script: () => helper("match_lokal.py") });
         modes();
         function animated(name) {
           const file = name && path.join(studio("Longform-Medien"), name + ".mov");
@@ -10559,11 +10692,12 @@ ${view.markup}
             if (file && !mov) $(key + "Image").src = mediaURL(file);
             else if (!file && standard !== editor) $(key + "Image").src = "longform/" + standard;
             $(key + "Reset").disabled = !own;
+            if (key === "Like") $("Click").disabled = file !== animated("Like-Abo-Glocke");
           };
           $(key + "Pick").onclick = () => run2(async () => {
             const file = pickFile();
             if (file) {
-              localStorage.setItem(pref, file);
+              remember(pref, file);
               show();
             }
           });
@@ -10633,7 +10767,7 @@ ${view.markup}
         const parts = [["WithIntro", "Intro", addIntro], ["WithLike", "Like/Abo", addLikes], ["WithOutro", "Outro", addOutro]];
         for (const [id] of parts) {
           $(id).checked = localStorage.getItem(PREFS + id) !== "false";
-          $(id).onchange = () => localStorage.setItem(PREFS + id, $(id).checked);
+          $(id).onchange = () => remember(PREFS + id, $(id).checked);
         }
         $("VideoCreate").onclick = () => run2(async () => {
           const chosen2 = parts.filter(([id]) => $(id).checked), said = [], failed = [];
@@ -10662,8 +10796,8 @@ ${view.markup}
         }
         function whooshSound() {
           if (!$("Whoosh").checked) return null;
-          const fade = Number($("Fade").value), hold = Number($("IntroHold").value);
-          return { file: whooshFile(), gain: Number($("WhooshGain").value), offset: Math.max(0, 0.6 + hold + fade / 2 - shape(fade).peak) };
+          const fade = Number($("Fade").value);
+          return { file: whooshFile(), gain: Number($("WhooshGain").value), peak: shape(fade).peak };
         }
         $("WhooshPlay").onclick = () => run2(async () => {
           const audio2 = new Audio(mediaURL(whooshFile()));
@@ -10673,13 +10807,13 @@ ${view.markup}
         for (const [id, key] of [["Whoosh", "checked"], ["WhooshGain", "value"]]) {
           const saved = localStorage.getItem(PREFS + "intro." + id);
           if (saved !== null) $(id)[key] = key === "checked" ? saved === "true" : saved;
-          $(id).onchange = () => localStorage.setItem(PREFS + "intro." + id, $(id)[key]);
+          $(id).onchange = () => remember(PREFS + "intro." + id, $(id)[key]);
         }
         const introJob = slot("intro", "Intro", editor, () => ({ width: localStorage.getItem(PREFS + "intro.file") ? 0.5 : 1, blur: Number($("Blur").value), fade: Number($("Fade").value), sound: whooshSound() }));
         for (const key of ["Blur", "Fade"]) {
           const saved = localStorage.getItem(PREFS + "intro." + key + (key === "Fade" ? "Seconds" : ""));
           if (saved !== null) $(key).value = saved;
-          $(key).onchange = () => localStorage.setItem(PREFS + "intro." + key + (key === "Fade" ? "Seconds" : ""), $(key).value);
+          $(key).onchange = () => remember(PREFS + "intro." + key + (key === "Fade" ? "Seconds" : ""), $(key).value);
         }
         const fadeText = () => {
           $("FadeText").textContent = Number($("Fade").value).toLocaleString("de-DE") + " s";
@@ -10690,7 +10824,11 @@ ${view.markup}
           show() {
             editor.show();
             try {
-              outro.preview($("OutroCanvas"), settings());
+              const look2 = JSON.stringify(outro.options(settings()));
+              if (look2 !== outroLook) {
+                outro.preview($("OutroCanvas"), settings());
+                outroLook = look2;
+              }
             } catch (_) {
             }
             const folder2 = localStorage.getItem("trippy.assets.folder") || studio("08 Deadlock Essentials");
@@ -10719,14 +10857,13 @@ ${view.markup}
   var require_music_balance = __commonJS({
     "src/music-balance.js"(exports, module) {
       var VOICE = -16;
+      var STEMS = { Gameplay: "game", Stimme: "mic", "Stream Mix": "mix" };
       var ROLES = { mic: "Mikrofon", game: "Game-Sound", music: "Musik", mix: "Stream Mix" };
       function guess(info) {
         const out = {}, at = (i) => info.tracks.find((t) => t.index === i && !t.music), a = at(0), b = at(1), c = at(2);
         for (const t of info.tracks) if (t.music) out[t.index] = "music";
         if (info.isShort) {
-          if (a) out[0] = "game";
-          if (b) out[1] = "mic";
-          if (at(5)) out[5] = "mix";
+          for (const t of info.tracks) if (STEMS[t.stem]) out[t.index] = STEMS[t.stem];
         } else if (a && b && c && a.file && a.file === b.file && a.file === c.file) {
           out[0] = "game";
           out[1] = "mix";
@@ -10734,19 +10871,19 @@ ${view.markup}
         }
         return out;
       }
-      function ranges(end) {
-        if (end <= 100) return [[0, end]];
+      function ranges(from, to) {
+        if (to - from <= 100) return [[from, to]];
         return Array.from({ length: 5 }, (_, i) => {
-          const mid = end * (i + 0.5) / 5;
+          const mid = from + (to - from) * (i + 0.5) / 5;
           return [mid - 10, mid + 10];
         });
       }
       function balance(tracks, quieter) {
         const target = { mic: VOICE, game: VOICE - quieter.game, music: VOICE - quieter.music };
-        const room = (t) => Math.min(-1 - t.peak, 15 - t.db), down = (v) => Math.floor(v * 10 + 1e-6) / 10;
+        const room = (t) => Math.min(-3 - t.peak, 15 - t.db), down = (v) => Math.floor(v * 10 + 1e-6) / 10;
         let shift = 0;
         for (const t of tracks) if (t.role === "mic") shift = Math.min(shift, room(t) - (VOICE - t.lufs));
-        return tracks.filter((t) => target[t.role] !== void 0).map((t) => ({ index: t.index, delta: down(Math.min(target[t.role] + shift - t.lufs, room(t))) }));
+        return tracks.filter((t) => target[t.role] !== void 0).map((t) => ({ index: t.index, delta: Math.max(-79, down(Math.min(target[t.role] + shift - t.lufs, room(t)))) }));
       }
       module.exports = { ROLES, VOICE, guess, ranges, balance };
     }
@@ -10755,6 +10892,7 @@ ${view.markup}
   // src/music-tab.js
   var require_music_tab = __commonJS({
     "src/music-tab.js"(exports, module) {
+      var remember = require_remember();
       var { nativeRequire, call: call2, disk, path } = require_bridge();
       var { decode, loudness } = require_wav();
       var { ROLES, guess, ranges, balance } = require_music_balance();
@@ -10779,18 +10917,18 @@ ${view.markup}
       <label class="l-row">Musik leiser als Stimme <input id="uMusic" type="range" min="4" max="34" value="14"> <output id="uMusicText"></output></label>
       <button class="primary" id="uBalance">Automatisch einstellen</button>
       <button id="uUndo" disabled>Automatik zur\xFCcknehmen</button>
-      <small>Die Automatik misst f\xFCnf Stellen im Video. Premiere ist dabei kurz besch\xE4ftigt. Danach kannst du jede Spur oben von Hand nachregeln.</small></section>`;
+      <small>Die Automatik misst f\xFCnf Stellen im Video. Premiere ist dabei kurz besch\xE4ftigt. Solo in Premiere vorher ausschalten, sonst stimmt die Messung nicht. Danach kannst du jede Spur oben von Hand nachregeln.</small></section>`;
         let state = { files: [], repeat: true, auto: true, fade: 3, game: 8, music: 14 };
         try {
           state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) };
         } catch (_) {
         }
         if (!Array.isArray(state.files)) state.files = [];
-        const save2 = () => localStorage.setItem(KEY, JSON.stringify(state));
+        const save2 = () => remember(KEY, JSON.stringify(state));
         let info = null, roles = {}, undo = null;
         function files() {
           $("Files").replaceChildren(...state.files.map((file, i) => {
-            const row2 = document.createElement("div"), name = document.createElement("span"), drop = document.createElement("button");
+            const row2 = document.createElement("div"), name = document.createElement("span"), drop = document.createElement("button"), up = document.createElement("button");
             row2.className = "u-file";
             name.textContent = i + 1 + ". " + path.basename(file);
             name.title = file;
@@ -10801,7 +10939,15 @@ ${view.markup}
               save2();
               files();
             };
-            row2.append(name, drop);
+            up.textContent = "\u2191";
+            up.title = "Fr\xFCher spielen";
+            up.disabled = !i;
+            up.onclick = () => {
+              state.files.splice(i - 1, 0, state.files.splice(i, 1)[0]);
+              save2();
+              files();
+            };
+            row2.append(name, up, drop);
             return row2;
           }));
           $("Insert").disabled = !state.files.length;
@@ -10865,6 +11011,11 @@ ${view.markup}
           const mix = info.tracks.find((t) => roles[t.index] === "mix" && !t.muted);
           $("Hint").textContent = !info.tracks.length ? "In der Sequenz liegt kein Ton." : mix ? "A" + (mix.index + 1) + " Stream Mix ist h\xF6rbar. Er enth\xE4lt meist schon Stimme und Game, dann ist beides doppelt. In Premiere stummschalten." : !Object.values(roles).some((r) => r === "mic" || r === "game") ? "W\xE4hle je Spur, ob dort Mikrofon oder Game-Sound liegt." : "";
         }
+        const forget = (index) => {
+          if (undo) undo.tracks = index === void 0 ? [] : undo.tracks.filter((t) => t.index !== index);
+          if (undo && !undo.tracks.length) undo = null;
+          $("Undo").disabled = !undo;
+        };
         function render2() {
           $("Tracks").replaceChildren(...info.tracks.map((t) => {
             const row2 = document.createElement("div"), name = document.createElement("b"), role = document.createElement("select"), slider = document.createElement("input"), text = document.createElement("output");
@@ -10877,7 +11028,7 @@ ${view.markup}
             role.setAttribute("aria-label", "Inhalt von A" + (t.index + 1));
             role.onchange = () => {
               roles[t.index] = role.value;
-              localStorage.setItem(rolesKey(info), JSON.stringify(Object.fromEntries(info.tracks.filter((x) => !x.music).map((x) => [x.index, roles[x.index] || ""]))));
+              remember(rolesKey(info), JSON.stringify(Object.fromEntries(info.tracks.filter((x) => !x.music).map((x) => [x.index, roles[x.index] || ""]))));
               hint();
             };
             slider.type = "range";
@@ -10903,6 +11054,7 @@ ${view.markup}
                 throw e;
               }
               t.db = want;
+              forget(t.index);
               status2("A" + (t.index + 1) + " steht auf " + show(want) + ".");
             });
             row2.append(name, role, slider, text);
@@ -10916,15 +11068,19 @@ ${view.markup}
         });
         async function measure(seq, tracks) {
           const folder2 = disk.mkdtempSync(path.join(nativeRequire("os").tmpdir(), "trippy-pegel-"));
+          let late = false;
           try {
-            const done = await call2("musicMeasure", seq.projectId, seq.seqId, { dir: folder2, tracks: tracks.map((t) => t.index), ranges: ranges(info.end) }), out = [];
+            const done = await call2("musicMeasure", seq.projectId, seq.seqId, { dir: folder2, tracks: tracks.map((t) => t.index), ranges: tracks.map((t) => ranges(t.from, t.until)) }), out = [];
             for (const t of done.tracks) {
               const found = loudness(t.files.map((f) => decode(disk.readFileSync(f)))), track = tracks.find((x) => x.index === t.index);
               if (found) out.push({ index: t.index, role: roles[t.index], db: track.db, ...found });
             }
             return { list: out, note: done.note };
+          } catch (e) {
+            late = /nicht rechtzeitig/.test(e.message);
+            throw late ? Error(e.message + " Premiere misst eventuell noch: kurz warten und pr\xFCfen, ob wieder die Original-Sequenz offen ist.") : e;
           } finally {
-            try {
+            if (!late) try {
               for (const f of disk.readdirSync(folder2)) disk.unlinkSync(path.join(folder2, f));
               disk.rmdirSync(folder2);
             } catch (_) {
@@ -10961,6 +11117,7 @@ ${view.markup}
           const seq = await sequence();
           status2("Musik wird eingef\xFCgt \u2026");
           const done = await call2("musicAdd", seq.projectId, seq.seqId, { files: state.files, db: -18, fade: state.fade, repeat: state.repeat });
+          forget();
           const text = "Musik liegt auf " + done.label + (done.until < done.end - 3 ? ", endet aber vor dem Video" : "") + ". ";
           if (state.auto) await auto(seq, text);
           else {
@@ -10970,6 +11127,7 @@ ${view.markup}
         });
         $("Remove").onclick = () => run2(async () => {
           const seq = await sequence(), done = await call2("musicRemove", seq.projectId, seq.seqId);
+          if (done.removed) forget();
           await load(seq);
           status2(done.removed ? "Musik entfernt." : "In der Sequenz liegt keine Musik aus diesem Tab.");
         });
