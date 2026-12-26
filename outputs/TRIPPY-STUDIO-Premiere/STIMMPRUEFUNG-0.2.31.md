@@ -20,16 +20,17 @@ Nur mit einer Projektkopie arbeiten. Der Projektname muss „Testkopie“ enthal
 | Sound am Abspielkopf einfügen | Landet auf A3 (sonst A4, A5, dann A7), nie auf A6 |
 | Alter Einspurclip | Keine Auswahl, Gesamtton auf A1 wie in 0.2.30 |
 | Clip direkt übernehmen („Markierten Clip übernehmen“) | Gleiche Aufteilung, Replay behält alle Spuren |
+| Timeline-Tabs danach | Keine offenen `TON_`-Tabs; die drei Tonkopien liegen im Ordner „TRIPPY Ton“ und dürfen nicht gelöscht werden |
 | Quell-Timeline danach | Unverändert, keine Spur stumm |
 
 ## Phase 2 · Effekte auslesen
 
 Den Short aus Phase 1 öffnen, dann Effekte → Stimme → Live-Prüfung → „Effekte prüfen“.
-Das Panel arbeitet auf einer Sequenzkopie „· Stimmprobe“ und legt `Stimmprobe_….json` neben das Projekt.
+Das Panel arbeitet auf einer Sequenzkopie „· Stimmprobe“, löscht sie danach und legt `Stimmprobe_….json` neben das Projekt.
 
 Aus der Datei ablesen:
 
-- `Pitch Shifter`: Name und Startwert des Reglers für die Tonhöhe. Erwartet `Transpose Ratio` mit Startwert 1.
+- `Pitch Shifter`: Name und Startwert des Reglers für die Tonhöhe. Premiere 26 liefert `Transpose Ratio` mit Startwert 1/3 (0,5–2 auf 0–1 normiert, live am 23.12.2026 gesehen). Das Panel kennt 1/3 und 1.
 - `keyframes` und `keyWritable` bei diesem Regler. Nur bei zweimal `true` kann Slow Pitch arbeiten.
 - `Studio Reverb`: `Decay` und `Wet Output Level`. Startwerte bis 1 bedeuten normierte Werte, `Decay` ab 200 echte Millisekunden.
 - `writable` muss bei allen drei Reglern `true` sein.
@@ -51,4 +52,4 @@ Je Effekt: Einfügen, abhören, Entfernen, erneut abhören.
 ## Belegt und offen
 
 Aus den Programmdateien von Premiere 26 gelesen: Effekt- und Reglernamen (Englisch und Deutsch) sowie die Bereiche von Studio Reverb, z. B. Decay 200–10000 ms.
-Offen, bis die Prüfung oben gelaufen ist: Skala von `Transpose Ratio`, Keyframes darauf, Verhalten von Hall und Pitch am Clipende, Stummschalten in Sequenzkopien.
+Offen, bis die Prüfung oben gelaufen ist: ob Demon Voice wirklich 6 Halbtöne tiefer klingt, Keyframes auf `Transpose Ratio`, Verhalten von Hall und Pitch am Clipende, Stummschalten in Sequenzkopien.

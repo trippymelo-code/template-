@@ -37,12 +37,14 @@ module.exports=function setup(opts={}){
     const tr={clips:list("numItems"),muted:false,isLocked:()=>!!tr.locked,isMuted:()=>tr.muted,
       setMute(v){if(!opts.noMute)tr.muted=!!v;},
       overwriteClip(item,when){
-        const at=sec(when);
+        const at=sec(when);if(opts.beforeOverwrite)opts.beforeOverwrite(tr,item,seq);
         if(item.isSequence()){
           if(opts.failInsert&&opts.failInsert(item,seq))throw Error("Einfügen verweigert");
           const src=seqs.find(s=>s.projectItem===item),len=src.length();
-          put(kind==="v"?tr:seq.videoTracks[0],opts.foreignVideo && /Stimme/.test(item.name)?file("extra.mp4"):item,at,len,0);
-          put(kind==="a"?tr:seq.audioTracks[0],item,at,len,0);
+          // opts.sameTrack, live (Autosave 19.12.2026): Der Begleitclip landet auf der gleichen Spurnummer (V6 → A6). Fehlt sie, legt Premiere sie an.
+          const own=opts.sameTrack?(kind==="v"?seq.videoTracks:seq.audioTracks).indexOf(tr):0,mate=(l,k)=>{while(!l[own])l.push(track(seq,k));return l[own];};
+          put(kind==="v"?tr:mate(seq.videoTracks,"v"),opts.foreignVideo && /Stimme/.test(item.name)?file("extra.mp4"):item,at,len,0);
+          put(kind==="a"?tr:mate(seq.audioTracks,"a"),item,at,len,0);
         }else{
           const [a,b]=item.range||[0,item.length||10];
           if(kind==="v")return put(tr,item,at,b-a,a);
@@ -53,7 +55,8 @@ module.exports=function setup(opts={}){
     return tr;
   }
   function sequence(name,{v=6,a=3,w=1080,h=1920}={}){
-    const s={sequenceID:String(100+ids++),timebase:TICKS/fps,_name:name,pos:0,
+    const s={sequenceID:String(100+ids++),timebase:TICKS/fps,_name:name,pos:0,tab:true,
+      close(){this.tab=false;if(p.activeSequence===this)p.activeSequence=seqs.find(q=>q.tab)||null;},
       get name(){return this._name;},set name(n){this._name=n;this.projectItem.name=n;},
       getSettings:()=>({videoFrameWidth:w,videoFrameHeight:h}),
       length(){let e=0;for(const g of [this.videoTracks,this.audioTracks])for(const t of g)for(const c of t.clips)e=Math.max(e,c._e);return e;},
@@ -68,26 +71,27 @@ module.exports=function setup(opts={}){
               m.components=list("numItems",c.components.map(x=>comp(x.displayName,x.properties.map(q=>{const r=param(q.displayName,q.value);r.varying=q.varying;r.keys=new Map(q.keys);return r;}))));n.clips.push(m);}}
         p.activeSequence=k;
       }};
-    s.projectItem={nodeId:"s"+ids++,name,isSequence:()=>true,isOffline:()=>false,getMediaPath:()=>""};
+    s.projectItem={nodeId:"s"+ids++,name,bin:"",moveBin(b){this.bin=b.name;},isSequence:()=>true,isOffline:()=>false,getMediaPath:()=>""};
     s.videoTracks=list("numTracks",Array.from({length:v},()=>track(s,"v")));
     s.audioTracks=list("numTracks",Array.from({length:a},()=>track(s,"a")));
     seqs.push(s);return s;
   }
-  const known=new Map();
+  const known=new Map(),bins=list("numItems");
   const file=(name,streams=1,length=10)=>{const m=media("C:/Videos/"+name);m.streams=streams;m.length=length;known.set(m.getMediaPath().toLowerCase(),m);return m;};
   const p={documentID:"A",name:opts.projectName||"Projekt.prproj",path:"C:/P/"+(opts.projectName||"Projekt.prproj"),sequences:seqs,activeSequence:null,
-    rootItem:{findItemsMatchingMediaPath:f=>known.has(String(f).toLowerCase())?[known.get(String(f).toLowerCase())]:[]},
+    deleteSequence(s){if(opts.noDelete)return false;const i=seqs.indexOf(s);if(i<0)return false;seqs.splice(i,1);if(this.activeSequence===s)this.activeSequence=seqs[0]||null;return true;},
+    rootItem:{children:bins,createBin(name){const b={name,type:2};bins.push(b);return b;},findItemsMatchingMediaPath:f=>known.has(String(f).toLowerCase())?[known.get(String(f).toLowerCase())]:[]},
     importFiles(files){
       if(opts.xml===undefined||!/\.xml$/i.test(files[0]))return false;
       // XML-Import von Premiere: Bild vollständig, Ton je nach Fall gar nicht, nur Spur 1 oder alle Spuren.
       const f=[...known.values()][0],s=sequence("SHORT_X",{a:3});s.fromXml=true;put(s.videoTracks[1],f,0,2,2);
       for(let i=0;i<opts.xml;i++)put(s.audioTracks[i],f,0,2,2);
       return true;
-    },openSequence(id){this.activeSequence=seqs.find(s=>s.sequenceID===String(id));},
+    },openSequence(id){this.activeSequence=seqs.find(s=>s.sequenceID===String(id));if(this.activeSequence)this.activeSequence.tab=true;},
     newSequence(name){return sequence(name,{a:opts.shortTracks||3});},
     createNewSequenceFromClips(name,[sub]){const s=sequence(name,{v:1,a:1,w:1920,h:1080});const r=[...sub.range];const flat=Object.assign(Object.create(sub),{range:r});
       put(s.videoTracks[0],flat,0,r[1]-r[0],r[0]);if(sub.streams)s.audioTracks[0].overwriteClip(flat,"0");return s;}};
-  class File{constructor(n){this.fsName=n;this.parent={fsName:"C:/out",exists:true};this.exists=!/neu\.mp4$/.test(n);}open(){return true;}close(){}write(){return true;}
+  class File{constructor(n){this.fsName=n;this.parent={fsName:"C:/out",exists:true};this.exists=!/neu\.mp4$/.test(n);}open(){return true;}close(){}write(x){(opts.written=opts.written||{})[this.fsName]=x;return true;}
     read(){return ["VideoFrameRate","VideoFrameSize","PreviewVideoFrameSize","InitialNumberOfVideoTracks"].map(k=>"<"+k+">0</"+k+">").join("");}}
   const FX=opts.effects||{
     "Pitch Shifter":()=>[param("Transpose Ratio",1),param("Precision",1)],
@@ -103,7 +107,7 @@ module.exports=function setup(opts={}){
     razor(tc){const t=parse(tc);if(opts.failRazorAt&&Math.abs(opts.failRazorAt-t)<.01)return;
       for(const c of [...tr.clips])if(c._s<t-1e-6&&c._e>t+1e-6){
         const r=clip(tr,c.projectItem,t,c._e,c._i+t-c._s);r.name=c.name;c._e=t;tr.clips.splice(tr.clips.indexOf(c)+1,0,r);}}});
-  const app={project:p,enableQE(){}},ctx=vm.createContext({app,qe,Folder:{startup:{fsName:"C:/Premiere"},myDocuments:{fsName:"C:/Docs"}},File,Time});
+  const app={project:p,enableQE(){}},ctx=vm.createContext({app,qe,Folder:{temp:{fsName:"C:/Temp"},startup:{fsName:"C:/Premiere"},myDocuments:{fsName:"C:/Docs"}},File,Time});
   vm.runInContext(fs.readFileSync(path.join(__dirname,"../../panel/jsx/host.jsx"),"utf8"),ctx);
   const call=(m,...a)=>JSON.parse(vm.runInContext("TrippyStudioCEP."+m+"("+a.map(x=>JSON.stringify(x)).join(",")+")",ctx));
   const audio=s=>s.audioTracks.map(t=>t.clips.map(c=>[c.projectItem.name,+c._s.toFixed(3),+c._e.toFixed(3),+c._i.toFixed(3)]));

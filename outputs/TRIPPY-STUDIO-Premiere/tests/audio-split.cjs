@@ -231,3 +231,16 @@ test("Unerwartetes Begleitvideo wird beim Rückfall auf Gesamtton entfernt",()=>
   assert.equal(h.p.activeSequence.videoTracks[0].clips.length,0);
   assert.equal(h.p.activeSequence.length(),2);
 });
+test("Tonkopien liegen im Ordner „TRIPPY Ton“ und ihre Tabs sind zu, der Short ist aktiv",()=>{
+  const h=setup(),s=cutTimeline(h),r=fromTimeline(h,s,SPLIT);assert.equal(r.ok,true,r.error);
+  const stems=h.seqs.filter(q=>/^TON_/.test(q.name));assert.equal(stems.length,3);
+  assert.deepEqual(stems.map(q=>[q.projectItem.bin,q.tab]),Array(3).fill(["TRIPPY Ton",false]));
+  assert.equal(h.p.activeSequence.name,"SHORT_X");assert.equal(h.p.rootItem.children.length,1);
+});
+test("Gescheiterte Trennung lässt keine Tonkopien zurück",()=>{
+  for(const opts of [{noMute:true},{failInsert:item=>/Stimme/.test(item.name)}]){
+    const h=setup(opts),s=cutTimeline(h),r=fromTimeline(h,s,SPLIT);assert.equal(r.ok,true,r.error);
+    assert.match(r.value.note,/Gesamtton verwendet/);assert.deepEqual(h.seqs.filter(q=>/^TON_|Copy/.test(q.name)).map(q=>q.name),[]);
+    assert.equal(h.p.activeSequence.name,"SHORT_X");
+  }
+});

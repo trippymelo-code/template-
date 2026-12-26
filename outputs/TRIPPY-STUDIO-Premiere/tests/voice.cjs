@@ -80,7 +80,24 @@ test("Fehlerfall "+name+": Original aktiv und unverändert, Ton der Kopie wieder
   const {h,s,add}=short(opts),before=state(h,s),r=add(effect);
   assert.equal(r.ok,false);assert.match(r.error,error);assert.doesNotMatch(r.error,/Rücknahme unvollständig/);
   assert.equal(h.p.activeSequence,s);assert.equal(state(h,s),before);
-  const copy=h.seqs.find(q=>/abgebrochen/.test(q.name));assert.equal(state(h,copy),before);
+  assert.equal(h.seqs.some(q=>/· Stimme$|abgebrochen/.test(q.name)&&!/^TON_/.test(q.name)),false,"keine Kopie bleibt zurück");
+});
+test("Fehlversuch: lässt sich die Kopie nicht löschen, heißt sie „(abgebrochen)“ und ihr Ton ist ganz",()=>{
+  const {h,s,add}=short({noKeys:true,noDelete:true}),before=state(h,s);assert.equal(add("slow").ok,false);
+  assert.equal(h.p.activeSequence,s);assert.equal(state(h,h.seqs.find(q=>/\(abgebrochen\)$/.test(q.name))),before);
+});
+test("Premiere 26: normierter Pitch-Regler (Start 1/3) wird auf 0,5–2 umgerechnet",()=>{
+  const effects={"Pitch Shifter":()=>{const keys=new Map();return [{displayName:"Transpose Ratio",value:0.33333334326744,keys,getValue(){return this.value;},setValue(v){this.value=v;},
+    isTimeVarying(){return keys.size>0;},setTimeVarying(){},areKeyframesSupported:()=>true,addKey(t){keys.set(t,this.value);},setValueAtKey(t,v){keys.set(t,v);},getValueAtKey:t=>keys.get(t)}];}};
+  const semis=v=>12*Math.log2(.5+1.5*v);
+  for(const depth of [3,6,12]){
+    const t=short({effects}),r=t.add("demon",{depth});assert.equal(r.ok,true,r.error);
+    const v=val(part(t.h.p.activeSequence),"Pitch Shifter","Transpose Ratio").value;
+    assert.ok(v>=0&&Math.abs(semis(v)+depth)<1e-9,depth+" Halbtöne: "+v);
+  }
+  const t=short({effects}),r=t.add("slow",{depth:5});assert.equal(r.ok,true,r.error);
+  const keys=[...val(part(t.h.p.activeSequence),"Pitch Shifter","Transpose Ratio").keys].sort((a,b)=>a[0]-b[0]);
+  assert.equal(keys.length,9);assert.ok(Math.abs(semis(keys[0][1]))<1e-9);assert.ok(Math.abs(semis(keys[8][1])+5)<1e-9);
 });
 test("Schutz: Gesamtton nur bewusst, gesperrte Spur und fremde Sequenz werden abgelehnt",()=>{
   let {h,s,add}=short();assert.match(add("demon",{track:0}).error,/keine getrennte Stimme/);
@@ -99,6 +116,7 @@ test("Live-Prüfung: nur Testkopie, berichtet Regler und lässt den Short unver�
   const pitch=r.value.effects[0].params[0];
   assert.deepEqual([pitch.name,pitch.start,pitch.writable,pitch.keyframes,pitch.keyWritable],["Transpose Ratio",1,true,true,true]);
   assert.equal(r.value.effects[1].params.length,5);
+  assert.equal(h.seqs.some(q=>/Stimmprobe/.test(q.name)),false,"Prüfkopie wird entfernt");
 });
 test("Werte: Standard 2 s, −6 und −5 Halbtöne; Grenzen und kaputte Einstellungen",()=>{
   const m=new Map(),st={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
