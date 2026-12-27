@@ -10389,39 +10389,95 @@
     "src/whoosh.js"(exports, module) {
       var { encode } = require_wav();
       var RATE = 48e3;
-      function shape(fade) {
-        const length = Math.min(6, Math.max(1.8, fade * 1.1 + 0.6)), peak = length * 0.58;
+      var clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+      var KINDS = {
+        soft: { name: "Weich", low: 240, high: 1500, narrow: 1.3, rise: 2, fall: 1.8, sub: 0, room: [0.3, 0.9], size: (f) => {
+          const l = clamp(f * 1.1 + 0.8, 1.8, 6);
+          return [l, l * 0.5];
+        } },
+        swish: { name: "Schnell", low: 500, high: 5200, narrow: 0.75, rise: 3, fall: 2.6, sub: 0, room: [0.18, 0.4], size: () => [1.2, 0.42] },
+        deep: { name: "Tief", low: 70, high: 480, narrow: 1.4, body: 0.6, air: 0.6, rise: 2.4, fall: 1.6, sub: 0.4, room: [0.35, 1.4], size: (f) => {
+          const l = clamp(f + 1.4, 2.4, 6);
+          return [l, l * 0.42];
+        } },
+        riser: { name: "Aufbauend", low: 300, high: 6500, narrow: 0.9, rise: 3.2, fall: 5, sub: 0.3, room: [0.4, 1.2], size: (f) => {
+          const l = clamp(f * 1.1 + 1, 2.2, 6);
+          return [l, l * 0.68];
+        } }
+      };
+      var pick = (kind) => KINDS[kind] || KINDS.soft;
+      function shape(fade, kind) {
+        const [length, peak] = pick(kind).size(fade);
         return { length, peak };
       }
-      function whoosh(fade) {
-        const { length, peak } = shape(fade), n = Math.round(length * RATE), out = [new Float32Array(n), new Float32Array(n)];
-        let seed = 20261226, top = 0;
-        const noise = () => {
-          seed = Math.imul(seed, 1664525) + 1013904223 >>> 0;
-          return seed / 2147483648 - 1;
+      function pink(seed) {
+        let s2 = seed, a = 0, b = 0, c = 0;
+        return () => {
+          s2 = Math.imul(s2, 1664525) + 1013904223 >>> 0;
+          const w = s2 / 2147483648 - 1;
+          a = 0.99765 * a + 0.099046 * w;
+          b = 0.963 * b + 0.2965164 * w;
+          c = 0.57 * c + 1.0526913 * w;
+          return (a + b + c + 0.1848 * w) * 0.25;
         };
-        for (let c = 0; c < 2; c++) {
-          let low = 0, band = 0, low2 = 0, band2 = 0, phase = 0;
-          for (let i = 0; i < n; i++) {
-            const t = i / RATE, x = t < peak ? t / peak : Math.max(0, 1 - (t - peak) / (length - peak));
-            const level = t < peak ? Math.pow(x, 2.6) : x * x, sweep = t < peak ? x * x : Math.sqrt(x);
-            const f = 2 * Math.sin(Math.PI * (180 + 3200 * sweep) / RATE), white = noise();
-            low += f * band;
-            band += f * (white - low - 0.9 * band);
-            const f2 = f * 0.35;
-            low2 += f2 * band2;
-            band2 += f2 * (white - low2 - 0.8 * band2);
-            phase += 2 * Math.PI * (38 + 34 * sweep) / RATE;
-            const side = c ? 1 - 0.25 * Math.cos(Math.PI * t / length) : 1 + 0.25 * Math.cos(Math.PI * t / length);
-            const v = level * (side * (band + 1.1 * band2) + 0.35 * Math.sin(phase));
-            out[c][i] = v;
-            if (Math.abs(v) > top) top = Math.abs(v);
+      }
+      function room(data, side, seconds) {
+        const wet = new Float32Array(data.length);
+        for (const ms of [29.7, 37.1, 41.1, 43.7]) {
+          const d = Math.round((ms + side * 1.3) * RATE / 1e3), back = Math.pow(1e-3, d / RATE / seconds), line = new Float32Array(d);
+          let damp = 0;
+          for (let i = 0, p = 0; i < data.length; i++) {
+            const y = line[p];
+            damp = y * 0.7 + damp * 0.3;
+            line[p] = data[i] + damp * back;
+            wet[i] += y * 0.25;
+            if (++p === d) p = 0;
           }
         }
-        for (const data of out) for (let i = 0; i < n; i++) data[i] *= 0.7 / top;
+        return wet;
+      }
+      function whoosh(fade, kind) {
+        const k = pick(kind), { length, peak } = shape(fade, kind), n = Math.round(length * RATE), out = [];
+        const swell = (t) => t < peak ? Math.pow(Math.sin(Math.PI / 2 * t / peak), k.rise) : Math.pow(Math.cos(Math.PI / 2 * (t - peak) / (length - peak)), k.fall);
+        for (let c = 0; c < 2; c++) {
+          const noise = pink(20261227 + c * 7919), data = new Float32Array(n);
+          let z1 = 0, z2 = 0, phase = 0;
+          for (let i = 0; i < n; i++) {
+            const t = i / RATE, level = swell(t), move = (t - peak) / length;
+            const f = k.low * Math.pow(k.high / k.low, Math.sqrt(level)) * (move > 0 ? 1 - 0.3 * move : 1);
+            const g = Math.tan(Math.PI * f / RATE), a = 1 / (1 + g * (g + k.narrow)), x = noise(), v3 = x - z2, band = a * z1 + g * a * v3, low = z2 + g * band;
+            z1 = 2 * band - z1;
+            z2 = 2 * low - z2;
+            const pan = clamp(move * 2.2, -1, 1), side = Math.sqrt((1 + (c ? pan : -pan) * 0.6) / 1.6);
+            let v = level * side * ((k.air || 1) * k.narrow * band + (k.body || 0.25) * low);
+            if (k.sub) {
+              const at = t - peak + 0.04;
+              if (at > 0) {
+                phase += 2 * Math.PI * (42 + 50 * Math.exp(-at * 7)) / RATE;
+                v += 0.3 * k.sub * Math.sin(phase) * Math.min(1, at / 0.04) * Math.exp(-at * 4.5);
+              }
+            }
+            data[i] = v;
+          }
+          const wet = room(data, c, k.room[1]);
+          for (let i = 0; i < n; i++) data[i] = (data[i] + k.room[0] * wet[i]) * Math.min(1, (n - 1 - i) / (0.2 * n));
+          out.push(data);
+        }
+        let top = 0, loud = 0;
+        for (const data of out) for (let i = 0, e = 0; i < n; i++) {
+          const v = Math.abs(data[i]);
+          if (v > top) top = v;
+          e += v * v;
+          if (i % 4800 === 4799) {
+            loud = Math.max(loud, Math.sqrt(e / 4800));
+            e = 0;
+          }
+        }
+        const gain = Math.min(0.7 / top, 0.17 / loud);
+        for (const data of out) for (let i = 0; i < n; i++) data[i] *= gain;
         return encode(out, RATE);
       }
-      module.exports = { whoosh, shape };
+      module.exports = { whoosh, shape, KINDS };
     }
   });
 
@@ -10437,7 +10493,7 @@
       var introText = require_longform_intro();
       var outro = require_longform_outro();
       var likes = require_longform_likes();
-      var { whoosh, shape } = require_whoosh();
+      var { whoosh, shape, KINDS } = require_whoosh();
       var PREFS = "trippy.longform.";
       var LIMIT = 60;
       function panelDir() {
@@ -10516,7 +10572,7 @@ ${view.markup}
           "Intro",
           '<option value="0.5,0.5">Mitte</option><option value="0.5,0.25">Oben</option>',
           "1.8",
-          introText.markup + '<label class="l-row">Unsch\xE4rfe am Anfang <input id="lBlur" type="range" min="0" max="100" value="40"></label><label class="l-row">Verlauf ins Match <input id="lFade" type="range" min="0.5" max="10" step="0.5" value="3"> <output id="lFadeText"></output></label><small>Nach der Standzeit werden Text und Unsch\xE4rfe \xFCber diese Zeit immer schw\xE4cher. Im gesamten Intro darf kein Schnitt im Gameplay liegen.</small><div class="l-row"><label><input id="lWhoosh" type="checkbox" checked> Whoosh im \xDCbergang</label><label>Lautst\xE4rke <input id="lWhooshGain" type="range" min="-30" max="0" value="-10"></label><button id="lWhooshPlay">Anh\xF6ren</button></div>'
+          introText.markup + '<label class="l-row">Unsch\xE4rfe am Anfang <input id="lBlur" type="range" min="0" max="100" value="40"></label><label class="l-row">Verlauf ins Match <input id="lFade" type="range" min="0.5" max="10" step="0.5" value="3"> <output id="lFadeText"></output></label><small>Nach der Standzeit werden Text und Unsch\xE4rfe \xFCber diese Zeit immer schw\xE4cher. Im gesamten Intro darf kein Schnitt im Gameplay liegen.</small><div class="l-row"><label><input id="lWhoosh" type="checkbox" checked> Whoosh im \xDCbergang</label><label>Klang <select id="lWhooshKind">' + Object.entries(KINDS).map(([id, k]) => '<option value="' + id + '">' + k.name + "</option>").join("") + '</select></label><label>Lautst\xE4rke <input id="lWhooshGain" type="range" min="-30" max="0" value="-10"></label><button id="lWhooshPlay">Anh\xF6ren</button></div>'
         )}
     ${outro.markup}`;
         let items = [], archive = [], selected = null, stamp = "", outroLook = "";
@@ -10799,26 +10855,28 @@ ${view.markup}
           status2(said.join(" "));
         });
         function whooshFile() {
-          const fade = Number($("Fade").value), folder2 = path.join(studio("Longform-Medien"), "Intro"), file = path.join(folder2, "Whoosh-1-" + fade.toFixed(1).replace(".", "_") + "s.wav");
+          const fade = Number($("Fade").value), folder2 = path.join(studio("Longform-Medien"), "Intro"), file = path.join(folder2, "Whoosh-2-" + $("WhooshKind").value + "-" + fade.toFixed(1).replace(".", "_") + "s.wav");
           if (!disk.existsSync(file)) {
             disk.mkdirSync(folder2, { recursive: true });
-            disk.writeFileSync(file, whoosh(fade));
+            disk.writeFileSync(file, whoosh(fade, $("WhooshKind").value));
           }
           return file;
         }
         function whooshSound() {
           if (!$("Whoosh").checked) return null;
           const fade = Number($("Fade").value);
-          return { file: whooshFile(), gain: Number($("WhooshGain").value), peak: shape(fade).peak };
+          return { file: whooshFile(), gain: Number($("WhooshGain").value), peak: shape(fade, $("WhooshKind").value).peak };
         }
+        let playing = null;
         $("WhooshPlay").onclick = () => run2(async () => {
-          const audio2 = new Audio(mediaURL(whooshFile()));
+          if (playing) playing.pause();
+          const audio2 = playing = new Audio(mediaURL(whooshFile()));
           audio2.volume = Math.pow(10, Number($("WhooshGain").value) / 20);
           await audio2.play();
         });
-        for (const [id, key] of [["Whoosh", "checked"], ["WhooshGain", "value"]]) {
+        for (const [id, key] of [["Whoosh", "checked"], ["WhooshKind", "value"], ["WhooshGain", "value"]]) {
           const saved = localStorage.getItem(PREFS + "intro." + id);
-          if (saved !== null) $(id)[key] = key === "checked" ? saved === "true" : saved;
+          if (saved !== null && (id !== "WhooshKind" || KINDS[saved])) $(id)[key] = key === "checked" ? saved === "true" : saved;
           $(id).onchange = () => remember(PREFS + "intro." + id, $(id)[key]);
         }
         const introJob = slot("intro", "Intro", editor, () => ({ width: localStorage.getItem(PREFS + "intro.file") ? 0.5 : 1, blur: Number($("Blur").value), fade: Number($("Fade").value), sound: whooshSound() }));

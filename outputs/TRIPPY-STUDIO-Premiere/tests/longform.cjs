@@ -198,6 +198,9 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   by("lGrid").firstChild.click();await new Promise(r=>setTimeout(r,30));await click("lItemInsert");
   assert.equal(jobs[0].kind,"item");assert.equal(jobs[0].at,3);assert.equal(jobs[0].naturalWidth,1400);assert.equal(jobs[0].hold,1.4);assert.match(jobs[0].sound.file,/pop\.wav$/);assert.ok(fs.existsSync(jobs[0].sound.file));
   await click("lIntroInsert");assert.equal(jobs[1].kind,"intro");assert.match(jobs[1].file,/Longform-Medien.*Intro.Intro-[0-9a-f]+\.png$/);assert.equal(jobs[1].width,1);
+  assert.match(jobs[1].sound.file,/Whoosh-2-soft-3_0s\.wav$/);const leise=jobs[1].sound.peak;by("lWhooshKind").value="riser";by("lWhooshKind").onchange();
+  await click("lIntroInsert");const aufbau=jobs.splice(2,1)[0];assert.match(aufbau.sound.file,/Whoosh-2-riser-3_0s\.wav$/);assert.ok(fs.existsSync(aufbau.sound.file)&&aufbau.sound.peak>leise);
+  assert.equal(w.localStorage.getItem("trippy.longform.intro.WhooshKind"),"riser");
   // Texteditor: Twitch-Link als Vorgabe, Änderungen bleiben gespeichert und ergeben eine neue Datei.
   assert.equal(by("lIlink").value,"twitch.tv/trippymelo");assert.equal(by("lIlogo").checked,true);
   w.document.querySelector('[data-look="Kontur"]').click();assert.equal(by("lIstroke").value,"12");assert.equal(by("lItitle").value,"TRIPPYMELO");
@@ -433,13 +436,16 @@ test("Lokales Match: Steam-Datei wird gelesen, fremde und kaputte Dateien nicht"
   const bad=read(888888);assert.notEqual(bad.status,0);assert.match(bad.stderr,/nicht lesbar/);
 });
 test("Whoosh: Höhepunkt im Verlauf, kein Übersteuern, Ton sitzt versetzt im Intro",()=>{
-  const {whoosh,shape}=require("../src/whoosh"),{decode}=require("../src/wav");
-  for(const fade of [.5,3,10]){
-    const {rate,channels}=decode(whoosh(fade)),s=shape(fade);assert.equal(rate,48000);near(channels[0].length/rate,s.length);
-    const step=4800,rms=[];for(let i=0;i+step<=channels[0].length;i+=step){let e=0;for(let k=0;k<step;k++)e+=channels[0][i+k]**2;rms.push(Math.sqrt(e/step));}
-    const top=rms.indexOf(Math.max(...rms))/10;assert.ok(Math.abs(top-s.peak)<.45,fade+": "+top+" / "+s.peak);
-    assert.ok(channels[1].every(v=>Math.abs(v)<=.71));assert.ok(rms[0]<rms[Math.round(s.peak*10)-1]/20&&Math.abs(channels[0].at(-1))<.01);
+  const {whoosh,shape,KINDS}=require("../src/whoosh"),{decode}=require("../src/wav");
+  assert.equal(Object.keys(KINDS).length,4);const laut=[];
+  for(const kind of Object.keys(KINDS))for(const fade of [.5,3,10]){
+    const {rate,channels}=decode(whoosh(fade,kind)),s=shape(fade,kind);assert.equal(rate,48000);near(channels[0].length/rate,s.length);
+    const step=4800,rms=[];for(let i=0;i+step<=channels[0].length;i+=step){let e=0;for(const c of channels)for(let k=0;k<step;k++)e+=c[i+k]**2;rms.push(Math.sqrt(e/step/2));}
+    const top=rms.indexOf(Math.max(...rms))/10;assert.ok(Math.abs(top-s.peak)<Math.max(.45,s.length*.12),kind+" "+fade+": "+top+" / "+s.peak);
+    assert.ok(channels[1].every(v=>Math.abs(v)<=.71));assert.ok(rms[0]<rms[Math.round(s.peak*10)-1]/20&&Math.abs(channels[0].at(-1))<.01);laut.push(Math.max(...rms));
   }
+  assert.ok(Math.max(...laut)/Math.min(...laut)<1.6,"Varianten etwa gleich laut "+laut);
+  assert.deepEqual(shape(3,"gibtsnicht"),shape(3,"soft"));
   const w=world();w.game();const r=w.run(intro({fade:3,sound:{file:"C:/Whoosh.wav",gain:-10,peak:2.4}}));assert.equal(r.ok,true,r.error);
   near(w.all().find(c=>c.name==="Whoosh.wav").start.seconds,1.5); // 0,6 + 1,8 + 3/2 − 2,4
   // Eigene MOV (2 s): Mitte des Verlaufs ab dem echten Ende gerechnet.

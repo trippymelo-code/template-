@@ -8,7 +8,7 @@ const view = require("./longform-items");
 const introText = require("./longform-intro");
 const outro = require("./longform-outro");
 const likes = require("./longform-likes");
-const { whoosh, shape } = require("./whoosh");
+const { whoosh, shape, KINDS } = require("./whoosh");
 const PREFS = "trippy.longform.";
 const LIMIT = 60;
 
@@ -77,7 +77,7 @@ ${view.markup}
     ${card("Like", "Like/Abo", '<option value="0.5,0.7407">Unten Mitte</option><option value="0.5,0.15">Oben Mitte</option><option value="0.15625,0.5">Links</option>', "2.5",
       '<label class="l-row"><input id="lClick" type="checkbox" checked> Klick-Ton der Animation</label><div class="l-row"><label>Anzahl <select id="lLikeCount"><option value="0">Automatisch</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label><button id="lLikeSpread">Übers ganze Video verteilen</button></div><small>Automatisch: Anfang und Ende, ab 15 Minuten auch die Mitte.</small>')}
     ${card("Intro", "Intro", '<option value="0.5,0.5">Mitte</option><option value="0.5,0.25">Oben</option>', "1.8",
-      introText.markup + '<label class="l-row">Unschärfe am Anfang <input id="lBlur" type="range" min="0" max="100" value="40"></label><label class="l-row">Verlauf ins Match <input id="lFade" type="range" min="0.5" max="10" step="0.5" value="3"> <output id="lFadeText"></output></label><small>Nach der Standzeit werden Text und Unschärfe über diese Zeit immer schwächer. Im gesamten Intro darf kein Schnitt im Gameplay liegen.</small><div class="l-row"><label><input id="lWhoosh" type="checkbox" checked> Whoosh im Übergang</label><label>Lautstärke <input id="lWhooshGain" type="range" min="-30" max="0" value="-10"></label><button id="lWhooshPlay">Anhören</button></div>')}
+      introText.markup + '<label class="l-row">Unschärfe am Anfang <input id="lBlur" type="range" min="0" max="100" value="40"></label><label class="l-row">Verlauf ins Match <input id="lFade" type="range" min="0.5" max="10" step="0.5" value="3"> <output id="lFadeText"></output></label><small>Nach der Standzeit werden Text und Unschärfe über diese Zeit immer schwächer. Im gesamten Intro darf kein Schnitt im Gameplay liegen.</small><div class="l-row"><label><input id="lWhoosh" type="checkbox" checked> Whoosh im Übergang</label><label>Klang <select id="lWhooshKind">' + Object.entries(KINDS).map(([id, k]) => '<option value="' + id + '">' + k.name + "</option>").join("") + '</select></label><label>Lautstärke <input id="lWhooshGain" type="range" min="-30" max="0" value="-10"></label><button id="lWhooshPlay">Anhören</button></div>')}
     ${outro.markup}`;
   let items = [], archive = [], selected = null, stamp = "", outroLook = "";
 
@@ -307,23 +307,25 @@ ${view.markup}
     status(said.join(" "));
   });
   function whooshFile() {
-    const fade = Number($("Fade").value), folder = path.join(studio("Longform-Medien"), "Intro"), file = path.join(folder, "Whoosh-1-" + fade.toFixed(1).replace(".", "_") + "s.wav");
-    if (!disk.existsSync(file)) { disk.mkdirSync(folder, { recursive: true }); disk.writeFileSync(file, whoosh(fade)); }
+    const fade = Number($("Fade").value), folder = path.join(studio("Longform-Medien"), "Intro"), file = path.join(folder, "Whoosh-2-" + $("WhooshKind").value + "-" + fade.toFixed(1).replace(".", "_") + "s.wav");
+    if (!disk.existsSync(file)) { disk.mkdirSync(folder, { recursive: true }); disk.writeFileSync(file, whoosh(fade, $("WhooshKind").value)); }
     return file;
   }
   // Der Host legt den Höhepunkt in die Mitte des Verlaufs.
   function whooshSound() {
     if (!$("Whoosh").checked) return null;
     const fade = Number($("Fade").value);
-    return { file: whooshFile(), gain: Number($("WhooshGain").value), peak: shape(fade).peak };
+    return { file: whooshFile(), gain: Number($("WhooshGain").value), peak: shape(fade, $("WhooshKind").value).peak };
   }
+  let playing = null;
   $("WhooshPlay").onclick = () => run(async () => {
-    const audio = new Audio(mediaURL(whooshFile())); audio.volume = Math.pow(10, Number($("WhooshGain").value) / 20);
+    if (playing) playing.pause(); // beim Vergleichen nicht übereinander abspielen
+    const audio = playing = new Audio(mediaURL(whooshFile())); audio.volume = Math.pow(10, Number($("WhooshGain").value) / 20);
     await audio.play();
   });
-  for (const [id, key] of [["Whoosh", "checked"], ["WhooshGain", "value"]]) {
+  for (const [id, key] of [["Whoosh", "checked"], ["WhooshKind", "value"], ["WhooshGain", "value"]]) {
     const saved = localStorage.getItem(PREFS + "intro." + id);
-    if (saved !== null) $(id)[key] = key === "checked" ? saved === "true" : saved;
+    if (saved !== null && (id !== "WhooshKind" || KINDS[saved])) $(id)[key] = key === "checked" ? saved === "true" : saved;
     $(id).onchange = () => remember(PREFS + "intro." + id, $(id)[key]);
   }
   const introJob = slot("intro", "Intro", editor, () => ({ width: localStorage.getItem(PREFS + "intro.file") ? 0.5 : 1, blur: Number($("Blur").value), fade: Number($("Fade").value), sound: whooshSound() }));
