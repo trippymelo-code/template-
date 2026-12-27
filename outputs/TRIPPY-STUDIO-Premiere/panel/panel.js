@@ -9117,9 +9117,12 @@
           places();
           $("MatchHint").textContent = text;
         };
+        const outsidePause = (at) => {
+          if (breaks.some((p) => Math.abs(at - p.at) <= 1)) throw Error("Bei " + time(at) + " war eine Pause, die Spieluhr stand. Bitte eine andere Stelle nehmen.");
+        };
         async function capture() {
           const text = $("MatchClock").value, at = clock(text), info = await tab.sequence();
-          if ($("MatchPause").checked && breaks.some((p) => Math.abs(at - p.at) <= 1)) throw Error("Bei " + time(at) + " war eine Pause, die Spieluhr stand. Bitte eine andere Stelle nehmen.");
+          if ($("MatchPause").checked) outsidePause(at);
           anchor = { projectId: info.projectId, seqId: info.seqId, pos: info.playhead, clock: at, text };
           $("MatchHint").textContent = "Spieluhr " + time(at) + " geh\xF6rt zu " + time(info.playhead) + " im Video. Du kannst den Abspielkopf jetzt frei bewegen.";
           try {
@@ -9140,6 +9143,12 @@
           });
         };
         $("MatchPause").onchange = () => {
+          try {
+            if (anchor && $("MatchPause").checked) outsidePause(anchor.clock);
+          } catch (e) {
+            forget(e.message);
+            return;
+          }
           check().catch((e) => forget(e.message));
         };
         $("MatchCut").onclick = () => run2(async () => {
@@ -9148,6 +9157,7 @@
           if (!anchor || anchor.text !== $("MatchClock").value) await capture();
           const info = await tab.sequence();
           if (info.seqId !== anchor.seqId) throw Error("Die Spieluhr geh\xF6rt zu einer anderen Sequenz. \u201EStelle neu \xFCbernehmen\u201C klicken.");
+          outsidePause(anchor.clock);
           $("MatchPause").checked = true;
           status2("Pause wird herausgeschnitten \u2026");
           const done = await call2("longformCut", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, ranges: cuts(breaks) });
@@ -9288,6 +9298,7 @@
         $("MatchInsert").onclick = () => run2(async () => {
           await pending;
           if (!anchor || anchor.text !== $("MatchClock").value) await capture();
+          if ($("MatchPause").checked) outsidePause(anchor.clock);
           const chosen2 = buys.filter((b) => b.on && b.file);
           if (!chosen2.length) throw Error("Keine Items ausgew\xE4hlt.");
           const info = await tab.sequence(), jobs = [];
@@ -9855,7 +9866,8 @@
           }
           const old = texts[lang];
           const stale = !old || Date.now() - old.at > WEEK || old.at < catalogTime();
-          if (!old || stale && !(Date.now() - failed[lang] < 6e4) || !old.items[token] && !refreshed[lang]) try {
+          const wait = Date.now() - failed[lang] < 6e4;
+          if (!old || !wait && (stale || !old.items[token] && !refreshed[lang])) try {
             status2("Item-Beschreibungen werden geladen \u2026");
             const rows = await load("assets/items/by-type/upgrade?language=" + lang), items = {};
             for (const i of rows) if (i.shopable) items[i.class_name] = card.parse(i);
@@ -9865,7 +9877,7 @@
             disk.writeFileSync(file, JSON.stringify(texts[lang]));
           } catch (e) {
             failed[lang] = Date.now();
-            if (!old || !old.items[token]) throw Error(e.message + " Alternativ Ansicht \u201ENur Icon\u201C w\xE4hlen.");
+            if (!old) throw Error(e.message + " Alternativ Ansicht \u201ENur Icon\u201C w\xE4hlen.");
           }
           const model2 = texts[lang].items[token];
           if (!model2) return null;
@@ -10858,7 +10870,8 @@ ${view.markup}
     "src/music-balance.js"(exports, module) {
       var VOICE = -16;
       var STEMS = { Gameplay: "game", Stimme: "mic", "Stream Mix": "mix" };
-      var ROLES = { mic: "Mikrofon", game: "Game-Sound", music: "Musik", mix: "Stream Mix" };
+      var ROLES = { mic: "Mikrofon", game: "Game-Sound", music: "Musik", mix: "Stream Mix", vod: "Twitch-VOD" };
+      var VIDEO = /\.(mp4|mkv|mov|ts|m2ts|flv|webm|avi)$/i;
       function guess(info) {
         const out = {}, at = (i) => info.tracks.find((t) => t.index === i && !t.music), a = at(0), b = at(1), c = at(2);
         for (const t of info.tracks) if (t.music) out[t.index] = "music";
@@ -10868,6 +10881,9 @@ ${view.markup}
           out[0] = "game";
           out[1] = "mix";
           out[2] = "mic";
+        } else {
+          const first = info.tracks.find((t) => !t.music);
+          if (first && VIDEO.test(first.file) && !info.tracks.some((t) => t !== first && t.file === first.file)) out[first.index] = "vod";
         }
         return out;
       }
@@ -10879,10 +10895,13 @@ ${view.markup}
         });
       }
       function balance(tracks, quieter) {
-        const target = { mic: VOICE, game: VOICE - quieter.game, music: VOICE - quieter.music };
+        const vod = tracks.find((t) => t.role === "vod");
+        const target = vod ? { music: vod.lufs - quieter.music } : { mic: VOICE, game: VOICE - quieter.game, music: VOICE - quieter.music };
         const room = (t) => Math.min(-3 - t.peak, 15 - t.db), down = (v) => Math.floor(v * 10 + 1e-6) / 10;
         let shift = 0;
-        for (const t of tracks) if (t.role === "mic") shift = Math.min(shift, room(t) - (VOICE - t.lufs));
+        if (!vod) {
+          for (const t of tracks) if (t.role === "mic") shift = Math.min(shift, room(t) - (VOICE - t.lufs));
+        }
         return tracks.filter((t) => target[t.role] !== void 0).map((t) => ({ index: t.index, delta: Math.max(-79, down(Math.min(target[t.role] + shift - t.lufs, room(t)))) }));
       }
       module.exports = { ROLES, VOICE, guess, ranges, balance };
@@ -10907,18 +10926,19 @@ ${view.markup}
       <button id="uPick">Musik hinzuf\xFCgen \u2026</button>
       <label class="l-row"><input id="uRepeat" type="checkbox" checked> Wiederholen bis zum Videoende</label>
       <label class="l-row"><input id="uAuto" type="checkbox" checked> Danach Lautst\xE4rke automatisch einstellen</label>
+      <label class="l-row">Einblenden am Anfang (s) <input id="uFadeIn" type="number" min="0" max="20" step="0.5" value="1"></label>
       <label class="l-row">Ausblenden am Ende (s) <input id="uFade" type="number" min="0" max="20" step="0.5" value="3"></label>
       <button class="primary" id="uInsert">Musik einf\xFCgen</button>
       <button id="uRemove">Musik entfernen</button></section>
     <section class="l-card"><strong>Mischpult</strong>
       <button id="uLoad">Tonspuren laden</button>
       <div id="uTracks"></div><small id="uHint"></small>
-      <label class="l-row">Game leiser als Stimme <input id="uGame" type="range" min="0" max="24" value="8"> <output id="uGameText"></output></label>
-      <label class="l-row">Musik leiser als Stimme <input id="uMusic" type="range" min="4" max="34" value="14"> <output id="uMusicText"></output></label>
+      <label class="l-row" id="uGameRow" hidden>Game leiser als Stimme <input id="uGame" type="range" min="0" max="24" value="8"> <output id="uGameText"></output></label>
+      <label class="l-row"><span id="uMusicLabel">Musik leiser als Video</span> <input id="uMusic" type="range" min="4" max="34" value="14"> <output id="uMusicText"></output></label>
       <button class="primary" id="uBalance">Automatisch einstellen</button>
       <button id="uUndo" disabled>Automatik zur\xFCcknehmen</button>
       <small>Die Automatik misst f\xFCnf Stellen im Video. Premiere ist dabei kurz besch\xE4ftigt. Solo in Premiere vorher ausschalten, sonst stimmt die Messung nicht. Danach kannst du jede Spur oben von Hand nachregeln.</small></section>`;
-        let state = { files: [], repeat: true, auto: true, fade: 3, game: 8, music: 14 };
+        let state = { files: [], repeat: true, auto: true, fadeIn: 1, fade: 3, game: 8, music: 14 };
         try {
           state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) };
         } catch (_) {
@@ -10954,7 +10974,6 @@ ${view.markup}
         }
         $("Repeat").checked = state.repeat;
         $("Auto").checked = state.auto;
-        $("Fade").value = state.fade;
         $("Repeat").onchange = () => {
           state.repeat = $("Repeat").checked;
           save2();
@@ -10963,11 +10982,14 @@ ${view.markup}
           state.auto = $("Auto").checked;
           save2();
         };
-        $("Fade").onchange = () => {
-          state.fade = Math.min(20, Math.max(0, Number($("Fade").value) || 0));
-          $("Fade").value = state.fade;
-          save2();
-        };
+        for (const [id, key] of [["FadeIn", "fadeIn"], ["Fade", "fade"]]) {
+          $(id).value = state[key];
+          $(id).onchange = () => {
+            state[key] = Math.min(20, Math.max(0, Number($(id).value) || 0));
+            $(id).value = state[key];
+            save2();
+          };
+        }
         for (const [id, key] of [["Game", "game"], ["Music", "music"]]) {
           const text = () => {
             $(id + "Text").textContent = $(id).value + " dB";
@@ -11007,9 +11029,13 @@ ${view.markup}
           else if (roles[t.index] === "music" && own[t.index] !== "music") delete roles[t.index];
           render2();
         }
+        const isVod = () => info.tracks.some((t) => roles[t.index] === "vod");
         function hint() {
+          const vod = info.tracks.find((t) => roles[t.index] === "vod"), split = !vod && info.tracks.some((t) => ["mic", "game"].includes(roles[t.index]));
+          $("GameRow").hidden = !split;
+          $("MusicLabel").textContent = "Musik leiser als " + (split ? "Stimme" : "Video");
           const mix = info.tracks.find((t) => roles[t.index] === "mix" && !t.muted);
-          $("Hint").textContent = !info.tracks.length ? "In der Sequenz liegt kein Ton." : mix ? "A" + (mix.index + 1) + " Stream Mix ist h\xF6rbar. Er enth\xE4lt meist schon Stimme und Game, dann ist beides doppelt. In Premiere stummschalten." : !Object.values(roles).some((r) => r === "mic" || r === "game") ? "W\xE4hle je Spur, ob dort Mikrofon oder Game-Sound liegt." : "";
+          $("Hint").textContent = !info.tracks.length ? "In der Sequenz liegt kein Ton." : vod ? "A" + (vod.index + 1) + " ist ein Twitch-VOD: Stimme und Game sind schon gemischt. Die Automatik stellt nur die Musik ein." : mix ? "A" + (mix.index + 1) + " Stream Mix ist h\xF6rbar. Er enth\xE4lt meist schon Stimme und Game, dann ist beides doppelt. In Premiere stummschalten." : !Object.values(roles).some((r) => r === "mic" || r === "game") ? "W\xE4hle je Spur, was dort liegt: Twitch-VOD, wenn Stimme und Game zusammen sind, sonst Mikrofon und Game-Sound." : "";
         }
         const forget = (index) => {
           if (undo) undo.tracks = index === void 0 ? [] : undo.tracks.filter((t) => t.index !== index);
@@ -11089,10 +11115,13 @@ ${view.markup}
         }
         async function auto(seq, prefix) {
           await load(seq);
-          const tracks = info.tracks.filter((t) => ["mic", "game", "music"].includes(roles[t.index]) && !t.muted && !t.locked && t.db > -200);
-          if (!tracks.some((t) => roles[t.index] !== "music")) throw Error(prefix + "W\xE4hle im Mischpult, auf welcher Spur Mikrofon und Game-Sound liegen. Dann \u201EAutomatisch einstellen\u201C klicken.");
+          const tracks = info.tracks.filter((t) => (isVod() ? ["vod", "music"] : ["mic", "game", "music"]).includes(roles[t.index]) && !t.muted && !t.locked && t.db > -200);
+          if (!tracks.some((t) => roles[t.index] !== "music")) throw Error(prefix + "W\xE4hle im Mischpult, auf welcher Spur das Twitch-VOD oder Mikrofon und Game-Sound liegen. Die Spur darf nicht stumm oder gesperrt sein. Dann \u201EAutomatisch einstellen\u201C klicken.");
+          if (isVod() && !tracks.some((t) => roles[t.index] === "music")) throw Error(prefix + "Zuerst Musik einf\xFCgen. Beim Twitch-VOD wird nur die Musik eingestellt.");
           status2(prefix + "Premiere misst die Lautst\xE4rke \u2026");
-          const measured = await measure(seq, tracks), change = balance(measured.list, state).filter((c) => Math.abs(c.delta) >= 0.1);
+          const measured = await measure(seq, tracks);
+          if (isVod() && measured.list.length && !measured.list.some((m) => m.role === "vod")) throw Error(prefix + "Auf der VOD-Spur ist an den gemessenen Stellen kein Ton zu h\xF6ren.");
+          const change = balance(measured.list, state).filter((c) => Math.abs(c.delta) >= 0.1);
           if (!measured.list.length) throw Error(prefix + "An den gemessenen Stellen ist kein Ton zu h\xF6ren.");
           if (change.length) await call2("musicLevels", seq.projectId, seq.seqId, { tracks: change });
           undo = change.length ? { seqId: seq.seqId, tracks: change.map((c) => ({ index: c.index, delta: -c.delta })) } : null;
@@ -11116,7 +11145,7 @@ ${view.markup}
           if (gone) throw Error("Musikdatei fehlt: " + gone);
           const seq = await sequence();
           status2("Musik wird eingef\xFCgt \u2026");
-          const done = await call2("musicAdd", seq.projectId, seq.seqId, { files: state.files, db: -18, fade: state.fade, repeat: state.repeat });
+          const done = await call2("musicAdd", seq.projectId, seq.seqId, { files: state.files, db: -18, fadeIn: state.fadeIn, fade: state.fade, repeat: state.repeat });
           forget();
           const text = "Musik liegt auf " + done.label + (done.until < done.end - 3 ? ", endet aber vor dem Video" : "") + ". ";
           if (state.auto) await auto(seq, text);

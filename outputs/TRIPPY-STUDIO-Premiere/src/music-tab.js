@@ -15,19 +15,20 @@ function init(root, status, run) {
       <button id="uPick">Musik hinzufügen …</button>
       <label class="l-row"><input id="uRepeat" type="checkbox" checked> Wiederholen bis zum Videoende</label>
       <label class="l-row"><input id="uAuto" type="checkbox" checked> Danach Lautstärke automatisch einstellen</label>
+      <label class="l-row">Einblenden am Anfang (s) <input id="uFadeIn" type="number" min="0" max="20" step="0.5" value="1"></label>
       <label class="l-row">Ausblenden am Ende (s) <input id="uFade" type="number" min="0" max="20" step="0.5" value="3"></label>
       <button class="primary" id="uInsert">Musik einfügen</button>
       <button id="uRemove">Musik entfernen</button></section>
     <section class="l-card"><strong>Mischpult</strong>
       <button id="uLoad">Tonspuren laden</button>
       <div id="uTracks"></div><small id="uHint"></small>
-      <label class="l-row">Game leiser als Stimme <input id="uGame" type="range" min="0" max="24" value="8"> <output id="uGameText"></output></label>
-      <label class="l-row">Musik leiser als Stimme <input id="uMusic" type="range" min="4" max="34" value="14"> <output id="uMusicText"></output></label>
+      <label class="l-row" id="uGameRow" hidden>Game leiser als Stimme <input id="uGame" type="range" min="0" max="24" value="8"> <output id="uGameText"></output></label>
+      <label class="l-row"><span id="uMusicLabel">Musik leiser als Video</span> <input id="uMusic" type="range" min="4" max="34" value="14"> <output id="uMusicText"></output></label>
       <button class="primary" id="uBalance">Automatisch einstellen</button>
       <button id="uUndo" disabled>Automatik zurücknehmen</button>
       <small>Die Automatik misst fünf Stellen im Video. Premiere ist dabei kurz beschäftigt. Solo in Premiere vorher ausschalten, sonst stimmt die Messung nicht. Danach kannst du jede Spur oben von Hand nachregeln.</small></section>`;
 
-  let state = { files: [], repeat: true, auto: true, fade: 3, game: 8, music: 14 };
+  let state = { files: [], repeat: true, auto: true, fadeIn: 1, fade: 3, game: 8, music: 14 };
   try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch (_) {}
   if (!Array.isArray(state.files)) state.files = [];
   const save = () => remember(KEY, JSON.stringify(state));
@@ -44,10 +45,13 @@ function init(root, status, run) {
     }));
     $("Insert").disabled = !state.files.length;
   }
-  $("Repeat").checked = state.repeat; $("Auto").checked = state.auto; $("Fade").value = state.fade;
+  $("Repeat").checked = state.repeat; $("Auto").checked = state.auto;
   $("Repeat").onchange = () => { state.repeat = $("Repeat").checked; save(); };
   $("Auto").onchange = () => { state.auto = $("Auto").checked; save(); };
-  $("Fade").onchange = () => { state.fade = Math.min(20, Math.max(0, Number($("Fade").value) || 0)); $("Fade").value = state.fade; save(); };
+  for (const [id, key] of [["FadeIn", "fadeIn"], ["Fade", "fade"]]) {
+    $(id).value = state[key];
+    $(id).onchange = () => { state[key] = Math.min(20, Math.max(0, Number($(id).value) || 0)); $(id).value = state[key]; save(); };
+  }
   for (const [id, key] of [["Game", "game"], ["Music", "music"]]) {
     const text = () => { $(id + "Text").textContent = $(id).value + " dB"; };
     $(id).value = state[key]; text(); $(id).oninput = text;
@@ -75,11 +79,16 @@ function init(root, status, run) {
     for (const t of info.tracks) if (t.music) roles[t.index] = "music"; else if (roles[t.index] === "music" && own[t.index] !== "music") delete roles[t.index];
     render();
   }
+  const isVod = () => info.tracks.some((t) => roles[t.index] === "vod");
   function hint() {
+    // Der Game-Regler hilft nur, wenn Stimme und Game auf eigenen Spuren liegen.
+    const vod = info.tracks.find((t) => roles[t.index] === "vod"), split = !vod && info.tracks.some((t) => ["mic", "game"].includes(roles[t.index]));
+    $("GameRow").hidden = !split; $("MusicLabel").textContent = "Musik leiser als " + (split ? "Stimme" : "Video");
     const mix = info.tracks.find((t) => roles[t.index] === "mix" && !t.muted);
     $("Hint").textContent = !info.tracks.length ? "In der Sequenz liegt kein Ton."
+      : vod ? "A" + (vod.index + 1) + " ist ein Twitch-VOD: Stimme und Game sind schon gemischt. Die Automatik stellt nur die Musik ein."
       : mix ? "A" + (mix.index + 1) + " Stream Mix ist hörbar. Er enthält meist schon Stimme und Game, dann ist beides doppelt. In Premiere stummschalten."
-      : !Object.values(roles).some((r) => r === "mic" || r === "game") ? "Wähle je Spur, ob dort Mikrofon oder Game-Sound liegt." : "";
+      : !Object.values(roles).some((r) => r === "mic" || r === "game") ? "Wähle je Spur, was dort liegt: Twitch-VOD, wenn Stimme und Game zusammen sind, sonst Mikrofon und Game-Sound." : "";
   }
   // Von Hand geänderte Spuren nimmt „Automatik zurücknehmen“ nicht mehr an; ohne Nummer gilt das für alle.
   const forget = (index) => {
@@ -133,10 +142,13 @@ function init(root, status, run) {
   }
   async function auto(seq, prefix) {
     await load(seq);
-    const tracks = info.tracks.filter((t) => ["mic", "game", "music"].includes(roles[t.index]) && !t.muted && !t.locked && t.db > -200);
-    if (!tracks.some((t) => roles[t.index] !== "music")) throw Error(prefix + "Wähle im Mischpult, auf welcher Spur Mikrofon und Game-Sound liegen. Dann „Automatisch einstellen“ klicken.");
+    const tracks = info.tracks.filter((t) => (isVod() ? ["vod", "music"] : ["mic", "game", "music"]).includes(roles[t.index]) && !t.muted && !t.locked && t.db > -200);
+    if (!tracks.some((t) => roles[t.index] !== "music")) throw Error(prefix + "Wähle im Mischpult, auf welcher Spur das Twitch-VOD oder Mikrofon und Game-Sound liegen. Die Spur darf nicht stumm oder gesperrt sein. Dann „Automatisch einstellen“ klicken.");
+    if (isVod() && !tracks.some((t) => roles[t.index] === "music")) throw Error(prefix + "Zuerst Musik einfügen. Beim Twitch-VOD wird nur die Musik eingestellt.");
     status(prefix + "Premiere misst die Lautstärke …");
-    const measured = await measure(seq, tracks), change = balance(measured.list, state).filter((c) => Math.abs(c.delta) >= 0.1);
+    const measured = await measure(seq, tracks);
+    if (isVod() && measured.list.length && !measured.list.some((m) => m.role === "vod")) throw Error(prefix + "Auf der VOD-Spur ist an den gemessenen Stellen kein Ton zu hören.");
+    const change = balance(measured.list, state).filter((c) => Math.abs(c.delta) >= 0.1);
     if (!measured.list.length) throw Error(prefix + "An den gemessenen Stellen ist kein Ton zu hören.");
     if (change.length) await call("musicLevels", seq.projectId, seq.seqId, { tracks: change });
     undo = change.length ? { seqId: seq.seqId, tracks: change.map((c) => ({ index: c.index, delta: -c.delta })) } : null; $("Undo").disabled = !undo;
@@ -157,7 +169,7 @@ function init(root, status, run) {
     if (gone) throw Error("Musikdatei fehlt: " + gone);
     const seq = await sequence();
     status("Musik wird eingefügt …");
-    const done = await call("musicAdd", seq.projectId, seq.seqId, { files: state.files, db: -18, fade: state.fade, repeat: state.repeat });
+    const done = await call("musicAdd", seq.projectId, seq.seqId, { files: state.files, db: -18, fadeIn: state.fadeIn, fade: state.fade, repeat: state.repeat });
     forget();
     const text = "Musik liegt auf " + done.label + (done.until < done.end - 3 ? ", endet aber vor dem Video" : "") + ". ";
     if (state.auto) await auto(seq, text); else { await load(seq); status(text.trim()); }

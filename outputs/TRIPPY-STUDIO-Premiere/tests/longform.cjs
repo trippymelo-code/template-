@@ -272,6 +272,11 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   by("lMatchPause").checked=false;by("lMatchPause").onchange();await new Promise(r=>setTimeout(r,60));assert.deepEqual([plans.at(-1).clock,plans.at(-1).items.map(x=>x.time)],[300,[65,300]]);
   by("lMatchPause").checked=true;by("lMatchPause").onchange();plans.length=0;by("lMatchClock").value="1:40";by("lMatchClock").onchange();await new Promise(r=>setTimeout(r,60));
   assert.equal(plans.length,0);assert.match(by("lMatchHint").textContent,/Pause/);
+  // Ohne Häkchen auf der Pause eingetippt: Anhaken und Schneiden lehnen die Stelle ebenfalls ab.
+  by("lMatchPause").checked=false;by("lMatchPause").onchange();by("lMatchClock").value="1:40";by("lMatchClock").onchange();await new Promise(r=>setTimeout(r,60));assert.equal(plans.at(-1).clock,100);
+  tools.length=0;await click("lMatchCut");await new Promise(r=>setTimeout(r,30));assert.equal(tools.length,0);assert.match(by("status").textContent,/war eine Pause/);
+  by("lMatchPause").checked=false;by("lMatchClock").onchange();await new Promise(r=>setTimeout(r,60));plans.length=0;
+  by("lMatchPause").checked=true;by("lMatchPause").onchange();await new Promise(r=>setTimeout(r,60));assert.equal(plans.length,0);assert.match(by("lMatchHint").textContent,/war eine Pause/);
   // Aus dem Verlauf geöffnet gelten die Pausen weiter; alte Einträge ohne Zeiten werden neu geladen.
   py.length=0;await click("lMatchLoad");assert.equal(py.length,0);assert.equal(by("lMatchPauseRow").hidden,false);
   const hist=JSON.parse(w.localStorage.getItem("trippy.longform.matches.v1"));hist.find(m=>m.id==="888888").info.match_pauses=[{},{}];w.localStorage.setItem("trippy.longform.matches.v1",JSON.stringify(hist));
@@ -293,6 +298,10 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   w.document.querySelector('[data-spot="Mitte"]').click();jobs.length=0;await click("lItemInsert");await new Promise(r=>setTimeout(r,50));
   assert.match(jobs[0].file,/Karten.*upgrade_popgun-english-[0-9a-f]+\.png$/);assert.ok(fs.existsSync(jobs[0].file));
   assert.deepEqual([jobs[0].x,jobs[0].y,jobs[0].hold],[.5,.5,3]);assert.equal(urls.filter(u=>/language=/.test(u)).length,1);
+  // Offline und Beschreibung unbekannt (z. B. altes Item): Icon statt Abbruch.
+  offline=true;by("lSearch").value="close";by("lSearch").oninput();by("lGrid").firstChild.click();await new Promise(r=>setTimeout(r,50));jobs.length=0;await click("lItemInsert");await new Promise(r=>setTimeout(r,50));
+  assert.match((jobs[0]||{}).file||by("status").textContent,/Close Quarters\.png$/);
+  offline=false;by("lSearch").value="popg";by("lSearch").oninput();by("lGrid").firstChild.click();await new Promise(r=>setTimeout(r,80));
   // Like/Abo verteilen: drei Zeiten bei 10 Minuten, die letzte liegt schon da.
   jobs.length=0;await click("lLikeSpread");await new Promise(r=>setTimeout(r,60));assert.deepEqual(jobs.map(j=>[j.kind,Math.round(j.at)]),[["like",36]]);
   assert.match(by("status").textContent,/0:36.*1 war schon da/);await click("lItemInsert");await new Promise(r=>setTimeout(r,50));jobs.splice(0,1);
@@ -475,12 +484,21 @@ test("Musik: füllt das Video, wiederholt, blendet aus und lässt sich entfernen
   const full=world({audio:1});full.game(0,10);assert.equal(full.host("musicAdd",{files:["C:/a.mp3"],db:-18,fade:0,repeat:true}).value.label,"A2");
   const short=world({name:"SHORT_x",audio:3});short.game(0,10);assert.equal(short.host("musicAdd",{files:["C:/a.mp3"],db:-18,fade:0,repeat:true}).value.label,"A7");
 });
+test("Musik einblenden: nur der erste Clip, auch zusammen mit dem Ausblenden",()=>{
+  const go=(len,o={})=>{const w=world({audio:2});w.game(0,len);const r=w.host("musicAdd",{files:["C:/a.mp3"],db:-18,fade:3,fadeIn:1,repeat:true,...o});assert.equal(r.ok,true,r.error);
+    return {w,keys:[...w.seq.audioTracks[1].clips].map(c=>P(c,"Level").keys.map(k=>[+k[0].toFixed(2),+(k[1]/Math.pow(10,-33/20)).toFixed(2)]))};};
+  assert.deepEqual(go(15).keys,[[[0,0],[1,1]],[],[[2.5,1],[5,0]]]);
+  assert.deepEqual(go(5).keys,[[[0,0],[1,1],[2.5,1],[5,0]]]); // ein Clip: beide Blenden, je höchstens halb so lang wie der Clip
+  const kurz=go(2).keys[0];assert.deepEqual([kurz[0],kurz.at(-1)],[[0,0],[2,0]]);assert.equal(Math.max(...kurz.map(k=>k[1])),1);
+  assert.deepEqual(go(15,{fadeIn:0}).keys[0],[]);assert.deepEqual(go(15,{fadeIn:undefined}).keys[0],[]);
+  assert.equal(Math.round(go(15).w.host("musicInfo",{}).value.tracks.at(-1).db),-18);
+});
 test("Messen: eigene Kopie, eine Spur hörbar, Original bleibt unberührt",()=>{
   for(const fail of [false,true]){
     const w=world({audio:3}),log=[];w.game(0,60);w.ctx.Folder.startup={fsName:"C:/P"};w.ctx.File=function(f){this.fsName=f;this.exists=true;this.length=9999;};
     w.seq.exportAsMediaDirect=()=>assert.fail("Original exportiert");w.project.openSequence=i=>{w.project.activeSequence=[...w.project.sequences].find(s=>s.sequenceID===i);};
     w.project.deleteSequence=s=>w.project.sequences.splice(w.project.sequences.indexOf(s),1);
-    w.seq.clone=()=>{const c={name:"Kopie",sequenceID:"K",range:[],setInPoint(v){this.range[0]=v;},setOutPoint(v){this.range[1]=v;},audioTracks:list([0,1,2].map(()=>({m:0,setMute(v){this.m=v;}})),"numTracks"),
+    w.seq.clone=()=>{const c={name:"Kopie",sequenceID:"K",range:[],setInPoint(v){this.range[0]=v;},setOutPoint(v){this.range[1]=v;},audioTracks:list([0,1,2].map(()=>({clips:{numItems:1},m:0,setMute(v){this.m=v;}})),"numTracks"),
       exportAsMediaDirect(f,p,area){log.push([f.split("/").pop(),this.audioTracks.map(t=>t.m).join(""),this.range.join("-"),area]);return !fail;}};w.project.sequences.push(c);};
     const r=w.host("musicMeasure",{dir:"C:\\t",tracks:[0,2],ranges:[[[0,20],[30,50]],[[0,20],[30,50]]]});
     assert.equal(w.project.activeSequence,w.seq);assert.equal(w.project.sequences.length,1);
@@ -490,17 +508,17 @@ test("Messen: eigene Kopie, eine Spur hörbar, Original bleibt unberührt",()=>{
   }
 });
 test("Messen: Fehlertext, leere WAV, falscher Bereich und hängende Stummschaltung brechen ab",()=>{
-  const go=({result=true,length=9999,shift=0,stuck=false,stay=false})=>{
+  const go=({result=true,length=9999,shift=0,stuck=false,stay=false,start=0,empty=false})=>{
     const w=world({audio:3});w.game(0,60);w.ctx.Folder.startup={fsName:"C:/P"};w.ctx.File=function(f){this.fsName=f;this.exists=true;this.length=length;};
     w.seq.exportAsMediaDirect=()=>assert.fail("Original exportiert");
     w.project.openSequence=i=>{if(stay&&i==="S"&&w.project.activeSequence.sequenceID==="K")throw Error("bleibt");w.project.activeSequence=[...w.project.sequences].find(s=>s.sequenceID===i);};
     w.project.deleteSequence=s=>w.project.sequences.splice(w.project.sequences.indexOf(s),1);
     // Wie Premiere: In hinter Out wird abgelehnt.
-    w.seq.clone=()=>w.project.sequences.push({name:"Kopie",sequenceID:"K",a:0,b:60,setInPoint(v){if(v<this.b)this.a=v+shift;},setOutPoint(v){if(v>this.a)this.b=v;},getInPointAsTime(){return new Time(this.a);},getOutPointAsTime(){return new Time(this.b);},
-      audioTracks:list([0,1,2].map(()=>({m:0,setMute(v){if(!stuck)this.m=v;},isMuted(){return !!this.m;}})),"numTracks"),exportAsMediaDirect:()=>result});
-    return w.host("musicMeasure",{dir:"C:\\t",tracks:[0],ranges:[[[0,20],[30,50]]]});
+    w.seq.clone=()=>w.project.sequences.push({name:"Kopie",sequenceID:"K",a:start,b:60,setInPoint(v){if(v<this.b)this.a=v+shift;},setOutPoint(v){if(v>this.a)this.b=v;},getInPointAsTime(){return new Time(this.a);},getOutPointAsTime(){return new Time(this.b);},
+      audioTracks:list([0,1,2].map(i=>({clips:{numItems:empty&&i===1?0:1},m:0,setMute(v){if(!stuck&&!(empty&&i===1))this.m=v;},isMuted(){return !!this.m;}})),"numTracks"),exportAsMediaDirect:()=>result});
+    return w.host("musicMeasure",{dir:"C:\\t",tracks:[0,2],ranges:[[[0,20],[30,50]],[[0,20],[30,50]]]});
   };
-  for(const result of [true,0,"No Error"])assert.equal(go({result}).ok,true);
+  for(const o of [{result:true},{result:0},{result:"No Error"},{start:55},{empty:true}]){const r=go(o);assert.equal(r.ok,true,JSON.stringify(o)+" "+r.error);}
   assert.match(go({result:"Error: disk"}).error,/nicht messen/);assert.match(go({length:44}).error,/nicht messen/);
   assert.match(go({shift:3}).error,/Messbereich/);assert.match(go({stuck:true}).error,/stumm schalten/);
   assert.match(go({stay:true}).error,/noch geöffnet/);
@@ -519,11 +537,16 @@ test("Automatik: Abstände, Spitzen und Grenzen",()=>{
   assert.deepEqual(run(t("mic",-26,-5),t("game",-20),t("music",-12)),[2,-12,-26]); // Stimme durch Spitzen begrenzt, Rest rückt mit
   assert.deepEqual(run(t("mic",-40,-30,5)),[10]);assert.deepEqual(run(t("mix",-20),t("game",-24)),[0]);
   assert.deepEqual(run(t("mic",-65,0),t("music",0)),[-3,-79]); // extreme Pegel bleiben im erlaubten Bereich
+  // Twitch-VOD: Das Video bleibt, wie es ist; nur die Musik richtet sich danach.
+  assert.deepEqual(balance([{...t("vod",-22,-1),index:0},{...t("music",-12,-1,-18),index:3}],q),[{index:3,delta:-24}]);
   assert.deepEqual(ranges(0,60),[[0,60]]);assert.deepEqual(ranges(0,1000)[0],[90,110]);assert.equal(ranges(0,2700).length,5);
   assert.ok(ranges(100,280).every(([a,b])=>a>=100&&b<=280)); // kurzer Song in langem Video
   const k=(index,file,music=false)=>({index,file,music});
   assert.deepEqual(guess({tracks:[k(0,"a"),k(1,"a"),k(2,"a"),k(3,"m",true)]}),{0:"game",1:"mix",2:"mic",3:"music"});
   assert.deepEqual(guess({tracks:[k(0,"a"),k(1,"b")]}),{});assert.deepEqual(guess({isShort:true,tracks:[k(0,"a"),k(1,"b")]}),{});
+  // Eine Tonspur mit Video = VOD; Pop- und Like-Sounds daneben stören nicht. Gleiche Datei auf zwei Spuren ist kein VOD.
+  assert.deepEqual(guess({tracks:[k(0,"C:/vod.mp4"),k(1,"C:/pop.wav"),k(2,"C:/Like.mov"),k(3,"m.mp3",true)]}),{0:"vod",3:"music"});
+  assert.deepEqual(guess({tracks:[k(0,"C:/a.mkv"),k(1,"C:/a.mkv")]}),{});assert.deepEqual(guess({isShort:true,tracks:[k(0,"C:/a.mp4")]}),{});
   assert.deepEqual(guess({isShort:true,tracks:["Gameplay","Stimme","","","","Stream Mix"].map((stem,i)=>({...k(i,"a"),stem}))}),{0:"game",1:"mic",5:"mix"});
 });
 test("Musik mit krummer Länge: volle Clips bleiben ganz, nichts überlappt",()=>{
@@ -531,6 +554,15 @@ test("Musik mit krummer Länge: volle Clips bleiben ganz, nichts überlappt",()=
   const r=w.host("musicAdd",{files:["C:/a.mp3"],db:-18,fade:2,repeat:true});assert.equal(r.ok,true,r.error);
   const m=[...w.seq.audioTracks[1].clips];assert.equal(m.length,5);near(m.at(-1).end.seconds,31);
   m.slice(0,-1).forEach((c,i)=>{near(c.duration.seconds,7.013);const gap=m[i+1].start.seconds-c.end.seconds;assert.ok(gap>-1e-3&&gap<.04,"Lücke "+gap);});
+});
+test("Dateidialog liefert C:/…, Premiere findet Medien nur unter C:\\…: Datei wird einmal importiert und eingefügt",()=>{
+  const w=world({audio:2}),known={},imports=[];w.game(0,20);
+  w.project.rootItem.findItemsMatchingMediaPath=f=>known[f]?[known[f]]:[];
+  w.project.importFiles=([f])=>{imports.push(f);const win=f.replace(/\//g,"\\");known[win]=w.media(win,60);return true;};
+  const job={files:["C:/Users/A/Downloads/jazz.mp3"],db:-18,fade:2,repeat:true};
+  const r=w.host("musicAdd",job);assert.equal(r.ok,true,r.error);assert.equal(w.seq.audioTracks[1].clips.length,1);
+  w.seq.audioTracks[1].clips.splice(0);
+  const again=w.host("musicAdd",job);assert.equal(again.ok,true,again.error);assert.equal(imports.length,1);
 });
 test("Match: vorhandene Items trotz Ansichtswechsel und Stau erkannt, jeder Clip nur einmal",()=>{
   const w=world({video:2});w.game(0,200);w.seq.pos=0;
@@ -555,12 +587,12 @@ test("Pause rausschneiden: nur die Kopie, alle Spuren synchron, Items landen dan
   const {pauses,real,cuts}=require("../src/longform-pauses"),p=pauses({match_pauses:[{game_time_s:418,pause_duration_s:64},{game_time_s:418,pause_duration_s:33},{game_time_s:418,pause_duration_s:12},{game_time_s:600,pause_duration_s:1}]});
   assert.deepEqual(cuts(p),[[420,527]]); // 1-s-Pause bleibt stehen
   const build=(o={})=>{
-    const w=world({video:2,audio:2,fps:60}),fill=(q,x)=>{for(const t of [q.seq.videoTracks[0],q.seq.audioTracks[0]])clipOn(t,w.media("C:/match.mp4",4000),0,2590,59.62);clipOn(q.seq.videoTracks[1],w.media("C:/like.mov",8),45,8);clipOn(q.seq.videoTracks[1],w.media("C:/like.mov",8),1292,8);if(x)clipOn(...x(q));};fill(w,o.extra);
+    const fps=o.fps||60,w=world({video:2,audio:2,fps}),fill=(q,x)=>{for(const t of [q.seq.videoTracks[0],q.seq.audioTracks[0]])clipOn(t,w.media("C:/match.mp4",4000),0,2590,59.62);clipOn(q.seq.videoTracks[1],w.media("C:/like.mov",8),45,8);clipOn(q.seq.videoTracks[1],w.media("C:/like.mov",8),1292,8);if(x)clipOn(...x(q));};fill(w,o.extra);
     w.project.openSequence=id=>{w.project.activeSequence=[...w.project.sequences].find(s=>s.sequenceID===id);};
     w.project.deleteSequence=s=>w.project.sequences.splice(w.project.sequences.indexOf(s),1);
-    w.seq.clone=()=>{const k=world({video:2,audio:2,fps:60});fill(k,o.extra);k.seq.sequenceID="K";k.seq.setPlayerPosition=function(t){this.pos=Number(t)/TICKS;};w.project.sequences.push(k.seq);};
+    w.seq.clone=()=>{const k=world({video:2,audio:2,fps});fill(k,o.extra);if(o.format)k.seq.getSettings=w.seq.getSettings;k.seq.sequenceID="K";k.seq.setPlayerPosition=function(t){this.pos=Number(t)/TICKS;};w.project.sequences.push(k.seq);};
     // Schnittwerkzeug: teilt nur auf dieser Spur. linked: Bild entfernen oder verschieben nimmt den Ton mit.
-    const qt=t=>({numItems:t.clips.length,getItemAt:()=>null,razor(tc){if(o.broken)return;const [h,m,s,f]=tc.split(":").map(Number),at=h*3600+m*60+s+f/60,c=t.clips.find(c=>c.start.seconds<at-.001&&c.end.seconds>at+.001);if(!c)return;const end=c.end.seconds;c.end=new Time(at);const r=clipOn(t,c.projectItem,at,end-at,c.inPoint.seconds+at-c.start.seconds);r.name=c.name;
+    const qt=t=>({numItems:t.clips.length,getItemAt:()=>null,razor(tc){if(o.broken)return;const [h,m,s,f]=tc.split(/[:;]/).map(Number),at=(((h*60+m)*60+s)*60+f)/fps,c=t.clips.find(c=>c.start.seconds<at-.001&&c.end.seconds>at+.001);if(!c)return;const end=c.end.seconds;c.end=new Time(at);const r=clipOn(t,c.projectItem,at,end-at,c.inPoint.seconds+at-c.start.seconds);r.name=c.name;
       const sq=w.project.activeSequence;if(o.linked&&[...sq.videoTracks].includes(t)){const mate=()=>sq.audioTracks[0].clips.find(x=>Math.abs(x.start.seconds-r.start.seconds)<.001),move=r.move,remove=r.remove;
         r.move=function(d){const m=mate();move.call(this,d);if(m)m.move(d);};r.remove=function(){const m=mate();remove.call(this);if(m)m.remove();};}}});
     w.ctx.qe.project.getActiveSequence=()=>{const s=w.project.activeSequence;return {name:s.name,getVideoTrackAt:i=>qt(s.videoTracks[i]),getAudioTrackAt:i=>qt(s.audioTracks[i])};};
@@ -580,6 +612,14 @@ test("Pause rausschneiden: nur die Kopie, alle Spuren synchron, Items landen dan
   const two=n=>String(n).padStart(2,"0");Time.prototype.getFormatted=function(){const n=Math.floor(this.seconds*60),s=Math.floor(n/30);return "00:"+two(Math.floor(s/60))+":"+two(s%60)+":"+two(n%30);};
   try{const x=build();x.seq.getSettings=()=>({videoFrameWidth:1920,videoFrameHeight:1080,videoFrameRate:{},videoDisplayFormat:1});const clone=x.seq.clone;x.seq.clone=()=>{clone();x.project.sequences.at(-1).getSettings=x.seq.getSettings;};
     const y=x.host("longformCut",job);assert.equal(y.ok,true,y.error);near(x.project.activeSequence.videoTracks[0].clips[1].start.seconds,423.6);}finally{delete Time.prototype.getFormatted;}
+  // 59,94 fps ohne Drop-Frame: Der Zeitcode zählt jedes Bild, ein Drop-Frame-Code läge hier fast eine halbe Sekunde daneben.
+  {const o={fps:60000/1001,format:true},x=build(o);x.seq.getSettings=()=>({videoFrameWidth:1920,videoFrameHeight:1080,videoDisplayFormat:107});
+    const y=x.host("longformCut",job);assert.equal(y.ok,true,y.error);near(x.project.activeSequence.videoTracks[0].clips[1].start.seconds,423.6);}
+  // Bezugsstelle mitten in der Pause: nicht schneiden.
+  {const x=build(),y=x.host("longformCut",{clock:460,pos:463.6,ranges:job.ranges});assert.match(y.error||"",/in der Pause/);assert.equal(x.project.sequences.length,1);}
+  // Rückweg zum Original scheitert: deutlich vor der offenen Kopie warnen.
+  {const x=build({broken:true}),open=x.project.openSequence;x.project.openSequence=id=>{if(id==="S")throw Error("bleibt");open(id);};
+    const y=x.host("longformCut",job);assert.match(y.error,/ohne Pause.*noch geöffnet/);}
   // Fremdes in der Pause oder misslungener Schnitt: Original aktiv, keine Kopie übrig.
   for(const [o,re] of [[{extra:q=>[q.seq.videoTracks[1],w.media("C:/item.png",5),450,3]},/V2 noch „item\.png“/],[{extra:q=>[q.seq.audioTracks[1],{...w.media("C:/x.mp3",900),name:"Musik · x"},0,900]},/Musik erst nach/],[{broken:true},/nicht schneiden.*Original ist unverändert/]]){
     const x=build(o),y=x.host("longformCut",job);assert.equal(y.ok,false);assert.match(y.error,re);assert.equal(x.project.activeSequence,x.seq);assert.equal(x.project.sequences.length,1);assert.equal(x.seq.videoTracks[0].clips.length,1);}
@@ -607,14 +647,15 @@ test("Panel: Musik-Tab fügt ein, misst, stellt ein und nimmt zurück",async t=>
   const {JSDOM}=require("jsdom"),{encode}=require("../src/wav"),home=fs.mkdtempSync(path.join(os.tmpdir(),"musik-")),song=path.join(home,"Lied.mp3");fs.writeFileSync(song,"x");
   const dom=new JSDOM(fs.readFileSync(path.join(panel,"index.html"),"utf8"),{url:"https://panel.invalid",runScripts:"outside-only"}),w=dom.window,by=id=>w.document.getElementById(id);
   t.after(()=>{w.close();fs.rmSync(home,{recursive:true,force:true});});
-  const db={0:0,1:0,2:0},calls=[];let music=false,dir="";
+  const db={0:0,1:0,2:0},calls=[];let music=false,dir="",vod=false,quiet=false;
   w.cep_node={require:x=>x==="os"?{...os,homedir:()=>home,tmpdir:()=>home}:require(x)};w.cep={fs:{showOpenDialog:()=>({err:0,data:[song,path.join(home,"bild.png")]})}};
   w.__adobe_cep__={getSystemPath:()=>"",evalScript(code,cb){
     const m=/TrippyStudioCEP\.(\w+)\((.*)\)$/s.exec(code),args=JSON.parse("["+m[2]+"]"),job=args[2],ok=value=>cb(JSON.stringify({ok:true,value}));if(m[1]!=="playhead")calls.push([m[1],job]);
+    if(m[1]==="musicInfo"&&vod)return ok({name:"V",isShort:false,end:300,tracks:[["C:/vod.mp4",300],["C:/pop.wav",20]].map(([file,until],index)=>({index,clips:1,name:"V",file,from:0,until,muted:false,locked:false,music:false,db:db[index],uneven:false})).concat(music?[{index:3,clips:1,name:"Musik · Lied",file:song,from:0,until:300,muted:false,locked:false,music:true,db:db[3],uneven:false}]:[])});
     if(m[1]==="musicInfo")return ok({name:"M",isShort:false,end:300,tracks:[0,1,2].map(index=>({index,clips:1,name:"R",file:"C:/r.mkv",from:0,until:300,muted:index===1,locked:false,music:false,db:db[index],uneven:false})).concat(music?[{index:3,clips:2,name:"Musik · Lied",file:song,from:0,until:180,muted:false,locked:false,music:true,db:db[3],uneven:false}]:[])});
-    if(m[1]==="musicAdd"){music=true;db[3]=job.db;return ok({index:3,label:"A4",clips:2,until:300,end:300});}
+    if(m[1]==="musicAdd"){assert.equal(job.fadeIn,1);assert.equal(job.fade,3);music=true;db[3]=job.db;return ok({index:3,label:"A4",clips:2,until:300,end:300});}
     if(m[1]==="musicLevels"){for(const x of job.tracks)db[x.index]+=x.delta;return ok({changed:1});}
-    if(m[1]==="musicMeasure"){dir=job.dir;const amp={0:.1,2:.05,3:.02};return ok({note:"",tracks:job.tracks.map(index=>({index,files:job.ranges[job.tracks.indexOf(index)].slice(0,2).map((r,k)=>{const f=path.join(dir,index+"-"+k+".wav"),d=Float32Array.from({length:48000},(_,i)=>amp[index]*Math.sin(2*Math.PI*997*i/48000));fs.writeFileSync(f,encode([d,d],48000));return f;})}))});}
+    if(m[1]==="musicMeasure"){dir=job.dir;const amp={0:quiet?0:.1,2:.05,3:.02};return ok({note:"",tracks:job.tracks.map(index=>({index,files:job.ranges[job.tracks.indexOf(index)].slice(0,2).map((r,k)=>{const f=path.join(dir,index+"-"+k+".wav"),d=Float32Array.from({length:48000},(_,i)=>amp[index]*Math.sin(2*Math.PI*997*i/48000));fs.writeFileSync(f,encode([d,d],48000));return f;})}))});}
     ok({projectId:"P",seqId:"S",seqName:"M",isShort:false,playhead:0});}};
   w.HTMLCanvasElement.prototype.getContext=()=>null;w.eval(fs.readFileSync(path.join(panel,"panel.js"),"utf8"));
   const click=async id=>{by(id).click();await new Promise(r=>setTimeout(r,250));},said=()=>by("status").textContent;
@@ -627,6 +668,13 @@ test("Panel: Musik-Tab fügt ein, misst, stellt ein und nimmt zurück",async t=>
   const slider=by("uTracks").querySelectorAll("input")[0];slider.value=-9;slider.onchange();await new Promise(r=>setTimeout(r,60));is(0,-9);assert.match(said(),/A1 steht auf -9,0 dB/);
   assert.ok(calls.find(c=>c[0]==="musicMeasure")[1].ranges[2].every(r=>r[1]<=180)); // Musik nur dort messen, wo sie liegt
   await click("uUndo");is(2,0);is(3,-18);is(0,-9);assert.equal(by("uUndo").disabled,true);
+  assert.equal(by("uGameRow").hidden,false);assert.match(by("uMusicLabel").textContent,/Stimme/);
+  // Twitch-VOD mit einer Tonspur: kein Game-Regler, nur die Musik wird eingestellt (VOD -20, Ziel -34, Musik misst -34).
+  vod=true;music=false;db[0]=0;calls.length=0;await click("uBalance");assert.match(said(),/Zuerst Musik einfügen/);assert.equal(calls.some(c=>c[0]==="musicMeasure"),false);
+  await click("uInsert");assert.deepEqual(calls.find(c=>c[0]==="musicMeasure")[1].tracks,[0,3]);is(0,0);is(3,-18);
+  assert.equal(by("uGameRow").hidden,true);assert.match(by("uMusicLabel").textContent,/Video/);assert.match(by("uHint").textContent,/A1.*Twitch-VOD/);
+  const vorher=db[3];by("uMusic").value=20;by("uMusic").onchange();await click("uBalance");is(0,0);is(3,vorher-6);assert.match(said(),/Eingestellt: Musik -6,\d dB\./);
+  const stand=db[3];quiet=true;await click("uBalance");assert.match(said(),/VOD-Spur.*kein Ton/);assert.equal(db[3],stand);
 });
 test("Zurück, alle Items entfernen und Nachzählen treffen nur eigene Clips",()=>{
   const w=world({audio:2}),card=n=>"C:\\S\\Karten\\"+n+".png";w.game(0,100);w.project.openSequence=()=>{};w.seq.setPlayerPosition=function(t){this.pos=Number(t)/TICKS;};

@@ -48,18 +48,24 @@ var TrippyStudioCEP=(function(){
   for(var i=0;i<p.sequences.numSequences;i++)names.push(String(p.sequences[i].name).toLowerCase());
   return {id:id(p),appDir:Folder.startup.fsName,name:p.name,projectPath:String(p.path||""),documents:Folder.myDocuments.fsName,seqId:seq?String(seq.sequenceID):null,seqName:seq?seq.name:"",names:names};
  }
+ // Der Dateidialog liefert C:/…, Premiere führt Medien unter C:\… und findet sie sonst nicht wieder.
+ function mediaHits(p,path){
+  var hits=p.rootItem.findItemsMatchingMediaPath(path,true),win=String(path).split("/").join("\\");
+  if((!hits||!hits.length)&&win!==String(path))hits=p.rootItem.findItemsMatchingMediaPath(win,true);
+  return hits&&hits.length?hits:null;
+ }
  function sourceItem(p,path){
   if(nested(path)){
    var q=findSequence(p,String(path).slice(9));
    if(!q||!q.projectItem)throw Error("Die Quell-Timeline fehlt im Projekt. Timeline erneut übernehmen.");
    return q.projectItem;
   }
-  var hits=p.rootItem.findItemsMatchingMediaPath(path,true);
-  if(hits&&hits.length)return hits[0];
+  var hits=mediaHits(p,path);
+  if(hits)return hits[0];
   if(!(new File(path)).exists)throw Error("Mediendatei fehlt: "+path);
   p.importFiles([path],true,p.rootItem,false);
-  hits=p.rootItem.findItemsMatchingMediaPath(path,true);
-  if(!hits||!hits.length)throw Error("Premiere konnte die Mediendatei nicht öffnen: "+path);
+  hits=mediaHits(p,path);
+  if(!hits)throw Error("Premiere konnte die Mediendatei nicht öffnen: "+path);
   return hits[0];
  }
  function capture(audio,filename){
@@ -1451,7 +1457,10 @@ function animate(clip,v){
      if(Math.abs(tcSeconds(own,fps,0)-frame/fps)<=1.01/fps)add(own);
     }
    }catch(ignore){}
-   add(formatTC(frame/fps,fps,ntsc));
+   // Ein falscher Schnitt bricht ab, darum zuerst das Anzeigeformat der Sequenz: 103/107 zählt ohne, 102/106 mit Drop-Frame.
+   var format=st?Number(st.videoDisplayFormat):0,plain=format===103||format===107;
+   add(formatTC(frame/fps,fps,ntsc&&!plain));
+   if(ntsc&&format!==102&&format!==106)add(formatTC(frame/fps,fps,plain));
   }
   return out;
  }
@@ -2586,8 +2595,8 @@ function animate(clip,v){
  }
  // Neu importierte Dateien in den Ordner legen; schon vorhandene bleiben, wo sie sind.
  function lfItem(p,file){
-  var old=p.rootItem.findItemsMatchingMediaPath(file,true),item=sourceItem(p,file);
-  if(!(old&&old.length))lfBin(p,item);
+  var old=mediaHits(p,file),item=sourceItem(p,file);
+  if(!old)lfBin(p,item);
   return item;
  }
  // Gameplay für das Intro: unterstes Bild am Abspielkopf. Alles prüfen, bevor etwas eingefügt wird.
@@ -2733,6 +2742,7 @@ function animate(clip,v){
   }
   if(!cuts.length)throw Error("Im Video liegt keine ungeschnittene Pause. Vielleicht ist sie schon herausgeschnitten.");
   cuts.sort(function(x,y){return y.a-x.a;});
+  for(k=0;k<cuts.length;k++)if(pos*fps>cuts[k].a+0.5&&pos*fps<cuts[k].b-0.5)throw Error("Die Stelle der Spieluhr liegt in der Pause. Bitte eine andere Stelle nehmen.");
   // Erst alles prüfen: In der Pause darf nur durchlaufende Aufnahme liegen.
   for(k=0;k<cuts.length;k++)lfEach(s,function(clip,track,label){
    var from=seconds(clip.start)*fps,to=seconds(clip.end)*fps;
@@ -2769,7 +2779,9 @@ function animate(clip,v){
    var left="";
    if(copy){
     try{openTimeline(p,s);}catch(ignore){}
-    if(!dropSequence(p,copy))left=" Die Kopie „"+String(copy.name)+"“ kann gelöscht werden.";
+    if(!dropSequence(p,copy))left=p.activeSequence&&String(p.activeSequence.sequenceID)===String(copy.sequenceID)
+     ?" Achtung: Die Kopie „"+String(copy.name)+"“ ist noch geöffnet. Erst zur Original-Sequenz wechseln, dann die Kopie löschen."
+     :" Die Kopie „"+String(copy.name)+"“ kann gelöscht werden.";
    }
    throw Error(errorText(e)+" Das Original ist unverändert."+left);
   }
@@ -2975,7 +2987,7 @@ function animate(clip,v){
     if(row.db>-200&&Math.abs(top-row.db)>0.15)row.uneven=true;
     row.db=Math.max(row.db,top);
    }
-   if(!row.music)end=Math.max(end,seconds(t.clips[t.clips.numItems-1].end));
+   if(!row.music)end=Math.max(end,row.until);
    tracks.push(row);
   }
   return {name:String(s.name),isShort:/^SHORT_/i.test(String(s.name)),end:end,tracks:tracks};
@@ -3013,7 +3025,7 @@ function animate(clip,v){
  function musicAdd(pid,sid,job){
   var p=project(),s=mixSequence(pid,sid),fps=254016000000/Number(s.timebase),info=musicInfo(pid,sid),n=s.audioTracks.numTracks,from=info.isShort?6:1,ti=-1,i,j,placed=[];
   for(i=0;i<n;i++)for(j=0;j<s.audioTracks[i].clips.numItems;j++)if(MUSIC_MARK.test(String(s.audioTracks[i].clips[j].name)))throw Error("In der Sequenz liegt schon Musik auf A"+(i+1)+". Erst „Musik entfernen“ klicken.");
-  var endF=Math.round(info.end*fps),pos=0,k=0,clip=null,label;
+  var endF=Math.round(info.end*fps),pos=0,k=0,clip=null,first=null,label;
   if(!(endF>0))throw Error("Die Sequenz ist noch leer.");
   if(!job.files||!job.files.length||!(job.db>=-60&&job.db<=15))throw Error("Ungültige Musikauswahl.");
   for(i=from;i<n&&ti<0;i++)if(!s.audioTracks[i].clips.numItems&&lfTrackFree(s.audioTracks[i],0,endF,fps))ti=i;
@@ -3034,12 +3046,15 @@ function animate(clip,v){
     clip=lfPut(s.audioTracks[ti],item,pos,len*fps>=rest?rest:0,fps,label,placed);
     var frames=Math.max(1,Math.ceil(seconds(clip.end)*fps-0.01)-pos);
     clip.name="Musik · "+String(item.name||"").replace(/\.[^.]+$/,"");
-    soundLevel(clip,Number(job.db));
+    soundLevel(clip,Number(job.db));if(!first)first=clip;
     pos+=frames;k++;
    }
-   // Am Ende weich ausblenden.
+   // Am Anfang weich ein- und am Ende ausblenden. Liegt nur ein Clip, bekommt er beide Blenden.
    var length=seconds(clip.end)-seconds(clip.start),fade=Math.min(Number(job.fade)||0,length/2),v=levelFromDb(Number(job.db));
-   if(fade>=0.2)lfKeys(clip,mixLevel(clip),[[0,v],[length-fade,v],[length,0]],fps,"Musik-Ausblendung");
+   var fadeIn=Math.min(Number(job.fadeIn)||0,(seconds(first.end)-seconds(first.start))/2),head=fadeIn>=0.2?[[0,0],[fadeIn,v]]:[],tail=fade>=0.2?[[length-fade,v],[length,0]]:[];
+   if(k===1)head=head.concat(tail);
+   if(head.length)lfKeys(first,mixLevel(first),head,fps,"Musik-Blende");
+   if(k>1&&tail.length)lfKeys(clip,mixLevel(clip),tail,fps,"Musik-Ausblendung");
    for(i=0;i<s.audioTracks[ti].clips.numItems;i++)if(!MUSIC_MARK.test(String(s.audioTracks[ti].clips[i].name)))throw Error("Premiere übernimmt den Clipnamen nicht.");
   }catch(e){
    var failed=false;for(i=placed.length-1;i>=0;i--)try{placed[i].remove(false,false);}catch(ignore3){failed=true;}
@@ -3068,13 +3083,16 @@ function animate(clip,v){
    openTimeline(p,copy);
    for(i=0;i<job.tracks.length;i++){
     for(j=0;j<copy.audioTracks.numTracks;j++){
-     var at=copy.audioTracks[j],mute=j!==Number(job.tracks[i]);at.setMute(mute?1:0);
+     var at=copy.audioTracks[j],mute=j!==Number(job.tracks[i]);if(!at.clips.numItems)continue;at.setMute(mute?1:0);
      if(typeof at.isMuted==="function"&&!!at.isMuted()!==mute)throw Error("A"+(j+1)+" ließ sich zum Messen nicht "+(mute?"stumm":"hörbar")+" schalten.");
     }
     var files=[];
     for(k=0;k<job.ranges[i].length;k++){
      // Erst Out, dann In: sonst läge In beim nächsten Bereich kurz hinter dem alten Out.
-     var from=Number(job.ranges[i][k][0]),to=Number(job.ranges[i][k][1]);copy.setOutPoint(to);copy.setInPoint(from);
+     var from=Number(job.ranges[i][k][0]),to=Number(job.ranges[i][k][1]);
+     // Out danach nochmal: Liegt der neue Bereich vor dem alten In, lehnt Premiere das erste Out ab.
+     try{copy.setOutPoint(to);}catch(early){}
+     copy.setInPoint(from);copy.setOutPoint(to);
      if(typeof copy.getInPointAsTime==="function"&&typeof copy.getOutPointAsTime==="function"&&(Math.abs(seconds(copy.getInPointAsTime())-from)>0.5||Math.abs(seconds(copy.getOutPointAsTime())-to)>0.5))
       throw Error("Messbereich ließ sich nicht setzen.");
      var file=new File(String(job.dir).replace(/\\/g,"/")+"/A"+(Number(job.tracks[i])+1)+"-"+k+".wav");

@@ -92,10 +92,12 @@ function init($, status, run, tab) {
     list.forEach((b, i) => { b.at = plan.items[i].at; }); places();
   }
   const forget = (text) => { anchor = null; checks++; for (const b of buys) b.at = undefined; places(); $("MatchHint").textContent = text; };
+  // Während einer Pause steht die Spieluhr: Die Uhrzeit passt dann zu vielen Stellen im Video.
+  const outsidePause = (at) => { if (breaks.some((p) => Math.abs(at - p.at) <= 1)) throw Error("Bei " + time(at) + " war eine Pause, die Spieluhr stand. Bitte eine andere Stelle nehmen."); };
   // Uhrzeit und Abspielkopf gehören zusammen: beides wird beim Eintippen festgehalten.
   async function capture() {
     const text = $("MatchClock").value, at = clock(text), info = await tab.sequence();
-    if ($("MatchPause").checked && breaks.some((p) => Math.abs(at - p.at) <= 1)) throw Error("Bei " + time(at) + " war eine Pause, die Spieluhr stand. Bitte eine andere Stelle nehmen.");
+    if ($("MatchPause").checked) outsidePause(at);
     anchor = { projectId: info.projectId, seqId: info.seqId, pos: info.playhead, clock: at, text };
     $("MatchHint").textContent = "Spieluhr " + time(at) + " gehört zu " + time(info.playhead) + " im Video. Du kannst den Abspielkopf jetzt frei bewegen.";
     try { await check(); } catch (e) { forget(e.message); throw e; }
@@ -105,7 +107,10 @@ function init($, status, run, tab) {
     if (!$("MatchClock").value.trim()) { forget(HINT); return; }
     pending = capture().catch((e) => { forget(e.message); });
   };
-  $("MatchPause").onchange = () => { check().catch((e) => forget(e.message)); };
+  $("MatchPause").onchange = () => {
+    try { if (anchor && $("MatchPause").checked) outsidePause(anchor.clock); } catch (e) { forget(e.message); return; }
+    check().catch((e) => forget(e.message));
+  };
   // Schneidet auf einer Sequenzkopie; danach gehört die Spieluhr zur Kopie.
   $("MatchCut").onclick = () => run(async () => {
     await pending;
@@ -113,6 +118,7 @@ function init($, status, run, tab) {
     if (!anchor || anchor.text !== $("MatchClock").value) await capture();
     const info = await tab.sequence();
     if (info.seqId !== anchor.seqId) throw Error("Die Spieluhr gehört zu einer anderen Sequenz. „Stelle neu übernehmen“ klicken.");
+    outsidePause(anchor.clock);
     $("MatchPause").checked = true; status("Pause wird herausgeschnitten …");
     const done = await call("longformCut", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, ranges: cuts(breaks) });
     anchor = { ...anchor, seqId: done.seqId, pos: done.pos };
@@ -204,6 +210,7 @@ function init($, status, run, tab) {
   $("MatchInsert").onclick = () => run(async () => {
     await pending;
     if (!anchor || anchor.text !== $("MatchClock").value) await capture();
+    if ($("MatchPause").checked) outsidePause(anchor.clock);
     const chosen = buys.filter((b) => b.on && b.file);
     if (!chosen.length) throw Error("Keine Items ausgewählt.");
     const info = await tab.sequence(), jobs = [];

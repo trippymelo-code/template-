@@ -79,7 +79,8 @@ function init($, run, status, script) {
     const old = texts[lang];
     // Ein unbekanntes Item löst je Sprache nur einen Abruf pro Panel-Start aus.
     const stale = !old || Date.now() - old.at > WEEK || old.at < catalogTime();
-    if (!old || (stale && !(Date.now() - failed[lang] < 60000)) || (!old.items[token] && !refreshed[lang])) try {
+    const wait = Date.now() - failed[lang] < 60000;
+    if (!old || (!wait && (stale || (!old.items[token] && !refreshed[lang])))) try {
       status("Item-Beschreibungen werden geladen …");
       const rows = await load("assets/items/by-type/upgrade?language=" + lang), items = {};
       for (const i of rows) if (i.shopable) items[i.class_name] = card.parse(i);
@@ -87,9 +88,9 @@ function init($, run, status, script) {
       texts[lang] = { at: Date.now(), items: { ...(old && old.items), ...items } };
       disk.mkdirSync(folder, { recursive: true });
       disk.writeFileSync(file, JSON.stringify(texts[lang]));
-    } catch (e) { failed[lang] = Date.now(); if (!old || !old.items[token]) throw Error(e.message + " Alternativ Ansicht „Nur Icon“ wählen."); }
+    } catch (e) { failed[lang] = Date.now(); if (!old) throw Error(e.message + " Alternativ Ansicht „Nur Icon“ wählen."); }
     const model = texts[lang].items[token];
-    if (!model) return null; // nicht mehr im Spiel
+    if (!model) return null; // nicht mehr im Spiel oder offline noch unbekannt
     return { model, lang, folder };
   }
   // Liefert die Bilddatei für ein Item. Der Dateiname hängt vom Inhalt ab, damit alte Projekte nach einem Patch ihre Karte behalten.
