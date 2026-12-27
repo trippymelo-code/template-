@@ -2725,13 +2725,13 @@ function animate(clip,v){
  // Bereiche der Aufnahme (Spielpausen) auf einer Sequenzkopie herausschneiden und alles dahinter aufrücken lassen.
  // job.ranges: [von,bis] in derselben Zeitrechnung wie job.clock.
  function longformCut(pid,sid,job){
-  var p=project(),s=lfSequence(pid,sid),fps=254016000000/Number(s.timebase),pos=Number(job.pos),i,j,k,c,ref=null,cuts=[],known={},copy=null,removed=0;
+  var p=project(),s=lfSequence(pid,sid),fps=254016000000/Number(s.timebase),pos=Number(job.pos),i,j,k,c,ref=null,cuts=[],known={},copy=null,removed=0,dead=job.kind==="deaths";
   checkTracksUnlocked(s);
   for(i=0;i<s.videoTracks.numTracks&&!ref;i++)for(j=0;j<s.videoTracks[i].clips.numItems;j++){
    c=s.videoTracks[i].clips[j];if(seconds(c.start)<=pos+0.002&&seconds(c.end)>pos+0.0001){ref=c;break;}
   }
   if(!ref)throw Error("An der Stelle der Spieluhr liegt kein Gameplay.");
-  if(Math.abs(lfSpeed(ref)-1)>0.001)throw Error("Das Gameplay hat ein geändertes Tempo. Pause bitte von Hand schneiden.");
+  if(Math.abs(lfSpeed(ref)-1)>0.001)throw Error("Das Gameplay hat ein geändertes Tempo. Bitte von Hand schneiden.");
   var key=lfSource(ref),offset=seconds(ref.inPoint)+pos-seconds(ref.start)-Number(job.clock);
   for(k=0;k<job.ranges.length;k++)for(i=0;i<s.videoTracks.numTracks;i++)for(j=0;j<s.videoTracks[i].clips.numItems;j++){
    c=s.videoTracks[i].clips[j];if(lfSource(c)!==key||Math.abs(lfSpeed(c)-1)>0.001)continue;
@@ -2740,22 +2740,22 @@ function animate(clip,v){
    for(var d=0;d<cuts.length;d++)if(cuts[d].a===a)dup=true;
    if(!dup)cuts.push({a:a,b:b});
   }
-  if(!cuts.length)throw Error("Im Video liegt keine ungeschnittene Pause. Vielleicht ist sie schon herausgeschnitten.");
+  if(!cuts.length)throw Error(dead?"Im Video liegt keiner der gewählten Tode am Stück. Vielleicht sind sie schon herausgeschnitten.":"Im Video liegt keine ungeschnittene Pause. Vielleicht ist sie schon herausgeschnitten.");
   cuts.sort(function(x,y){return y.a-x.a;});
-  for(k=0;k<cuts.length;k++)if(pos*fps>cuts[k].a+0.5&&pos*fps<cuts[k].b-0.5)throw Error("Die Stelle der Spieluhr liegt in der Pause. Bitte eine andere Stelle nehmen.");
+  for(k=0;k<cuts.length;k++)if(pos*fps>cuts[k].a+0.5&&pos*fps<cuts[k].b-0.5)throw Error("Die Stelle der Spieluhr liegt "+(dead?"in einem Tod, der herausgeschnitten wird":"in der Pause")+". Bitte eine andere Stelle nehmen.");
   // Erst alles prüfen: In der Pause darf nur durchlaufende Aufnahme liegen.
   for(k=0;k<cuts.length;k++)lfEach(s,function(clip,track,label){
    var from=seconds(clip.start)*fps,to=seconds(clip.end)*fps;
    if(to<=cuts[k].a+0.5||from>=cuts[k].b-0.5)return;
    if(MUSIC_MARK.test(String(clip.name)))throw Error("Musik erst nach dem Schneiden einfügen. Bitte im Musik-Tab „Musik entfernen“ klicken.");
-   if(isStillClip(clip)||from>=cuts[k].a-0.5||to<=cuts[k].b+0.5)throw Error("In der Pause liegt auf "+label+" noch „"+String(clip.name)+"“. Erst entfernen, dann schneiden.");
+   if(isStillClip(clip)||from>=cuts[k].a-0.5||to<=cuts[k].b+0.5)throw Error((dead?"In einem der Tode":"In der Pause")+" liegt auf "+label+" noch „"+String(clip.name)+"“. Erst entfernen, dann schneiden.");
   });
   for(i=0;i<p.sequences.numSequences;i++)known[String(p.sequences[i].sequenceID)]=true;
   try{
    s.clone();
    for(i=0;i<p.sequences.numSequences;i++)if(!known[String(p.sequences[i].sequenceID)]){if(copy)throw Error("Sequenzkopie nicht eindeutig.");copy=p.sequences[i];}
    if(!copy)throw Error("Premiere konnte keine Sequenzkopie anlegen.");
-   copy.name=String(s.name)+" · ohne Pause";
+   copy.name=String(s.name)+(dead?" · ohne Tode":" · ohne Pause");
    openTimeline(p,copy);
    app.enableQE();var q=qe.project.getActiveSequence();
    if(!q||(q.name&&String(q.name)!==String(copy.name)))throw Error("Falsche QE-Sequenz.");
@@ -2770,7 +2770,7 @@ function animate(clip,v){
      tracks=g?copy.audioTracks:copy.videoTracks;
      for(i=0;i<tracks.numTracks;i++){c=findClipAt(tracks[i],ta,0.6/fps);if(c&&Math.abs(seconds(c.end)-tb)<=0.6/fps)c.remove(false,false);}
     }
-    if(lfCount(copy)!==before+spans)throw Error("Pause konnte nicht sauber entfernt werden.");
+    if(lfCount(copy)!==before+spans)throw Error((dead?"Tod":"Pause")+" konnte nicht sauber entfernt werden.");
     lfClose(copy,tb,ta-tb,fps);removed+=tb-ta;if(pos>tb-0.001)pos-=tb-ta;
    }
    lfEach(copy,function(clip,track,label){if(!lfSorted(track))throw Error("Reihenfolge auf "+label+" stimmt nicht.");});
@@ -2812,12 +2812,17 @@ function animate(clip,v){
   v=lfSpeed(ref);if(!v)throw Error("Das Gameplay läuft am Abspielkopf rückwärts. Andere Stelle wählen.");
   var key=lfSource(ref),offset=seconds(ref.inPoint)+(pos-seconds(ref.start))*v-Number(job.clock);
   for(k=0;k<job.items.length;k++){
-   var want=Number(job.items[k].time)+offset,at=null;
+   var at=null;
+   // until: Ersatzstelle, falls der Kauf in einem herausgeschnittenen Tod liegt.
+   for(var pass=0;pass<2&&at===null;pass++){
+   if(pass&&typeof job.items[k].until!=="number")break;
+   var want=Number(pass?job.items[k].until:job.items[k].time)+offset;
    for(i=0;i<tr.numTracks&&at===null;i++)for(j=0;j<tr[i].clips.numItems;j++){
     c=tr[i].clips[j];if(lfSource(c)!==key)continue;
     v=lfSpeed(c);if(!v)continue;
     var t=seconds(c.start)+(want-seconds(c.inPoint))/v;
     if(t>=seconds(c.start)-0.0005&&t<seconds(c.end)-0.0005){at=t;break;}
+   }
    }
    out.push({at:at,present:false});
   }
@@ -2846,6 +2851,15 @@ function animate(clip,v){
   return {items:out,end:end,misplaced:misplaced};
  }
  // Videolänge, vorhandene Einblendungen derselben Datei und deren Länge. Die Timeline bleibt unverändert.
+ // Zum Anhören an eine Stelle springen und abspielen; job.stop hält nur an. Ohne QE bleibt der Abspielkopf dort stehen.
+ function longformPlay(pid,sid,job){
+  var s=lfSequence(pid,sid),playing=false,t;
+  try{app.enableQE();if(typeof qe.stopPlayback==="function")qe.stopPlayback();}catch(ignore){}
+  if(job.stop)return {playing:false};
+  t=new Time();t.seconds=Number(job.at);s.setPlayerPosition(t.ticks);
+  try{if(typeof qe.startPlayback==="function"){qe.startPlayback();playing=true;}}catch(ignore2){}
+  return {playing:playing};
+ }
  function longformInfo(pid,sid,job){
   var prefix=job.prefix?String(job.prefix).replace(/\\/g,"/").toLowerCase():"";
   // skip: Ordner, dessen Clips weder als Videolänge noch als vorhanden zählen (das Outro beim Verteilen von Like/Abo).
@@ -3116,5 +3130,5 @@ function animate(clip,v){
   if(problem)throw Error(problem+" Die Original-Sequenz ist unverändert."+(note?" "+note:""));
   return {tracks:out,note:note};
  }
- return {musicInfo:wrap(musicInfo),musicLevels:wrap(musicLevels),musicAdd:wrap(musicAdd),musicRemove:wrap(musicRemove),musicMeasure:wrap(musicMeasure),longformInfo:wrap(longformInfo),longformRemove:wrap(longformRemove),longformClear:wrap(longformClear),longformShow:wrap(longformShow),longformItems:wrap(longformItems),longformMove:wrap(longformMove),longformPlan:wrap(longformPlan),longformCut:wrap(longformCut),longform:wrap(longform),renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(timeEffectOnCopy(speedUp,"Speed-Up")),rewind:wrap(timeEffectOnCopy(rewind,"Rewind")),speedUpFinish:wrap(speedUpFinish),rewindFinish:wrap(rewindFinish),voiceInfo:wrap(voiceInfo),voiceApply:wrap(voiceApply),voiceRemove:wrap(voiceRemove),voiceProbe:wrap(voiceProbe),timeSelect:wrap(timeSelect),timeCancel:wrap(timeCancel),mediaPaths:wrap(mediaPaths)};
+ return {musicInfo:wrap(musicInfo),musicLevels:wrap(musicLevels),musicAdd:wrap(musicAdd),musicRemove:wrap(musicRemove),musicMeasure:wrap(musicMeasure),longformInfo:wrap(longformInfo),longformRemove:wrap(longformRemove),longformClear:wrap(longformClear),longformShow:wrap(longformShow),longformItems:wrap(longformItems),longformMove:wrap(longformMove),longformPlan:wrap(longformPlan),longformCut:wrap(longformCut),longformPlay:wrap(longformPlay),longform:wrap(longform),renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(timeEffectOnCopy(speedUp,"Speed-Up")),rewind:wrap(timeEffectOnCopy(rewind,"Rewind")),speedUpFinish:wrap(speedUpFinish),rewindFinish:wrap(rewindFinish),voiceInfo:wrap(voiceInfo),voiceApply:wrap(voiceApply),voiceRemove:wrap(voiceRemove),voiceProbe:wrap(voiceProbe),timeSelect:wrap(timeSelect),timeCancel:wrap(timeCancel),mediaPaths:wrap(mediaPaths)};
 })();

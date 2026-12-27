@@ -171,7 +171,8 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   const own=path.join(home,"eigenes.mov");fs.writeFileSync(own,"x");
   w.cep={fs:{showOpenDialog:()=>({err:0,data:[own]})}};
   w.__adobe_cep__={getSystemPath:k=>k==="extension"?"file:///"+encodeURI(panel.replace(/\\/g,"/")):"",evalScript(code,cb){const m=/\.longform\("P","S",(.*)\)$/.exec(code);if(m)jobs.push(JSON.parse(m[1]));if(m&&jobs.at(-1).kind===broken)return cb(JSON.stringify({ok:false,error:"Im Intro liegt ein Schnitt."}));
-    if(/\.longformPlan\(/.test(code)){plans.push(JSON.parse(/"P","S",(.*)\)$/.exec(code)[1]));return cb(JSON.stringify({ok:true,value:{end:100,misplaced,items:plans.at(-1).items.map(x=>({at:x.time===65?20:x.time===66?20.5:null,present:false}))}}));}
+    const play=/\.longformPlay\("P","S",(.*)\)$/.exec(code);if(play){tools.push(["Play",JSON.parse(play[1])]);return cb(JSON.stringify({ok:true,value:{playing:!JSON.parse(play[1]).stop}}));}
+    if(/\.longformPlan\(/.test(code)){plans.push(JSON.parse(/"P","S",(.*)\)$/.exec(code)[1]));return cb(JSON.stringify({ok:true,value:{end:100,misplaced,items:plans.at(-1).items.map(x=>({at:x.time===65?20:x.time===66?20.5:x.time>200&&x.time<260?x.time:null,present:false}))}}));}
     const rm=/\.longform(Remove|Clear|Show)\("P","S",(.*)\)$/.exec(code);if(rm){const j=JSON.parse(rm[2]);tools.push([rm[1],j]);return cb(JSON.stringify({ok:true,value:rm[1]==="Remove"?{removed:j.clips.length,missing:0}:rm[1]==="Show"?{found:j.clips.length}:{images:2,sounds:1}}));}
     if(/\.longformCut\(/.test(code)){tools.push(["Cut",JSON.parse(/"P","S",(.*)\)$/.exec(code)[1])]);return cb(JSON.stringify({ok:true,value:{seqId:"S",name:"Match · ohne Pause",pos:2,removed:31,count:1}}));}
     if(/\.longformInfo\(/.test(code))return cb(JSON.stringify({ok:true,value:laid(JSON.parse(/"P","S",(.*)\)$/.exec(code)[1]))}));
@@ -266,8 +267,18 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   by("lMatchId").value="https://tracklock.gg/matches/666666/player/987654321";await click("lMatchLoad");
   assert.equal(py.at(-1),"666666");assert.match(by("status").textContent,/von deinem PC geladen.*Neue Items oder Helden fehlen/);
   // Match mit Pause: Käufe danach rücken nach hinten, abschaltbar; die Uhr während der Pause ist keine Bezugsstelle.
-  offline=false;localMatches["888888"]={match_info:{match_id:888888,match_pauses:[{game_time_s:100,pause_duration_s:0},{game_time_s:100,pause_duration_s:33}],players:[{account_id:6,hero_id:1,team:0,kills:1,deaths:2,assists:3,items:[{game_time_s:65,item_id:11},{game_time_s:300,item_id:11}]}]}};
+  offline=false;localMatches["888888"]={match_info:{match_id:888888,duration_s:900,match_pauses:[{game_time_s:100,pause_duration_s:0},{game_time_s:100,pause_duration_s:33}],players:[{account_id:6,hero_id:1,team:0,kills:1,deaths:3,assists:3,death_details:[{game_time_s:200,death_duration_s:20},{game_time_s:295,death_duration_s:15},{game_time_s:880,death_duration_s:60}],items:[{game_time_s:65,item_id:11},{game_time_s:300,item_id:11}]}]}};
   by("lMatchId").value="888888";await click("lMatchLoad");assert.equal(by("lMatchPauseRow").hidden,false);assert.match(by("lMatchPauseText").textContent,/1:40/);
+  // Eigene Tode: Liste ohne den Tod am Spielende, Vorschau, Auswahl und Schnitt in Aufnahmezeit (Pause +33,5 s).
+  const reihen=()=>[...by("lMatchDeathList").children];assert.equal(by("lMatchDeaths").hidden,false);assert.deepEqual(reihen().map(r=>r.querySelector("span").textContent),["3:20 · 20 s tot","4:55 · 15 s tot"]);
+  assert.match(by("lMatchDeathCut").textContent,/^2 Tode rausschneiden \(25 s\)$/);
+  by("lMatchClock").value="6:40";by("lMatchClock").onchange();await new Promise(r=>setTimeout(r,60));
+  assert.ok(Math.abs(plans.at(-1).items.find(x=>x.time===333.5).until-341.52)<.001);assert.equal(plans.at(-1).items.find(x=>x.time===65).until,undefined); // Kauf im zweiten Tod
+  tools.length=0;const sehen=reihen()[0].querySelector("button");sehen.click();await new Promise(r=>setTimeout(r,40));assert.deepEqual(tools,[["Play",{at:233.5}]]);assert.equal(sehen.textContent,"Stopp");
+  sehen.click();await new Promise(r=>setTimeout(r,40));assert.deepEqual(tools[1],["Play",{stop:true}]);assert.equal(sehen.textContent,"Ansehen");
+  const haken=reihen()[0].querySelector("input");haken.checked=false;haken.onchange();assert.match(by("lMatchDeathCut").textContent,/^1 Tod rausschneiden \(10 s\)$/);
+  tools.length=0;await click("lMatchDeathCut");await new Promise(r=>setTimeout(r,40));assert.deepEqual(tools.find(x=>x[0]==="Cut")[1],{kind:"deaths",clock:433.5,pos:3,ranges:[[331.5,341.5]]});
+  assert.match(by("status").textContent,/1 Tod herausgeschnitten.*Original ist unverändert/);
   plans.length=0;by("lMatchClock").value="5:00";by("lMatchClock").onchange();await new Promise(r=>setTimeout(r,60));
   assert.deepEqual([plans.at(-1).clock,plans.at(-1).items.map(x=>x.time)],[333.5,[65,333.5]]);
   assert.equal(by("lMatchCut").hidden,false);tools.length=0;await click("lMatchCut");await new Promise(r=>setTimeout(r,30));
@@ -425,13 +436,13 @@ test("Lokales Match: Steam-Datei wird gelesen, fremde und kaputte Dateien nicht"
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"steamcache-")),run=(...a)=>cp.spawnSync(exe[0],[...exe.slice(1),"-I",...a],{encoding:"utf8"});t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const v=n=>{const o=[];while(n>127){o.push(n%128+128);n=Math.floor(n/128);}return Buffer.from([...o,n]);};
   const num=(f,n)=>Buffer.concat([v(f*8),v(n)]),sub=(f,b)=>Buffer.concat([v(f*8+2),v(b.length),b]);
-  const player=Buffer.concat([num(1,5),num(12,2),num(6,1),num(8,3),num(9,4),num(10,300),sub(4,Buffer.concat([num(1,65),num(2,3000000000)]))]);
-  const body=id=>num(1,1).length&&Buffer.concat([num(1,1),sub(2,sub(2,Buffer.concat([sub(4,player),num(6,id),sub(14,Buffer.concat([num(1,9),num(2,33)]))]))),num(3,id)]);
+  const player=Buffer.concat([num(1,5),num(12,2),num(6,1),num(8,3),num(9,4),num(10,300),sub(3,Buffer.concat([num(1,775),num(12,39)])),sub(4,Buffer.concat([num(1,65),num(2,3000000000)]))]);
+  const body=id=>num(1,1).length&&Buffer.concat([num(1,1),sub(2,sub(2,Buffer.concat([num(1,2253),sub(4,player),num(6,id),sub(14,Buffer.concat([num(1,9),num(2,33)]))]))),num(3,id)]);
   const store=(name,url,data)=>{fs.mkdirSync(path.join(dir,"aa"),{recursive:true});fs.writeFileSync(path.join(dir,"raw"),data);const f=path.join(dir,"aa",name);
     const r=run("-c","import bz2,sys;open(sys.argv[2],'wb').write(sys.argv[3].encode()+b'\\0'+bz2.compress(open(sys.argv[1],'rb').read()))",path.join(dir,"raw"),f,url);assert.equal(r.status,0,r.stderr);};
   store("a","/1422450/777777_1.meta.bz2",body(777777));store("b","/1422450/888888_1.meta.bz2",body(777777));
   const script=path.join(panel,"longform/match_lokal.py"),read=id=>run(script,String(id),dir);
-  assert.deepEqual(JSON.parse(read(777777).stdout),{match_info:{match_id:777777,players:[{account_id:5,hero_id:2,team:1,kills:3,deaths:4,assists:300,items:[{game_time_s:65,item_id:3000000000}]}],match_pauses:[{game_time_s:9,pause_duration_s:33}]}});
+  assert.deepEqual(JSON.parse(read(777777).stdout),{match_info:{match_id:777777,duration_s:2253,players:[{account_id:5,hero_id:2,team:1,kills:3,deaths:4,assists:300,death_details:[{game_time_s:775,death_duration_s:39}],items:[{game_time_s:65,item_id:3000000000}]}],match_pauses:[{game_time_s:9,pause_duration_s:33}]}});
   assert.deepEqual(JSON.parse(read(77777).stdout),{missing:true});
   const bad=read(888888);assert.notEqual(bad.status,0);assert.match(bad.stderr,/nicht lesbar/);
 });
@@ -629,6 +640,30 @@ test("Pause rausschneiden: nur die Kopie, alle Spuren synchron, Items landen dan
   // Fremdes in der Pause oder misslungener Schnitt: Original aktiv, keine Kopie übrig.
   for(const [o,re] of [[{extra:q=>[q.seq.videoTracks[1],w.media("C:/item.png",5),450,3]},/V2 noch „item\.png“/],[{extra:q=>[q.seq.audioTracks[1],{...w.media("C:/x.mp3",900),name:"Musik · x"},0,900]},/Musik erst nach/],[{broken:true},/nicht schneiden.*Original ist unverändert/]]){
     const x=build(o),y=x.host("longformCut",job);assert.equal(y.ok,false);assert.match(y.error,re);assert.equal(x.project.activeSequence,x.seq);assert.equal(x.project.sequences.length,1);assert.equal(x.seq.videoTracks[0].clips.length,1);}
+});
+test("Tode: Bereiche, Käufe im Tod und Schnitt mehrerer Stellen",()=>{
+  const {deaths,span,rescue,complete}=require("../src/longform-deaths"),id=t=>t;
+  const list=deaths({death_details:[{game_time_s:300,death_duration_s:20},{game_time_s:100,death_duration_s:39},{game_time_s:580,death_duration_s:60},{}]},600);
+  assert.deepEqual(list,[{at:100,until:139},{at:300,until:320}]);assert.deepEqual(span(list[0],id),[103,137]);assert.equal(span({at:1,until:6},id),null);
+  near(rescue(120,list,id),137.02);assert.equal(rescue(101,list,id),undefined);assert.equal(rescue(138,list,id),undefined);assert.deepEqual(deaths(undefined,600),[]);
+  assert.equal(complete({players:[{deaths:2}]}),false);assert.equal(complete({players:[{deaths:0},{deaths:1,death_details:[]}]}),true);
+  // Zwei Tode in einem Durchgang: 34 s und 15 s weg, Ton bleibt synchron, Bezugsstelle dahinter rückt mit.
+  const w=world({video:2,audio:2,fps:60}),fill=q=>{for(const t of [q.seq.videoTracks[0],q.seq.audioTracks[0]])clipOn(t,w.media("C:/vod.mp4",700),0,600,10);};fill(w);
+  w.project.openSequence=i=>{w.project.activeSequence=[...w.project.sequences].find(s=>s.sequenceID===i);};
+  w.seq.clone=()=>{const k=world({video:2,audio:2,fps:60});fill(k);k.seq.sequenceID="K";k.seq.setPlayerPosition=function(t){this.pos=Number(t)/TICKS;};w.project.sequences.push(k.seq);};
+  const qt=t=>({razor(tc){const [h,m,s,f]=tc.split(":").map(Number),at=h*3600+m*60+s+f/60,c=t.clips.find(c=>c.start.seconds<at-.001&&c.end.seconds>at+.001);if(!c)return;const end=c.end.seconds;c.end=new Time(at);clipOn(t,c.projectItem,at,end-at,c.inPoint.seconds+at-c.start.seconds);}});
+  w.ctx.qe.project.getActiveSequence=()=>{const s=w.project.activeSequence;return {name:s.name,getVideoTrackAt:i=>qt(s.videoTracks[i]),getAudioTrackAt:i=>qt(s.audioTracks[i])};};
+  const r=w.host("longformCut",{kind:"deaths",clock:400,pos:405,ranges:list.map(d=>span(d,id))});assert.equal(r.ok,true,r.error);
+  assert.equal(r.value.count,2);near(r.value.removed,49);near(r.value.pos,356);assert.match(r.value.name,/ohne Tode$/);assert.equal(w.seq.videoTracks[0].clips.length,1);
+  const k=w.project.activeSequence;for(const t of [k.videoTracks[0],k.audioTracks[0]])assert.deepEqual([...t.clips].map(c=>[Math.round(c.start.seconds),Math.round(c.end.seconds),Math.round(c.inPoint.seconds)]),[[0,108,10],[108,274,152],[274,551,333]]);
+  // Kauf bei 120 liegt im Schnitt: mit Ersatzstelle direkt dahinter, ohne sie nicht im Video.
+  w.ctx.job=JSON.stringify({clock:400,pos:r.value.pos,items:[{time:120,until:rescue(120,list,id)},{time:120},{time:50}]});
+  const at=JSON.parse(vm.runInContext('TrippyStudioCEP.longformPlan("P","K",JSON.parse(job))',w.ctx)).value.items.map(x=>x.at);near(at[0],108.02);assert.equal(at[1],null);near(at[2],55);
+  w.ctx.job=JSON.stringify({kind:"deaths",clock:400,pos:r.value.pos,ranges:[[103,137]]});assert.match(JSON.parse(vm.runInContext('TrippyStudioCEP.longformCut("P","K",JSON.parse(job))',w.ctx)).error,/keiner der gewählten Tode/);
+  // Vorschau: springt hin und spielt ab, ohne QE nur springen.
+  const log=[];w.project.activeSequence=w.seq;w.seq.setPlayerPosition=t=>log.push(Number(t)/TICKS);w.ctx.qe.stopPlayback=()=>log.push("stop");w.ctx.qe.startPlayback=()=>log.push("play");
+  assert.equal(w.host("longformPlay",{at:105}).value.playing,true);assert.deepEqual(log,["stop",105,"play"]);assert.equal(w.host("longformPlay",{stop:true}).value.playing,false);assert.equal(log.length,4);
+  delete w.ctx.qe.startPlayback;assert.equal(w.host("longformPlay",{at:105}).value.playing,false);
 });
 test("Plan meldet Items dieses Matches, die an anderer Stelle liegen",()=>{
   const w=world({video:2});w.game(0,300);w.seq.pos=0;

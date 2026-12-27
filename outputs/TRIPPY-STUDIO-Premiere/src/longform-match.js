@@ -4,6 +4,7 @@ const { call, mediaURL } = require("./bridge");
 const { load } = require("./longform-api");
 const { runPython } = require("./longform-python");
 const { pauses, real, cuts } = require("./longform-pauses");
+const deaths = require("./longform-deaths");
 const CACHE = "trippy.longform.gamedata.v1";
 const HISTORY = "trippy.longform.matches.v1", KEEP = 5;
 const ACCOUNT = "trippy.longform.account";
@@ -24,6 +25,10 @@ const finish = `
         <div class="l-row"><label>Spieluhr am Abspielkopf <input id="lMatchClock" type="text" placeholder="5:00"></label><button id="lMatchAnchor">Stelle neu übernehmen</button></div>
         <label class="l-row" id="lMatchPauseRow" hidden><input id="lMatchPause" type="checkbox" checked> <span id="lMatchPauseText"></span></label>
         <button id="lMatchCut" hidden>Pause rausschneiden</button>
+        <div id="lMatchDeaths" hidden><strong>Deine Tode</strong>
+          <small>„Ansehen“ springt zum Tod, damit du hörst, ob du dort etwas Wichtiges sagst. Häkchen weg = bleibt im Video. Geschnitten wird 3 s nach dem Tod bis 2 s vor dem Respawn, vor Items, Like/Abo und Musik.</small>
+          <div id="lMatchDeathList"></div>
+          <button id="lMatchDeathCut">Tode rausschneiden</button></div>
         <small id="lMatchHint"></small>
         <button class="primary" id="lMatchInsert">Ausgewählte Items einfügen</button></div>`;
 const HINT = "Abspielkopf auf eine Stelle mit sichtbarer Spieluhr stellen, dann die Zeit eintippen. Die Liste zeigt danach, wo jedes Item im Video landet.";
@@ -60,8 +65,9 @@ function history() {
 }
 function remember(id, info, hero) {
   const old = history(), before = old.find((m) => m.id === id);
-  const slim = { match_id: Number(id), match_pauses: (info.match_pauses || []).map((p) => ({ game_time_s: p.game_time_s, pause_duration_s: p.pause_duration_s })), players: info.players.map((p) => ({
+  const slim = { match_id: Number(id), duration_s: info.duration_s, match_pauses: (info.match_pauses || []).map((p) => ({ game_time_s: p.game_time_s, pause_duration_s: p.pause_duration_s })), players: info.players.map((p) => ({
     account_id: p.account_id, hero_id: p.hero_id, team: p.team, kills: p.kills, deaths: p.deaths, assists: p.assists,
+    death_details: Array.isArray(p.death_details) ? p.death_details.map((d) => ({ game_time_s: d.game_time_s, death_duration_s: d.death_duration_s })) : undefined,
     items: p.items.map((x) => ({ game_time_s: x.game_time_s, item_id: x.item_id })) })) };
   const list = [{ id, at: Date.now(), hero: hero || (before && before.hero) || "", info: slim }, ...old.filter((m) => m.id !== id)].slice(0, KEEP);
   try { rememberValue(HISTORY, JSON.stringify(list)); } catch (_) {}
@@ -75,9 +81,11 @@ function clock(text) {
 const time = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
 function init($, status, run, tab) {
-  let match = null, data = null, buys = [], shown = null, anchor = null, pending = null, checks = 0, breaks = [], sure = null;
+  let match = null, data = null, buys = [], shown = null, anchor = null, pending = null, checks = 0, breaks = [], sure = null, died = [], playing = null;
   // Spielzeit in Aufnahmezeit umrechnen; gilt für die Käufe und für die eingetippte Spieluhr.
   const inVideo = (t) => real(t, $("MatchPause").checked ? breaks : []);
+
+  const rescued = (b) => ({ time: inVideo(b.time), until: deaths.rescue(b.time, died, inVideo) });
 
   function count() { $("MatchCount").textContent = buys.filter((b) => b.on && b.file).length + " von " + buys.length + " gewählt"; }
   function places() {
@@ -87,7 +95,7 @@ function init($, status, run, tab) {
   async function check() {
     const list = buys, own = anchor, turn = ++checks;
     if (!own || !list.length) return;
-    const plan = await call("longformPlan", own.projectId, own.seqId, { clock: inVideo(own.clock), pos: own.pos, items: list.map((b) => ({ time: inVideo(b.time), file: "" })) });
+    const plan = await call("longformPlan", own.projectId, own.seqId, { clock: inVideo(own.clock), pos: own.pos, items: list.map((b) => ({ ...rescued(b), file: "" })) });
     if (turn !== checks) return;
     list.forEach((b, i) => { b.at = plan.items[i].at; }); places();
   }
@@ -109,7 +117,7 @@ function init($, status, run, tab) {
   };
   $("MatchPause").onchange = () => {
     try { if (anchor && $("MatchPause").checked) outsidePause(anchor.clock); } catch (e) { forget(e.message); return; }
-    check().catch((e) => forget(e.message));
+    deathSum(); check().catch((e) => forget(e.message));
   };
   // Schneidet auf einer Sequenzkopie; danach gehört die Spieluhr zur Kopie.
   $("MatchCut").onclick = () => run(async () => {
@@ -126,6 +134,56 @@ function init($, status, run, tab) {
     await check();
     status(Math.round(done.removed) + " s Pause herausgeschnitten. Offen ist jetzt die Kopie „" + done.name + "“, das Original ist unverändert.");
   });
+  // Gemeinsamer Anfang für alles, was die Spieluhr braucht.
+  async function placed() {
+    await pending;
+    if (!$("MatchClock").value.trim()) throw Error("Zuerst unten die Spieluhr am Abspielkopf eintippen, damit das Panel die Tode im Video findet.");
+    if (!anchor || anchor.text !== $("MatchClock").value) await capture();
+    const info = await tab.sequence();
+    if (info.seqId !== anchor.seqId) throw Error("Die Spieluhr gehört zu einer anderen Sequenz. „Stelle neu übernehmen“ klicken.");
+    if ($("MatchPause").checked) outsidePause(anchor.clock);
+    return info;
+  }
+  function deathSum() {
+    const on = died.filter((d) => d.on), sum = on.reduce((all, d) => { const s = deaths.span(d, inVideo); return s ? all + s[1] - s[0] : all; }, 0);
+    $("MatchDeathCut").disabled = !on.length;
+    $("MatchDeathCut").textContent = on.length ? on.length + (on.length === 1 ? " Tod" : " Tode") + " rausschneiden (" + Math.round(sum) + " s)" : "Kein Tod gewählt";
+  }
+  function deathList(player) {
+    playing = null; died = deaths.deaths(player, match.duration_s).map((d) => ({ ...d, on: true })).filter((d) => deaths.span(d, (t) => t));
+    $("MatchDeaths").hidden = !died.length;
+    $("MatchDeathList").replaceChildren(...died.map((d) => {
+      const row = document.createElement("div"), box = document.createElement("input"), text = document.createElement("span"), look = document.createElement("button");
+      box.type = "checkbox"; box.checked = true; box.onchange = () => { d.on = box.checked; deathSum(); }; box.setAttribute("aria-label", "Tod bei " + time(d.at) + " rausschneiden");
+      text.textContent = time(d.at) + " · " + Math.round(d.until - d.at) + " s tot"; look.textContent = "Ansehen"; d.look = look;
+      look.onclick = () => run(async () => {
+        const info = await placed(), again = playing === d;
+        if (playing) playing.look.textContent = "Ansehen";
+        playing = null;
+        if (again) { await call("longformPlay", info.projectId, info.seqId, { stop: true }); status("Angehalten."); return; }
+        const plan = await call("longformPlan", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, items: [{ time: inVideo(d.at), file: "" }, { time: deaths.span(d, inVideo)[0] + 0.5, file: "" }] });
+        if (!plan.items[0].at && plan.items[0].at !== 0) throw Error("Der Tod bei " + time(d.at) + " liegt nicht im Video.");
+        if (plan.items[1].at === null) throw Error("Der Tod bei " + time(d.at) + " ist schon herausgeschnitten.");
+        const done = await call("longformPlay", info.projectId, info.seqId, { at: plan.items[0].at });
+        if (done.playing) { playing = d; look.textContent = "Stopp"; }
+        status("Tod bei " + time(d.at) + ", im Video " + time(plan.items[0].at) + ". Respawn nach " + Math.round(d.until - d.at) + " s." + (done.playing ? "" : " Zum Abspielen in Premiere die Leertaste drücken."));
+      });
+      row.append(box, text, look); return row;
+    }));
+    deathSum();
+  }
+  $("MatchDeathCut").onclick = () => run(async () => {
+    const info = await placed(), chosen = died.filter((d) => d.on);
+    if (!chosen.length) throw Error("Kein Tod gewählt.");
+    if (playing) { playing.look.textContent = "Ansehen"; playing = null; }
+    await call("longformPlay", info.projectId, info.seqId, { stop: true });
+    status("Tode werden herausgeschnitten …");
+    const done = await call("longformCut", info.projectId, info.seqId, { kind: "deaths", clock: inVideo(anchor.clock), pos: anchor.pos, ranges: chosen.map((d) => deaths.span(d, inVideo)) });
+    anchor = { ...anchor, seqId: done.seqId, pos: done.pos };
+    $("MatchHint").textContent = "Spieluhr " + time(anchor.clock) + " gehört zu " + time(done.pos) + " im Video. Du kannst den Abspielkopf jetzt frei bewegen.";
+    await check();
+    status(done.count + (done.count === 1 ? " Tod" : " Tode") + " herausgeschnitten, " + Math.round(done.removed) + " s kürzer." + (done.count < chosen.length ? " " + (chosen.length - done.count) + " lagen nicht am Stück im Video." : "") + " Offen ist jetzt die Kopie „" + done.name + "“, das Original ist unverändert.");
+  });
   $("MatchAnchor").onclick = () => run(async () => { await pending; await capture(); status("Stelle übernommen."); });
   function present(b) {
     shown = b;
@@ -135,6 +193,7 @@ function init($, status, run, tab) {
   function render() {
     if (!match) return;
     const player = match.players.find((p) => String(p.account_id) === $("MatchPlayer").value);
+    if (died.owner !== player) { deathList(player); died.owner = player; }
     const icons = new Map(tab.items().map((a) => [a.token, a.file])), tier = Number($("MatchTier").value);
     buys = (player ? player.items : []).filter((x) => data.items[x.item_id])
       .map((x) => { const i = data.items[x.item_id]; return { time: x.game_time_s, name: i.name, file: icons.get(i.token), token: i.token, on: i.tier >= tier }; })
@@ -174,18 +233,18 @@ function init($, status, run, tab) {
     asked = ""; $("MatchAsk").hidden = true;
     match = null; $("MatchBox").hidden = $("MatchEnd").hidden = true;
     status("Match " + id + (steam ? " wird bei Steam abgefragt …" : " wird geladen …"));
-    const kept = history().find((m) => m.id === id && pauses(m.info));
+    const saved = history().find((m) => m.id === id && pauses(m.info)), kept = saved && deaths.complete(saved.info) ? saved : null;
     const own = kept ? { raw: { match_info: kept.info } } : await local(tab.script, id), tip = own.reason || TIP;
     let raw = own.raw;
     const offline = !!raw;
     try { raw = raw || await load("matches/" + id + "/metadata" + (steam ? "" : "?disable_steam=true")); }
-    catch (e) {
+    catch (e) { if (saved) raw = { match_info: saved.info }; else {
       if (steam || !e.missing) throw Error(e.message + " " + tip);
       asked = id; $("MatchAsk").hidden = false;
       $("MatchAskText").textContent = "Match " + id + " ist noch nicht gespeichert. Bitte die ID prüfen. " + (own.reason || "Am besten: " + TIP) + " Sonst über den Dienst, dort sind nur 2 Abfragen pro Stunde möglich.";
       status("Match " + id + " ist noch nicht gespeichert. Hinweis unter „Items aus Match“ beachten.");
       return;
-    }
+    } }
     const info = raw.match_info || raw;
     if (!Array.isArray(info.players) || !info.players.length) throw Error("Das Match enthält keine Spielerdaten.");
     for (const p of info.players) if (!Array.isArray(p.items)) p.items = [];
@@ -217,7 +276,7 @@ function init($, status, run, tab) {
     if (info.seqId !== anchor.seqId) throw Error("Die Spieluhr gehört zu einer anderen Sequenz. „Stelle neu übernehmen“ klicken.");
     tab.notes.clear();
     for (const b of chosen) jobs.push(await tab.job(b));
-    const plan = await call("longformPlan", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, items: chosen.map((b, i) => ({ time: inVideo(b.time), file: jobs[i].file, icon: b.file, token: b.token })) });
+    const plan = await call("longformPlan", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, items: chosen.map((b, i) => ({ ...rescued(b), file: jobs[i].file, icon: b.file, token: b.token })) });
     const todo = plan.items.map((p, i) => ({ ...p, job: jobs[i], name: chosen[i].name })).filter((p) => p.at !== null && !p.present).sort((a, b) => a.at - b.at);
     const missing = plan.items.filter((p) => p.at === null).length, present = plan.items.filter((p) => p.present).length;
     // Alte Einfügungen an anderer Stelle würden sonst doppelt erscheinen. Zweiter Klick fügt trotzdem ein.

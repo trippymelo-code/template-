@@ -65,9 +65,11 @@ def parse(data, match):
     for raw in info.get(4, []):
         p = fields(raw)
         items = [fields(x) for x in p.get(4, [])]
+        # Feldnummern an echten Dateien mit den Online-Daten verglichen: 1 = Zeitpunkt, 12 = Dauer bis zum Respawn.
+        died = [fields(x) for x in p.get(3, [])]
         players.append(dict(account_id=one(p, 1), hero_id=one(p, 12), team=one(p, 6), kills=one(p, 8), deaths=one(p, 9),
-                            assists=one(p, 10), items=[dict(game_time_s=one(x, 1), item_id=one(x, 2)) for x in items]))
-    return dict(match_info=dict(match_id=match, players=players, match_pauses=[
+                            assists=one(p, 10), death_details=[dict(game_time_s=one(x, 1), death_duration_s=one(x, 12)) for x in died], items=[dict(game_time_s=one(x, 1), item_id=one(x, 2)) for x in items]))
+    return dict(match_info=dict(match_id=match, duration_s=one(info, 1), players=players, match_pauses=[
         dict(game_time_s=one(p, 1), pause_duration_s=one(p, 2)) for p in map(fields, info.get(14, []))]))
 
 

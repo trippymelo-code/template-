@@ -633,6 +633,11 @@ summary {cursor:pointer}
 .l-modes button {flex:1}
 #longform .l-card > .l-row > label > input[type=checkbox] {margin:0 6px 0 0}
 #lMatchList img {width:26px;height:26px}
+#lMatchDeaths small {display:block;margin:4px 0}
+#lMatchDeathList {max-height:26vh;overflow-y:auto;margin:8px 0}
+#lMatchDeathList > div {display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid #30303a}
+#lMatchDeathList span {flex:1;min-width:0;font-variant-numeric:tabular-nums}
+#longform #lMatchDeathList input[type=checkbox] {margin:0}
 #lMatchList b {flex:none;width:42px;text-align:right;font-variant-numeric:tabular-nums}
 #longform #lMatchList input[type=checkbox],#longform .l-row input[type=checkbox],#music .l-row input[type=checkbox] {margin:0}
 #lStage {position:relative;width:100%;aspect-ratio:16/9;margin:8px 0;overflow:hidden;border:1px solid #454550;border-radius:5px;background:linear-gradient(135deg,#3d4a47,#2b2521);cursor:move;touch-action:none;user-select:none}
