@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30)** (Branch `main`) · [Vorab 0.2.32](https://github.com/trippymelo-code/template-/releases/tag/v0.2.32) (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
+**[Stabil 0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30)** (Branch `main`) · [Vorab 0.2.33](https://github.com/trippymelo-code/template-/releases/tag/v0.2.33) (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -15,9 +15,18 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 | eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 | als KI am Projekt arbeiten | [Regeln für KI-Agenten](AGENTS.md) |
 
-**Offen** · 0.2.32 ist nur teilweise in Premiere getestet: Items, Intro und Outro laufen, der Musik-Tab ist noch ungetestet. Rewind und Speed-Up sind abgesichert, der Live-Test steht aus. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
+**Offen** · 0.2.33 ist nur teilweise in Premiere getestet: Items, Intro, Outro und der Musik-Tab mit Twitch-VOD laufen. Das Herausschneiden der Tode und die Whoosh-Klänge sind noch ungetestet. Reverb, Demon Voice und Slow Pitch brechen derzeit ab. Rewind und Speed-Up sind abgesichert, der Live-Test steht aus. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
 
-## Vorabversion · 0.2.32
+## Vorabversion · 0.2.33
+
+- Longform: Eigene Tode aus dem Match als Liste ansehen und auf einer Sequenzkopie herausschneiden.
+- Intro: vier neue Whoosh-Klänge zur Auswahl, mit Anhören. Die Wahl wird gemerkt.
+- Musik-Tab: Twitch-VODs mit nur einer Tonspur werden erkannt. Die Automatik stellt dann nur die Musik ein, der Ton vom Video bleibt unverändert.
+- Musik blendet am Anfang weich ein (Standard 1 s).
+- Musik und eigene Dateien aus dem Dateidialog werden im Projekt wiedergefunden.
+- Weitere Korrekturen: Zeitcode bei 29,97 und 59,94 fps, leere Tonspuren, Spieluhr während einer Pause, fehlendes Netz beim Icon-Laden.
+
+Aus 0.2.32:
 
 - Spielpausen im Match werden eingerechnet: Items sitzen auch nach einer Pause an der richtigen Stelle.
 - Neuer Knopf „Pause rausschneiden“: schneidet Bild und Ton auf einer Sequenzkopie „· ohne Pause“, das Original bleibt unverändert.

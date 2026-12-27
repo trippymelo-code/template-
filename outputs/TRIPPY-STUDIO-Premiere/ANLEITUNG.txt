@@ -1,5 +1,15 @@
-TRIPPY STUDIO 0.2.32 – Schnellstart
-Neu in 0.2.32 · Vorabversion
+TRIPPY STUDIO 0.2.33 – Schnellstart
+Neu in 0.2.33 · Vorabversion
+- Longform: Eigene Tode aus dem Match als Liste ansehen und auf einer Sequenzkopie herausschneiden.
+- Intro: vier neue Whoosh-Klänge zur Auswahl, mit Anhören. Die Wahl wird gemerkt.
+- Musik-Tab: Twitch-VODs mit nur einer Tonspur werden erkannt. Die Automatik stellt dann nur die Musik ein, der Ton vom Video bleibt unverändert.
+- Musik blendet am Anfang weich ein (Standard 1 s).
+- Musik und eigene Dateien aus dem Dateidialog werden im Projekt wiedergefunden.
+- Weitere Korrekturen: Zeitcode bei 29,97 und 59,94 fps, leere Tonspuren, Spieluhr während einer Pause, fehlendes Netz beim Icon-Laden.
+
+Bekannt: Reverb, Demon Voice und Slow Pitch brechen derzeit ab.
+
+Neu in 0.2.32
 - Spielpausen im Match werden eingerechnet: Items sitzen auch nach einer Pause an der richtigen Stelle.
 - Neuer Knopf „Pause rausschneiden“: schneidet Bild und Ton auf einer Sequenzkopie „· ohne Pause“, das Original bleibt unverändert.
 - Eingefügte Items sind in Premiere wieder sichtbar. Sie werden direkt an der Zielstelle eingesetzt, damit die Reihenfolge auf der Spur stimmt.
