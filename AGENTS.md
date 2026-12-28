@@ -36,7 +36,7 @@ Shorts ab 0.2.20: V1 Hintergrund · V2 Facecam · V3 Facecam-Rahmen · V4 Item-B
 - Doku auf dieselbe Version und denselben Spurplan bringen: `README.md` (stabil und Vorabversion richtig benennen), `Roadmap.md`, `docs/Technik.md`, `docs/Praxis.md`, `docs/Pruefung.md`, `ANLEITUNG.txt`.
 - Beide Pakete bauen und prüfen (Ablauf in `docs/Release.md`). Nach dem Release Größe und SHA-256 beider ZIPs gegen GitHub prüfen und das installierte Panel gegen den Build vergleichen.
 - Notion vollständig aktualisieren, nicht nur den eigenen Eintrag: Patchverlauf (neuer Eintrag oben), KI-Arbeitsanweisung (Aktueller Stand, Tests, Spurplan, Kurz-Prompt, neueste Übergabe ganz oben), Startseite, Abnahme-Seite, bei Arbeit am Aktionsplan dessen Protokoll.
-- Desktop-Sicherung: beide ZIPs und `Release.md` nach `Desktop\TRIPPY STUDIO - Lokale Daten\02 Backups\Releases`, Kopfzeile in `01 Studio\Wegweiser.txt` auf die neue Version.
+- Desktop-Sicherung: neue ZIPs und `Release.md` nach `Desktop\TRIPPY STUDIO - Lokale Daten\02 Installation`, die vorherigen nach `03 Backups\Releases`; Kopfzeile in `01 Studio\Wegweiser.txt` auf die neue Version.
 
 ## Verboten ohne ausdrückliche Freigabe des Nutzers
 
