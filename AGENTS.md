@@ -1,7 +1,7 @@
 # Regeln für KI-Agenten · TRIPPY STUDIO
 
 Diese Datei gilt für jede KI, die in diesem Repository arbeitet (Claude, ChatGPT/Codex, Antigravity und andere).
-**Zuerst:** in Notion „TRIPPY STUDIO – KI-Arbeitsanweisung“ lesen und sich beim Projektstand nur an Notion halten. Die lokale `KI-Start.md` ist nicht mehr maßgeblich. Ohne Notion-Zugriff gelten diese Datei und `docs/`. `panel/panel.js` (Bundle) nie lesen, immer `src/`. Versionsgeschichte und alle Übergaben stehen in „TRIPPY STUDIO – Projektstand & Übergaben“; nur lesen, wenn die Aufgabe ältere Versionen, Regressionen oder alte Shorts betrifft.
+**Zuerst:** in Notion „TRIPPY STUDIO – KI-Arbeitsanweisung“ lesen und sich beim Projektstand nur an Notion halten. Ohne Notion-Zugriff gelten diese Datei und `docs/`. `panel/panel.js` (Bundle) nie lesen, immer `src/`. Versionsgeschichte und alle Übergaben stehen in „TRIPPY STUDIO – Projektstand & Übergaben“; nur lesen, wenn die Aufgabe ältere Versionen, Regressionen oder alte Shorts betrifft.
 
 ## Projekt
 
@@ -28,6 +28,7 @@ Diese Datei gilt für jede KI, die in diesem Repository arbeitet (Claude, ChatGP
 ## Spurplan (Quelle: `videoTracks()` in `src/core/timeline.js`)
 
 Shorts ab 0.2.20: V1 Hintergrund · V2 Facecam · V3 Facecam-Rahmen · V4 Item-Box · V5 Item-Rahmen · V6 Gameplay · V7 Branding · V8 Titel · V9 frei · V10 Outro · V11 Memes · V12 Flash und Deadlock-Assets · A1/A2 Audio · A3 Sound Library mit Ausweichen auf A4, A5 …
+Getrennter OBS-Ton (ab 0.2.31): A1 Gameplay · A2 Stimme · A6 Stream Mix (optional); Sounds nutzen A6 dann nicht und weichen auf A4, A5, A7 … aus.
 Ältere Shorts (`legacyItems`, `legacyCam`, `legacyTitles`) erkennt das Panel selbst. Für KI-Untertitel ist keine Spur reserviert.
 
 ## Bei jeder neuen Version
@@ -36,7 +37,7 @@ Shorts ab 0.2.20: V1 Hintergrund · V2 Facecam · V3 Facecam-Rahmen · V4 Item-B
 - Doku auf dieselbe Version und denselben Spurplan bringen: `README.md` (stabil und Vorabversion richtig benennen), `Roadmap.md`, `docs/Technik.md`, `docs/Praxis.md`, `docs/Pruefung.md`, `ANLEITUNG.txt`.
 - Beide Pakete bauen und prüfen (Ablauf in `docs/Release.md`). Nach dem Release Größe und SHA-256 beider ZIPs gegen GitHub prüfen und das installierte Panel gegen den Build vergleichen.
 - Notion vollständig aktualisieren, nicht nur den eigenen Eintrag: Patchverlauf (neuer Eintrag oben), KI-Arbeitsanweisung (Aktueller Stand, Tests, Spurplan, Kurz-Prompt, neueste Übergabe ganz oben), Startseite, Abnahme-Seite, bei Arbeit am Aktionsplan dessen Protokoll.
-- Desktop-Sicherung: beide ZIPs und `Release.md` nach `Desktop\TRIPPY STUDIO - Lokale Daten\02 Backups\Releases`, Kopfzeile in `01 Studio\Wegweiser.txt` auf die neue Version.
+- Desktop: neue ZIPs und `Release.md` nach `Desktop\TRIPPY STUDIO - Lokale Daten\02 Installation`, die vorherigen nach `03 Backups\Releases`; Stand-Zeile in `00 Start hier\LIESMICH.md` anpassen.
 
 ## Verboten ohne ausdrückliche Freigabe des Nutzers
 
