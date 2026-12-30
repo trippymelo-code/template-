@@ -1,4 +1,4 @@
-# Aufbau und Datenhaltung · 0.2.30
+# Aufbau und Datenhaltung · 0.2.33
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Diagnose](Pruefung.md) · [Release](Release.md)
 
@@ -24,10 +24,30 @@ Maßgeblich ist `videoTracks()` in [timeline.js](../outputs/TRIPPY-STUDIO-Premie
 | V5 / V4 | Item-Rahmen über Item-Box und HUD-Ausschnitten. |
 | V3 / V2 | Facecam-Rahmen über Facecam. Reaction Zoom auf Facecam. |
 | V1 | Hintergrund. |
-| A1 / A2 | Quellton und gegebenenfalls zusätzliche Tonspur. Ein gemischter Eingang liefert keine getrennten Stimmen. |
+| A1 / A2 | Quellton und gegebenenfalls zusätzliche Tonspur. Bei getrenntem OBS-Ton (ab 0.2.31) A1 Gameplay und A2 Stimme. Ein gemischter Eingang liefert keine getrennten Stimmen. |
 | A3 (A4, A5 …) | Sound Library. Ist A3 belegt oder gesperrt, weicht das Panel auf die nächste freie Tonspur aus und legt bei Bedarf eine an. „Nur A3 nutzen“ stellt den Abbruch wieder her. |
+| A6 | Stream Mix bei getrenntem OBS-Ton, optional. Sounds lassen A6 dann frei und weichen auf A4, A5, A7 … aus. |
 
 **Alte Projekte.** Shorts bis 0.2.19 (`legacyItems`) haben Facecam V2, Gameplay V3, Branding V4, Titel V5, Facecam-Rahmen V7, Items V8 und Item-Rahmen V9. Bis einschließlich 0.1.23 lagen Titel und Branding auf V4/V5, bis 0.1.24 Gameplay und Facecam auf V2/V3. Die Zuordnung wird beim Laden aus den Medien und dem XML ermittelt. Vor manueller Umsortierung die Projektkopie prüfen. Die nullbasierten Indizes im Code liegen um eins unter der sichtbaren Spurnummer.
+
+## Getrennter OBS-Ton (ab 0.2.31)
+
+[audio-tracks.js](../outputs/TRIPPY-STUDIO-Premiere/src/core/audio-tracks.js) ordnet die Tonspuren einer mehrspurigen Quelle zu. Erkannt wird der OBS-Aufbau A1 Gameplay, A2 Stream Mix, A3 Mikrofon. Im Short liegen danach A1 Gameplay, A2 Stimme und A6 Stream Mix. Ist die Belegung nicht eindeutig, verlangt das Panel unter „Tonspuren“ eine Auswahl oder „Gesamtton“. Quellen mit nur einer belegten Spur bleiben beim Gesamtton.
+
+## Longform, Musik und Stimme (ab 0.2.31)
+
+**Longform** ([longform-tab.js](../outputs/TRIPPY-STUDIO-Premiere/src/longform-tab.js)) arbeitet nur in 16:9-Sequenzen und lehnt `SHORT_`-Sequenzen ab. Einen festen Spurplan gibt es dort nicht:
+
+- **Bild:** erste freie Spur über allen Clips im Zeitfenster, frühestens V2. Fehlt sie, legt der Host eine an.
+- **Sounds:** ab A2 nur leere Spuren oder Spuren, auf denen ausschließlich derselbe Sound liegt. Sonst kommt eine neue Spur dazu.
+- **Schnitte:** „Pause rausschneiden“ und „Tode rausschneiden“ arbeiten auf einer Sequenzkopie („· ohne Pause“, „· ohne Tode“). Liegen im Schnittbereich Musik, Standbilder oder Schnittkanten, bricht der Host vorher ab. Verändertes Tempo im Gameplay wird nicht unterstützt.
+- **„Zurück“** kennt nur Einfügungen seit dem Öffnen des Panels.
+
+**Match-Daten** ([longform-match.js](../outputs/TRIPPY-STUDIO-Premiere/src/longform-match.js)) sucht das Panel zuerst in den fünf zuletzt geladenen Matches, dann im lokalen Steam-Zwischenspeicher (Python 3.14 oder neuer) und zuletzt bei `api.deadlock-api.com`. Gesendet wird die Match-ID. Eine neue Steam-Abfrage über den Dienst startet erst nach Bestätigung, möglich sind 2 pro Stunde. [longform-pauses.js](../outputs/TRIPPY-STUDIO-Premiere/src/longform-pauses.js) rechnet Spielzeit in Aufnahmezeit um, [longform-deaths.js](../outputs/TRIPPY-STUDIO-Premiere/src/longform-deaths.js) bestimmt die Schnittbereiche: 3 s nach dem Tod bis 2 s vor dem Respawn.
+
+**Musik** ([music-tab.js](../outputs/TRIPPY-STUDIO-Premiere/src/music-tab.js)) belegt eine leere Tonspur, in Shorts ab A7, sonst ab A2. Die Automatik misst bis zu fünf Ausschnitte je Spur auf einer Messkopie, die danach gelöscht wird. Ziel für die Stimme sind −16 LUFS, Game und Musik liegen um den eingestellten Abstand darunter. Beim Twitch-VOD bleibt der Videoton unverändert und nur die Musik wird angepasst ([music-balance.js](../outputs/TRIPPY-STUDIO-Premiere/src/music-balance.js)).
+
+**Stimme** ([voice-tab.js](../outputs/TRIPPY-STUDIO-Premiere/src/voice-tab.js), Tab Effekte) wirkt nur in Shorts. Der erste Effekt legt eine Kopie „· Stimme“ an. **Bekannter Fehler in 0.2.33:** Reverb, Demon Voice und Slow Pitch brechen ab, Premiere schneidet an falscher Stelle.
 
 ## Was wird live geändert?
 
@@ -44,6 +64,7 @@ Maßgeblich ist `videoTracks()` in [timeline.js](../outputs/TRIPPY-STUDIO-Premie
 | `01 Studio/Presets/Bibliothek.json` | Das Panel spiegelt die CEP-Bibliothek nach einer Eingabepause und liest die Kopie bei leerem CEP-Speicher. |
 | Quellmedien und `01 Studio/Short-Medien/Projekt-…` (früher `TRIPPY STUDIO Medien`) bzw. gewählter Ausgabeordner | XML, `Einstellungen.json`, Grafiken und ggf. `Textebenen.json`. Zusammen mit dem Projekt sichern. |
 | CEP-Speicher des Benutzers | Presets und letzte Werte in `trippy.library.v1`, Anordnung, Effektverlauf und Zuordnungen zu Shorts. Benannte Presets zusätzlich als JSON exportieren. |
+| `01 Studio/Longform-Medien` | Intro- und Outro-Grafiken, Item-Karten, Pop-Sound und Whoosh-Klänge. Longform-Projekte verweisen auf diese Dateien, deshalb mit dem Projekt sichern. |
 | Lokale Bibliotheken 07, 08 und 09 | Medien, Kataloge und Werkzeuge. Für die Wiederherstellung verwendete Dateien samt Pfaden erhalten. |
 | Premiere-Profil | Arbeitsbereiche und Tastenkürzel. Ein Reset der Panel-Anordnung stellt diese nicht wieder her. |
 

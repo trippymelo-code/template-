@@ -2,7 +2,7 @@
 
 [Projektübersicht](../README.md) · [Technik](Technik.md) · [Fehlersuche und Abnahme](Pruefung.md) · [Veröffentlichung](Release.md)
 
-Diese Anleitung gilt für [0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30) unter Windows mit Premiere Pro 26.
+Diese Anleitung gilt für [0.2.33](https://github.com/trippymelo-code/template-/releases/tag/v0.2.33) (Vorabversion) unter Windows mit Premiere Pro 26. In der stabilen Version [0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30) fehlen Longform, Musik, Stimmeffekte und der getrennte OBS-Ton.
 
 - Feintuning sitzt direkt im Kopf von „Short-Setup“.
 - Die Meme-Bibliothek zeigt standardmäßig alle Medien. „Suche & Filter“ blendet Suche und Discord-Kanäle ein. Aktive Filter bleiben erkennbar.
@@ -43,7 +43,29 @@ Unter `Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio` liegen das Panel, die dre
 | Sounds | Wellenform und Pegel prüfen, leise vorhören. Dauer ab Dateianfang oder ganze Datei wählen. Lautstärke einstellen und einfügen (ab A3). | Ist A3 belegt, weicht das Panel auf A4, A5 … aus. Mit „Nur A3 nutzen“ kürzen oder freie Stelle wählen. Die Datei kann über das Bildende hinausreichen. Endpunkt vor dem Export prüfen. |
 | Assets | Lokales Paket wählen und PNG auf V12 einsetzen. | V12 ist auch die Flash-Spur. Beide brauchen freie Zeit. |
 
+Hat die Quelle mehrere Tonspuren, erscheint „Tonspuren“. Dort die Stimme und bei Bedarf den Stream Mix wählen oder mit „Gesamtton“ alles zusammen lassen.
+
+**Stimmeffekte** (Tab Effekte → Stimme): Reverb, Demon Voice und Slow Pitch brechen in 0.2.33 ab. Bis zur Korrektur nicht verwenden.
+
 Die Live-Größe bei Memes und Assets greift auf den zuletzt im jeweiligen Tab eingefügten Clip zu. Der optionale Dreifach-Flash enthält blinkendes Licht. Seine drei Impulse brauchen die volle eingestellte Dauer von 1,2 bis 5 Sekunden.
+
+## Longform-Video (16:9)
+
+Tab **Longform** in einer 16:9-Sequenz öffnen. Reihenfolge einhalten: erst schneiden, dann Bausteine und Musik einfügen. Liegt im Schnittbereich schon ein Item, Like/Abo oder Musik, bricht das Panel ab.
+
+1. Unter Items **Aus Match** wählen, Match-ID eingeben und laden. Den eigenen Helden auswählen. Fehlt das Match, es einmal in der Match-Historie von Deadlock öffnen und erneut laden.
+2. Abspielkopf auf eine Stelle mit sichtbarer Spieluhr setzen und die Zeit eintippen, z. B. `5:00`. Nicht während einer Spielpause.
+3. Bei Bedarf **Pause rausschneiden** und **Tode rausschneiden**. Tode vorher mit „Ansehen“ prüfen und das Häkchen entfernen, wenn eine Stelle bleiben soll. Danach ist die Sequenzkopie offen, das Original bleibt unverändert. Das Herausschneiden der Tode ist noch nicht live geprüft, deshalb auf einer Projektkopie testen.
+4. Items auswählen, Ansicht, Position und Größe einstellen und **Ausgewählte Items einfügen**. „Einzelnes Item“ setzt ein Item am Abspielkopf ein.
+5. **Longform-Video erstellen** setzt Intro, Like/Abo und Outro. Vorhandene Bausteine werden nicht doppelt eingefügt. Im Bereich des Intros darf kein Schnitt im Gameplay liegen.
+
+„Zurück“ nimmt das letzte Einfügen heraus, solange das Panel offen ist.
+
+## Musik und Lautstärke
+
+1. Tab **Musik** → „Musik hinzufügen …“, Reihenfolge und Ein-/Ausblenden festlegen, dann **Musik einfügen**.
+2. Im Mischpult prüfen, was auf welcher Spur liegt: Mikrofon und Game-Sound getrennt oder **Twitch-VOD**, wenn beides gemischt ist. Beim VOD ändert die Automatik nur die Musik.
+3. Vor **Automatisch einstellen** in Premiere Solo ausschalten. Während der Messung ist Premiere kurz beschäftigt. Danach lässt sich jede Spur von Hand nachregeln. „Automatik zurücknehmen“ stellt die vorherigen Pegel wieder her.
 
 ## Wo kommen Medien her?
 
