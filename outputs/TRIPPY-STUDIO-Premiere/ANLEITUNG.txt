@@ -1,13 +1,18 @@
-TRIPPY STUDIO 0.2.33 – Schnellstart
-Neu in 0.2.33 · Vorabversion
+TRIPPY STUDIO 0.2.34 – Schnellstart
+Neu in 0.2.34 · Vorabversion
+- Longform: Items fliegen vom näheren Bildrand rein, pulsieren leicht und fliegen wieder raus. „Reinfliegen + Puls“ ist Standard, „Pop“ bleibt im Feld „Animation“ wählbar.
+- „Items anpassen“ und „Alle Items entfernen“ erkennen beide Animationen.
+- Musik-Tab: Neue Auswahl „Soundeffekt“ im Mischpult. Der Like/Abo-Sound wird erkannt, hat einen eigenen Abstandsregler und wird von der Automatik mit eingestellt.
+
+Bekannt: Reverb, Demon Voice und Slow Pitch brechen derzeit ab.
+
+Neu in 0.2.33
 - Longform: Eigene Tode aus dem Match als Liste ansehen und auf einer Sequenzkopie herausschneiden.
 - Intro: vier neue Whoosh-Klänge zur Auswahl, mit Anhören. Die Wahl wird gemerkt.
 - Musik-Tab: Twitch-VODs mit nur einer Tonspur werden erkannt. Die Automatik stellt dann nur die Musik ein, der Ton vom Video bleibt unverändert.
 - Musik blendet am Anfang weich ein (Standard 1 s).
 - Musik und eigene Dateien aus dem Dateidialog werden im Projekt wiedergefunden.
 - Weitere Korrekturen: Zeitcode bei 29,97 und 59,94 fps, leere Tonspuren, Spieluhr während einer Pause, fehlendes Netz beim Icon-Laden.
-
-Bekannt: Reverb, Demon Voice und Slow Pitch brechen derzeit ab.
 
 Neu in 0.2.32
 - Spielpausen im Match werden eingerechnet: Items sitzen auch nach einer Pause an der richtigen Stelle.
