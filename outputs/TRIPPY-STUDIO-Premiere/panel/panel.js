@@ -4261,7 +4261,7 @@
     "package.json"(exports, module) {
       module.exports = {
         name: "trippy-studio-premiere",
-        version: "0.2.33",
+        version: "0.2.34",
         private: true,
         description: "TRIPPY STUDIO CEP-Panel f\xFCr Adobe Premiere Pro 26 (Windows)",
         scripts: {
@@ -11046,11 +11046,12 @@ ${view.markup}
     "src/music-balance.js"(exports, module) {
       var VOICE = -16;
       var STEMS = { Gameplay: "game", Stimme: "mic", "Stream Mix": "mix" };
-      var ROLES = { mic: "Mikrofon", game: "Game-Sound", music: "Musik", mix: "Stream Mix", vod: "Twitch-VOD" };
+      var ROLES = { mic: "Mikrofon", game: "Game-Sound", music: "Musik", mix: "Stream Mix", vod: "Twitch-VOD", sfx: "Soundeffekt" };
       var VIDEO = /\.(mp4|mkv|mov|ts|m2ts|flv|webm|avi)$/i;
       function guess(info) {
         const out = {}, at = (i) => info.tracks.find((t) => t.index === i && !t.music), a = at(0), b = at(1), c = at(2);
         for (const t of info.tracks) if (t.music) out[t.index] = "music";
+        else if (/(^|[\\/])Like-Abo-Glocke\.wav$/i.test(t.file)) out[t.index] = "sfx";
         if (info.isShort) {
           for (const t of info.tracks) if (STEMS[t.stem]) out[t.index] = STEMS[t.stem];
         } else if (a && b && c && a.file && a.file === b.file && a.file === c.file) {
@@ -11072,7 +11073,7 @@ ${view.markup}
       }
       function balance(tracks, quieter) {
         const vod = tracks.find((t) => t.role === "vod");
-        const target = vod ? { music: vod.lufs - quieter.music } : { mic: VOICE, game: VOICE - quieter.game, music: VOICE - quieter.music };
+        const target = vod ? { music: vod.lufs - quieter.music, sfx: vod.lufs - quieter.sfx } : { mic: VOICE, game: VOICE - quieter.game, music: VOICE - quieter.music, sfx: VOICE - quieter.sfx };
         const room = (t) => Math.min(-3 - t.peak, 15 - t.db), down = (v) => Math.floor(v * 10 + 1e-6) / 10;
         let shift = 0;
         if (!vod) {
@@ -11111,10 +11112,11 @@ ${view.markup}
       <div id="uTracks"></div><small id="uHint"></small>
       <label class="l-row" id="uGameRow" hidden>Game leiser als Stimme <input id="uGame" type="range" min="0" max="24" value="8"> <output id="uGameText"></output></label>
       <label class="l-row"><span id="uMusicLabel">Musik leiser als Video</span> <input id="uMusic" type="range" min="4" max="34" value="14"> <output id="uMusicText"></output></label>
+      <label class="l-row" id="uSfxRow" hidden><span id="uSfxLabel">Soundeffekt leiser als Video</span> <input id="uSfx" type="range" min="0" max="30" value="14"> <output id="uSfxText"></output></label>
       <button class="primary" id="uBalance">Automatisch einstellen</button>
       <button id="uUndo" disabled>Automatik zur\xFCcknehmen</button>
       <small>Die Automatik misst f\xFCnf Stellen im Video. Premiere ist dabei kurz besch\xE4ftigt. Solo in Premiere vorher ausschalten, sonst stimmt die Messung nicht. Danach kannst du jede Spur oben von Hand nachregeln.</small></section>`;
-        let state = { files: [], repeat: true, auto: true, fadeIn: 1, fade: 3, game: 8, music: 14 };
+        let state = { files: [], repeat: true, auto: true, fadeIn: 1, fade: 3, game: 8, music: 14, sfx: 14 };
         try {
           state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) };
         } catch (_) {
@@ -11166,7 +11168,7 @@ ${view.markup}
             save2();
           };
         }
-        for (const [id, key] of [["Game", "game"], ["Music", "music"]]) {
+        for (const [id, key] of [["Game", "game"], ["Music", "music"], ["Sfx", "sfx"]]) {
           const text = () => {
             $(id + "Text").textContent = $(id).value + " dB";
           };
@@ -11200,7 +11202,10 @@ ${view.markup}
             own = JSON.parse(localStorage.getItem(rolesKey(seq))) || {};
           } catch (_) {
           }
-          roles = { ...guess(info), ...own };
+          const found = guess(info);
+          for (const i of Object.keys(own)) if (own[i] === "none") own[i] = "";
+          else if (own[i] === "" && found[i] === "sfx") delete own[i];
+          roles = { ...found, ...own };
           for (const t of info.tracks) if (t.music) roles[t.index] = "music";
           else if (roles[t.index] === "music" && own[t.index] !== "music") delete roles[t.index];
           render2();
@@ -11210,8 +11215,10 @@ ${view.markup}
           const vod = info.tracks.find((t) => roles[t.index] === "vod"), split = !vod && info.tracks.some((t) => ["mic", "game"].includes(roles[t.index]));
           $("GameRow").hidden = !split;
           $("MusicLabel").textContent = "Musik leiser als " + (split ? "Stimme" : "Video");
+          $("SfxRow").hidden = !info.tracks.some((t) => roles[t.index] === "sfx");
+          $("SfxLabel").textContent = "Soundeffekt leiser als " + (split ? "Stimme" : "Video");
           const mix = info.tracks.find((t) => roles[t.index] === "mix" && !t.muted);
-          $("Hint").textContent = !info.tracks.length ? "In der Sequenz liegt kein Ton." : vod ? "A" + (vod.index + 1) + " ist ein Twitch-VOD: Stimme und Game sind schon gemischt. Die Automatik stellt nur die Musik ein." : mix ? "A" + (mix.index + 1) + " Stream Mix ist h\xF6rbar. Er enth\xE4lt meist schon Stimme und Game, dann ist beides doppelt. In Premiere stummschalten." : !Object.values(roles).some((r) => r === "mic" || r === "game") ? "W\xE4hle je Spur, was dort liegt: Twitch-VOD, wenn Stimme und Game zusammen sind, sonst Mikrofon und Game-Sound." : "";
+          $("Hint").textContent = !info.tracks.length ? "In der Sequenz liegt kein Ton." : vod ? "A" + (vod.index + 1) + " ist ein Twitch-VOD: Stimme und Game sind schon gemischt. Die Automatik stellt nur Musik und Soundeffekte ein." : mix ? "A" + (mix.index + 1) + " Stream Mix ist h\xF6rbar. Er enth\xE4lt meist schon Stimme und Game, dann ist beides doppelt. In Premiere stummschalten." : !Object.values(roles).some((r) => r === "mic" || r === "game") ? "W\xE4hle je Spur, was dort liegt: Twitch-VOD, wenn Stimme und Game zusammen sind, sonst Mikrofon und Game-Sound." : "";
         }
         const forget = (index) => {
           if (undo) undo.tracks = index === void 0 ? [] : undo.tracks.filter((t) => t.index !== index);
@@ -11230,7 +11237,7 @@ ${view.markup}
             role.setAttribute("aria-label", "Inhalt von A" + (t.index + 1));
             role.onchange = () => {
               roles[t.index] = role.value;
-              remember(rolesKey(info), JSON.stringify(Object.fromEntries(info.tracks.filter((x) => !x.music).map((x) => [x.index, roles[x.index] || ""]))));
+              remember(rolesKey(info), JSON.stringify(Object.fromEntries(info.tracks.filter((x) => !x.music).map((x) => [x.index, roles[x.index] || "none"]))));
               hint();
             };
             slider.type = "range";
@@ -11289,22 +11296,32 @@ ${view.markup}
             }
           }
         }
+        function effect(t) {
+          try {
+            const found = loudness([decode(disk.readFileSync(t.file))]);
+            return found && { index: t.index, role: "sfx", db: t.db, lufs: found.lufs + t.db, peak: found.peak + t.db };
+          } catch (_) {
+            return null;
+          }
+        }
         async function auto(seq, prefix) {
           await load(seq);
-          const tracks = info.tracks.filter((t) => (isVod() ? ["vod", "music"] : ["mic", "game", "music"]).includes(roles[t.index]) && !t.muted && !t.locked && t.db > -200);
-          if (!tracks.some((t) => roles[t.index] !== "music")) throw Error(prefix + "W\xE4hle im Mischpult, auf welcher Spur das Twitch-VOD oder Mikrofon und Game-Sound liegen. Die Spur darf nicht stumm oder gesperrt sein. Dann \u201EAutomatisch einstellen\u201C klicken.");
-          if (isVod() && !tracks.some((t) => roles[t.index] === "music")) throw Error(prefix + "Zuerst Musik einf\xFCgen. Beim Twitch-VOD wird nur die Musik eingestellt.");
+          const tracks = info.tracks.filter((t) => (isVod() ? ["vod", "music", "sfx"] : ["mic", "game", "music", "sfx"]).includes(roles[t.index]) && !t.muted && !t.locked && t.db > -200);
+          if (!tracks.some((t) => !["music", "sfx"].includes(roles[t.index]))) throw Error(prefix + "W\xE4hle im Mischpult, auf welcher Spur das Twitch-VOD oder Mikrofon und Game-Sound liegen. Die Spur darf nicht stumm oder gesperrt sein. Dann \u201EAutomatisch einstellen\u201C klicken.");
+          if (isVod() && !tracks.some((t) => ["music", "sfx"].includes(roles[t.index]))) throw Error(prefix + "Zuerst Musik einf\xFCgen. Beim Twitch-VOD werden nur Musik und Soundeffekte eingestellt.");
           status2(prefix + "Premiere misst die Lautst\xE4rke \u2026");
-          const measured = await measure(seq, tracks);
+          const effects = tracks.filter((t) => roles[t.index] === "sfx"), sounds = effects.map(effect).filter(Boolean);
+          const measured = await measure(seq, tracks.filter((t) => !effects.includes(t)));
           if (isVod() && measured.list.length && !measured.list.some((m) => m.role === "vod")) throw Error(prefix + "Auf der VOD-Spur ist an den gemessenen Stellen kein Ton zu h\xF6ren.");
-          const change = balance(measured.list, state).filter((c) => Math.abs(c.delta) >= 0.1);
+          const change = balance([...measured.list, ...sounds], state).filter((c) => Math.abs(c.delta) >= 0.1);
           if (!measured.list.length) throw Error(prefix + "An den gemessenen Stellen ist kein Ton zu h\xF6ren.");
           if (change.length) await call2("musicLevels", seq.projectId, seq.seqId, { tracks: change });
           undo = change.length ? { seqId: seq.seqId, tracks: change.map((c) => ({ index: c.index, delta: -c.delta })) } : null;
           $("Undo").disabled = !undo;
           await load(seq);
-          const silent = tracks.filter((t) => !measured.list.some((m) => m.index === t.index)).map((t) => "A" + (t.index + 1));
-          status2(prefix + (change.length ? "Eingestellt: " + change.map((c) => (ROLES[roles[c.index]] || "A" + (c.index + 1)) + " " + show(c.delta)).join(", ") + "." : "Die Lautst\xE4rke passt schon.") + (silent.length ? " Ohne Ton: " + silent.join(", ") + "." : "") + (measured.note ? " " + measured.note : ""));
+          const unknown = effects.filter((t) => !sounds.some((s2) => s2.index === t.index)).map((t) => "A" + (t.index + 1));
+          const silent = tracks.filter((t) => !effects.includes(t) && !measured.list.some((m) => m.index === t.index)).map((t) => "A" + (t.index + 1));
+          status2(prefix + (change.length ? "Eingestellt: " + change.map((c) => (ROLES[roles[c.index]] || "A" + (c.index + 1)) + " " + show(c.delta)).join(", ") + "." : "Die Lautst\xE4rke passt schon.") + (unknown.length ? " " + unknown.join(", ") + " ist zu kurz oder kein passendes WAV zum Messen, bitte von Hand regeln." : "") + (silent.length ? " Ohne Ton: " + silent.join(", ") + "." : "") + (measured.note ? " " + measured.note : ""));
         }
         $("Balance").onclick = () => run2(async () => auto(await sequence(), ""));
         $("Undo").onclick = () => run2(async () => {

@@ -560,6 +560,10 @@ test("Automatik: Abstände, Spitzen und Grenzen",()=>{
   assert.deepEqual(run(t("mic",-65,0),t("music",0)),[-3,-79]); // extreme Pegel bleiben im erlaubten Bereich
   // Twitch-VOD: Das Video bleibt, wie es ist; nur die Musik richtet sich danach.
   assert.deepEqual(balance([{...t("vod",-22,-1),index:0},{...t("music",-12,-1,-18),index:3}],q),[{index:3,delta:-24}]);
+  // Like/Abo-Sound: eigener Abstand zur Stimme oder zum VOD, Premiere erlaubt höchstens +15 dB.
+  const fx={...q,sfx:14};assert.deepEqual(balance([t("mic",-26),t("sfx",-30.6,-13,6)],fx).map(x=>x.delta),[10,.6]);
+  assert.deepEqual(balance([t("vod",-22),t("sfx",-30.6,-13,6)],fx).map(x=>x.delta),[-5.4]);
+  assert.deepEqual(balance([t("mic",-26),t("sfx",-30.6,-13,6)],{...q,sfx:0}).map(x=>x.delta),[10,9]);
   assert.deepEqual(ranges(0,60),[[0,60]]);assert.deepEqual(ranges(0,1000)[0],[90,110]);assert.equal(ranges(0,2700).length,5);
   assert.ok(ranges(100,280).every(([a,b])=>a>=100&&b<=280)); // kurzer Song in langem Video
   const k=(index,file,music=false)=>({index,file,music});
@@ -567,6 +571,7 @@ test("Automatik: Abstände, Spitzen und Grenzen",()=>{
   assert.deepEqual(guess({tracks:[k(0,"a"),k(1,"b")]}),{});assert.deepEqual(guess({isShort:true,tracks:[k(0,"a"),k(1,"b")]}),{});
   // Eine Tonspur mit Video = VOD; Pop- und Like-Sounds daneben stören nicht. Gleiche Datei auf zwei Spuren ist kein VOD.
   assert.deepEqual(guess({tracks:[k(0,"C:/vod.mp4"),k(1,"C:/pop.wav"),k(2,"C:/Like.mov"),k(3,"m.mp3",true)]}),{0:"vod",3:"music"});
+  assert.deepEqual(guess({tracks:[k(0,"C:/vod.mp4"),k(2,"C:\\Longform-Medien\\Like-Abo-Glocke.wav")]}),{0:"vod",2:"sfx"});
   assert.deepEqual(guess({tracks:[k(0,"C:/a.mkv"),k(1,"C:/a.mkv")]}),{});assert.deepEqual(guess({isShort:true,tracks:[k(0,"C:/a.mp4")]}),{});
   assert.deepEqual(guess({isShort:true,tracks:["Gameplay","Stimme","","","","Stream Mix"].map((stem,i)=>({...k(i,"a"),stem}))}),{0:"game",1:"mic",5:"mix"});
 });
@@ -720,6 +725,36 @@ test("Panel: Musik-Tab fügt ein, misst, stellt ein und nimmt zurück",async t=>
   assert.equal(by("uGameRow").hidden,true);assert.match(by("uMusicLabel").textContent,/Video/);assert.match(by("uHint").textContent,/A1.*Twitch-VOD/);
   const vorher=db[3];by("uMusic").value=20;by("uMusic").onchange();await click("uBalance");is(0,0);is(3,vorher-6);assert.match(said(),/Eingestellt: Musik -6,\d dB\./);
   const stand=db[3];quiet=true;await click("uBalance");assert.match(said(),/VOD-Spur.*kein Ton/);assert.equal(db[3],stand);
+});
+test("Panel: Like/Abo-Sound im Mischpult auswählen, einstellen und mit der Automatik abstimmen",async t=>{
+  const {JSDOM}=require("jsdom"),{encode}=require("../src/wav"),home=fs.mkdtempSync(path.join(os.tmpdir(),"glocke-")),bell=path.join(home,"Like-Abo-Glocke.wav"),short=path.join(home,"pop.wav");
+  const wav=(amp,n)=>{const d=Float32Array.from({length:n},(_,i)=>amp*Math.sin(2*Math.PI*997*i/48000));return encode([d,d],48000);};
+  fs.writeFileSync(bell,wav(.01,96000));fs.writeFileSync(short,wav(.1,4800)); // -40 LUFS; Pop zu kurz zum Messen
+  const dom=new JSDOM(fs.readFileSync(path.join(panel,"index.html"),"utf8"),{url:"https://panel.invalid",runScripts:"outside-only"}),w=dom.window,by=id=>w.document.getElementById(id);
+  t.after(()=>{w.close();fs.rmSync(home,{recursive:true,force:true});});
+  const db=[0,0,6,-6],files=["C:/match.mp4","C:/match.mp4",bell,short],calls=[];
+  w.cep_node={require:x=>x==="os"?{...os,homedir:()=>home,tmpdir:()=>home}:require(x)};
+  w.__adobe_cep__={getSystemPath:()=>"",evalScript(code,cb){
+    const m=/TrippyStudioCEP\.(\w+)\((.*)\)$/s.exec(code),job=JSON.parse("["+m[2]+"]")[2],ok=value=>cb(JSON.stringify({ok:true,value}));if(m[1]!=="playhead")calls.push([m[1],job]);
+    if(m[1]==="musicInfo")return ok({name:"M",isShort:false,end:300,tracks:files.map((file,index)=>({index,clips:1,name:"R",file,from:0,until:index>1?20:300,muted:false,locked:false,music:false,db:db[index],uneven:false}))});
+    if(m[1]==="musicLevels"){for(const x of job.tracks)db[x.index]+=x.delta;return ok({changed:1});}
+    if(m[1]==="musicMeasure")return ok({note:"",tracks:job.tracks.map(index=>{const f=path.join(job.dir,index+".wav");fs.writeFileSync(f,wav(index?.05:.1,48000));return {index,files:[f]};})});
+    ok({projectId:"P",seqId:"S",seqName:"M",isShort:false,playhead:0});}};
+  // Vor diesem Update gespeichert: A3 stand mangels Auswahl auf „Sonstiges“.
+  w.localStorage.setItem("trippy.music.roles.S",JSON.stringify({0:"game",1:"mic",2:"",3:""}));
+  w.HTMLCanvasElement.prototype.getContext=()=>null;w.eval(fs.readFileSync(path.join(panel,"panel.js"),"utf8"));
+  const click=async id=>{by(id).click();await new Promise(r=>setTimeout(r,250));},said=()=>by("status").textContent,role=i=>by("uTracks").querySelectorAll("select")[i],is=(i,v)=>assert.ok(Math.abs(db[i]-v)<=.15,"A"+(i+1)+" "+db[i]+" ≠ "+v);
+  by("tabMusic").click();assert.equal(by("uSfxRow").hidden,true);await click("uLoad");
+  assert.equal(role(2).value,"sfx");assert.equal(role(2).selectedOptions[0].textContent,"Soundeffekt");assert.equal(role(3).value,"");assert.equal(by("uSfxRow").hidden,false);
+  const slider=by("uTracks").querySelectorAll("input")[2];assert.equal(slider.disabled,false);slider.value=3;slider.onchange();await new Promise(r=>setTimeout(r,60));is(2,3);
+  // Ziel -16 - 14 = -30 LUFS, die Datei hat -40: +10 dB. Premiere misst nur Stimme und Game.
+  await click("uBalance");assert.deepEqual(calls.find(c=>c[0]==="musicMeasure")[1].tracks,[0,1]);is(2,10);is(1,10);is(0,-4);is(3,-6);assert.match(said(),/Soundeffekt \+7,0 dB/);
+  await click("uUndo");is(2,3);is(1,0);
+  by("uSfx").value=20;by("uSfx").onchange();await click("uBalance");is(2,4);
+  // Kurzer Ton lässt sich nicht messen: bleibt stehen, Hinweis statt Abbruch.
+  role(3).value="sfx";role(3).onchange();await click("uBalance");is(3,-6);assert.match(said(),/A4.*von Hand/);
+  // Bewusst „Sonstiges“ gewählt: bleibt nach dem Laden so.
+  role(2).value="";role(2).onchange();role(3).value="";role(3).onchange();assert.equal(by("uSfxRow").hidden,true);await click("uLoad");assert.equal(role(2).value,"");
 });
 test("Zurück, alle Items entfernen und Nachzählen treffen nur eigene Clips",()=>{
   const w=world({audio:2}),card=n=>"C:\\S\\Karten\\"+n+".png";w.game(0,100);w.project.openSequence=()=>{};w.seq.setPlayerPosition=function(t){this.pos=Number(t)/TICKS;};
