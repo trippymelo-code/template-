@@ -162,7 +162,7 @@ ${view.markup}
   }
   async function itemJob(item) {
     const file = await look.visual(item), size = pngSize(file);
-    return makeJob("item", "Item", file, { ...look.place(size.width, size.height, file === item.file ? "icon" : undefined), sound: $("Pop").checked ? { file: bundled("pop.wav"), gain: -6 } : null });
+    return makeJob("item", "Item", file, { ...look.place(size.width, size.height, file === item.file ? "icon" : undefined), anim: look.anim(), sound: $("Pop").checked ? { file: bundled("pop.wav"), gain: -6 } : null });
   }
   $("ItemInsert").onclick = () => run(async () => place(await itemJob(selected), true));
   // Erster Klick zählt, zweiter löscht.

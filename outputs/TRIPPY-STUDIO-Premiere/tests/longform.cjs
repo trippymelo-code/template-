@@ -197,7 +197,7 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   const click=async id=>{by(id).click();await new Promise(r=>setTimeout(r,30));};
   by("lItemView").value="icon";by("lItemView").onchange();await new Promise(r=>setTimeout(r,30));
   by("lGrid").firstChild.click();await new Promise(r=>setTimeout(r,30));await click("lItemInsert");
-  assert.equal(jobs[0].kind,"item");assert.equal(jobs[0].at,3);assert.equal(jobs[0].naturalWidth,1400);assert.equal(jobs[0].hold,1.4);assert.match(jobs[0].sound.file,/pop\.wav$/);assert.ok(fs.existsSync(jobs[0].sound.file));
+  assert.equal(jobs[0].kind,"item");assert.equal(jobs[0].at,3);assert.equal(jobs[0].naturalWidth,1400);assert.equal(jobs[0].hold,1.4);assert.equal(jobs[0].anim,"fly");assert.match(jobs[0].sound.file,/pop\.wav$/);assert.ok(fs.existsSync(jobs[0].sound.file));
   await click("lIntroInsert");assert.equal(jobs[1].kind,"intro");assert.match(jobs[1].file,/Longform-Medien.*Intro.Intro-[0-9a-f]+\.png$/);assert.equal(jobs[1].width,1);
   assert.match(jobs[1].sound.file,/Whoosh-2-soft-3_0s\.wav$/);const leise=jobs[1].sound.peak;by("lWhooshKind").value="riser";by("lWhooshKind").onchange();
   await click("lIntroInsert");const aufbau=jobs.splice(2,1)[0];assert.match(aufbau.sound.file,/Whoosh-2-riser-3_0s\.wav$/);assert.ok(fs.existsSync(aufbau.sound.file)&&aufbau.sound.peak>leise);
@@ -224,6 +224,10 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   [...by("lGrid").children].find(b=>b.title==="Close Quarters").click();await until(/Close Quarters ausgewählt/);
   for(let i=0;i<2;i++){view("card");await until(/Close Quarters.*nur als Icon/);view("icon");await until(/Close Quarters ausgewählt/);}
   assert.equal(lists(),1);by("lSearch").value=term;by("lSearch").oninput();by("lGrid").firstChild.click();await new Promise(r=>setTimeout(r,30));
+  // Animation: Reinfliegen ist Standard, Pop bleibt wählbar und wird gemerkt.
+  assert.equal(by("lItemAnim").value,"fly");by("lItemAnim").value="pop";by("lItemAnim").onchange();await click("lItemInsert");
+  assert.equal(jobs.pop().anim,"pop");assert.equal(JSON.parse(w.localStorage.getItem("trippy.longform.itemview.v1")).anim,"pop");
+  by("lItemAnim").value="fly";by("lItemAnim").onchange();
   // Match-Import
   by("lMatchId").value="https://statlocker.gg/match/404404";await click("lMatchLoad");
   // Unbekannte ID: zuerst ohne Steam, Steam nur nach Bestätigung und nie mit einer inzwischen geänderten ID.
@@ -248,7 +252,7 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   assert.deepEqual(plans.map(p=>[p.clock,p.pos,p.items.map(x=>x.time)]),[[300,3,[65,66,300,400]],[300,3,[65,66,400]]]);
   assert.deepEqual([...by("lMatchList").querySelectorAll("output")].map(o=>o.textContent),["→ 0:20","→ 0:20","nicht im Video","nicht im Video"]);
   const jump=tools.filter(x=>x[0]==="Show").at(-1)[1];assert.equal(jump.at,20.6);assert.equal(jump.clips.length,2);
-  assert.equal(jobs.length,2);assert.equal(jobs[0].at,20);near(jobs[1].at,21.8);assert.equal(jobs[1].kind,"item");
+  assert.equal(jobs.length,2);assert.equal(jobs[0].at,20);near(jobs[1].at,22.14);assert.equal(jobs[1].kind,"item");
   assert.match(w.document.body.textContent,/2 Items eingefügt.*1 nicht im Video/);
   // Abspielkopf danach bewegt: die Stelle vom Eintippen gilt weiter, bis sie neu übernommen wird.
   head=50;plans.length=0;by("lMatchTier").value="1";by("lMatchTier").onchange();await new Promise(r=>setTimeout(r,30));assert.equal(plans[0].pos,3);
@@ -737,4 +741,47 @@ test("Spieluhr: gilt für die festgehaltene Stelle, nicht für den späteren Abs
   const w=world();w.game(0,100,60);w.seq.pos=80;const items=[{time:45,file:""}];
   near(w.plan({clock:40,pos:10,items}).value.items[0].at,15);near(w.plan({clock:40,items}).value.items[0].at,85);
   near(w.plan({clock:40,pos:0,items}).value.items[0].at,5);
+});
+test("Item „Reinfliegen + Puls“: vom näheren Rand rein, ruhig stehen, atmen, wieder raus",()=>{
+  for(const fps of [24,30000/1001,60])for(const [x,side] of [[.16,-1],[.5,1],[.84,1]])for(const hold of [.1,1.4,5]){
+    const w=world({fps});w.game();const r=w.run(item({anim:"fly",x,hold,width:.224,naturalWidth:760}));assert.equal(r.ok,true,r.error);
+    const c=w.seq.videoTracks[1].clips[0],len=c.duration.seconds,tag=[fps,x,hold].join(" ");
+    assert.ok(Math.abs(len-(hold+.7))<=1/fps,tag);
+    const pos=P(c,"Position").keys,sc=P(c,"Scale").keys,size=.224*1920/760*100;
+    for(const keys of [pos,sc])keys.forEach((k,i)=>{const f=k[0]*fps;assert.ok(Math.abs(f-Math.round(f))<1e-6,tag);if(i)assert.ok(k[0]>keys[i-1][0],tag);assert.ok(k[0]<len,tag);});
+    // Anfang und letztes sichtbares Bild liegen ganz außerhalb, auf derselben Seite.
+    for(const [p,s] of [[pos[0],sc[0]],[pos.at(-1),sc.at(-1)]]){const half=s[1]/size*.224/2;assert.ok(side<0?p[1][0]+half<0:p[1][0]-half>1,tag);}
+    near(pos.at(-1)[0],len-1/fps,tag);
+    const at=(keys,t)=>{const i=keys.findIndex(k=>k[0]>=t-1e-9);if(i<=0)return keys[0][1];const [a,b]=[keys[i-1],keys[i]],q=(t-a[0])/(b[0]-a[0]);return [].concat(a[1]).map((v,n)=>v+([].concat(b[1])[n]-v)*q);};
+    for(const k of pos)near(k[1][1],360/1080,tag);
+    for(let t=.32;t<.3+hold;t+=.05)near(at(pos,t)[0],x,tag);
+    // Puls: dezent, aber sichtbar, sobald die Standzeit reicht.
+    const breath=sc.filter(k=>k[0]>=.31&&k[0]<=.3+hold+1/fps).map(k=>k[1]/size);
+    assert.ok(breath.every(v=>v>.98&&v<1.02),tag);
+    if(hold===5)assert.ok(Math.max(...breath)>1.015&&Math.min(...breath)<.985,tag);
+    assert.equal(P(c,"Opacity").keys.length,0);
+  }
+});
+test("Fliegende Items: anpassen, Seite wechseln, Handarbeit und Fehler lassen alles stehen, entfernen",()=>{
+  for(const fps of [30000/1001,60]){
+    const w=world({fps}),dir="C:\\Studio\\Items",f=n=>dir+"\\"+n+".png";w.game();
+    for(const [name,at,anim] of [["a",5,"fly"],["b",10,"fly"],["c",20,"fly"],["d",30,"pop"]]){const r=w.run(item({file:f(name),at,sound:null,anim}));assert.equal(r.ok,true,r.error);}
+    const [a,b,c,d]=w.seq.videoTracks[1].clips,ask=()=>w.host("longformItems",{folders:["c:/studio/items"]}).value;
+    assert.deepEqual(ask().items.map(i=>i.clipNodeId),[a,b,c,d].map(x=>x.nodeId));
+    P(c,"Position").keys[8][1]=[.4,.4]; // von Hand geändert
+    assert.deepEqual([ask().items.length,ask().skipped],[3,1]);
+    const move=(clip,o={})=>({clipNodeId:clip.nodeId,x:.84,y:.4,width:.15,naturalWidth:288,...o}),shot=x=>JSON.stringify([P(x,"Position").keys,P(x,"Scale").keys]);
+    const times=P(a,"Scale").keys.map(k=>k[0]),before=[shot(b),shot(c)];
+    assert.ok(P(a,"Position").keys[0][1][0]<0);
+    let r=w.host("longformMove",{items:[move(a),move(d)]});assert.equal(r.ok,true,r.error);assert.equal(r.value.moved,2);
+    const p=P(a,"Position").keys;assert.ok(p[0][1][0]>1&&p.at(-1)[1][0]>1);near(p[8][1][0],.84);near(p[8][1][1],.4);
+    near(P(a,"Scale").keys[0][1],88);assert.deepEqual(P(a,"Scale").keys.map(k=>k[0]),times);
+    assert.deepEqual([...P(d,"Position").value],[.84,.4]);near(P(d,"Scale").keys[2][1],100);
+    assert.deepEqual([shot(b),shot(c)],before);assert.equal(ask().items.length,3);
+    // Fehler mitten im Ändern: alte Werte zurück.
+    const old=P(b,"Scale").setValueAtKey,was=[shot(a),shot(b)];let bad=true;
+    P(b,"Scale").setValueAtKey=function(t,v){if(bad){bad=false;return;}old.call(this,t,v);};
+    r=w.host("longformMove",{items:[move(a,{x:.2}),move(b,{x:.3})]});assert.equal(r.ok,false);assert.match(r.error,/Nichts wurde geändert/);assert.deepEqual([shot(a),shot(b)],was);
+    r=w.host("longformClear",{cards:"C:/Studio/Karten",icons:dir,pop:"C:/pop.wav",count:true});assert.equal(r.value.images,3);
+  }
 });

@@ -8,7 +8,7 @@ const deaths = require("./longform-deaths");
 const CACHE = "trippy.longform.gamedata.v1";
 const HISTORY = "trippy.longform.matches.v1", KEEP = 5;
 const ACCOUNT = "trippy.longform.account";
-const GAP = 0.36; // Ein- und Ausblendung eines Items im Host (2 × 0,18 s)
+const GAP = { pop: 0.36, fly: 0.7 }; // Ein- und Ausblendung eines Items im Host (LF_TIMES.item und LF_FLY)
 
 const markup = `
       <div class="l-row"><input id="lMatchId" type="text" placeholder="Match-ID oder Link" aria-label="Match-ID oder Link"><button id="lMatchLoad">Laden</button></div>
@@ -289,7 +289,7 @@ function init($, status, run, tab) {
     const undo = tab.undo(info);
     for (const p of todo) {
       // Kurz hintereinander gekaufte Items erscheinen nacheinander, nie über das Videoende hinaus.
-      const length = p.job.hold + GAP, at = Math.max(p.at, free);
+      const length = p.job.hold + (GAP[p.job.anim] || GAP.pop), at = Math.max(p.at, free);
       if (at + length > plan.end) { late++; continue; }
       p.job.at = at;
       try { undo.add(await call("longform", info.projectId, info.seqId, p.job)); }

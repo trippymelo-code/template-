@@ -2497,6 +2497,24 @@ function animate(clip,v){
  // Longform-Tab: Bausteine für 16:9-Sequenzen. Eigene Funktionen, damit SHORT_-Abläufe unverändert bleiben.
  // Vorhandene Clips werden nie verschoben oder überschrieben; bei Fehlern wird alles Eingefügte entfernt.
  var LF_TIMES={item:[0.18,0.18],like:[0.25,0.25],intro:[0.60,0.50],outro:[0.25,0.50]};
+ // Item „Reinfliegen + Puls“: rein 0,3 s, raus 0,4 s (0,15 s ausholen, dann weg).
+ var LF_FLY=[0.30,0.40];
+ // Bewegungsplan in ganzen Frames. pos: 0 = Zielstelle, 1 = außerhalb des Bildes. scale: Anteil der eingestellten Größe.
+ // Hängt nur von Länge und Bildrate ab; daran erkennt lfItemKeys später unveränderte Items.
+ function lfFly(frames,fps){
+  var pos=[],scale=[],end=frames-1,fin=Math.round(LF_FLY[0]*fps),last=frames-Math.round(LF_FLY[1]*fps),wind=last+Math.round(0.15*fps),step=Math.round(0.4*fps),n=6,k,f,t;
+  function add(list,frame,v){if(!list.length||frame>list[list.length-1][0])list.push([frame,v]);}
+  function breath(frame){return 1+0.017*Math.cos(2*Math.PI*(frame-fin)/(4.8*fps));}
+  for(k=0;k<=n;k++){f=Math.round(fin*k/n);t=Math.pow(1-f/fin,3);add(pos,f,t);add(scale,f,0.88+(breath(fin)-0.88)*(1-t));}
+  for(f=fin+step;f<last-step/2;f+=step)add(scale,f,breath(f));
+  add(scale,last,breath(last));add(scale,wind,1.03);
+  // Doppelte Keyframes an der Zielstelle: sonst zieht Premieres Bewegungspfad das stehende Item leicht mit.
+  add(pos,fin+1,0);add(pos,wind-1,0);add(pos,wind,0);
+  for(k=1;k<=n;k++){f=wind+Math.round((end-wind)*k/n);t=Math.pow((f-wind)/(end-wind),2);add(pos,f,t);add(scale,f,1.03-0.13*t);}
+  return {pos:pos,scale:scale};
+ }
+ // Mittelpunkt außerhalb des Bildes, am näheren Rand; genau in der Mitte rechts.
+ function lfFlyOff(x,width){var half=width*0.55+0.01;return x<0.5?-half:1+half;}
  // clip.move() ändert nur die Zeit, nicht den Platz in der Clipliste der Spur. Stimmt die Reihenfolge nicht, zeichnet Premiere Clips nicht.
  function lfSorted(track){
   for(var i=1;i<track.clips.numItems;i++)if(seconds(track.clips[i].start)<seconds(track.clips[i-1].start)-0.001)return false;
@@ -2664,6 +2682,7 @@ function animate(clip,v){
   if(!(job.x>=0&&job.x<=1&&job.y>=0&&job.y<=1&&job.width>0&&job.width<=1))throw Error("Position oder Größe ungültig.");
   if(png&&!(job.naturalWidth>0))throw Error("Bildbreite fehlt.");
   // Intro: der Verlauf ins Match (0,5–10 s) folgt auf die Standzeit.
+  var fly=job.kind==="item"&&job.anim==="fly";if(fly)times=LF_FLY;
   var fin=times[0],fout=job.kind==="intro"&&job.fade>=0.5&&job.fade<=10?Number(job.fade):times[1],total=fin+Number(job.hold)+fout,start=Math.round(job.at*fps),item=lfItem(p,job.file),frames;
   if(mov){
    var src=0;try{src=seconds(item.getOutPoint(1));}catch(ignore){}
@@ -2695,7 +2714,13 @@ function animate(clip,v){
     var motion=component(clip,MOTION),sc=prop(motion,SCALE),ps=prop(motion,/^Position$/i),op=prop(component(clip,OPACITY),/^(Opacity|Deckkraft)$/i);
     var size=job.width*w/job.naturalWidth*100,last=total-fout;
     setValue(sc,size,"Skalierung");setValue(ps,[job.x,job.y],"Position");
-    if(job.kind==="item"){
+    if(fly){
+     var way=lfFly(frames,fps),off=lfFlyOff(job.x,job.width),list=[];
+     for(i=0;i<way.scale.length;i++)list.push([way.scale[i][0]/fps,size*way.scale[i][1]]);
+     lfKeys(clip,sc,list,fps,"Größe");list=[];
+     for(i=0;i<way.pos.length;i++)list.push([way.pos[i][0]/fps,[job.x+(off-job.x)*way.pos[i][1],job.y]]);
+     lfKeys(clip,ps,list,fps,"Position");
+    }else if(job.kind==="item"){
      lfKeys(clip,sc,[[0,size*0.8],[0.1,size*1.1],[fin,size]],fps,"Pop");
      lfKeys(clip,op,[[0,0],[0.1,100],[last,100],[total,0]],fps,"Deckkraft");
     }else{
@@ -2874,14 +2899,30 @@ function animate(clip,v){
   var length=0;if(end>0&&/\.mov$/i.test(want))try{length=seconds(sourceItem(project(),job.file).getOutPoint(1));}catch(ignore2){}
   return {end:end,present:present,length:length};
  }
- // Schon eingefügte Items nachträglich versetzen. Erkannt werden nur Clips aus den Item-Ordnern mit der Pop-Animation dieses Tabs.
- function lfItemKeys(clip){
+ // Schon eingefügte Items nachträglich versetzen. Erkannt werden nur Clips aus den Item-Ordnern mit einer Animation dieses Tabs.
+ function lfItemKeys(clip,fps){
   var motion=component(clip,MOTION),sc=motion&&prop(motion,SCALE),ps=motion&&prop(motion,/^Position$/i),k,v;
-  if(!sc||!ps||!sc.isTimeVarying()||ps.isTimeVarying())return null;
+  if(!sc||!ps||!sc.isTimeVarying())return null;
+  if(ps.isTimeVarying())return lfFlyKeys(sc,ps,fps);
   k=sc.getKeys();if(!k||k.length!==3)return null;
   v=[Number(sc.getValueAtKey(k[0])),Number(sc.getValueAtKey(k[1])),Number(sc.getValueAtKey(k[2]))];
   if(!(v[2]>0)||Math.abs(v[0]/v[2]-0.8)>0.02||Math.abs(v[1]/v[2]-1.1)>0.02)return null;
-  return {scale:sc,position:ps,keys:k,values:v,at:[Number(ps.getValue()[0]),Number(ps.getValue()[1])]};
+  return {scale:sc,position:ps,keys:k,values:v,ratios:[0.8,1.1,1],at:[Number(ps.getValue()[0]),Number(ps.getValue()[1])]};
+ }
+ function lfFlyKeys(sc,ps,fps){
+  var k=sc.getKeys(),pk=ps.getKeys(),way,size,i,v,values=[],spots=[],ratios=[],rest,off;
+  if(!k||!pk||k.length<8||pk.length<8)return null;
+  way=lfFly(Math.round((keySec(k[k.length-1])-keySec(k[0]))*fps)+1,fps);
+  if(way.scale.length!==k.length||way.pos.length!==pk.length)return null;
+  size=Number(sc.getValueAtKey(k[0]))/way.scale[0][1];if(!(size>0))return null;
+  for(i=0;i<k.length;i++){
+   v=Number(sc.getValueAtKey(k[i]));if(!(Math.abs(v/size-way.scale[i][1])<=0.006))return null;
+   values.push(v);ratios.push(way.scale[i][1]);
+  }
+  for(i=0;i<pk.length;i++){v=ps.getValueAtKey(pk[i]);spots.push([Number(v[0]),Number(v[1])]);if(!rest&&way.pos[i][1]===0)rest=spots[i];}
+  off=spots[0][0];
+  for(i=0;i<pk.length;i++)if(!(Math.abs(spots[i][0]-(rest[0]+(off-rest[0])*way.pos[i][1]))<=0.004&&Math.abs(spots[i][1]-rest[1])<=0.004))return null;
+  return {scale:sc,position:ps,keys:k,values:values,ratios:ratios,spotKeys:pk,spots:spots,way:way.pos,at:rest};
  }
  function lfSequence(pid,sid){
   var p=project(),s=p.activeSequence;
@@ -2892,7 +2933,7 @@ function animate(clip,v){
   return s;
  }
  function longformItems(pid,sid,job){
-  var s=lfSequence(pid,sid),pos=seconds(s.getPlayerPosition()),out=[],skipped=0,i,j,k,c,file,plain,own;
+  var s=lfSequence(pid,sid),fps=254016000000/Number(s.timebase),pos=seconds(s.getPlayerPosition()),out=[],skipped=0,i,j,k,c,file,plain,own;
   for(i=0;i<s.videoTracks.numTracks;i++)for(j=0;j<s.videoTracks[i].clips.numItems;j++){
    c=s.videoTracks[i].clips[j];
    if(job.here&&(seconds(c.start)>pos+0.002||seconds(c.end)<=pos+0.0001))continue;
@@ -2900,32 +2941,40 @@ function animate(clip,v){
    plain=file.replace(/\\/g,"/").toLowerCase();own=false;
    for(k=0;k<job.folders.length;k++)if(plain.indexOf(String(job.folders[k]).replace(/\\/g,"/").toLowerCase()+"/")===0)own=true;
    if(!own)continue;
-   if(isTrackLocked(s.videoTracks[i])||!lfItemKeys(c)){skipped++;continue;}
+   if(isTrackLocked(s.videoTracks[i])||!lfItemKeys(c,fps)){skipped++;continue;}
    out.push({clipNodeId:String(c.nodeId),file:file});
   }
   return {items:out,skipped:skipped};
  }
- function lfApplyItem(m,x,y,values){
-  var k;setValue(m.position,[x,y],"Position");
-  for(k=0;k<3;k++){
+ function lfApplyItem(m,at,values,spots){
+  var k,got;
+  if(!spots)setValue(m.position,at,"Position");
+  else for(k=0;k<spots.length;k++){
+   m.position.setValueAtKey(m.spotKeys[k],spots[k],1);got=m.position.getValueAtKey(m.spotKeys[k]);
+   if(!(got&&Math.abs(Number(got[0])-spots[k][0])<0.011&&Math.abs(Number(got[1])-spots[k][1])<0.011))throw Error("Premiere übernimmt die Position nicht.");
+  }
+  for(k=0;k<values.length;k++){
    m.scale.setValueAtKey(m.keys[k],values[k],1);
    if(!(Math.abs(Number(m.scale.getValueAtKey(m.keys[k]))-values[k])<0.055))throw Error("Premiere übernimmt die Größe nicht.");
   }
  }
  function longformMove(pid,sid,job){
-  var s=lfSequence(pid,sid),w=Number(s.getSettings().videoFrameWidth),clips={},todo=[],i,j,c,m,q,size;
+  var s=lfSequence(pid,sid),w=Number(s.getSettings().videoFrameWidth),fps=254016000000/Number(s.timebase),clips={},todo=[],i,j,k,c,m,q,size,off,values,spots;
   for(i=0;i<s.videoTracks.numTracks;i++)if(!isTrackLocked(s.videoTracks[i]))for(j=0;j<s.videoTracks[i].clips.numItems;j++){c=s.videoTracks[i].clips[j];clips[String(c.nodeId)]=c;}
   // Erst alles prüfen, dann ändern.
   for(i=0;i<job.items.length;i++){
-   q=job.items[i];c=clips[String(q.clipNodeId)];m=c?lfItemKeys(c):null;
+   q=job.items[i];c=clips[String(q.clipNodeId)];m=c?lfItemKeys(c,fps):null;
    if(!m)throw Error("Die Items haben sich inzwischen geändert. Erneut versuchen.");
    if(!(q.x>=0&&q.x<=1&&q.y>=0&&q.y<=1&&q.width>0&&q.width<=1&&q.naturalWidth>0))throw Error("Position oder Größe ungültig.");
-   size=q.width*w/q.naturalWidth*100;todo.push({m:m,x:Number(q.x),y:Number(q.y),values:[size*0.8,size*1.1,size]});
+   size=q.width*w/q.naturalWidth*100;values=[];spots=null;
+   for(k=0;k<m.ratios.length;k++)values.push(size*m.ratios[k]);
+   if(m.way){off=lfFlyOff(Number(q.x),Number(q.width));spots=[];for(k=0;k<m.way.length;k++)spots.push([q.x+(off-q.x)*m.way[k][1],Number(q.y)]);}
+   todo.push({m:m,at:[Number(q.x),Number(q.y)],values:values,spots:spots});
   }
-  try{for(i=0;i<todo.length;i++)lfApplyItem(todo[i].m,todo[i].x,todo[i].y,todo[i].values);}
+  try{for(i=0;i<todo.length;i++)lfApplyItem(todo[i].m,todo[i].at,todo[i].values,todo[i].spots);}
   catch(err){
    var failed=false;
-   for(j=Math.min(i,todo.length-1);j>=0;j--)try{lfApplyItem(todo[j].m,todo[j].m.at[0],todo[j].m.at[1],todo[j].m.values);}catch(ignore){failed=true;}
+   for(j=Math.min(i,todo.length-1);j>=0;j--)try{lfApplyItem(todo[j].m,todo[j].m.at,todo[j].m.values,todo[j].m.spots);}catch(ignore){failed=true;}
    throw Error(errorText(err)+(failed?" Rücknahme unvollständig; Timeline prüfen.":" Nichts wurde geändert."));
   }
   return {moved:todo.length};
@@ -2947,12 +2996,12 @@ function animate(clip,v){
   lfRemove(hits);
   return {removed:hits.length,missing:job.clips.length-hits.length};
  }
- // Alle Items dieses Tabs samt Pop-Sound. Icons zählen nur mit der Pop-Animation, sie könnten sonst von Hand eingesetzt sein.
+ // Alle Items dieses Tabs samt Pop-Sound. Icons zählen nur mit einer Animation dieses Tabs, sie könnten sonst von Hand eingesetzt sein.
  function longformClear(pid,sid,job){
-  var s=lfSequence(pid,sid),hits=[],images=0,flat=function(x){return String(x||"").replace(/\\/g,"/").toLowerCase();},cards=flat(job.cards)+"/",icons=flat(job.icons)+"/",pop=flat(job.pop);
+  var s=lfSequence(pid,sid),fps=254016000000/Number(s.timebase),hits=[],images=0,flat=function(x){return String(x||"").replace(/\\/g,"/").toLowerCase();},cards=flat(job.cards)+"/",icons=flat(job.icons)+"/",pop=flat(job.pop);
   lfEach(s,function(c,t,label,audio){
    var file="";try{file=flat(c.projectItem.getMediaPath());}catch(ignore){}
-   if(audio?file!==pop:!(file.indexOf(cards)===0||(file.indexOf(icons)===0&&lfItemKeys(c))))return;
+   if(audio?file!==pop:!(file.indexOf(cards)===0||(file.indexOf(icons)===0&&lfItemKeys(c,fps))))return;
    if(!audio)images++;hits.push({clip:c,track:t,label:label});
   });
   if(!job.count)lfRemove(hits);

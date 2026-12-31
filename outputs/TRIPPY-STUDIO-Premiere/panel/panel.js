@@ -9032,7 +9032,7 @@
       var HISTORY = "trippy.longform.matches.v1";
       var KEEP = 5;
       var ACCOUNT = "trippy.longform.account";
-      var GAP = 0.36;
+      var GAP = { pop: 0.36, fly: 0.7 };
       var markup = `
       <div class="l-row"><input id="lMatchId" type="text" placeholder="Match-ID oder Link" aria-label="Match-ID oder Link"><button id="lMatchLoad">Laden</button></div>
       <label class="l-row" id="lMatchRecent" hidden>Zuletzt geladen <select id="lMatchHistory" aria-label="Zuletzt geladene Matches"></select></label>
@@ -9429,7 +9429,7 @@
           let free = 0, done = 0, late = 0, first = null;
           const undo = tab.undo(info);
           for (const p of todo) {
-            const length = p.job.hold + GAP, at = Math.max(p.at, free);
+            const length = p.job.hold + (GAP[p.job.anim] || GAP.pop), at = Math.max(p.at, free);
             if (at + length > plan.end) {
               late++;
               continue;
@@ -9910,6 +9910,7 @@
       <div class="l-row">${Object.keys(SPOTS).map((n) => `<button data-spot="${n}">${n}</button>`).join("")}</div>
       <div class="l-row"><label>Gr\xF6\xDFe <input id="lItemSize" type="range" min="50" max="180" value="100"></label>
         <label>Standzeit (s) <input id="lItemHold" type="number" min="0.1" max="30" step="0.1" value="3"></label></div>
+      <div class="l-row"><label>Animation <select id="lItemAnim"><option value="fly">Reinfliegen + Puls</option><option value="pop">Pop</option></select></label></div>
       <small>Schon eingef\xFCgt, passt aber nicht? Position oben \xE4ndern, dann:</small>
       <div class="l-row"><button id="lMoveHere">Item am Abspielkopf anpassen</button><button id="lMoveAll">Alle Items anpassen</button></div>`;
       function hash(text) {
@@ -9961,7 +9962,7 @@
         return ready;
       }
       function init2($, run2, status2, script) {
-        let state = { view: "card", lang: "english", x: 0.16, y: 0.36, size: 100, hold: null };
+        let state = { view: "card", lang: "english", x: 0.16, y: 0.36, size: 100, hold: null, anim: "fly" };
         try {
           state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) };
         } catch (_) {
@@ -10071,6 +10072,7 @@
           $("ItemView").value = state.view;
           $("ItemLang").value = state.lang;
           $("ItemLang").disabled = state.view === "icon";
+          $("ItemAnim").value = state.anim = state.anim === "pop" ? "pop" : "fly";
           $("ItemSize").value = state.size;
           $("ItemHold").value = state.hold || HOLD[state.view];
         }
@@ -10086,6 +10088,10 @@
           state.lang = $("ItemLang").value;
           save2();
           select(current);
+        };
+        $("ItemAnim").onchange = () => {
+          state.anim = $("ItemAnim").value;
+          save2();
         };
         $("ItemSize").oninput = () => {
           state.size = Number($("ItemSize").value);
@@ -10120,7 +10126,7 @@
         };
         controls();
         layout();
-        return { visual, place, select, show, notes };
+        return { visual, place, select, show, notes, anim: () => state.anim };
       }
       module.exports = { init: init2, markup };
     }
@@ -10788,7 +10794,7 @@ ${view.markup}
         }
         async function itemJob(item) {
           const file = await look.visual(item), size = pngSize(file);
-          return makeJob("item", "Item", file, { ...look.place(size.width, size.height, file === item.file ? "icon" : void 0), sound: $("Pop").checked ? { file: bundled("pop.wav"), gain: -6 } : null });
+          return makeJob("item", "Item", file, { ...look.place(size.width, size.height, file === item.file ? "icon" : void 0), anim: look.anim(), sound: $("Pop").checked ? { file: bundled("pop.wav"), gain: -6 } : null });
         }
         $("ItemInsert").onclick = () => run2(async () => place(await itemJob(selected), true));
         let armed = null;

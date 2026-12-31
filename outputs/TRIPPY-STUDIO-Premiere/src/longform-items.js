@@ -19,6 +19,7 @@ const markup = `
       <div class="l-row">${Object.keys(SPOTS).map((n) => `<button data-spot="${n}">${n}</button>`).join("")}</div>
       <div class="l-row"><label>Größe <input id="lItemSize" type="range" min="50" max="180" value="100"></label>
         <label>Standzeit (s) <input id="lItemHold" type="number" min="0.1" max="30" step="0.1" value="3"></label></div>
+      <div class="l-row"><label>Animation <select id="lItemAnim"><option value="fly">Reinfliegen + Puls</option><option value="pop">Pop</option></select></label></div>
       <small>Schon eingefügt, passt aber nicht? Position oben ändern, dann:</small>
       <div class="l-row"><button id="lMoveHere">Item am Abspielkopf anpassen</button><button id="lMoveAll">Alle Items anpassen</button></div>`;
 
@@ -65,7 +66,7 @@ function originals(folder, script) {
 }
 
 function init($, run, status, script) {
-  let state = { view: "card", lang: "english", x: 0.16, y: 0.36, size: 100, hold: null };
+  let state = { view: "card", lang: "english", x: 0.16, y: 0.36, size: 100, hold: null, anim: "fly" };
   try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch (_) {}
   const texts = {}, refreshed = {}, failed = {};
   const notes = new Set();
@@ -146,10 +147,11 @@ function init($, run, status, script) {
 
   function controls() {
     $("ItemView").value = state.view; $("ItemLang").value = state.lang; $("ItemLang").disabled = state.view === "icon";
-    $("ItemSize").value = state.size; $("ItemHold").value = state.hold || HOLD[state.view];
+    $("ItemAnim").value = state.anim = state.anim === "pop" ? "pop" : "fly"; $("ItemSize").value = state.size; $("ItemHold").value = state.hold || HOLD[state.view];
   }
   $("ItemView").onchange = () => { state.view = $("ItemView").value; state.hold = null; save(); controls(); layout(); select(current); };
   $("ItemLang").onchange = () => { state.lang = $("ItemLang").value; save(); select(current); };
+  $("ItemAnim").onchange = () => { state.anim = $("ItemAnim").value; save(); };
   $("ItemSize").oninput = () => { state.size = Number($("ItemSize").value); save(); layout(); };
   $("ItemHold").onchange = () => { state.hold = Number($("ItemHold").value) || null; save(); };
   for (const b of $("Stage").parentNode.querySelectorAll("[data-spot]"))
@@ -165,6 +167,6 @@ function init($, run, status, script) {
   };
   $("Stage").onpointerup = $("Stage").onpointercancel = () => { $("Stage").onpointermove = null; save(); };
   controls(); layout();
-  return { visual, place, select, show, notes };
+  return { visual, place, select, show, notes, anim: () => state.anim };
 }
 module.exports = { init, markup };
