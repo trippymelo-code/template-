@@ -15,7 +15,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 | eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 | als KI am Projekt arbeiten | [Regeln für KI-Agenten](AGENTS.md) |
 
-**Offen** · 0.2.34 ist nur teilweise in Premiere getestet: Items mit der neuen Animation, Intro, Outro und der Musik-Tab mit Twitch-VOD laufen. Der Soundeffekt im Mischpult, das Herausschneiden der Tode und die Whoosh-Klänge sind noch ungetestet. Reverb, Demon Voice und Slow Pitch brechen derzeit ab. Rewind und Speed-Up sind abgesichert, der Live-Test steht aus. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
+**Offen** · 0.2.34 ist nur teilweise in Premiere getestet: Items mit der neuen Animation, Intro, Outro und der Musik-Tab mit Twitch-VOD laufen. Das Herausschneiden der Tode ist seit 02.01.2027 mit dem Entwicklungsstand nach 0.2.34 bestätigt. Der Soundeffekt im Mischpult und die Whoosh-Klänge sind noch ungetestet. Reverb, Demon Voice und Slow Pitch brechen derzeit ab. Rewind und Speed-Up sind abgesichert, der Live-Test steht aus. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
 
 ## Vorabversion · 0.2.34
 

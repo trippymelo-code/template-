@@ -2,7 +2,7 @@
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Technik](Technik.md) · [Release](Release.md)
 
-**31.12.2026 · [v0.2.34](https://github.com/trippymelo-code/template-/releases/tag/v0.2.34) (Vorabversion)** · 403/403 Node-Tests. Neu: Item-Animation „Reinfliegen + Puls“ als Standard, Soundeffekt im Mischpult. Live vom Nutzer bestätigt: Item-Animation. Offen: Soundeffekt im Mischpult, Tode-Funktion, Whoosh-Klänge, Rewind, Speed-Up. Bekannter Fehler: Reverb, Demon Voice und Slow Pitch brechen ab, Premiere schneidet an falscher Stelle.
+**31.12.2026 · [v0.2.34](https://github.com/trippymelo-code/template-/releases/tag/v0.2.34) (Vorabversion)** · 403/403 Node-Tests. Neu: Item-Animation „Reinfliegen + Puls“ als Standard, Soundeffekt im Mischpult. Live vom Nutzer bestätigt: Item-Animation, am 02.01.2027 auch die Tode-Funktion (Entwicklungsstand nach 0.2.34 mit einstellbarem Schnitt, 407/407 Node-Tests). Offen: Soundeffekt im Mischpult, Whoosh-Klänge, Rewind, Speed-Up. Bekannter Fehler: Reverb, Demon Voice und Slow Pitch brechen ab, Premiere schneidet an falscher Stelle.
 
 **27.12.2026 · [v0.2.33](https://github.com/trippymelo-code/template-/releases/tag/v0.2.33) (Vorabversion)** · 394/394 Node-Tests. Neu: Tode herausschneiden, vier Whoosh-Klänge, Musik-Tab mit Twitch-VOD, Musik-Einblenden. Live vom Nutzer bestätigt: Musik-Tab mit Twitch-VOD (Erkennung, Lautstärke). Offen: Tode-Funktion, Whoosh-Klänge, Rewind, Speed-Up. Bekannter Fehler: Reverb, Demon Voice und Slow Pitch brechen ab, Premiere schneidet an falscher Stelle.
 
