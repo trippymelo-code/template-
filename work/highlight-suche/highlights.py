@@ -5,6 +5,8 @@ Aufruf: highlights.py <Kill-Liste.csv> <transcript.json> <Start der Mitschrift i
 Genommen werden: Clip-Rufe („Clip that“), eigene Kills, eigene Tode und Ausraster nur bei sehr starker Reaktion.
 Chat-Gespräche sind seit 30.12.2026 aus (CHAT_AN), weil der Nutzer sie nie geklippt hätte.
 Die Spalte Ordner sortiert die Clips: Clip-Rufe, Kills, Snipes, Funny Moments.
+Schwache Einzelkills stehen seit 02.01.2027 nur in „<Ausgabe> Reserve.csv“ und werden nicht geschnitten (111 bewertete Clips).
+Zum Nachholen die Reserve-Liste an clips.py geben, solange die Aufnahme noch da ist.
 Bewusst nicht genommen: Level-Up, Shop, Kills der Mitspieler.
 """
 import csv
@@ -41,7 +43,9 @@ CHAT_MAX = 8     # höchstens so viele Chat-Stellen pro 15 Minuten
 HEIKEL = re.compile(r"(?<!\w)(?:n[i1]gg\w*|fagg?\w*|retard\w*)(?!\w)", re.I)
 TOD_AB = 8       # Punkte, ab denen ein eigener Tod ein Highlight ist
 AUSRASTER_AB = 8  # Punkte ohne Kill oder Tod; ein „Fuck, bro“ allein reicht bewusst nicht
-TOP_AB = 7        # darunter nur Reserve, z. B. ein einzelner Kill ohne Reaktion
+TOP_AB = 8        # darunter nur Reserve-Liste, z. B. ein einzelner Kill ohne starke Reaktion
+# Haze-Ult: Sagt er das, ist es meist ein guter Clip, auch ohne starke Reaktion.
+PRESS_4 = re.compile(r"(?<!\w)press(?:ing)? (?:4|four|for w)(?!\w)", re.I)
 KILLREIHE = 25   # Kills mit höchstens so vielen Sekunden Abstand werden ein Clip
 
 
@@ -173,7 +177,7 @@ def auswahl(ereignisse, teile):
 def tipp(c):
     if c["art"] == "Chat":
         return "Chat"
-    return "TOP" if c["punkte"] >= TOP_AB else "Reserve"
+    return "TOP" if c["punkte"] >= TOP_AB or PRESS_4.search(c["text"]) else "Reserve"
 
 
 def heikel(c):
@@ -181,15 +185,19 @@ def heikel(c):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # Mitschriften enthalten auch fremde Schriftzeichen
     liste, mitschrift, start, ziel = sys.argv[1:]
     with open(liste, encoding="utf-8-sig") as f:
         ereignisse = [{**z, "t": float(z["VOD_Sekunden"])} for z in csv.DictReader(f, delimiter=";")]
     versatz = sek(start)
     teile = [dict(start=t["start"] + versatz, end=t["end"] + versatz, text=t["text"]) for t in json.loads(Path(mitschrift).read_text(encoding="utf-8"))]
     clips = auswahl(ereignisse, teile)
-    with open(ziel, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.writer(f, delimiter=";")
-        w.writerow(["Tipp", "Von", "Bis", "Punkte", "Art", "Was", "Prüfen", "Gesagt", "Held", "Ordner"])
-        w.writerows([tipp(c), uhr(c["a"]), uhr(c["b"]), c["punkte"], c["art"], c["was"], heikel(c), c["text"], c["held"], c["ordner"]] for c in clips)
+    ziel = Path(ziel)
+    for datei, reserve in ((ziel, False), (ziel.with_name(ziel.stem + " Reserve.csv"), True)):
+        with open(datei, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f, delimiter=";")
+            w.writerow(["Tipp", "Von", "Bis", "Punkte", "Art", "Was", "Prüfen", "Gesagt", "Held", "Ordner"])
+            w.writerows([tipp(c), uhr(c["a"]), uhr(c["b"]), c["punkte"], c["art"], c["was"], heikel(c), c["text"], c["held"], c["ordner"]]
+                        for c in clips if (tipp(c) == "Reserve") == reserve)
     for c in clips:
         print(c["ordner"], c["held"], tipp(c), uhr(c["a"]), uhr(c["b"]), c["punkte"], c["art"], c["was"], heikel(c), c["text"][:230], sep=" | ")
