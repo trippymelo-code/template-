@@ -2,7 +2,7 @@
 
 [Projektübersicht](../README.md) · [Technik](Technik.md) · [Fehlersuche und Abnahme](Pruefung.md) · [Veröffentlichung](Release.md)
 
-Diese Anleitung gilt für [0.2.34](https://github.com/trippymelo-code/template-/releases/tag/v0.2.34) (Vorabversion) unter Windows mit Premiere Pro 26. In der stabilen Version [0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30) fehlen Longform, Musik, Stimmeffekte und der getrennte OBS-Ton.
+Diese Anleitung gilt für [0.2.35](https://github.com/trippymelo-code/template-/releases/tag/v0.2.35) (Vorabversion) unter Windows mit Premiere Pro 26. In der stabilen Version [0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30) fehlen Longform, Musik, Stimmeffekte und der getrennte OBS-Ton.
 
 - Feintuning sitzt direkt im Kopf von „Short-Setup“.
 - Die Meme-Bibliothek zeigt standardmäßig alle Medien. „Suche & Filter“ blendet Suche und Discord-Kanäle ein. Aktive Filter bleiben erkennbar.
@@ -45,7 +45,7 @@ Unter `Desktop\TRIPPY STUDIO - Lokale Daten\01 Studio` liegen das Panel, die dre
 
 Hat die Quelle mehrere Tonspuren, erscheint „Tonspuren“. Dort die Stimme und bei Bedarf den Stream Mix wählen oder mit „Gesamtton“ alles zusammen lassen.
 
-**Stimmeffekte** (Tab Effekte → Stimme): Reverb, Demon Voice und Slow Pitch brechen in 0.2.34 ab. Bis zur Korrektur nicht verwenden.
+**Stimmeffekte** (Tab Effekte → Stimme): Reverb, Demon Voice und Slow Pitch brechen in 0.2.35 ab. Bis zur Korrektur nicht verwenden.
 
 Die Live-Größe bei Memes und Assets greift auf den zuletzt im jeweiligen Tab eingefügten Clip zu. Der optionale Dreifach-Flash enthält blinkendes Licht. Seine drei Impulse brauchen die volle eingestellte Dauer von 1,2 bis 5 Sekunden.
 

@@ -1,4 +1,4 @@
-# Aufbau und Datenhaltung · 0.2.34
+# Aufbau und Datenhaltung · 0.2.35
 
 [Übersicht](../README.md) · [Bedienung](Praxis.md) · [Diagnose](Pruefung.md) · [Release](Release.md)
 
@@ -47,7 +47,7 @@ Maßgeblich ist `videoTracks()` in [timeline.js](../outputs/TRIPPY-STUDIO-Premie
 
 **Musik** ([music-tab.js](../outputs/TRIPPY-STUDIO-Premiere/src/music-tab.js)) belegt eine leere Tonspur, in Shorts ab A7, sonst ab A2. Die Automatik misst bis zu fünf Ausschnitte je Spur auf einer Messkopie, die danach gelöscht wird. Ziel für die Stimme sind −16 LUFS, Game und Musik liegen um den eingestellten Abstand darunter. Beim Twitch-VOD bleibt der Videoton unverändert und nur die Musik wird angepasst ([music-balance.js](../outputs/TRIPPY-STUDIO-Premiere/src/music-balance.js)).
 
-**Stimme** ([voice-tab.js](../outputs/TRIPPY-STUDIO-Premiere/src/voice-tab.js), Tab Effekte) wirkt nur in Shorts. Der erste Effekt legt eine Kopie „· Stimme“ an. **Bekannter Fehler in 0.2.34:** Reverb, Demon Voice und Slow Pitch brechen ab, Premiere schneidet an falscher Stelle.
+**Stimme** ([voice-tab.js](../outputs/TRIPPY-STUDIO-Premiere/src/voice-tab.js), Tab Effekte) wirkt nur in Shorts. Der erste Effekt legt eine Kopie „· Stimme“ an. **Bekannter Fehler in 0.2.35:** Reverb, Demon Voice und Slow Pitch brechen ab, Premiere schneidet an falscher Stelle.
 
 ## Was wird live geändert?
 

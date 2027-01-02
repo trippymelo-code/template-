@@ -4,7 +4,7 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 
 ## Einstieg
 
-**[Stabil 0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30)** (Branch `main`) · [Vorab 0.2.34](https://github.com/trippymelo-code/template-/releases/tag/v0.2.34) (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
+**[Stabil 0.2.30](https://github.com/trippymelo-code/template-/releases/tag/v0.2.30)** (Branch `main`) · [Vorab 0.2.35](https://github.com/trippymelo-code/template-/releases/tag/v0.2.35) (Branch `dev`) · [Rückfallversion 0.1.30](https://github.com/trippymelo-code/template-/releases/tag/v0.1.30) · [Roadmap](Roadmap.md)
 
 | Ich möchte … | Hier beginnen |
 | --- | --- |
@@ -15,9 +15,16 @@ TRIPPY STUDIO bereitet horizontale Deadlock-Replays als vertikale Shorts in Adob
 | eine frühere Änderung nachschlagen | [Versionsarchiv](docs/Verlauf.md) |
 | als KI am Projekt arbeiten | [Regeln für KI-Agenten](AGENTS.md) |
 
-**Offen** · 0.2.34 ist nur teilweise in Premiere getestet: Items mit der neuen Animation, Intro, Outro und der Musik-Tab mit Twitch-VOD laufen. Das Herausschneiden der Tode ist seit 02.01.2027 mit dem Entwicklungsstand nach 0.2.34 bestätigt. Der Soundeffekt im Mischpult und die Whoosh-Klänge sind noch ungetestet. Reverb, Demon Voice und Slow Pitch brechen derzeit ab. Rewind und Speed-Up sind abgesichert, der Live-Test steht aus. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
+**Offen** · 0.2.35 ist nur teilweise in Premiere getestet: Items mit Animation, Intro, Outro, der Musik-Tab mit Twitch-VOD und das Herausschneiden der Tode laufen. Der Soundeffekt im Mischpult und die Whoosh-Klänge sind noch ungetestet. Reverb, Demon Voice und Slow Pitch brechen derzeit ab. Rewind und Speed-Up sind abgesichert, der Live-Test steht aus. Weitere Prüfungen stehen im [Testplan](docs/Pruefung.md).
 
-## Vorabversion · 0.2.34
+## Vorabversion · 0.2.35
+
+- Longform: Beim Herausschneiden der Tode lässt sich für jeden Tod einzeln einstellen, wie viel nach dem Tod und vor dem Respawn bleibt.
+- „Schnitte in der Timeline zeigen“ markiert die Bereiche rot. Die Ränder lassen sich direkt in Premiere ziehen, das Panel übernimmt sie.
+- „Schnitt testen“ spielt den Übergang vorab ab. Neue, übersichtlichere Liste der Tode.
+- Liegt Like/Abo in einem Tod, rückt es samt Ton hinter den Schnitt. Vorher brach der Schnitt dort ab.
+
+Aus 0.2.34:
 
 - Longform: Items fliegen vom näheren Bildrand rein, pulsieren leicht und fliegen wieder raus. „Reinfliegen + Puls“ ist Standard, „Pop“ bleibt im Feld „Animation“ wählbar.
 - „Items anpassen“ und „Alle Items entfernen“ erkennen beide Animationen.
