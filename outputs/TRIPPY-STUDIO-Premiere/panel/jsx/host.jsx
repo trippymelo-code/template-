@@ -2768,12 +2768,14 @@ function animate(clip,v){
   if(!cuts.length)throw Error(dead?"Im Video liegt keiner der gewählten Tode am Stück. Vielleicht sind sie schon herausgeschnitten.":"Im Video liegt keine ungeschnittene Pause. Vielleicht ist sie schon herausgeschnitten.");
   cuts.sort(function(x,y){return y.a-x.a;});
   for(k=0;k<cuts.length;k++)if(pos*fps>cuts[k].a+0.5&&pos*fps<cuts[k].b-0.5)throw Error("Die Stelle der Spieluhr liegt "+(dead?"in einem Tod, der herausgeschnitten wird":"in der Pause")+". Bitte eine andere Stelle nehmen.");
-  // Erst alles prüfen: In der Pause darf nur durchlaufende Aufnahme liegen.
+  // Erst alles prüfen: In der Pause darf nur durchlaufende Aufnahme liegen. Like/Abo rückt später hinter den Schnitt.
+  var likes=lfLikes(s,cuts,fps,key).count;
   for(k=0;k<cuts.length;k++)lfEach(s,function(clip,track,label){
    var from=seconds(clip.start)*fps,to=seconds(clip.end)*fps;
    if(to<=cuts[k].a+0.5||from>=cuts[k].b-0.5)return;
+   if(LIKE_FILE.test(lfSource(clip)))return;
    if(MUSIC_MARK.test(String(clip.name)))throw Error("Musik erst nach dem Schneiden einfügen. Bitte im Musik-Tab „Musik entfernen“ klicken.");
-   if(isStillClip(clip)||from>=cuts[k].a-0.5||to<=cuts[k].b+0.5)throw Error((dead?"In einem der Tode":"In der Pause")+" liegt auf "+label+" noch „"+String(clip.name)+"“. Erst entfernen, dann schneiden.");
+   if(isStillClip(clip)||from>=cuts[k].a-0.5||to<=cuts[k].b+0.5)throw Error("Bei "+lfClock(seconds(clip.start))+" im Video liegt auf "+label+" noch „"+lfLabel(clip)+"“, mitten in "+(dead?"einem Tod":"der Pause")+". Erst entfernen, dann schneiden.");
   });
   for(i=0;i<p.sequences.numSequences;i++)known[String(p.sequences[i].sequenceID)]=true;
   try{
@@ -2784,6 +2786,13 @@ function animate(clip,v){
    openTimeline(p,copy);
    app.enableQE();var q=qe.project.getActiveSequence();
    if(!q||(q.name&&String(q.name)!==String(copy.name)))throw Error("Falsche QE-Sequenz.");
+   lfDropMarks(copy);
+   var shift=lfLikes(copy,cuts,fps,key).list;
+   for(k=0;k<shift.length;k++){
+    var step=new Time();step.seconds=shift[k].to-seconds(shift[k].clip.start);
+    if(Math.abs(step.seconds)>0.0005)shift[k].clip.move(step);
+   }
+   for(k=0;k<shift.length;k++)if(Math.abs(seconds(shift[k].clip.start)-shift[k].to)>0.55/fps)throw Error("Like/Abo auf "+shift[k].label+" ließ sich nicht hinter den Schnitt verschieben.");
    for(k=0;k<cuts.length;k++){
     var ta=cuts[k].a/fps,tb=cuts[k].b/fps,before=lfCount(copy),spans=0,g,tracks;
     for(g=0;g<2;g++){
@@ -2810,7 +2819,75 @@ function animate(clip,v){
    }
    throw Error(errorText(e)+" Das Original ist unverändert."+left);
   }
-  return {seqId:String(copy.sequenceID),name:String(copy.name),pos:pos,removed:removed,count:cuts.length};
+  return {seqId:String(copy.sequenceID),name:String(copy.name),pos:pos,removed:removed,count:cuts.length,likes:likes};
+ }
+ var LIKE_FILE=/(^|[\/\\])Like-Abo[^\/\\]*$/i;
+ function lfClock(t){var m=Math.floor(t/60),x=Math.floor(t%60);return m+":"+(x<10?"0":"")+x;}
+ function lfLabel(c){var file=lfSource(c);return file.indexOf("id:")===0?String(c.name):file.split(/[\\\/]/).pop();}
+ // Like/Abo mit Ton, das einen Schnitt berührt: neuer Platz 1 s hinter dem Schnitt. Verschoben wird hier noch nichts.
+ function lfLikes(s,cuts,fps,key){
+  var all=[],groups=[],out=[],end=0,count=0,i,j,k,g,m,o,hit,at,tries;
+  lfEach(s,function(c,t,label){
+   var x={clip:c,label:label,from:seconds(c.start),to:seconds(c.end),like:LIKE_FILE.test(lfSource(c))};
+   all.push(x);if(lfSource(c)===key)end=Math.max(end,x.to);
+  });
+  all.sort(function(a,b){return a.from-b.from;});
+  for(i=0;i<all.length;i++)if(all[i].like){
+   g=groups[groups.length-1];
+   if(g&&all[i].from<g.from+3){g.items.push(all[i]);g.to=Math.max(g.to,all[i].to);}
+   else groups.push({from:all[i].from,to:all[i].to,items:[all[i]]});
+  }
+  for(i=0;i<groups.length;i++){
+   g=groups[i];at=g.from;
+   for(tries=0,hit=true;hit&&tries<=cuts.length;tries++){
+    hit=false;
+    for(k=0;k<cuts.length;k++)if(at*fps<cuts[k].b-0.5&&(at+g.to-g.from)*fps>cuts[k].a+0.5){at=(cuts[k].b+Math.round(fps))/fps;hit=true;}
+   }
+   if(at===g.from)continue;
+   var name="Like/Abo bei "+lfClock(g.from)+" liegt im Schnitt. ";
+   if(hit||at+g.to-g.from>end+0.5/fps)throw Error(name+"Dahinter ist kein Platz. Erst entfernen, dann schneiden.");
+   for(j=0;j<g.items.length;j++){
+    m=g.items[j];
+    for(k=0;k<all.length;k++){
+     o=all[k];hit=false;for(var n=0;n<g.items.length;n++)if(g.items[n]===o)hit=true;
+     if(!hit&&o.label===m.label&&o.from<m.to+at-g.from-0.5/fps&&o.to>m.from+at-g.from+0.5/fps)throw Error(name+"Dahinter liegt auf "+m.label+" schon „"+lfLabel(o.clip)+"“. Erst entfernen, dann schneiden.");
+    }
+    out.push({clip:m.clip,label:m.label,to:m.from+at-g.from});
+   }
+   count++;
+  }
+  return {list:out,count:count};
+ }
+ // Schnittbereiche der Tode als Marker mit Dauer. Erkannt werden eigene Marker am Kommentar: Match, Tod nach Spieluhr, berechnete Stelle im Video.
+ var MARK_TAG=/TRIPPY-TOD (\S+) (\S+) (\S+)$/;
+ function lfMarkList(s){
+  var out=[],m,i=0,hit;if(!s.markers)return out;
+  for(m=s.markers.getFirstMarker();m;m=s.markers.getNextMarker(m),i++){hit=MARK_TAG.exec(String(m.comments||""));if(hit)out.push({marker:m,match:hit[1],at:Number(hit[2]),base:Number(hit[3])});}
+  return out;
+ }
+ function lfDropMarks(s){var list=lfMarkList(s),i;for(i=list.length-1;i>=0;i--)s.markers.deleteMarker(list[i].marker);}
+ function lfMarkIndex(s,marker){var m,i=0;for(m=s.markers.getFirstMarker();m;m=s.markers.getNextMarker(m),i++)if(String(m.comments)===String(marker.comments))return i;return 0;}
+ // job.set ersetzt alle Schnitt-Marker, ohne job.set wird nur gelesen.
+ function longformMarks(pid,sid,job){
+  var s=lfSequence(pid,sid),fps=254016000000/Number(s.timebase),i,q,m,a,b,list,out=[];
+  if(job.set){
+   if(!s.markers)throw Error("Premiere gibt die Marker dieser Sequenz nicht frei.");
+   lfDropMarks(s);
+   try{
+    for(i=0;i<job.set.length;i++){
+     // Gleiche Bildrundung wie beim Schneiden.
+     q=job.set[i];a=Math.ceil(Number(q.from)*fps-0.001)/fps;b=Math.floor(Number(q.to)*fps+0.001)/fps;
+     m=s.markers.createMarker(a);if(!m)throw Error("Premiere hat keine Markierung angelegt.");
+     m.comments="Roter Bereich = wird geschnitten. Ränder ziehen ändert den Schnitt. TRIPPY-TOD "+job.match+" "+q.at+" "+q.base;
+     m.name=String(q.name);m.end=b;
+     if(Math.abs(seconds(m.end)-b)>1.05/fps)throw Error("Premiere hat die Markierung nicht auf die richtige Länge gesetzt.");
+     try{m.setColorByIndex(1,lfMarkIndex(s,m));}catch(ignore){}
+    }
+   }catch(e){lfDropMarks(s);throw e;}
+  }
+  list=lfMarkList(s);
+  for(i=0;i<list.length;i++)if(list[i].match===String(job.match))out.push({at:list[i].at,base:list[i].base,from:seconds(list[i].marker.start),to:seconds(list[i].marker.end)});
+  return {fps:fps,marks:out};
  }
  function lfCount(s){var n=0;lfEach(s,function(){n++;});return n;}
  // Alles ab „at“ verschieben. Verknüpfter Ton kann mit dem Bild mitwandern, darum zählt für jeden Clip sein Ziel.
@@ -2879,8 +2956,9 @@ function animate(clip,v){
  // Zum Anhören an eine Stelle springen und abspielen; job.stop hält nur an. Ohne QE bleibt der Abspielkopf dort stehen.
  function longformPlay(pid,sid,job){
   var s=lfSequence(pid,sid),playing=false,t;
+  if(job.where)return {playing:false,at:seconds(s.getPlayerPosition())};
   try{app.enableQE();if(typeof qe.stopPlayback==="function")qe.stopPlayback();}catch(ignore){}
-  if(job.stop)return {playing:false};
+  if(job.stop)return {playing:false,at:seconds(s.getPlayerPosition())};
   t=new Time();t.seconds=Number(job.at);s.setPlayerPosition(t.ticks);
   try{if(typeof qe.startPlayback==="function"){qe.startPlayback();playing=true;}}catch(ignore2){}
   return {playing:playing};
@@ -3179,5 +3257,5 @@ function animate(clip,v){
   if(problem)throw Error(problem+" Die Original-Sequenz ist unverändert."+(note?" "+note:""));
   return {tracks:out,note:note};
  }
- return {musicInfo:wrap(musicInfo),musicLevels:wrap(musicLevels),musicAdd:wrap(musicAdd),musicRemove:wrap(musicRemove),musicMeasure:wrap(musicMeasure),longformInfo:wrap(longformInfo),longformRemove:wrap(longformRemove),longformClear:wrap(longformClear),longformShow:wrap(longformShow),longformItems:wrap(longformItems),longformMove:wrap(longformMove),longformPlan:wrap(longformPlan),longformCut:wrap(longformCut),longformPlay:wrap(longformPlay),longform:wrap(longform),renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(timeEffectOnCopy(speedUp,"Speed-Up")),rewind:wrap(timeEffectOnCopy(rewind,"Rewind")),speedUpFinish:wrap(speedUpFinish),rewindFinish:wrap(rewindFinish),voiceInfo:wrap(voiceInfo),voiceApply:wrap(voiceApply),voiceRemove:wrap(voiceRemove),voiceProbe:wrap(voiceProbe),timeSelect:wrap(timeSelect),timeCancel:wrap(timeCancel),mediaPaths:wrap(mediaPaths)};
+ return {musicInfo:wrap(musicInfo),musicLevels:wrap(musicLevels),musicAdd:wrap(musicAdd),musicRemove:wrap(musicRemove),musicMeasure:wrap(musicMeasure),longformInfo:wrap(longformInfo),longformMarks:wrap(longformMarks),longformRemove:wrap(longformRemove),longformClear:wrap(longformClear),longformShow:wrap(longformShow),longformItems:wrap(longformItems),longformMove:wrap(longformMove),longformPlan:wrap(longformPlan),longformCut:wrap(longformCut),longformPlay:wrap(longformPlay),longform:wrap(longform),renderShort:wrap(renderShort),exportShort:wrap(exportShort),asset:wrap(asset),assetScale:wrap(assetScale),assetDuration:wrap(assetDuration),meme:wrap(meme),sound:wrap(sound),memeScale:wrap(memeScale),memeDuration:wrap(memeDuration),project:wrap(function(){return metadata(project());}),capture:wrap(capture),timeline:wrap(captureTimeline),apply:wrap(applyEdits),pick:wrap(pick),finish:wrap(finish),relink:wrap(relink),toImage:wrap(toImage),playhead:wrap(playhead),zoom:wrap(zoom),unzoom:wrap(unzoom),flash:wrap(flash),unflash:wrap(unflash),speedUp:wrap(timeEffectOnCopy(speedUp,"Speed-Up")),rewind:wrap(timeEffectOnCopy(rewind,"Rewind")),speedUpFinish:wrap(speedUpFinish),rewindFinish:wrap(rewindFinish),voiceInfo:wrap(voiceInfo),voiceApply:wrap(voiceApply),voiceRemove:wrap(voiceRemove),voiceProbe:wrap(voiceProbe),timeSelect:wrap(timeSelect),timeCancel:wrap(timeCancel),mediaPaths:wrap(mediaPaths)};
 })();

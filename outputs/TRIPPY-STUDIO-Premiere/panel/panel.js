@@ -20,7 +20,7 @@
       var nativeRequire = window.cep_node && window.cep_node.require || window.require;
       var disk = nativeRequire("fs");
       var path = nativeRequire("path");
-      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "voiceInfo", "voiceApply", "voiceRemove", "voiceProbe", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound", "longform", "longformPlan", "longformCut", "longformPlay", "musicInfo", "musicLevels", "musicAdd", "musicRemove", "musicMeasure", "longformInfo", "longformRemove", "longformClear", "longformShow", "longformItems", "longformMove"]);
+      var allowed = /* @__PURE__ */ new Set(["project", "exportShort", "renderShort", "capture", "timeline", "pick", "finish", "relink", "apply", "toImage", "playhead", "zoom", "unzoom", "flash", "unflash", "speedUp", "rewind", "voiceInfo", "voiceApply", "voiceRemove", "voiceProbe", "speedUpFinish", "rewindFinish", "timeSelect", "timeCancel", "meme", "asset", "assetScale", "assetDuration", "memeScale", "memeDuration", "mediaPaths", "sound", "longform", "longformPlan", "longformCut", "longformPlay", "longformMarks", "musicInfo", "musicLevels", "musicAdd", "musicRemove", "musicMeasure", "longformInfo", "longformRemove", "longformClear", "longformShow", "longformItems", "longformMove"]);
       var HOST_TIMEOUTS = { pick: 0, renderShort: 0, exportShort: 12e4, finish: 12e4, mediaPaths: 6e4, speedUp: 45e3, voiceApply: 45e3, voiceProbe: 6e4, longform: 6e4, longformPlan: 6e4, longformCut: 18e4, musicInfo: 6e4, musicLevels: 12e4, musicAdd: 3e5, musicRemove: 6e4, musicMeasure: 9e5, longformInfo: 6e4, longformRemove: 6e4, longformClear: 6e4, longformShow: 6e4, longformItems: 6e4, longformMove: 6e4, rewind: 6e4, speedUpFinish: 45e3, rewindFinish: 6e4 };
       var DEFAULT_HOST_TIMEOUT = 25e3;
       var slowCalls = [];
@@ -8999,11 +8999,13 @@
     "src/longform-deaths.js"(exports, module) {
       var BEFORE = 3;
       var AFTER = 2;
+      var own = (d) => ({ ...Number.isFinite(d.before) ? { before: d.before } : {}, ...Number.isFinite(d.after) ? { after: d.after } : {} });
+      var keep = (d) => ({ before: Number.isFinite(d.before) ? d.before : BEFORE, after: Number.isFinite(d.after) ? d.after : AFTER });
       function deaths(player, end) {
-        return (player && player.death_details || []).filter((d) => d && Number.isFinite(d.game_time_s) && d.death_duration_s > 0).map((d) => ({ at: d.game_time_s, until: d.game_time_s + d.death_duration_s })).filter((d) => !(end > 0) || d.until < end).sort((a, b) => a.at - b.at);
+        return (player && player.death_details || []).filter((d) => d && Number.isFinite(d.game_time_s) && d.death_duration_s > 0).map((d) => ({ at: d.game_time_s, until: d.game_time_s + d.death_duration_s, ...own(d) })).filter((d) => !(end > 0) || d.until < end).sort((a, b) => a.at - b.at);
       }
       function span(death, inVideo) {
-        const from = inVideo(death.at) + BEFORE, to = inVideo(death.until) - AFTER;
+        const k = keep(death), from = inVideo(death.at) + k.before, to = inVideo(death.until) - k.after;
         return to - from >= 1 ? [from, to] : null;
       }
       function rescue(time, list, inVideo) {
@@ -9015,7 +9017,7 @@
         return void 0;
       }
       var complete = (info) => info.players.every((p) => !p.deaths || Array.isArray(p.death_details));
-      module.exports = { deaths, span, rescue, complete };
+      module.exports = { deaths, own, keep, span, rescue, complete };
     }
   });
 
@@ -9049,9 +9051,10 @@
         <label class="l-row" id="lMatchPauseRow" hidden><input id="lMatchPause" type="checkbox" checked> <span id="lMatchPauseText"></span></label>
         <button id="lMatchCut" hidden>Pause rausschneiden</button>
         <div id="lMatchDeaths" hidden><strong>Deine Tode</strong>
-          <small>\u201EAnsehen\u201C springt zum Tod, damit du h\xF6rst, ob du dort etwas Wichtiges sagst. H\xE4kchen weg = bleibt im Video. Geschnitten wird 3 s nach dem Tod bis 2 s vor dem Respawn, vor Items, Like/Abo und Musik.</small>
+          <small>Tode mit H\xE4kchen werden rausgeschnitten. \u201EAnsehen\u201C spielt den Tod ab, mit \u201EAnpassen\u201C beh\xE4ltst du eine Reaktion. Like/Abo r\xFCckt automatisch mit. Items und Musik erst danach einf\xFCgen.</small>
           <div id="lMatchDeathList"></div>
-          <button id="lMatchDeathCut">Tode rausschneiden</button></div>
+          <div class="l-row"><button id="lMatchDeathShow">Schnitte in der Timeline zeigen</button><button class="primary" id="lMatchDeathCut">Tode rausschneiden</button></div>
+          <small id="lMatchDeathMarks" hidden>Die roten Bereiche oben in der Timeline werden geschnitten. Zieh ihre R\xE4nder in Premiere, das Panel \xFCbernimmt sie, sobald du mit der Maus zur\xFCckkommst. Bereich l\xF6schen = Tod bleibt drin.</small></div>
         <small id="lMatchHint"></small>
         <button class="primary" id="lMatchInsert">Ausgew\xE4hlte Items einf\xFCgen</button></div>`;
       var HINT = "Abspielkopf auf eine Stelle mit sichtbarer Spieluhr stellen, dann die Zeit eintippen. Die Liste zeigt danach, wo jedes Item im Video landet.";
@@ -9106,7 +9109,7 @@
           kills: p.kills,
           deaths: p.deaths,
           assists: p.assists,
-          death_details: Array.isArray(p.death_details) ? p.death_details.map((d) => ({ game_time_s: d.game_time_s, death_duration_s: d.death_duration_s })) : void 0,
+          death_details: Array.isArray(p.death_details) ? p.death_details.map((d) => ({ game_time_s: d.game_time_s, death_duration_s: d.death_duration_s, ...deaths.own(d) })) : void 0,
           items: p.items.map((x) => ({ game_time_s: x.game_time_s, item_id: x.item_id }))
         })) };
         const list = [{ id, at: Date.now(), hero: hero || before && before.hero || "", info: slim }, ...old.filter((m) => m.id !== id)].slice(0, KEEP);
@@ -9121,9 +9124,10 @@
         if (!m || Number(m[2]) > 59) throw Error("Spieluhr als Minuten:Sekunden eingeben, z. B. 5:00.");
         return Number(m[1]) * 60 + Number(m[2]);
       }
+      var comma = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
       var time = (s2) => Math.floor(s2 / 60) + ":" + String(Math.floor(s2 % 60)).padStart(2, "0");
       function init2($, status2, run2, tab) {
-        let match = null, data = null, buys = [], shown2 = null, anchor = null, pending = null, checks = 0, breaks = [], sure = null, died = [], playing = null;
+        let match = null, data = null, buys = [], shown2 = null, anchor = null, pending = null, checks = 0, breaks = [], sure = null, died = [], playing = null, drawn = null, testing = null, queue = Promise.resolve();
         const inVideo = (t) => real(t, $("MatchPause").checked ? breaks : []);
         const rescued = (b) => ({ time: inVideo(b.time), until: deaths.rescue(b.time, died, inVideo) });
         function count() {
@@ -9163,6 +9167,8 @@
             forget(e.message);
             throw e;
           }
+          if (died.length) await refresh2().catch(() => {
+          });
         }
         $("MatchHint").textContent = HINT;
         $("MatchClock").onchange = () => {
@@ -9183,6 +9189,8 @@
           }
           deathSum();
           check().catch((e) => forget(e.message));
+          if (drawn) refresh2().catch(() => {
+          });
         };
         $("MatchCut").onclick = () => run2(async () => {
           await pending;
@@ -9208,25 +9216,209 @@
           if ($("MatchPause").checked) outsidePause(anchor.clock);
           return info;
         }
+        const cutting = () => died.filter((d) => d.on && deaths.span(d, inVideo));
         function deathSum() {
-          const on = died.filter((d) => d.on), sum = on.reduce((all, d) => {
+          for (const d of died) d.show();
+          const on = cutting(), sum = on.reduce((all, d) => {
             const s2 = deaths.span(d, inVideo);
             return s2 ? all + s2[1] - s2[0] : all;
           }, 0);
           $("MatchDeathCut").disabled = !on.length;
           $("MatchDeathCut").textContent = on.length ? on.length + (on.length === 1 ? " Tod" : " Tode") + " rausschneiden (" + Math.round(sum) + " s)" : "Kein Tod gew\xE4hlt";
         }
+        const deathLength = (d) => inVideo(d.until) - inVideo(d.at);
+        function storeDeath(d, side, seconds) {
+          d[side] = Math.round(seconds * 1e6) / 1e6;
+          const raw = died.owner && died.owner.death_details.find((x) => x && x.game_time_s === d.at);
+          if (raw) raw[side] = d[side];
+        }
+        function deathsChanged() {
+          remember(String(match.match_id), match, mark());
+          deathSum();
+          check().catch((e) => forget(e.message));
+        }
+        function keepDeath(d, side, seconds) {
+          storeDeath(d, side, seconds);
+          deathsChanged();
+          redraw();
+        }
+        function silent() {
+          if (playing) playing.look.textContent = "Ansehen";
+          if (testing) testing.d.test.textContent = "Schnitt testen";
+          playing = testing = null;
+        }
+        async function locate(list, info) {
+          if (!list.length) return [];
+          const plan = await call2("longformPlan", info.projectId, info.seqId, {
+            clock: inVideo(anchor.clock),
+            pos: anchor.pos,
+            items: list.flatMap((d) => [{ time: inVideo(d.at), file: "" }, { time: inVideo(d.until) - 0.05, file: "" }])
+          });
+          return list.map((d, i) => {
+            const from = plan.items[2 * i].at, to = plan.items[2 * i + 1].at;
+            return from === null || to === null || Math.abs(to - from - deathLength(d) + 0.05) > 0.05 ? null : from;
+          });
+        }
+        const serial = (job) => {
+          const next = queue.then(job);
+          queue = next.catch(() => {
+          });
+          return next;
+        };
+        function showDrawn(list) {
+          drawn = list;
+          $("MatchDeathMarks").hidden = !list;
+          $("MatchDeathShow").textContent = list ? "Markierungen entfernen" : "Schnitte in der Timeline zeigen";
+        }
+        async function draw(info) {
+          const list = cutting(), at = await locate(list, info);
+          const set = list.map((d, i) => {
+            const k = deaths.keep(d);
+            return at[i] === null ? null : { at: d.at, base: at[i], from: at[i] + k.before, to: at[i] + deathLength(d) - k.after, name: "Schnitt \xB7 Tod " + time(d.at) };
+          }).filter(Boolean);
+          await call2("longformMarks", info.projectId, info.seqId, { match: String(match.match_id), set });
+          showDrawn(set.map((m) => m.at));
+          return { set, missing: list.length - set.length };
+        }
+        const redraw = () => {
+          if (drawn && anchor) serial(() => drawn && draw(anchor)).catch((e) => status2(e.message));
+        };
+        async function adopt(info) {
+          const found = await call2("longformMarks", info.projectId, info.seqId, { match: String(match.match_id) }), marks = found.marks || [];
+          if (!marks.length) {
+            if (drawn) showDrawn(null);
+            return;
+          }
+          const before = drawn || [], at = await locate(died, info), slack = 1.05 / found.fps;
+          let changed = false, moved = false;
+          died.forEach((d, i) => {
+            const m = marks.find((x) => x.at === d.at);
+            if (!m) {
+              if (before.includes(d.at) && d.on) {
+                d.on = d.box.checked = false;
+                changed = true;
+              }
+              return;
+            }
+            if (at[i] === null) return;
+            if (Math.abs(at[i] - m.base) > 1.5) {
+              moved = true;
+              return;
+            }
+            const k = deaths.keep(d), now = { before: m.from - at[i], after: at[i] + deathLength(d) - m.to };
+            for (const side of ["before", "after"]) if (Math.abs(now[side] - k[side]) > slack) {
+              storeDeath(d, side, now[side]);
+              changed = true;
+            }
+          });
+          showDrawn(marks.map((m) => m.at));
+          if (changed) deathsChanged();
+          if (moved) await draw(info);
+        }
+        const refresh2 = () => serial(async () => {
+          const info = await tab.sequence();
+          if (match && anchor && info.seqId === anchor.seqId) await adopt(info);
+        });
+        $("MatchDeaths").onmouseenter = () => {
+          if (drawn && !testing) refresh2().catch(() => {
+          });
+        };
+        $("MatchDeathShow").onclick = () => run2(async () => {
+          if (drawn) {
+            await serial(() => call2("longformMarks", anchor.projectId, anchor.seqId, { match: String(match.match_id), set: [] }));
+            showDrawn(null);
+            status2("Markierungen entfernt. Deine Auswahl bleibt.");
+            return;
+          }
+          const info = await placed();
+          if (!cutting().length) throw Error("Kein Tod gew\xE4hlt.");
+          const done = await serial(() => draw(info));
+          if (!done.set.length) {
+            showDrawn(null);
+            throw Error("Keiner der gew\xE4hlten Tode liegt am St\xFCck im Video.");
+          }
+          status2(done.set.length + (done.set.length === 1 ? " Schnitt ist" : " Schnitte sind") + " in der Timeline rot markiert." + (done.missing ? " " + done.missing + " liegen nicht am St\xFCck im Video." : ""));
+        });
+        const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+        async function follow(own, info, start, from, to) {
+          const play = (job) => call2("longformPlay", info.projectId, info.seqId, job), begin = Date.now();
+          let last = start, still = Date.now();
+          while (testing === own) {
+            await wait(60);
+            const head = (await play({ where: true })).at, now = Date.now();
+            if (testing !== own) return;
+            if (head >= from - 0.03) break;
+            if (Math.abs(head - last) > 0.01) {
+              last = head;
+              still = now;
+            } else if (last === start) {
+              if (now - begin >= (from - start) * 1e3) break;
+            } else if (now - still > 700) {
+              silent();
+              return;
+            }
+          }
+          if (testing !== own) return;
+          await play({ at: to });
+          await wait(3e3);
+          if (testing === own) {
+            silent();
+            await play({ stop: true });
+          }
+        }
+        async function testCut(d) {
+          if (testing && testing.d === d) {
+            silent();
+            await call2("longformPlay", anchor.projectId, anchor.seqId, { stop: true });
+            status2("Angehalten.");
+            return;
+          }
+          silent();
+          const info = await placed();
+          if (drawn) await refresh2();
+          if (!deaths.span(d, inVideo)) throw Error("Dieser Tod bleibt ganz drin, es gibt keinen Schnitt zum Testen.");
+          const [at] = await locate([d], info), k = deaths.keep(d);
+          if (at === null) throw Error("Der Tod bei " + time(d.at) + " liegt nicht am St\xFCck im Video.");
+          const from = at + k.before, to = at + deathLength(d) - k.after, start = Math.max(0, from - 2);
+          const done = await call2("longformPlay", info.projectId, info.seqId, { at: start });
+          if (!done.playing) throw Error("Premiere l\xE4sst sich vom Panel aus nicht abspielen. Der Abspielkopf steht 2 s vor dem Schnitt.");
+          const own = testing = { d };
+          d.test.textContent = "Stopp";
+          status2("Schnitt wird getestet. Ein kurzer Ruckler beim Sprung ist normal.");
+          follow(own, info, start, from, to).catch((e) => {
+            if (testing === own) silent();
+            status2(e.message);
+          });
+        }
+        async function headInDeath(d) {
+          const ready = anchor && anchor.text === $("MatchClock").value;
+          let head = ready ? (await call2("longformPlay", anchor.projectId, anchor.seqId, { stop: true })).at : null;
+          silent();
+          const info = await placed(), start = inVideo(d.at);
+          if (head === null) head = info.playhead;
+          const find = async (t) => (await call2("longformPlan", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, items: [{ time: t, file: "" }] })).items[0].at;
+          const at = await find(start);
+          if (at === null) throw Error("Der Tod bei " + time(d.at) + " liegt nicht im Video.");
+          const into = head - at;
+          if (into < -2 || into > deathLength(d) + 2) throw Error("Der Abspielkopf steht nicht in diesem Tod (" + time(at) + " bis " + time(at + deathLength(d)) + " im Video).");
+          const same2 = await find(start + into);
+          if (same2 === null || Math.abs(same2 - head) > 0.05) throw Error("In diesem Tod ist schon geschnitten. Zum \xC4ndern die Originalsequenz \xF6ffnen.");
+          return into;
+        }
         function deathList(player) {
-          playing = null;
-          died = deaths.deaths(player, match.duration_s).map((d) => ({ ...d, on: true })).filter((d) => deaths.span(d, (t) => t));
+          silent();
+          showDrawn(null);
+          died = deaths.deaths(player, match.duration_s).map((d) => ({ ...d, on: true })).filter((d) => deaths.span({ at: d.at, until: d.until }, (t) => t));
           $("MatchDeaths").hidden = !died.length;
           $("MatchDeathList").replaceChildren(...died.map((d) => {
             const row2 = document.createElement("div"), box = document.createElement("input"), text = document.createElement("span"), look = document.createElement("button");
             box.type = "checkbox";
             box.checked = true;
+            d.box = box;
             box.onchange = () => {
               d.on = box.checked;
               deathSum();
+              redraw();
             };
             box.setAttribute("aria-label", "Tod bei " + time(d.at) + " rausschneiden");
             text.textContent = time(d.at) + " \xB7 " + Math.round(d.until - d.at) + " s tot";
@@ -9234,42 +9426,118 @@
             d.look = look;
             look.onclick = () => run2(async () => {
               const info = await placed(), again = playing === d;
-              if (playing) playing.look.textContent = "Ansehen";
-              playing = null;
+              if (!again) d.open(true);
+              silent();
               if (again) {
                 await call2("longformPlay", info.projectId, info.seqId, { stop: true });
                 status2("Angehalten.");
                 return;
               }
-              const plan = await call2("longformPlan", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, items: [{ time: inVideo(d.at), file: "" }, { time: deaths.span(d, inVideo)[0] + 0.5, file: "" }] });
+              const plan = await call2("longformPlan", info.projectId, info.seqId, { clock: inVideo(anchor.clock), pos: anchor.pos, items: [{ time: inVideo(d.at), file: "" }, { time: (deaths.span(d, inVideo) || [inVideo(d.at)])[0] + 0.5, file: "" }] });
               if (!plan.items[0].at && plan.items[0].at !== 0) throw Error("Der Tod bei " + time(d.at) + " liegt nicht im Video.");
               if (plan.items[1].at === null) throw Error("Der Tod bei " + time(d.at) + " ist schon herausgeschnitten.");
-              const done = await call2("longformPlay", info.projectId, info.seqId, { at: plan.items[0].at });
+              const done = await call2("longformPlay", info.projectId, info.seqId, { at: Math.max(0, plan.items[0].at - 2) });
               if (done.playing) {
                 playing = d;
                 look.textContent = "Stopp";
               }
               status2("Tod bei " + time(d.at) + ", im Video " + time(plan.items[0].at) + ". Respawn nach " + Math.round(d.until - d.at) + " s." + (done.playing ? "" : " Zum Abspielen in Premiere die Leertaste dr\xFCcken."));
             });
-            row2.append(box, text, look);
+            const el2 = (tag, name) => {
+              const x = document.createElement(tag);
+              if (name) x.className = name;
+              return x;
+            };
+            const head = el2("div", "l-death-head"), left = el2("output"), edit = el2("button"), body = el2("div", "l-death-edit"), bar = el2("div", "l-death-bar"), ends = el2("div", "l-death-ends");
+            edit.textContent = "Anpassen";
+            edit.onclick = () => d.open(body.hidden);
+            head.append(box, text, left, look, edit);
+            const grips = [["before", "Schnitt beginnt"], ["after", "Schnitt endet"]].map(([side, title]) => {
+              const grip = el2("input");
+              grip.type = "range";
+              grip.min = "0";
+              grip.step = "0.1";
+              grip.setAttribute("aria-label", title + ", Sekunden nach dem Tod bei " + time(d.at));
+              const value = () => side === "before" ? Number(grip.value) : Math.max(0, deathLength(d) - Number(grip.value));
+              grip.oninput = () => {
+                d[side] = Math.round(value() * 10) / 10;
+                deathSum();
+              };
+              grip.onchange = () => keepDeath(d, side, Math.round(value() * 10) / 10);
+              return grip;
+            });
+            bar.append(el2("i"), ...grips);
+            ends.append(...["Tod", "Respawn"].map((name) => {
+              const x = el2("small");
+              x.textContent = name;
+              return x;
+            }));
+            const lines = [["before", "Nach dem Tod behalten", "Bis hier", "Abspielkopf ans Ende der Reaktion stellen, dann klicken"], ["after", "Vor dem Respawn behalten", "Ab hier", "Abspielkopf an den Anfang des Spruchs stellen, dann klicken"]].map(([side, title, name, tip]) => {
+              const line = el2("div", "l-death-line"), label = el2("span"), field = el2("input"), here = el2("button");
+              label.textContent = title;
+              field.type = "text";
+              field.setAttribute("aria-label", title + " in Sekunden, Tod bei " + time(d.at));
+              field.onchange = () => {
+                const n = field.value.trim() ? Number(field.value.replace(",", ".")) : NaN;
+                if (n >= 0) keepDeath(d, side, Math.min(n, deathLength(d)));
+                else d.show();
+              };
+              here.textContent = name;
+              here.title = tip;
+              here.onclick = () => run2(async () => {
+                const into = await headInDeath(d), n = side === "before" ? into : deathLength(d) - into;
+                keepDeath(d, side, n);
+                status2(title + ": " + comma(deaths.keep(d)[side]) + " s, Tod bei " + time(d.at) + ".");
+              });
+              line.append(label, field, " s ", here);
+              return { line, side, field };
+            });
+            const test = el2("button");
+            test.textContent = "Schnitt testen";
+            test.title = "Spielt 2 s vor dem Schnitt, springt dahinter und spielt 3 s weiter";
+            test.onclick = () => run2(() => testCut(d));
+            d.test = test;
+            body.append(bar, ends, ...lines.map((l) => l.line), test);
+            body.hidden = true;
+            d.open = (on) => {
+              for (const x of died) x.fold(x === d && on);
+            };
+            d.fold = (on) => {
+              body.hidden = !on;
+              edit.setAttribute("aria-expanded", String(on));
+            };
+            d.show = () => {
+              const s2 = deaths.span(d, inVideo), k = deaths.keep(d), all = deathLength(d), part = (n) => Math.round(n / all * 1e3) / 10 + "%";
+              for (const l of lines) l.field.value = comma(k[l.side]);
+              for (const g of grips) g.max = String(Math.round(all * 10) / 10);
+              grips[0].value = String(k.before);
+              grips[1].value = String(Math.round((all - k.after) * 10) / 10);
+              bar.style.setProperty("--from", s2 ? part(k.before) : "100%");
+              bar.style.setProperty("--to", s2 ? part(all - k.after) : "100%");
+              left.textContent = s2 && d.on ? comma(s2[1] - s2[0]) + " s weg" : "bleibt drin";
+              row2.className = s2 && d.on ? "" : "l-death-kept";
+            };
+            row2.append(head, body);
             return row2;
           }));
           deathSum();
+          if (anchor && died.length) refresh2().catch(() => {
+          });
         }
         $("MatchDeathCut").onclick = () => run2(async () => {
-          const info = await placed(), chosen2 = died.filter((d) => d.on);
+          const info = await placed();
+          silent();
+          if (drawn) await refresh2();
+          const chosen2 = cutting();
           if (!chosen2.length) throw Error("Kein Tod gew\xE4hlt.");
-          if (playing) {
-            playing.look.textContent = "Ansehen";
-            playing = null;
-          }
           await call2("longformPlay", info.projectId, info.seqId, { stop: true });
           status2("Tode werden herausgeschnitten \u2026");
           const done = await call2("longformCut", info.projectId, info.seqId, { kind: "deaths", clock: inVideo(anchor.clock), pos: anchor.pos, ranges: chosen2.map((d) => deaths.span(d, inVideo)) });
           anchor = { ...anchor, seqId: done.seqId, pos: done.pos };
+          showDrawn(null);
           $("MatchHint").textContent = "Spieluhr " + time(anchor.clock) + " geh\xF6rt zu " + time(done.pos) + " im Video. Du kannst den Abspielkopf jetzt frei bewegen.";
           await check();
-          status2(done.count + (done.count === 1 ? " Tod" : " Tode") + " herausgeschnitten, " + Math.round(done.removed) + " s k\xFCrzer." + (done.count < chosen2.length ? " " + (chosen2.length - done.count) + " lagen nicht am St\xFCck im Video." : "") + " Offen ist jetzt die Kopie \u201E" + done.name + "\u201C, das Original ist unver\xE4ndert.");
+          status2(done.count + (done.count === 1 ? " Tod" : " Tode") + " herausgeschnitten, " + Math.round(done.removed) + " s k\xFCrzer." + (done.count < chosen2.length ? " " + (chosen2.length - done.count) + " lagen nicht am St\xFCck im Video." : "") + (done.likes ? " Like/Abo lag in einem Tod und steht jetzt direkt dahinter." : "") + " Offen ist jetzt die Kopie \u201E" + done.name + "\u201C, das Original ist unver\xE4ndert.");
         });
         $("MatchAnchor").onclick = () => run2(async () => {
           await pending;

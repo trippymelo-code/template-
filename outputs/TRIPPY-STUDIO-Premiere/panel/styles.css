@@ -634,10 +634,29 @@ summary {cursor:pointer}
 #longform .l-card > .l-row > label > input[type=checkbox] {margin:0 6px 0 0}
 #lMatchList img {width:26px;height:26px}
 #lMatchDeaths small {display:block;margin:4px 0}
-#lMatchDeathList {max-height:26vh;overflow-y:auto;margin:8px 0}
-#lMatchDeathList > div {display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid #30303a}
+#lMatchDeathList {max-height:50vh;overflow-y:auto;margin:8px 0;border-top:1px solid #30303a}
+#lMatchDeathList > div {padding:6px 0;border-bottom:1px solid #30303a}
+#lMatchDeathList .l-death-head,#lMatchDeathList .l-death-line {display:flex;align-items:center;gap:8px}
 #lMatchDeathList span {flex:1;min-width:0;font-variant-numeric:tabular-nums}
-#longform #lMatchDeathList input[type=checkbox] {margin:0}
+#lMatchDeathList output {flex:none;color:#c9b6ff;font-variant-numeric:tabular-nums;white-space:nowrap}
+#lMatchDeathList .l-death-kept > .l-death-head > span,#lMatchDeathList .l-death-kept output {color:#8d8d99}
+#longform #lMatchDeathList input[type=checkbox] {flex:none;width:auto;margin:0}
+#longform #lMatchDeathList button {flex:none;padding:4px 8px}
+#longform #lMatchDeathList button[aria-expanded=true] {background:#392759;border-color:#b592ff}
+#lMatchDeathList .l-death-edit {margin:8px 0 4px;padding:8px 10px;border-radius:6px;background:#1a1b22}
+#lMatchDeathList .l-death-edit[hidden] {display:none}
+#lMatchDeathList .l-death-line {margin-top:6px}
+#longform #lMatchDeathList .l-death-line button {min-width:68px}
+#longform #lMatchDeathList input[type=text] {flex:none;width:48px;margin:0;text-align:right}
+#longform #lMatchDeathList .l-death-edit > button {width:100%;margin-top:8px}
+.l-death-bar {position:relative;height:24px}
+.l-death-bar i {position:absolute;left:6px;right:6px;top:7px;height:10px;border-radius:5px;background:linear-gradient(90deg,#b592ff var(--from),#3a3b45 var(--from) var(--to),#b592ff var(--to))}
+#longform .l-death-bar input[type=range] {-webkit-appearance:none;appearance:none;position:absolute;left:0;top:0;width:100%;min-width:0;height:24px;margin:0;padding:0;border:0;background:none;pointer-events:none}
+#longform .l-death-bar input[type=range]::-webkit-slider-runnable-track {height:24px;background:none;border:0}
+#longform .l-death-bar input[type=range]::-webkit-slider-thumb {-webkit-appearance:none;width:12px;height:24px;margin:0;border:2px solid #1a1b22;border-radius:5px;background:#fff;cursor:ew-resize;pointer-events:auto}
+#longform .l-death-bar input[type=range]:focus-visible::-webkit-slider-thumb {background:#b592ff}
+.l-death-ends {display:flex;justify-content:space-between}
+#lMatchDeaths .l-death-ends small {margin:0}
 #lMatchList b {flex:none;width:42px;text-align:right;font-variant-numeric:tabular-nums}
 #longform #lMatchList input[type=checkbox],#longform .l-row input[type=checkbox],#music .l-row input[type=checkbox] {margin:0}
 #lStage {position:relative;width:100%;aspect-ratio:16/9;margin:8px 0;overflow:hidden;border:1px solid #454550;border-radius:5px;background:linear-gradient(135deg,#3d4a47,#2b2521);cursor:move;touch-action:none;user-select:none}

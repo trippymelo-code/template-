@@ -164,14 +164,15 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   for(const x of ["Popgun","Close Quarters"])fs.writeFileSync(path.join(base,"Items/Weapon",x+".png"),png);
   fs.writeFileSync(path.join(base,"catalog.json"),JSON.stringify([row("Popgun"),row("Close Quarters")]));
   const dom=new JSDOM(fs.readFileSync(path.join(panel,"index.html"),"utf8"),{url:"https://panel.invalid",runScripts:"outside-only"});
-  const w=dom.window,by=id=>w.document.getElementById(id),jobs=[],plans=[],urls=[],moves=[],tools=[];let head=3,laid=()=>({end:600,present:[570],length:8}),broken="";let found=[];t.after(()=>{w.close();fs.rmSync(home,{recursive:true,force:true});});
+  const w=dom.window,by=id=>w.document.getElementById(id),jobs=[],plans=[],urls=[],moves=[],tools=[];let marks=[];let head=3,laid=()=>({end:600,present:[570],length:8}),broken="";let found=[];t.after(()=>{w.close();fs.rmSync(home,{recursive:true,force:true});});
   const localMatches={},py=[];let pyError="",offline=false,misplaced=0;
   const execFile=(exe,args,o,cb)=>{const s=args.find(a=>/match_lokal\.py$/.test(a));if(s){assert.equal(path.dirname(s),path.join(panel,"longform"));py.push(args.at(-1));if(pyError)return cb(Error("exit 1"),"",pyError);return cb(null,JSON.stringify(localMatches[args.at(-1)]||{missing:true}),"");}cb(args.includes("-c")?null:Error("kein Spiel"),"","");};
   w.cep_node={require:x=>x==="os"?{...os,homedir:()=>home}:x==="child_process"?{execFile}:require(x)};
   const own=path.join(home,"eigenes.mov");fs.writeFileSync(own,"x");
   w.cep={fs:{showOpenDialog:()=>({err:0,data:[own]})}};
   w.__adobe_cep__={getSystemPath:k=>k==="extension"?"file:///"+encodeURI(panel.replace(/\\/g,"/")):"",evalScript(code,cb){const m=/\.longform\("P","S",(.*)\)$/.exec(code);if(m)jobs.push(JSON.parse(m[1]));if(m&&jobs.at(-1).kind===broken)return cb(JSON.stringify({ok:false,error:"Im Intro liegt ein Schnitt."}));
-    const play=/\.longformPlay\("P","S",(.*)\)$/.exec(code);if(play){tools.push(["Play",JSON.parse(play[1])]);return cb(JSON.stringify({ok:true,value:{playing:!JSON.parse(play[1]).stop}}));}
+    const play=/\.longformPlay\("P","S",(.*)\)$/.exec(code);if(play){tools.push(["Play",JSON.parse(play[1])]);return cb(JSON.stringify({ok:true,value:{playing:!(JSON.parse(play[1]).stop||JSON.parse(play[1]).where),at:head}}));}
+    const mk=/\.longformMarks\("P","S",(.*)\)$/.exec(code);if(mk){const j=JSON.parse(mk[1]);if(j.set){marks=j.set;tools.push(["Marks",j]);}return cb(JSON.stringify({ok:true,value:{fps:60,marks}}));}
     if(/\.longformPlan\(/.test(code)){plans.push(JSON.parse(/"P","S",(.*)\)$/.exec(code)[1]));return cb(JSON.stringify({ok:true,value:{end:100,misplaced,items:plans.at(-1).items.map(x=>({at:x.time===65?20:x.time===66?20.5:x.time>200&&x.time<260?x.time:null,present:false}))}}));}
     const rm=/\.longform(Remove|Clear|Show)\("P","S",(.*)\)$/.exec(code);if(rm){const j=JSON.parse(rm[2]);tools.push([rm[1],j]);return cb(JSON.stringify({ok:true,value:rm[1]==="Remove"?{removed:j.clips.length,missing:0}:rm[1]==="Show"?{found:j.clips.length}:{images:2,sounds:1}}));}
     if(/\.longformCut\(/.test(code)){tools.push(["Cut",JSON.parse(/"P","S",(.*)\)$/.exec(code)[1])]);return cb(JSON.stringify({ok:true,value:{seqId:"S",name:"Match · ohne Pause",pos:2,removed:31,count:1}}));}
@@ -278,9 +279,46 @@ test("Panel: Longform-Tab sucht Items, merkt Datei und sendet Aufträge",async t
   assert.match(by("lMatchDeathCut").textContent,/^2 Tode rausschneiden \(25 s\)$/);
   by("lMatchClock").value="6:40";by("lMatchClock").onchange();await new Promise(r=>setTimeout(r,60));
   assert.ok(Math.abs(plans.at(-1).items.find(x=>x.time===333.5).until-341.52)<.001);assert.equal(plans.at(-1).items.find(x=>x.time===65).until,undefined); // Kauf im zweiten Tod
-  tools.length=0;const sehen=reihen()[0].querySelector("button");sehen.click();await new Promise(r=>setTimeout(r,40));assert.deepEqual(tools,[["Play",{at:233.5}]]);assert.equal(sehen.textContent,"Stopp");
+  tools.length=0;const sehen=reihen()[0].querySelector("button");sehen.click();await new Promise(r=>setTimeout(r,40));assert.deepEqual(tools,[["Play",{at:231.5}]]);assert.equal(sehen.textContent,"Stopp");
   sehen.click();await new Promise(r=>setTimeout(r,40));assert.deepEqual(tools[1],["Play",{stop:true}]);assert.equal(sehen.textContent,"Ansehen");
-  const haken=reihen()[0].querySelector("input");haken.checked=false;haken.onchange();assert.match(by("lMatchDeathCut").textContent,/^1 Tod rausschneiden \(10 s\)$/);
+  // Pro Tod anpassen: eintippen oder Stelle vom Abspielkopf nehmen. Tod 1 liegt im Video bei 233,5 bis 253,5 s.
+  const werte=i=>[...reihen()[i].querySelectorAll("input[type=text]")],rest=i=>reihen()[i].querySelector("output").textContent,knopf=(i,n)=>[...reihen()[i].querySelectorAll("button")].find(x=>x.textContent===["","Bis hier","Ab hier","Anpassen"][n]),warte=()=>new Promise(r=>setTimeout(r,60));
+  assert.deepEqual(werte(0).map(x=>x.value),["3","2"]);assert.equal(rest(0),"15 s weg");
+  // Anpassen ist zugeklappt, immer nur ein Tod ist offen; die Regler setzen dieselben Werte.
+  const offen=()=>reihen().map(r=>!r.querySelector(".l-death-edit").hidden),regler=i=>[...reihen()[i].querySelectorAll("input[type=range]")];
+  assert.deepEqual(offen(),[true,false]);knopf(1,3).onclick();assert.deepEqual(offen(),[false,true]);knopf(1,3).onclick();assert.deepEqual(offen(),[false,false]);
+  {const [a,b]=regler(0);assert.deepEqual([a.value,b.value,a.max],["3","18","20"]);a.value="5";a.oninput();assert.equal(rest(0),"13 s weg");a.onchange();assert.equal(werte(0)[0].value,"5");
+   b.value="16";b.oninput();b.onchange();assert.equal(werte(0)[1].value,"4");assert.equal(rest(0),"11 s weg");a.value="3";a.oninput();a.onchange();b.value="18";b.oninput();b.onchange();}
+  tools.length=0;head=240;knopf(0,1).click();await warte();assert.deepEqual(tools,[["Play",{stop:true}]]);assert.equal(werte(0)[0].value,"6,5");assert.match(by("lMatchDeathCut").textContent,/\(22 s\)$/);
+  head=249;knopf(0,2).click();await warte();assert.equal(werte(0)[1].value,"4,5");assert.equal(rest(0),"9 s weg");
+  head=258;knopf(0,1).click();await warte();assert.match(by("status").textContent,/Abspielkopf steht nicht in diesem Tod/);assert.equal(werte(0)[0].value,"6,5");
+  const tippe=(i,n,v)=>{const x=werte(i)[n];x.value=v;x.onchange();};
+  tippe(0,0,"abc");assert.equal(werte(0)[0].value,"6,5");tippe(0,0,"-1");assert.equal(werte(0)[0].value,"6,5");
+  tippe(0,0,"99");assert.equal(werte(0)[0].value,"20");assert.equal(rest(0),"bleibt drin");assert.match(by("lMatchDeathCut").textContent,/^1 Tod rausschneiden \(10 s\)$/);
+  // Käufe richten sich nach dem eigenen Schnitt; die Werte bleiben beim erneuten Laden erhalten.
+  tippe(1,1,"4,5");await warte();assert.ok(Math.abs(plans.at(-1).items.find(x=>x.time===333.5).until-339.02)<.001);
+  await click("lMatchLoad");await warte();assert.deepEqual([werte(0).map(x=>x.value),werte(1).map(x=>x.value)],[["20","4,5"],["3","4,5"]]);
+  tippe(0,0,"3");tippe(0,1,"2");tippe(1,1,"2");
+  // „Bis hier“ hält zuerst an und liest dann; auch knapp neben dem berechneten Tod gilt der Abspielkopf.
+  tools.length=0;head=233;knopf(0,1).click();await warte();assert.deepEqual(tools[0],["Play",{stop:true}]);assert.equal(werte(0)[0].value,"-0,5");assert.equal(rest(0),"18,5 s weg");tippe(0,0,"3");
+  // Markierungen: zeigen, in Premiere ziehen, zurücklesen, löschen, wieder entfernen. Tod 2 liegt hier nicht im Video.
+  tools.length=0;await click("lMatchDeathShow");await warte();
+  assert.deepEqual(tools[0][1].set.map(m=>[m.at,m.base,m.from,m.to]),[[200,233.5,236.5,251.5]]);assert.match(by("lMatchDeathShow").textContent,/entfernen/);assert.equal(by("lMatchDeathMarks").hidden,false);
+  marks=[{...marks[0],from:238.25,to:254}];by("lMatchDeaths").onmouseenter();await warte();assert.deepEqual(werte(0).map(x=>x.value),["4,8","-0,5"]);assert.equal(rest(0),"15,8 s weg");
+  tippe(0,1,"2");await warte();assert.deepEqual([marks[0].from,marks[0].to],[238.25,251.5]);
+  // Kleine Korrektur der Spieluhr lässt die Markierung stehen, eine große zeichnet neu.
+  marks=[{...marks[0],base:marks[0].base-.5}];by("lMatchDeaths").onmouseenter();await warte();assert.equal(marks[0].from,238.25);
+  marks=[{...marks[0],base:100,from:110,to:115}];by("lMatchDeaths").onmouseenter();await warte();assert.deepEqual([marks[0].base,marks[0].from],[233.5,238.25]);
+  // Schnitt testen: 2 s davor, am Schnitt Sprung dahinter, zweiter Klick hält an.
+  const probe=[...reihen()[0].querySelectorAll("button")].find(x=>x.textContent==="Schnitt testen");tools.length=0;head=236.25;probe.click();await warte();assert.equal(probe.textContent,"Stopp");
+  head=238.3;await new Promise(r=>setTimeout(r,200));assert.deepEqual(tools.filter(x=>x[1].at!==undefined).map(x=>x[1].at),[236.25,251.5]);
+  probe.click();await warte();assert.equal(probe.textContent,"Schnitt testen");assert.deepEqual(tools.at(-1),["Play",{stop:true}]);
+  // In Premiere gelöscht = Häkchen weg; ohne jede Markierung bleibt die Auswahl.
+  tippe(0,0,"3");await warte();const nur=marks;marks=[{...nur[0],at:999}];by("lMatchDeaths").onmouseenter();await warte();assert.equal(reihen()[0].querySelector("input").checked,false);
+  {const b=reihen()[0].querySelector("input");b.checked=true;b.onchange();await warte();assert.equal(marks[0].at,200);}
+  await click("lMatchDeathShow");await warte();assert.equal(marks.length,0);assert.match(by("lMatchDeathShow").textContent,/zeigen/);assert.equal(reihen()[0].querySelector("input").checked,true);
+  head=3;by("lMatchClock").onchange();await warte();
+  const haken=reihen()[0].querySelector("input");haken.checked=false;haken.onchange();assert.equal(rest(0),"bleibt drin");assert.match(by("lMatchDeathCut").textContent,/^1 Tod rausschneiden \(10 s\)$/);
   tools.length=0;await click("lMatchDeathCut");await new Promise(r=>setTimeout(r,40));assert.deepEqual(tools.find(x=>x[0]==="Cut")[1],{kind:"deaths",clock:433.5,pos:3,ranges:[[331.5,341.5]]});
   assert.match(by("status").textContent,/1 Tod herausgeschnitten.*Original ist unverändert/);
   plans.length=0;by("lMatchClock").value="5:00";by("lMatchClock").onchange();await new Promise(r=>setTimeout(r,60));
@@ -656,6 +694,10 @@ test("Tode: Bereiche, Käufe im Tod und Schnitt mehrerer Stellen",()=>{
   assert.deepEqual(list,[{at:100,until:139},{at:300,until:320}]);assert.deepEqual(span(list[0],id),[103,137]);assert.equal(span({at:1,until:6},id),null);
   near(rescue(120,list,id),137.02);assert.equal(rescue(101,list,id),undefined);assert.equal(rescue(138,list,id),undefined);assert.deepEqual(deaths(undefined,600),[]);
   assert.equal(complete({players:[{deaths:2}]}),false);assert.equal(complete({players:[{deaths:0},{deaths:1,death_details:[]}]}),true);
+  // Eigene Werte pro Tod: 0 ist erlaubt, unter 1 s Rest bleibt der Tod ganz drin.
+  assert.deepEqual(deaths({death_details:[{game_time_s:100,death_duration_s:39,before:0,after:7.5}]},600),[{at:100,until:139,before:0,after:7.5}]);
+  assert.deepEqual(span({at:100,until:139,before:0,after:7.5},id),[100,131.5]);assert.equal(span({at:100,until:139,before:30,after:8.5},id),null);
+  near(rescue(100.5,[{at:100,until:139,before:0,after:0}],id),139.02);
   // Zwei Tode in einem Durchgang: 34 s und 15 s weg, Ton bleibt synchron, Bezugsstelle dahinter rückt mit.
   const w=world({video:2,audio:2,fps:60}),fill=q=>{for(const t of [q.seq.videoTracks[0],q.seq.audioTracks[0]])clipOn(t,w.media("C:/vod.mp4",700),0,600,10);};fill(w);
   w.project.openSequence=i=>{w.project.activeSequence=[...w.project.sequences].find(s=>s.sequenceID===i);};
@@ -819,4 +861,48 @@ test("Fliegende Items: anpassen, Seite wechseln, Handarbeit und Fehler lassen al
     r=w.host("longformMove",{items:[move(a,{x:.2}),move(b,{x:.3})]});assert.equal(r.ok,false);assert.match(r.error,/Nichts wurde geändert/);assert.deepEqual([shot(a),shot(b)],was);
     r=w.host("longformClear",{cards:"C:/Studio/Karten",icons:dir,pop:"C:/pop.wav",count:true});assert.equal(r.value.images,3);
   }
+});
+
+// Gemeldet am 02.01.2027: Like/Abo (Clipname „Longform“) lag in einem Tod, der Schnitt brach ab.
+function likeWorld(extra){
+  const w=world({video:3,audio:3,fps:60}),fill=q=>{for(const t of [q.seq.videoTracks[0],q.seq.audioTracks[0]])clipOn(t,w.media("C:/vod.mp4",700),0,600,0);
+    for(const at of [45,110,500]){clipOn(q.seq.videoTracks[1],w.media("C:/Longform-Medien/Like-Abo-Glocke.mov",8),at,8).name="Longform";clipOn(q.seq.audioTracks[1],w.media("C:/Longform-Medien/Like-Abo-Glocke.wav",8.02),at,8.02);}if(extra)extra(q,w);};fill(w);
+  w.project.openSequence=i=>{w.project.activeSequence=[...w.project.sequences].find(s=>s.sequenceID===i);};
+  w.seq.clone=()=>{const k=world({video:3,audio:3,fps:60});fill(k);k.seq.sequenceID="K";k.seq.setPlayerPosition=function(t){this.pos=Number(t)/TICKS;};w.project.sequences.push(k.seq);};
+  const qt=t=>({razor(tc){const [h,m,s,f]=tc.split(":").map(Number),at=h*3600+m*60+s+f/60,c=t.clips.find(c=>c.start.seconds<at-.001&&c.end.seconds>at+.001);if(!c)return;const end=c.end.seconds;c.end=new Time(at);clipOn(t,c.projectItem,at,end-at,c.inPoint.seconds+at-c.start.seconds);}});
+  w.ctx.qe.project.getActiveSequence=()=>{const s=w.project.activeSequence;return {name:s.name,getVideoTrackAt:i=>qt(s.videoTracks[i]),getAudioTrackAt:i=>qt(s.audioTracks[i])};};
+  w.cut=ranges=>w.host("longformCut",{kind:"deaths",clock:400,pos:400,ranges});w.starts=(g,i)=>[...w.project.activeSequence[g][i].clips].map(c=>Math.round(c.start.seconds*100)/100);return w;
+}
+test("Tode: Like/Abo im Schnitt rückt mit Ton dahinter, das Original bleibt",()=>{
+  const w=likeWorld(),r=w.cut([[103,137]]);assert.equal(r.ok,true,r.error);assert.equal(r.value.likes,1);
+  assert.deepEqual(w.starts("videoTracks",1),[45,104,466]);assert.deepEqual(w.starts("audioTracks",1),[45,104,466]);
+  assert.deepEqual([...w.seq.videoTracks[1].clips].map(c=>c.start.seconds),[45,110,500]);
+  // Ragt Like/Abo nur in den Schnitt hinein oder folgt gleich der nächste Tod, gilt dasselbe.
+  const a=likeWorld(),q=a.cut([[115,137],[140,160]]);assert.equal(q.ok,true,q.error);assert.deepEqual(a.starts("videoTracks",1),[45,119,458]);assert.equal(q.value.count,2);
+  const b=likeWorld(),n=b.cut([[200,220]]);assert.equal(n.value.likes,0);assert.deepEqual(b.starts("videoTracks",1),[45,110,480]);
+});
+test("Tode: Belegter Platz und fremde Clips brechen mit Zeit und Dateiname ab",()=>{
+  const w=likeWorld((q,x)=>clipOn(q.seq.videoTracks[1],x.media("C:/meme.mp4",5),140,5)),r=w.cut([[103,137]]);
+  assert.equal(r.ok,false);assert.match(r.error,/Like\/Abo bei 1:50.*V2.*meme\.mp4/);assert.equal(w.project.sequences.length,1);
+  const v=likeWorld((q,x)=>{clipOn(q.seq.videoTracks[2],x.media("C:/Items/popgun.png",5),120,2).name="Longform";}),e=v.cut([[103,137]]);
+  assert.match(e.error,/2:00.*V3.*popgun\.png/);assert.equal(v.project.sequences.length,1);
+});
+
+test("Tode: Markierungen setzen, ersetzen, lesen; eigene Marker des Nutzers bleiben",()=>{
+  const marker=(list,t)=>{const m={start:new Time(t),_e:t,name:"",comments:"",get end(){return new Time(this._e);},set end(v){this._e=Number(v);},setColorByIndex(c,i){this.color=c;this.index=i;}};list.push(m);list.sort((a,b)=>a.start.seconds-b.start.seconds);return m;};
+  const collection=()=>{const l=[];return {l,createMarker:t=>marker(l,t),deleteMarker:m=>{l.splice(l.indexOf(m),1);return true;},getFirstMarker:()=>l[0],getNextMarker:m=>l[l.indexOf(m)+1]};};
+  const w=world({fps:60});w.game();const c=w.seq.markers=collection();c.createMarker(5).comments="meiner";
+  const set=[{at:200,base:20,from:23.004,to:30,name:"Schnitt · Tod 3:20"},{at:300,base:40,from:43,to:50,name:"b"}];
+  let r=w.host("longformMarks",{match:"77",set});assert.equal(r.ok,true,r.error);assert.equal(c.l.length,3);assert.equal(r.value.fps,60);
+  assert.deepEqual(r.value.marks.map(m=>[m.at,m.base,Math.round(m.from*60),Math.round(m.to*60)]),[[200,20,1381,1800],[300,40,2580,3000]]);assert.equal(c.l[1].color,1);
+  c.l[1].end=28;r=w.host("longformMarks",{match:"77"});near(r.value.marks[0].to,28);assert.equal(w.host("longformMarks",{match:"78"}).value.marks.length,0);
+  r=w.host("longformMarks",{match:"77",set:set.slice(1)});assert.equal(c.l.length,2);r=w.host("longformMarks",{match:"77",set:[]});assert.deepEqual(c.l.map(m=>m.comments),["meiner"]);
+  // Lässt Premiere kein Ende zu, bleibt nichts Halbes zurück.
+  c.createMarker=t=>{const m=marker(c.l,t);Object.defineProperty(m,"end",{get:()=>new Time(t),set(){}});return m;};
+  r=w.host("longformMarks",{match:"77",set});assert.equal(r.ok,false);assert.match(r.error,/Markierung/);assert.equal(c.l.length,1);
+});
+test("Tode: Die Schnittkopie behält keine Schnitt-Markierungen",()=>{
+  const gone=[],own={comments:"x TRIPPY-TOD 77 100 105",start:new Time(108),end:new Time(140)},mine={comments:"meiner",start:new Time(1),end:new Time(1)};
+  const w=likeWorld((q)=>{const l=[mine,own];q.seq.markers={getFirstMarker:()=>l[0],getNextMarker:m=>l[l.indexOf(m)+1],deleteMarker:m=>{gone.push([q.seq,m]);l.splice(l.indexOf(m),1);return true;}};});
+  const r=w.cut([[103,137]]);assert.equal(r.ok,true,r.error);assert.equal(gone.length,1);assert.equal(gone[0][0].sequenceID,"K");assert.equal(gone[0][1],own);
 });
