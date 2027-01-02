@@ -5,6 +5,7 @@ Spieluhr und VOD-Zeit (z. B. 24:13 25:00) sind eine beliebige Stelle im VOD, an 
 """
 import csv
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -31,16 +32,20 @@ def liste(info, namen, held, spieluhr, vodzeit):
     if len(ich) != 1:
         raise SystemExit("Held nicht eindeutig gefunden: " + held)
     ich, name = ich[0], {p["player_slot"]: namen[p["hero_id"]] for p in info["players"]}
-    kills = sorted((d["game_time_s"], name[p["player_slot"]]) for p in info["players"] if p["team"] != ich["team"]
+    def meter(d):  # Abstand zum Gegner beim Kill, Spieleinheiten sind Zoll
+        a, b = d.get("death_pos"), d.get("killer_pos")
+        return round(math.dist([a[k] for k in "xyz"], [b[k] for k in "xyz"]) / 39.37) if a and b else ""
+
+    kills = sorted((d["game_time_s"], name[p["player_slot"]], meter(d)) for p in info["players"] if p["team"] != ich["team"]
                    for d in p["death_details"] if d["killer_player_slot"] == ich["player_slot"])
     zeilen, reihe, vorher = [], 0, None
-    for t, gegner in kills:
+    for t, gegner, weit in kills:
         reihe = reihe + 1 if vorher is not None and t - vorher <= NAH else 1
         vorher = t
-        zeilen.append((t, "Kill", gegner, f"{reihe}. Kill in Folge" if reihe > 1 else ""))
-    zeilen += [(d["game_time_s"], "Tod", name.get(d["killer_player_slot"], "kein Spieler"), "") for d in ich["death_details"]]
-    return [dict(VOD=uhr(start + echt(t)), VOD_Sekunden=start + echt(t), Spieluhr=uhr(t), Was=w, Gegner=g, Hinweis=h)
-            for t, w, g, h in sorted(zeilen)], ich
+        zeilen.append((t, "Kill", gegner, f"{reihe}. Kill in Folge" if reihe > 1 else "", weit))
+    zeilen += [(d["game_time_s"], "Tod", name.get(d["killer_player_slot"], "kein Spieler"), "", "") for d in ich["death_details"]]
+    return [dict(VOD=uhr(start + echt(t)), VOD_Sekunden=start + echt(t), Spieluhr=uhr(t), Was=w, Gegner=g, Hinweis=h, Held=held, Meter=m)
+            for t, w, g, h, m in sorted(zeilen)], ich
 
 
 if __name__ == "__main__":
